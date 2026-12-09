@@ -279,7 +279,9 @@ type LastError struct {
 | `Synced` | Cluster change-id = X = `status.observedChangeId`, `Ready` condition `Unknown` (controller still working). |
 | `Ready` | `Ready=True`. |
 | `Degraded` | `Ready=False` with reason in the "partial" set (e.g. `SomeRuntimeAgentsNotReady`, `SettingsPartiallyApplied`). |
-| `Error` | `Ready=False` otherwise, or ArgoCD sync failed (`Synced=False`, reason `SyncFailed`). |
+| `Error` | `Ready=False` otherwise, or ArgoCD sync failed (`Synced=False`, reason `SyncFailed`), or `Committed`/`Syncing` longer than Helm `gitops.syncTimeout` (reason `SyncTimeout`, `04` §6.1). |
+| `Deleting` | Object absent from git HEAD but still present in the cluster (finalizers running, `04` §6.1). |
+| `Unknown` | Cluster state cannot be read (informer unsynced or stale > 60 s). |
 
 #### 2.4.1 Condition types (all kinds)
 
@@ -651,7 +653,7 @@ Kind-specific condition: `SettingsApplied` (True `AllApplied` / False
 
 Which fields map to kagent today (detail in `06` §3.2): `provider`, `modelId`, `endpoint`,
 `credentialRef`, `maxTokens`, `parameters.*` map to kagent ModelConfig fields;
-**`reasoningLevel` has no kagent field for Anthropic** (GAP-1 in `06`).
+**`reasoningLevel` has no kagent field for Anthropic** (GAP-01 in `06`).
 
 Example:
 
@@ -776,7 +778,7 @@ type TLSSpec struct {
     // Override SNI (rarely needed).
     // +optional
     SNI string `json:"sni,omitempty"`
-    // Dev only; rejected by the console API unless Helm value egress.allowInsecureTLS=true.
+    // Dev only; rejected by the console API unless Helm value runtime.egressGateway.allowInsecureTLS=true.
     // +optional
     InsecureSkipVerify bool `json:"insecureSkipVerify,omitempty"`
 }
@@ -1192,7 +1194,7 @@ Derived egress (provider `github`, URL `https://github.com/<owner>/<repo>.git`):
 | `rw-branch` | `ro-git` rules + Exact `/<owner>/<repo>.git/git-receive-pack` POST | Prefix `/repos/<owner>/<repo>` GET, HEAD (to discover default branch/PRs) |
 
 The branch prefix restriction of `rw-branch` cannot be expressed as an HTTP path rule (ref
-names travel inside the pack protocol body) — see `06` GAP-8 for enforcement.
+names travel inside the pack protocol body) — see `06` GAP-08 for enforcement.
 
 Kind-specific conditions: as Connection, plus `CloneInstructionsRendered` (True `Rendered` /
 False `TemplateError`).
@@ -1429,7 +1431,7 @@ type WorkerRuntime struct {
     // Named harness profile; the Runtime Adapter maps it to runtime objects via Helm values
     // (runtime.kagent.harnessProfiles). The console API writes the Helm default
     // (workers.defaults.harnessProfile) explicitly on create, so a later Helm change never
-    // silently changes existing Workers (changing a harness recreates Runtime Agents, 06 GAP-5).
+    // silently changes existing Workers (changing a harness recreates Runtime Agents, 06 GAP-05).
     // +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
     // +kubebuilder:validation:MaxLength=63
     HarnessProfile string `json:"harnessProfile,omitempty"`
@@ -1529,7 +1531,8 @@ status:
 
 **Decision:** Connectors are **built-in catalog data** shipped in the console image
 (`catalog/*.yaml`, `04` C12), with an **optional Helm values extension**
-(`connectors.disabled: [ids]`, `connectors.extra: [templates]`) for site-specific templates.
+(`catalog.enabled: [ids]` filter and `catalog.extraTemplatesConfigMap` naming a ConfigMap with
+site-specific templates; key names per the Helm schema in `04` §9.1) for site-specific templates.
 They are **not** a CRD.
 
 Justification:
@@ -1668,7 +1671,7 @@ Enforcement column: **API** = console API on save (authoritative, returns 4xx);
 | DM-INV-02 | Name length: Worker ≤ 40, Model ≤ 22, all other kinds ≤ 63. Hence `<worker>-<model>` ≤ 40+1+22 = 63 (a DNS label). | FR-030, Q-1 | CRD (CEL on `self.metadata.name`), API |
 | DM-INV-03 | Names are immutable; rename = copy + delete. | FR-032 | inherent in Kubernetes; API |
 | DM-INV-04 | Names unique per kind (single namespace). Additionally Connection and GitRepository names are unique **across both kinds**, because both produce gateway objects and URL paths named after them (`06` §1.2). | FR-030 | inherent; API, CTRL |
-| DM-INV-05 | **Runtime Agent name uniqueness:** for all Workers W and Models M in W.modelRefs, the strings `W-M` are pairwise distinct across the installation (e.g. Worker `a-b`+Model `c` vs Worker `a`+Model `b-c`). Checked on Worker save and on Model create. | FR-072 | API, WH, CTRL (`Valid=False, RuntimeAgentNameCollision`; adapter refuses to generate the colliding agent) |
+| DM-INV-05 | **Runtime Agent name uniqueness:** for all Workers W and Models M in W.modelRefs, the strings `W-M` are pairwise distinct across the installation (e.g. Worker `a-b`+Model `c` vs Worker `a`+Model `b-c`). Checked on Worker save (a new Model has no Worker associations, so Model creation cannot collide; `08` I-4). | FR-072 | API, WH, CTRL (`Valid=False, RuntimeAgentNameCollision`; adapter refuses to generate the colliding agent) |
 | DM-INV-06 | **Reference existence:** every `promptRef`, `modelRefs[]`, `connectionRefs[]`, `gitRepositoryRefs[]`, `credentialRef`, `credentialBinding.credentialRef`, `sharedSecretRef`, `tls.caBundleRef` names an existing object of the right kind not being deleted. | FR-035 | API (reject 422), CTRL (`ReferencesResolved=False, ReferenceNotFound`) |
 | DM-INV-07 | **Kind-only creation:** Model, Connection, GitRepository, Credential can only be created by admin. | FR-012 | API (`403 adminOnlyKind`), L2 git protection |
 | DM-INV-08 | **adminEdit:** if set on a resource, only admin may update or delete it (incl. Credential value write/rotate). | FR-014, FR-042 | API (`403 adminEdit`) |
@@ -1766,7 +1769,7 @@ Console-Actor: <idp-subject>
 Console-Actor-Name: <display name, optional, proposed>
 Console-Role: admin|user
 Console-Change-Id: <uuidv7, same as console.adc.dev/change-id>
-Console-Action: create|update|delete|rotate|flags
+Console-Action: create|update|delete|rotate|set-flags
 Console-Trace-Id: <W3C trace id of the API request>
 ```
 
@@ -1843,7 +1846,7 @@ Console-Trace-Id: 4bf92f3577b34da6a3ce929d0e0e4736
 | DM-Q-1 | Git-side protection | Branch protection + optional CI check of `Console-Role` trailers for flag changes. Is the GitOps git server able to enforce "only the console identity may push"? |
 | DM-Q-2 | Namespaces | Console objects in `adc-objects`; runtime objects in `adc-runtime` and `adc-egress` (`06` §1). Single target cluster. |
 | DM-Q-3 | Credential types | Spec's proposed set (kebab-case) adopted; no separate `git-token` type (binding encoding covers it). Confirm. |
-| DM-Q-4 | Rule matching | Prefix (segment-wise) and Exact only; no glob/regex in v1alpha1 (Issues I-4). |
+| DM-Q-4 | Rule matching | Prefix (segment-wise) and Exact only; no glob/regex in v1alpha1 (Issues I-4; FR-090 updated). |
 | DM-Q-5 | Max counts | Worker ≤ 10 Models, ≤ 32 Connections, ≤ 8 GitRepositories, ≤ 50 chain items; Connection ≤ 8 origins × 32 rules. |
 | DM-Q-6 | Rotation overlap | `overlapSeconds` with `previous` property for webhook secrets (Q-13). |
 | DM-Q-7 | Branch prefix default | `kagent/{{worker}}/{{model}}/` (Q-14 suffix adopted). |
@@ -1858,15 +1861,25 @@ Console-Trace-Id: 4bf92f3577b34da6a3ce929d0e0e4736
 Resolved by precedence 00-inputs > 02-spec > 03-ADRs (and research files as verified runtime
 facts) unless the higher document explicitly delegates the decision.
 
-| ID | Contradiction | Resolution in this document |
+| ID | Contradiction | Resolution in this document | Status |
+|---|---|---|---|
+| I-1 | **ADR-006 vs research/kagent.md §6:** ADR-006 says the console calls kagent "with the acting user identity (`X-User-Id`) using kagent `trusted-proxy` mode". Research: in `trusted-proxy` mode `X-User-Id` is **ignored**; identity comes from an (unverified-signature) JWT forwarded by a proxy, `userIdClaim` default `sub`. | `06` §7.4: the console acts as trusted proxy by forwarding a JWT whose `sub` is the IdP subject (or `webhook:<connection>`). ADR-006 needs correcting. The exact header used by trusted-proxy mode is not in the research → verification item. | RESOLVED — ADR-006 revised to the console-minted JWT; header verification tracked as `06` GAP-18 / V-9 (spike SP-05). |
+| I-2 | **02-spec FR-074 ("all in one GitOps commit"), UC-13 ("removes the Worker's manifests and its Runtime Agents' manifests in one commit"), FR-136/Q-15 (proposed: Runtime-Adapter output committed with console objects) vs ADR-001 ("git contains only console kinds, never kagent or agentgateway kinds") and ADR-002 (in-cluster adapter).** | FR-136 explicitly delegates layout to the architecture documents and its "both committed" is only a proposal (Q-15), so ADR-001 applies: git holds only console kinds; runtime objects are derived in-cluster. FR-074's one-commit property holds trivially (a Worker change is one file). UC-13's wording "Runtime Agents' manifests" should be updated. This also fits inputs §6: generated runtime objects are reproducible derived state, not stored data. | RESOLVED — `02` FR-074, FR-136, UC-13, Q-15 reworded to "git holds console kinds only". |
+| I-3 | **ADR-003 ("agents reach external origins only through agentgateway") vs FR-053 (inference credential injected "by the runtime/gateway") and the research** (kagent ModelConfig injects the inference key itself; Claude harness accepts only `baseUrl`). | Inference traffic is runtime-managed (kagent injects the key; the agent never sees it), satisfying FR-053; "only through agentgateway" applies to Connection/GitRepository egress. Routing inference via an agentgateway AI backend is a later option (`06` §3.2). | RESOLVED — ADR-003 revised (inference runtime-managed; Connection egress only via agentgateway). |
+| I-4 | **02-spec FR-090 path pattern "prefix or glob (proposed)"** vs what the egress path can express (Gateway API path matches are Exact/PathPrefix/RegularExpression; prefix stripping per Connection only works for Exact/PathPrefix). | v1alpha1 supports `Prefix` (segment-wise) and `Exact` only. Glob is deferred (additive enum value later). | RESOLVED — FR-090 now says "prefix or exact match (proposed; glob/regex deferred, DM-Q-4)". |
+| I-5 | **Credential type names:** 02-spec FR-040 proposes `api-key`, `bearer-token`, `basic-auth`, `webhook-shared-secret`, `generic`; the task brief for this document listed camelCase names and a `gitToken` type. | Spec (higher precedence) adopted verbatim; git tokens are `bearer-token` with binding `encoding: basic`. | RESOLVED — no change needed (spec names adopted). |
+| I-6 | **00-inputs §2** says a Worker "encapsulates the kagent Agent object and defaults for kagent AgentTemplates and Harnesses" vs **NFR-010** (no runtime-specific fields in the console model). | Not a true conflict: the Worker carries runtime-neutral **profile names** (`spec.runtime.harnessProfile/templateProfile`) that the adapter maps to kagent objects via Helm values. | RESOLVED — no conflict; no change. |
+| I-7 | **Branch naming:** inputs §9 `kagent/<agent-name>/...`; FR-113 `kagent/<worker-name>/`; Q-14 adds `<model-name>/`. "Agent" in the notes maps to Worker or Runtime Agent (glossary). | Default `kagent/{{worker}}/{{model}}/` satisfies all three readings. | RESOLVED — no change; FR-113 now names provider-side enforcement (`06` GAP-08). |
+| I-8 | **FR-093** rejects Workers selecting overlapping Connections with different Credentials "as ambiguous". With the per-Connection gateway path scheme chosen in `06` §2.3 the agent addresses each Connection explicitly, so no runtime ambiguity exists. | DM-INV-18 implemented as specified (spec precedence); recommend relaxing FR-093 to a warning. | OPEN — product decision (keep rejection vs relax to warning), listed as Q-27; DM-INV-18 stays as specified. |
+| I-9 | **UC-2 step 5** says the console commits "e.g. an ExternalSecret manifest" to git; **ADR-005/ADR-001**: git holds the Credential CRD (reference), ExternalSecrets are generated by the adapter. | UC-2's "e.g." and FR-132 "or equivalent" allow it: the committed reference is the Credential manifest. No ExternalSecret in git. | RESOLVED — UC-2 step 5, FR-041, FR-132 now say "the Credential manifest". |
+| I-10 | **Webhook ID** "either the Worker/agent name" (inputs §5) — could mean Worker or Runtime Agent name. | Worker name (FR-096); the Runtime Agent is selected by `inbound.targetModel`. | RESOLVED — no change needed. |
+
+Further issues raised against this document and handled in the consistency pass:
+
+| ID | Issue | Status |
 |---|---|---|
-| I-1 | **ADR-006 vs research/kagent.md §6:** ADR-006 says the console calls kagent "with the acting user identity (`X-User-Id`) using kagent `trusted-proxy` mode". Research: in `trusted-proxy` mode `X-User-Id` is **ignored**; identity comes from an (unverified-signature) JWT forwarded by a proxy, `userIdClaim` default `sub`. | `06` §7.4: the console acts as trusted proxy by forwarding a JWT whose `sub` is the IdP subject (or `webhook:<connection>`). ADR-006 needs correcting. The exact header used by trusted-proxy mode is not in the research → verification item. |
-| I-2 | **02-spec FR-074 ("all in one GitOps commit"), UC-13 ("removes the Worker's manifests and its Runtime Agents' manifests in one commit"), FR-136/Q-15 (proposed: Runtime-Adapter output committed with console objects) vs ADR-001 ("git contains only console kinds, never kagent or agentgateway kinds") and ADR-002 (in-cluster adapter).** | FR-136 explicitly delegates layout to the architecture documents and its "both committed" is only a proposal (Q-15), so ADR-001 applies: git holds only console kinds; runtime objects are derived in-cluster. FR-074's one-commit property holds trivially (a Worker change is one file). UC-13's wording "Runtime Agents' manifests" should be updated. This also fits inputs §6: generated runtime objects are reproducible derived state, not stored data. |
-| I-3 | **ADR-003 ("agents reach external origins only through agentgateway") vs FR-053 (inference credential injected "by the runtime/gateway") and the research** (kagent ModelConfig injects the inference key itself; Claude harness accepts only `baseUrl`). | Inference traffic is runtime-managed (kagent injects the key; the agent never sees it), satisfying FR-053; "only through agentgateway" applies to Connection/GitRepository egress. Routing inference via an agentgateway AI backend is a later option (`06` §3.2). |
-| I-4 | **02-spec FR-090 path pattern "prefix or glob (proposed)"** vs what the egress path can express (Gateway API path matches are Exact/PathPrefix/RegularExpression; prefix stripping per Connection only works for Exact/PathPrefix). | v1alpha1 supports `Prefix` (segment-wise) and `Exact` only. Glob is deferred (additive enum value later). |
-| I-5 | **Credential type names:** 02-spec FR-040 proposes `api-key`, `bearer-token`, `basic-auth`, `webhook-shared-secret`, `generic`; the task brief for this document listed camelCase names and a `gitToken` type. | Spec (higher precedence) adopted verbatim; git tokens are `bearer-token` with binding `encoding: basic`. |
-| I-6 | **00-inputs §2** says a Worker "encapsulates the kagent Agent object and defaults for kagent AgentTemplates and Harnesses" vs **NFR-010** (no runtime-specific fields in the console model). | Not a true conflict: the Worker carries runtime-neutral **profile names** (`spec.runtime.harnessProfile/templateProfile`) that the adapter maps to kagent objects via Helm values. |
-| I-7 | **Branch naming:** inputs §9 `kagent/<agent-name>/...`; FR-113 `kagent/<worker-name>/`; Q-14 adds `<model-name>/`. "Agent" in the notes maps to Worker or Runtime Agent (glossary). | Default `kagent/{{worker}}/{{model}}/` satisfies all three readings. |
-| I-8 | **FR-093** rejects Workers selecting overlapping Connections with different Credentials "as ambiguous". With the per-Connection gateway path scheme chosen in `06` §2.3 the agent addresses each Connection explicitly, so no runtime ambiguity exists. | DM-INV-18 implemented as specified (spec precedence); recommend relaxing FR-093 to a warning. |
-| I-9 | **UC-2 step 5** says the console commits "e.g. an ExternalSecret manifest" to git; **ADR-005/ADR-001**: git holds the Credential CRD (reference), ExternalSecrets are generated by the adapter. | UC-2's "e.g." and FR-132 "or equivalent" allow it: the committed reference is the Credential manifest. No ExternalSecret in git. |
-| I-10 | **Webhook ID** "either the Worker/agent name" (inputs §5) — could mean Worker or Runtime Agent name. | Worker name (FR-096); the Runtime Agent is selected by `inbound.targetModel`. |
+| I-11 | Helm keys `connectors.disabled/extra` and `egress.allowInsecureTLS` differed from the `04` §9.1 schema (`07` I-10). | RESOLVED — §3.3/§3.7 use `catalog.enabled`, `catalog.extraTemplatesConfigMap`, `runtime.egressGateway.allowInsecureTLS`; Connector IDs/version of this document adopted by `04`. |
+| I-12 | DM-INV-05 claimed a check "on Model create" although a new Model cannot collide (`08` I-4, `07` I-28). | RESOLVED — DM-INV-05 and FR-072 reworded. |
+| I-13 | Lifecycle table lacked `Deleting`/`Unknown` used by `04` (`07` I-29) and a sync timeout (`08` I-6). | RESOLVED — §2.4 table extended (proposed, Q-16). |
+| I-14 | Commit trailer `Console-Action: flags` vs verb `set-flags`. | RESOLVED — trailer value is `set-flags`. |
+

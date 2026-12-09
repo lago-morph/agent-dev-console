@@ -84,8 +84,8 @@ reason of FR-023. "No commit" means the GitOps repo HEAD is unchanged.
 | Parameter | Default | Source |
 |---|---|---|
 | `T_sync` (commit → `Synced`, functional tests) | 120 s | NFR-042 target is 60 s p95; functional tests use 2× |
-| `T_ready` (`Synced` → Runtime Agent `Ready`) | 300 s | not specified in spec (see §9 issue I-9) |
-| `T_rotate` (value change → consumers use it) | ESO refresh interval of fixtures (60 s) + 120 s | not specified (I-9) |
+| `T_ready` (`Synced` → Runtime Agent `Ready`) | 300 s | not specified in spec (§9 I-9, Q-20) |
+| `T_rotate` (value change → consumers use it) | ESO refresh interval of fixtures (60 s) + 120 s | not specified (§9 I-9, Q-20); runtime pick-up is 06 GAP-20 |
 | `T_reload` (webhook config change effective) | `T_sync` + 60 s | FR-100, not quantified |
 | Name length limits Worker / Model / others | 40 / 22 / 63 | FR-030, Q-1 |
 | Prompt / rendered prompt size limits | 64 KiB / 256 KiB | FR-060, FR-067, Q-9 |
@@ -94,7 +94,9 @@ reason of FR-023. "No commit" means the GitOps repo HEAD is unchanged.
 | Webhook failure rate limit | 10 / min / source | NFR-005 |
 | Sync timeout (test override) | 20 s via Helm values (default 300 s) | FR-081 |
 | Shared-secret entropy | ≥ 256 bits | FR-043 |
-| Delete-blocked status code | 409 (spec does not fix one, I-6) | FR-031 |
+| Delete-blocked status code | 409 | FR-031 (proposed) |
+| Stale-version status code | 409 | FR-034, Q-16 |
+| GitOps sync timeout (`Committed`/`Syncing` → `Error/SyncTimeout`) | 10 min (Helm `gitops.syncTimeout`) | FR-134, 04 §6.1 (proposed) |
 
 ---
 
@@ -825,7 +827,7 @@ server-side enforcement (FR-005); every UI assertion uses the browser.
   without Models
 - **When** `alice` creates Model `b-c` and then `bob` adds it to `at-a`
 - **Then** creating `b-c` succeeds (a new Model has no associations, so no Runtime Agent name
-  exists yet — see issue I-4), and the Worker save is rejected naming the duplicate Runtime Agent
+  exists yet — FR-072), and the Worker save is rejected naming the duplicate Runtime Agent
   name `at-a-b-c`; no commit for the rejected save.
 
 #### AC-MODEL-04 Editing a Model redeploys its Runtime Agents
@@ -841,7 +843,9 @@ server-side enforcement (FR-005); every UI assertion uses the browser.
 - **When** their Runtime Agents are invoked
 - **Then** either `stub-llm` records reasoning/thinking parameters that differ according to the
   level, or the Model status states that the reasoning level is not applied by the runtime
-  (ADR-008); silent ignoring is a failure.
+  (condition `SettingsApplied=False`, reason `ReasoningNotSupported`, `unappliedSettings` listing
+  `spec.reasoningLevel`; ADR-008, `06` GAP-01 — the expected outcome on kagent today); silent
+  ignoring is a failure.
 
 #### AC-MODEL-06 The inference Credential is never exposed to the Runtime Agent
 *Trace:* FR-053, FR-094, NFR-003 · *Priority:* MVP-must · *Verify:* automated e2e + inspection
@@ -1192,7 +1196,9 @@ each AC.
 - **Then** the effective system prompt contains, after the chain, a system-generated section that
   names the remote URL and default branch of `gh-test-ro` and instructs to clone if absent,
   otherwise fetch/reset to the default branch, before working; the preview shows this section
-  annotated "system-generated" with no edit/remove controls.
+  annotated "system-generated" with no edit/remove controls. For Worker `at-gitapi` (`gh-test-api`,
+  `ro-api`) the generated text lists the API base URL and allowed paths and contains **no** clone
+  instructions (FR-112, FR-102).
 
 #### AC-GITREPO-04 Instructions follow the GitRepository list
 *Trace:* FR-112, FR-074 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -1468,7 +1474,8 @@ each AC.
 - **Given** ArgoCD's application controller is scaled to zero
 - **When** `bob` edits `at-beta`'s chain
 - **Then** the save succeeds with one commit; the status stays `Committed`/`Syncing` (never
-  `Synced`/`Ready` for the new revision) and the cluster is unchanged; after ArgoCD is restored the
+  `Synced`/`Ready` for the new revision; `Error/SyncTimeout` once `gitops.syncTimeout` elapses)
+  and the cluster is unchanged; after ArgoCD is restored the
   object reaches `Ready` for that revision without user action.
 
 #### AC-GITOPS-05 GitOps repo unavailable at runtime
@@ -1476,7 +1483,7 @@ each AC.
 - **Given** a running console; the harness blocks network access to the git host (or revokes the
   git credential)
 - **When** `bob` saves a Prompt and `alice` creates a Credential with a value
-- **Then** both saves fail with an error naming the GitOps repo as unavailable; no secret/ESO entry
+- **Then** both saves fail with 503 `gitUnavailable` (`04` §6.4) naming the GitOps repo as unavailable; no secret/ESO entry
   is left for the Credential; no object appears changed; a failure audit entry exists; existing
   Runtime Agents keep working; after access is restored, the same saves succeed.
 
@@ -1649,7 +1656,7 @@ the generated rules); a manual smoke run against a real instance is part of the 
   region, EC2 `DescribeInstances` in another region, S3 `ListBuckets`, and EC2 `CreateTags`
 - **Then** the first two succeed; the other region and service are denied at egress; `CreateTags`
   is denied (by egress rule or by the provider's authorization) and nothing changes in the
-  account (see issue I-10 on request signing).
+  account (request signing: `06` GAP-19, spike SP-06; §9 I-10).
 
 #### AC-CAT-14 Template changes do not silently change instances
 *Trace:* FR-121, Q-22 · *Priority:* MVP-should · *Verify:* manual
@@ -1787,7 +1794,7 @@ the generated rules); a manual smoke run against a real instance is part of the 
 - **When** every manifest in every commit is parsed
 - **Then** no manifest has an `apiVersion` in `*.kagent.dev`, `agentgateway.dev` or
   `gateway.networking.k8s.io`, and no ConfigMap carries the label `kagent.dev/prompt-library`
-  (see issue I-1 about FR-136/Q-15).
+  (ADR-001, FR-136).
 
 #### AC-NEUT-02 The console API is runtime-free
 *Trace:* NFR-010, G-7 · *Priority:* MVP-must · *Verify:* inspection + automated e2e
@@ -1855,7 +1862,7 @@ the generated rules); a manual smoke run against a real instance is part of the 
 - **Given** `#script:stream 50 200` with `stub-llm` timestamping each event
 - **When** the browser records arrival times (clocks synchronised)
 - **Then** p95 (browser arrival − `stub-llm` emission) ≤ 500 ms plus measured model-path latency
-  baseline (see I-11).
+  baseline (NFR-043 as defined: model endpoint first token → browser, minus baseline).
 
 #### AC-NFR-06 Webhook latency
 *Trace:* NFR-044, Q-20 · *Priority:* MVP-should · *Verify:* automated e2e
@@ -2218,34 +2225,34 @@ directly: §1 (AC-EGRESS-01/06), §3 (AC-PERM-*), §4 (AC-WORKER-*), §5 (AC-HOO
 | NFR-051 (90-day audit retention) | Inspection of configuration | Actual retention cannot be observed within a test run. |
 | NFR-007, NFR-011, NFR-060 (internal structure) | Inspection only | Black-box tests cannot prove where logic lives. |
 | FR-121 (template upgrades) | Manual (AC-CAT-14) | Requires a second template version. |
-| FR-113 enforcement beyond instructions | Partially (AC-GITREPO-07, MVP-should) | Branch names travel in the git push body, so path/method egress rules cannot restrict them; enforcement depends on provider-side rules (I-13). |
+| FR-113 enforcement beyond instructions | Partially (AC-GITREPO-07, MVP-should) | Branch names travel in the git push body, so path/method egress rules cannot restrict them; enforcement is provider-side per FR-113 (§9 I-13, `06` GAP-08). |
 | FR-098 replay window | Not tested | Marked optional in the spec. |
 | UC-5 (2b) push-rights probe | Not tested | Optional, proposed, no defined observable outcome. |
-| NFR-043 as worded ("runtime first event → browser") | Approximated (AC-NFR-05) | The runtime's first-event time is not externally observable (I-11). |
-| Q-19 model-name mapping (`terra-medium`, `sol-medium`) | Not testable | Naming decision, not behaviour. |
-| Cloud provider (AWS) connector | Manual only (AC-CAT-13) | Needs a sandbox account; see I-10 on request signing. |
+| NFR-043 | Measured as redefined (AC-NFR-05) | Model endpoint first token → browser minus baseline (§9 I-11 resolved). |
+| Q-19 model-name mapping (`sonnet-medium`, `opus-medium`) | Not testable | Naming decision, not behaviour. |
+| Cloud provider (AWS) connector | Manual only (AC-CAT-13) | Needs a sandbox account; request signing is `06` GAP-19 (§9 I-10). |
 
 ---
 
 ## 9. Issues found in the spec / ADRs (for resolution before MVP acceptance)
 
-| ID | Issue | Affected | Suggested resolution |
-|---|---|---|---|
-| I-1 | FR-136/Q-15 propose committing Runtime-Adapter output manifests to git; ADR-001 says git contains only console kinds; runtime neutrality requires the latter. | FR-136, Q-15, ADR-001, AC-NEUT-01 | Close Q-15 in favour of ADR-001. |
-| I-2 | No requirement says how a Runtime Agent learns the agent-visible address of its Connections (ADR-003 uses per-Connection gateway hostnames/paths). Without it agents cannot use Connections. | FR-070, FR-090, FR-091 | Add an FR (e.g., system-generated "Connections" section in the rendered prompt, like FR-112). Assumption A-3. |
-| I-3 | No requirement defines the agent capabilities (HTTP request tool, git/shell) needed for "API calls through Connections" and for clone instructions (MCP is not in MVP). | §1.5, FR-112 | Add an FR for the MVP tool set of Runtime Agents. Assumption A-2. |
-| I-4 | FR-072 says creating a Model can create a duplicate Runtime Agent name; a new Model has no associations, so only Worker saves can collide. | FR-072, UC-7 | Drop the Model-creation clause. |
-| I-5 | FR-112 appends clone instructions for every GitRepository, but `ro-api` gives no git access, so those instructions would fail. | FR-110, FR-112 | Clone instructions only for `ro-git`/`rw-branch`; API-usage instructions for `ro-api`. |
-| I-6 | No status code for "delete blocked by references" (FR-031); no runtime behaviour defined for GitOps repo or ArgoCD becoming unavailable after startup, and no timeout after which `Committed` turns into `Error`. A readiness failure at runtime (UC-1 3b) would take the whole UI down. | FR-031, FR-131, FR-134, UC-1 | Specify 409 for blocked deletes; mutations fail with 503 while reads continue; a sync timeout. AC-GITOPS-04/05 assume this. |
-| I-7 | UC-2 (5a) covers a secret/ESO failure before the commit, but not a commit failure after the value was written (orphan value). | UC-2, FR-131 | Require compensation (delete the value) or a write order that avoids orphans. |
-| I-8 | UC-10 returns 404 for an unknown Webhook ID but 401 for a bad signature on a known one, which lets anyone enumerate Webhook IDs (= Worker names). | UC-10, FR-096 | Accept consciously or return a uniform status. |
-| I-9 | No timing targets for Runtime Agent readiness, Credential rotation propagation or webhook config reload. | FR-044, FR-075, FR-100 | Add targets; tests use `T_ready`, `T_rotate`, `T_reload` (§2.4). |
-| I-10 | Several Connector targets cannot be expressed with static header injection plus path/method rules: AWS needs SigV4 signing and its query APIs put the action in a POST body; EKS tokens are short-lived (STS-presigned); SonarQube project scoping is a query parameter; Elasticsearch root multi-index endpoints bypass per-index paths; GHCR blob downloads redirect to another origin. | §4.11, FR-090, FR-092 | Per Connector, state the injection method and which restriction is enforced by egress rules vs by the credential's own scope. |
-| I-11 | NFR-043 is measured from the runtime's first event, which is not externally observable. | NFR-043 | Redefine as model-endpoint emission → browser, minus a baseline. |
-| I-12 | ADR-008: kagent ModelConfig has no Anthropic reasoning field, so FR-050's reasoning level cannot be applied on kagent. | FR-050, Q-19 | Product-owner decision; AC-MODEL-05 accepts a visible "not applied" status. |
-| I-13 | rw-branch restriction cannot be enforced at the egress layer (branch names are in the push body). | FR-113, Q-14 | Make provider-side branch rules part of the Git provider Connector set-up. |
-| I-14 | The webhook-secret Credential generated for a Connection is always adminEdit (UC-4), so a user-managed Connection (adminEdit unset) still cannot have its webhook secret rotated by users. | UC-4, UC-16 | Inherit flags from the Connection, or document. |
-| I-15 | ADR-007 renders prompts through kagent templating; user-supplied Prompt/inline text could be interpreted as template syntax. | ADR-007, FR-063 | Escape or include verbatim; guarded by AC-PROMPT-10. |
+| ID | Issue | Affected | Suggested resolution | Status |
+|---|---|---|---|---|
+| I-1 | FR-136/Q-15 propose committing Runtime-Adapter output manifests to git; ADR-001 says git contains only console kinds; runtime neutrality requires the latter. | FR-136, Q-15, ADR-001, AC-NEUT-01 | Close Q-15 in favour of ADR-001. | RESOLVED — FR-136/Q-15 closed in favour of ADR-001; AC-NEUT-01 unchanged. |
+| I-2 | No requirement says how a Runtime Agent learns the agent-visible address of its Connections (ADR-003 uses per-Connection gateway hostnames/paths). Without it agents cannot use Connections. | FR-070, FR-090, FR-091 | Add an FR (e.g., system-generated "Connections" section in the rendered prompt, like FR-112). Assumption A-3. | RESOLVED — FR-102 added to `02` (proposed, Q-23); `06` §5.2 defines the section. |
+| I-3 | No requirement defines the agent capabilities (HTTP request tool, git/shell) needed for "API calls through Connections" and for clone instructions (MCP is not in MVP). | §1.5, FR-112 | Add an FR for the MVP tool set of Runtime Agents. Assumption A-2. | RESOLVED in spec — FR-103 added (proposed, Q-24). Whether kagent provides the tools is OPEN as `06` GAP-27 / spike SP-21. |
+| I-4 | FR-072 says creating a Model can create a duplicate Runtime Agent name; a new Model has no associations, so only Worker saves can collide. | FR-072, UC-7 | Drop the Model-creation clause. | RESOLVED — FR-072 and DM-INV-05 reworded; AC-MODEL-03 unchanged. |
+| I-5 | FR-112 appends clone instructions for every GitRepository, but `ro-api` gives no git access, so those instructions would fail. | FR-110, FR-112 | Clone instructions only for `ro-git`/`rw-branch`; API-usage instructions for `ro-api`. | RESOLVED — FR-112 per access mode (proposed, Q-23); AC-GITREPO-03 extended. |
+| I-6 | No status code for "delete blocked by references" (FR-031); no runtime behaviour defined for GitOps repo or ArgoCD becoming unavailable after startup, and no timeout after which `Committed` turns into `Error`. A readiness failure at runtime (UC-1 3b) would take the whole UI down. | FR-031, FR-131, FR-134, UC-1 | Specify 409 for blocked deletes; mutations fail with 503 while reads continue; a sync timeout. AC-GITOPS-04/05 assume this. | RESOLVED — FR-031 409 (proposed); UC-1 3b runtime behaviour; sync timeout in `04` §6.1; §2.4 and AC-GITOPS-04/05 updated. |
+| I-7 | UC-2 (5a) covers a secret/ESO failure before the commit, but not a commit failure after the value was written (orphan value). | UC-2, FR-131 | Require compensation (delete the value) or a write order that avoids orphans. | RESOLVED — UC-2 5c compensation added (matches `04` mutation pipeline step 7). |
+| I-8 | UC-10 returns 404 for an unknown Webhook ID but 401 for a bad signature on a known one, which lets anyone enumerate Webhook IDs (= Worker names). | UC-10, FR-096 | Accept consciously or return a uniform status. | OPEN — product/security decision, Q-25 (current proposed default: 404 vs 401). |
+| I-9 | No timing targets for Runtime Agent readiness, Credential rotation propagation or webhook config reload. | FR-044, FR-075, FR-100 | Add targets; tests use `T_ready`, `T_rotate`, `T_reload` (§2.4). | OPEN — numbers are product targets (Q-20); tests keep the §2.4 defaults. |
+| I-10 | Several Connector targets cannot be expressed with static header injection plus path/method rules: AWS needs SigV4 signing and its query APIs put the action in a POST body; EKS tokens are short-lived (STS-presigned); SonarQube project scoping is a query parameter; Elasticsearch root multi-index endpoints bypass per-index paths; GHCR blob downloads redirect to another origin. | §4.11, FR-090, FR-092 | Per Connector, state the injection method and which restriction is enforced by egress rules vs by the credential's own scope. | OPEN — per-Connector enforcement split is a product decision (Q-22) plus spike SP-06 (`06` GAP-19). |
+| I-11 | NFR-043 is measured from the runtime's first event, which is not externally observable. | NFR-043 | Redefine as model-endpoint emission → browser, minus a baseline. | RESOLVED — NFR-043 redefined in `02` (proposed, Q-20). |
+| I-12 | ADR-008: kagent ModelConfig has no Anthropic reasoning field, so FR-050's reasoning level cannot be applied on kagent. | FR-050, Q-19 | Product-owner decision; AC-MODEL-05 accepts a visible "not applied" status. | OPEN — product decision Q-19; AC-MODEL-05 now names the expected "not applied" condition. |
+| I-13 | rw-branch restriction cannot be enforced at the egress layer (branch names are in the push body). | FR-113, Q-14 | Make provider-side branch rules part of the Git provider Connector set-up. | RESOLVED — FR-113 now states provider-side enforcement (proposed, Q-14). |
+| I-14 | The webhook-secret Credential generated for a Connection is always adminEdit (UC-4), so a user-managed Connection (adminEdit unset) still cannot have its webhook secret rotated by users. | UC-4, UC-16 | Inherit flags from the Connection, or document. | OPEN — product decision Q-26 (current proposed default: generated webhook secret is adminEdit). |
+| I-15 | ADR-007 renders prompts through kagent templating; user-supplied Prompt/inline text could be interpreted as template syntax. | ADR-007, FR-063 | Escape or include verbatim; guarded by AC-PROMPT-10. | RESOLVED — ADR-007 revised: user text only in ConfigMap values, included verbatim; AC-PROMPT-10 unchanged. |
 
 ---
 
@@ -2272,8 +2279,9 @@ release candidate (chart version and image digests recorded):
    (MVP-must function broken without workaround).
 10. **Traceability**: §7 shows no uncovered MVP UC/FR/NFR/UI other than those justified in §8.
 11. **Open questions**: every Q-n that an MVP-must AC depends on as a test parameter (§2.4) is
-    confirmed, or the AC/parameter has been updated to the product owner's answer; issues I-1, I-2,
-    I-3, I-6 and I-10 (§9) are resolved in the spec.
+    confirmed, or the AC/parameter has been updated to the product owner's answer; the open issues
+    of §9 (I-8, I-9, I-10, I-12, I-14) are decided by the product owner (`09-open-questions.md`),
+    and spikes SP-21 (agent tools, FR-103) and the blocking spikes of `07` §6 have passed.
 
 ---
 
@@ -2282,8 +2290,8 @@ release candidate (chart version and image digests recorded):
 | ID | Assumption |
 |---|---|
 | A-1 | Every UI action has a REST API equivalent and the API publishes an OpenAPI document (spec §3 notation; AC-NEUT-02). |
-| A-2 | Runtime Agents have an HTTP-request capability and a git capability that a model can drive by tool calls, so `stub-llm` can script egress and git probes (I-3). |
-| A-3 | The console publishes, per Worker, the agent-visible address of each attached Connection/GitRepository (I-2). |
+| A-2 | Runtime Agents have an HTTP-request capability and a git capability that a model can drive by tool calls, so `stub-llm` can script egress and git probes (FR-103, proposed; verified by spike SP-21 / `06` GAP-27). |
+| A-3 | The console publishes, per Worker, the agent-visible address of each attached Connection/GitRepository (FR-102, proposed). |
 | A-4 | The egress path can be configured to trust the test CA of `echo-origin`. |
 | A-5 | The test environment collects Runtime Agent stdout logs into Loki (kagent logs are not exported over OTLP, `research/kagent.md` §7). |
 | A-6 | The API returns the trace ID of each request (response header or body) (FR-085). |

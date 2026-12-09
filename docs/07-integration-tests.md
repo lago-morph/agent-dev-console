@@ -2,9 +2,9 @@
 
 Status: draft for review. Authoritative inputs: `00-inputs.md`. Terminology: `01-glossary.md`
 (used exactly). Requirement IDs (UC, FR, NFR, UI, Q): `02-spec.md`. ADRs: `03-architecture-decisions.md`.
-Components (C1…C16), Go interfaces (§4.2), REST endpoints (E1…E36), GAP/ASM/D-Q IDs:
+Components (C1…C16), Go interfaces (§4.2), REST endpoints (E1…E36), ASM/D-Q IDs:
 `04-detailed-design.md` (primary input). CRD schemas and invariants (DM-INV-nn): `05-data-model.md`.
-Runtime mapping, generated object names, runtime GAPs (written here as **06/GAP-n**) and
+Runtime mapping, generated object names, runtime GAPs (canonical **GAP-xx** list of 06 §10; 04 no longer numbers gaps) and
 verification items (**V-n**): `06-runtime-mapping.md` (still in progress; this plan follows the
 version of 2026-12-09 and must be re-baselined when 06 is final). System-level acceptance
 criteria (AC-…): `08-acceptance-criteria.md`. Secret providers are never named; the generic
@@ -185,7 +185,7 @@ Setup unless stated: T1, `git-http` remote with seeded fixture tree
 | IT-OS-13 | Cross-replica serialisability | T1 | stores A and B: A adds Model `stub-b` to Worker `w`; B (admin) deletes Model `stub-b` concurrently, repeated 100× with randomised timing | in every run exactly one outcome: (Worker references stub-b ∧ Model exists) or (Model deleted ∧ Worker save rejected 422/409); never a dangling reference in the final tree | §6.2; FR-031, FR-035 |
 | IT-OS-14 | Secret leak propagates | T1 | `Build` output contains a `KnownSecrets` value | `*SecretLeakError`; no push | Mutate; FR-132 |
 | IT-OS-15 | Mutate deadline | T1 | remote stalls receive-pack 20 s | `*TimeoutError` after 15 s; remote ref unchanged or (if the server completed later) the next `Snapshot` contains exactly one commit with the request's `Console-Trace-Id` | Mutate timeout |
-| IT-OS-16 | Lifecycle algorithm | T1 | table over fake ClusterReader + git ancestry fixtures (`test/fixtures/lifecycle/*.yaml`): rules 1–7 of 04 §6.1 incl. `OperationPhase=Running`, change-id mismatch, ArgoCD `Failed`, observedChangeId lag, `Ready=True`, partial Worker, non-retriable `Ready=False`, stale cache 61 s, absent-in-git with CR → `Deleting`, finalizer > 5 min → `Error/InUse`, unparsable manifest | each row yields the documented state/reason; Worker with zero Models yields `Synced` (never `Ready`, 05 §3.6) | Status; FR-134, FR-075 |
+| IT-OS-16 | Lifecycle algorithm | T1 | table over fake ClusterReader + git ancestry fixtures (`test/fixtures/lifecycle/*.yaml`): rules 1–8 of 04 §6.1 incl. `SyncTimeout`, `OperationPhase=Running`, change-id mismatch, ArgoCD `Failed`, observedChangeId lag, `Ready=True`, partial Worker, non-retriable `Ready=False`, stale cache 61 s, absent-in-git with CR → `Deleting`, finalizer > 5 min → `Error/InUse`, unparsable manifest | each row yields the documented state/reason; Worker with zero Models yields `Synced` (never `Ready`, 05 §3.6) | Status; FR-134, FR-075 |
 | IT-OS-17 | Status when cluster cache stale | T1 | fake ClusterReader `HasSynced=false` / last update > 60 s | per-object state `Unknown`, no error returned | Status errors |
 | IT-OS-18 | Watch ordering and resume | T1 | subscribe; 50 status changes on 5 objects; reconnect | per-object order preserved; initial `SYNC` marker after current state; duplicates possible but `(ref, resourceVersion)` unique after client dedupe; ctx cancel closes the channel within 100 ms | Watch |
 | IT-OS-19 | Out-of-band invalid manifest | T1 | foreign commit writes unparsable `console/prompts/bad.yaml` | `bad` exposed with `Error/InvalidManifest`; all other objects readable; mutations on other objects succeed | 04 C4 failure modes; AC-GITOPS-07 |
@@ -198,10 +198,10 @@ Setup unless stated: T1, `git-http` remote with seeded fixture tree
 | IT-GOW-01 | Head with invalid credentials | T1 | `git-http` returns 401/403 | `*UnavailableError{git}`; metric `adc_gitops_commits_total{outcome="unavailable"}` unchanged (Head is not a commit) | Head |
 | IT-GOW-02 | Stale base SHA | T1 | `Commit{Parent: H0}` after remote moved to H1 | `*ConflictError`; remote head H1 | Commit Pre; §6.2 |
 | IT-GOW-03 | Concurrent commits from the same parent | T1 | two writers (separate clones) `Commit{Parent: H0}` released simultaneously by a barrier, 200 iterations | exactly one succeeds per iteration; loser `*ConflictError`; no merge commits ever created | Commit concurrency |
-| IT-GOW-04 | Paths outside `console/` | T1 | `Writes["argocd/app.yaml"]`, `Deletes["../x"]` | rejected before any network I/O (error type: see §8 I-17; tests assert `*ValidationError`) | Commit Pre |
-| IT-GOW-05 | Canonical serialisation | T1 | commit the same object built from differently ordered maps; commit an object carrying `status`, `managedFields`, `uid`, `resourceVersion` | byte-identical files; forbidden fields stripped; key order per the canonical rule (§8 I-9) | Commit Pre; 05 §8.1 |
+| IT-GOW-04 | Paths outside `console/` | T1 | `Writes["argocd/app.yaml"]`, `Deletes["../x"]` | rejected before any network I/O (`*ValidationError`, 04 §4.1) | Commit Pre |
+| IT-GOW-05 | Canonical serialisation | T1 | commit the same object built from differently ordered maps; commit an object carrying `status`, `managedFields`, `uid`, `resourceVersion` | byte-identical files; forbidden fields stripped; key order = Go struct order (05 §8.1) | Commit Pre; 05 §8.1 |
 | IT-GOW-06 | Commit message and identity | T1 | commit with actor `sub-bob` role user, verb update, change-id U, trace id T | subject `update <kind>/<name> by sub-bob`; trailers `Console-Actor: sub-bob`, `Console-Role: user`, `Console-Change-Id: U`, `Console-Action: update`, `Console-Trace-Id: T`; author = committer = `gitops.commitAuthor`; no user e-mail anywhere in the commit object; every written manifest has annotation `console.adc.dev/change-id: U` | Commit Post; FR-004, FR-131 |
-| IT-GOW-07 | Secret scan encodings | T1 | `KnownSecrets=[CANARY-x-…]` and a written file containing it raw / base64 / base64url / split across YAML folded lines / hex / URL-encoded | raw, base64, base64url → `*SecretLeakError{Files}`; folded-line case → blocked (scan runs on parsed scalar values as well as bytes); hex / URL-encoded → **pending decision §8 I-20** (test exists, expected value parameterised); no push in any blocked case; `adc_secret_scan_blocks_total` +1 | Commit errors; FR-132 |
+| IT-GOW-07 | Secret scan encodings | T1 | `KnownSecrets=[CANARY-x-…]` and a written file containing it raw / base64 / base64url / split across YAML folded lines / hex / URL-encoded | raw, base64, base64url → `*SecretLeakError{Files}`; folded-line case → blocked (scan runs on parsed scalar values as well as bytes); hex / URL-encoded → `*SecretLeakError{Files}` (04 §4.2.4); no push in any blocked case; `adc_secret_scan_blocks_total` +1 | Commit errors; FR-132 |
 | IT-GOW-08 | Ambiguous push, server accepted | T1 | `git-http` applies receive-pack then resets the connection | retry fetches; finds commit with identical tree + `Console-Trace-Id`; returns its SHA; remote has exactly one such commit | Commit idempotency |
 | IT-GOW-09 | Ambiguous push, server rejected | T1 | connection reset before ref update | retry pushes once; exactly one commit | Commit idempotency |
 | IT-GOW-10 | ReadTree | T1 | unknown SHA; known SHA with non-console files in the repo | `*NotFoundError`; map contains only `console/**` manifests | ReadTree |
@@ -233,7 +233,7 @@ canary scanner at the end (IT-SW-15).
 | IT-SW-04 | Put postconditions | T2 | Put `CANARY-echo-a-token-…`, expectedVersion 0 | Secret `adc-secrets/adc-cred-echo-a-token` with key `value`; label `console.adc.dev/credential=echo-a-token`; annotation `console.adc.dev/value-version: "1"`; no value in labels/annotations/events; `ValueMeta{ValueVersion:1, UpdatedBy:sub-alice, StoreSynced:true}` | Put Post; FR-041 |
 | IT-SW-05 | basic-auth layout | T2 | Put `basicAuth{username,password}` | keys `username`, `password` | Put Post; 05 §3.1 |
 | IT-SW-06 | Remote store via PushSecret | T2 | Helm `secrets.pushToRemote=true`; Put; then test sets PushSecret `Ready=True` after 5 s | PushSecret applied (selector → canonical Secret, `remoteKey` from Credential, `deletionPolicy: Delete`); `StoreSynced=false` until Ready, then true; with no Ready in 30 s → API returns 202 `Syncing` (IT-API-14) | Put Post; ADR-005 |
-| IT-SW-07 | Idempotent replay | T2 | identical `Put(cred, 1, v)` twice sequentially | second call returns the same `ValueMeta` (version not incremented) — or `*ConflictError` if a third writer moved the version in between (§8 I-19) | Put idempotency |
+| IT-SW-07 | Idempotent replay | T2 | identical `Put(cred, 1, v)` twice sequentially | second call returns the same `ValueMeta` (version not incremented) — or `*ConflictError` if a third writer moved the version in between (04 §4.2.6) | Put idempotency |
 | IT-SW-08 | Concurrent rotate | T2 (`-race`) | 10 goroutines `Put(cred, 3, v_i)` | exactly one success (version 4); nine `*ConflictError`; Secret value equals the winner's | Put concurrency |
 | IT-SW-09 | Generate | T2 | `generation{bytes:32, encoding:hex}` and `{bytes:48, encoding:base64url}`; 1 000 calls | lengths 64 / 64 chars; decoded entropy length correct; no duplicates; `crypto/rand` used (build tag check) | Generate Post; FR-043 |
 | IT-SW-10 | Generate with overlap | T2 | rotate with `keepPrevious=24h`, then with 0 | first: properties `previous` = old value, `previousUntil` = now+24h, `HasPrevious=true`; second: no `previous` | Generate Post; Q-13 |
@@ -262,17 +262,17 @@ inputs; golden comparison per §3.4 conventions.
 
 | ID | Purpose | Tier | Setup / steps | Expected | Traces-to |
 |---|---|---|---|---|---|
-| IT-RA-01 | Capabilities constant and consumed | T1 | call twice; API validation of a Worker with `MaxDistinctPromptRefs+1` distinct Prompts | identical values; API 422 with the capability message (value per §8 I-4) | Capabilities; DM-INV-21 |
+| IT-RA-01 | Capabilities constant and consumed | T1 | call twice; API validation of a Worker with `MaxDistinctPromptRefs+1` distinct Prompts | identical values; API 422 with the capability message (`MaxDistinctPromptRefs` = 18) | Capabilities; DM-INV-21 |
 | IT-RA-02 | ApplyCredential per consuming namespace | T2 | Credential referenced by Model (runtime ns), Connection binding (egress ns), webhook (system ns); then remove the Model reference | ExternalSecrets `adc-cred-<cred>` in exactly the consuming namespaces; after removal the runtime-namespace copy is deleted | ApplyCredential Post |
 | IT-RA-03 | Apply idempotency (all Apply*) | T2 | call each Apply method twice with identical input | second call performs zero writes (API-server audit/`resourceVersion` unchanged) and returns equal `RuntimeStatus` | Apply* idempotency (SSA) |
 | IT-RA-04 | RefreshCredential precondition | T2 | `valueVersion` ≤ `observedValueVersion`; then `valueVersion` = observed+1 | no write; then every ExternalSecret of the Credential annotated `force-sync: "<valueVersion>"` | RefreshCredential; ASM-05 |
-| IT-RA-05 | ApplyModel | T2 | golden cases G-MODEL-* (§4) | ModelConfig matches golden; `reasoningLevel≠none` → warning (name per §8 I-15); provider not mappable → `*UnsupportedError` | ApplyModel |
-| IT-RA-06 | ApplyPrompt | T2 | G-PROMPT-* | ConfigMap matches golden (label `kagent.dev/prompt-library: "true"`, key per §8 I-3, trailing newline trimmed) | ApplyPrompt |
-| IT-RA-07 | ApplyConnection | T2 | G-CONN-*; binding `in: query` | goldens; query binding → `*UnsupportedError` (or condition `NotSupported`, 06/GAP-13) | ApplyConnection |
+| IT-RA-05 | ApplyModel | T2 | golden cases G-MODEL-* (§4) | ModelConfig matches golden; `reasoningLevel≠none` → condition `SettingsApplied=False, ReasoningNotSupported`; provider not mappable → `*UnsupportedError` | ApplyModel |
+| IT-RA-06 | ApplyPrompt | T2 | G-PROMPT-* | ConfigMap matches golden (label `kagent.dev/prompt-library: "true"`, key `prompt`, trailing newline trimmed) | ApplyPrompt |
+| IT-RA-07 | ApplyConnection | T2 | G-CONN-*; binding `in: query` | goldens; query binding → `*UnsupportedError` (or condition `NotSupported`, GAP-13) | ApplyConnection |
 | IT-RA-08 | ApplyConnection with unresolved Credential | T2 | call with a binding whose ExternalSecret is not Ready | retriable error; no partial route without credential policy (all-or-nothing per rule: HTTPRoute rule absent or its credential policy present) | ApplyConnection Pre |
 | IT-RA-09 | ApplyWorker fan-out and pruning | T2 | Worker with Models [stub-a, stub-b] → remove stub-b in the next call | first: objects per Runtime Agent per golden; second: all `at-alpha-stub-b` objects and its gateway key entries deleted **in the same call**; `PerAgent` has only stub-a | ApplyWorker Post; FR-074 |
 | IT-RA-10 | ApplyWorker capability precondition | T2 | distinct Prompts > capability; invalid name | `*UnsupportedError`; nothing applied | ApplyWorker Pre |
-| IT-RA-11 | Harness change recreates Agent | T2 | kagent Agent CRD with its `harnessRef` immutability CEL installed; change Worker `harnessProfile` | adapter deletes then creates the Agent (UID changes; watch shows DELETED before ADDED); an in-place update is never attempted (API-server audit) | ApplyWorker concurrency note; 06/GAP-5 |
+| IT-RA-11 | Harness change recreates Agent | T2 | kagent Agent CRD with its `harnessRef` immutability CEL installed; change Worker `harnessProfile` | adapter deletes then creates the Agent (UID changes; watch shows DELETED before ADDED); an in-place update is never attempted (API-server audit) | ApplyWorker concurrency note; GAP-05 |
 | IT-RA-12 | Delete progress | T2 | runtime object with a test finalizer; `Delete(ref)` repeatedly; remove finalizer | `done=false` until gone, then `true`; repeated calls safe | Delete |
 | IT-RA-13 | RuntimeRef | T0 | names | endpoint `<a2aBase>/agents/<runtime-ns>/<agent>`; pure | RuntimeRef |
 | IT-RA-14 | SetupWatches re-enqueue | T2 | edit a generated HTTPRoute and delete a generated Agent | owner console object re-enqueued; objects restored by next reconcile (SSA force) | SetupWatches; §6.3 |
@@ -285,7 +285,7 @@ Setup: T1 with `fake-a2a`; IT-RC-15 at T3 against real kagent.
 
 | ID | Purpose | Tier | Setup / steps | Expected | Traces-to |
 |---|---|---|---|---|---|
-| IT-RC-01 | Message size precondition | T1 | message 1 MiB + 1 B | rejected before network I/O (assert `*ValidationError`, §8 I-17) | Invoke Pre |
+| IT-RC-01 | Message size precondition | T1 | message 1 MiB + 1 B | rejected before network I/O (`*ValidationError`, 04 §4.1) | Invoke Pre |
 | IT-RC-02 | Invoke request shape | T1 | Invoke as `sub-bob` | `POST <endpoint>` JSON-RPC `SendMessage`; headers `A2A-Version: 1.0`, `traceparent` (child of caller span), `baggage` with `adc.*` keys only, `Authorization: Bearer <JWT>` with `iss`=console issuer, `sub=sub-bob`, `exp` ≤ now+5 min, signed with invocation key | Invoke; §3.10; ADR-006 (I-01) |
 | IT-RC-03 | insecure mode | T1 | `authMode: insecure` | `X-User-Id: sub-bob`, no Bearer | Invoke; §3.10 |
 | IT-RC-04 | Invoke terminal result | T1 | fake completes with artifacts and usage metadata | `TaskResult{State: completed, Output, Usage?}`; spans carry `a2a.task.id`, `gen_ai.conversation.id` | Invoke Post |
@@ -293,7 +293,7 @@ Setup: T1 with `fake-a2a`; IT-RC-15 at T3 against real kagent.
 | IT-RC-06 | JSON-RPC error sanitised | T1 | fake returns error message 2 KiB containing `Bearer abc…` and a canary | `*RuntimeRejectedError`; message ≤ 512 chars, secret regex scrubbed, no canary | Invoke errors; §4.3.3 hygiene |
 | IT-RC-07 | Session busy | T1 | two concurrent Invoke with the same `ContextID` (fake enforces one execution per session) | second `*RuntimeRejectedError{Code: busy}` → API 409 `sessionBusy` | Invoke concurrency |
 | IT-RC-08 | Timeout cancels | T1 | fake delays 10 s, ctx deadline 1 s | `*TimeoutError`; `CancelTask` received by fake within 1 s after timeout | Invoke timeout |
-| IT-RC-09 | Stream ordering and closure | T1 | fake streams 20 events incl. unknown event kind | channel yields `Seq` 1…20 in order; unknown kind mapped to `status`; channel closed after `final` | Stream Post; GAP-09 |
+| IT-RC-09 | Stream ordering and closure | T1 | fake streams 20 events incl. unknown event kind | channel yields `Seq` 1…20 in order; unknown kind mapped to `status`; channel closed after `final` | Stream Post; GAP-16 |
 | IT-RC-10 | Stream stall and idle | T1 | first event after 3 s (override 2 s); idle gap 6 s (override 5 s) | `ErrStreamStalled` surfaced as `error` event, channel closed; no goroutine leak (goleak) | Stream timeouts |
 | IT-RC-11 | Stream ctx cancel | T1 | cancel ctx mid-stream | HTTP stream closed; **no** `CancelTask` sent | Stream concurrency; UC-9 3c |
 | IT-RC-12 | Submit | T1 | Submit with push target | request has `configuration.returnImmediately: true`, `taskPushNotificationConfig.url` = push URL (+ token when supported); returns `TaskRefs`; state submitted | Submit |
@@ -344,14 +344,14 @@ fake lifecycle status.
 
 | ID | Purpose | Tier | Setup / steps | Expected | Traces-to |
 |---|---|---|---|---|---|
-| IT-INV-01 | Not-ready precondition | T1 | Runtime Agent state `Pending` / `Error` | error `runtimeAgentNotReady` → HTTP 409 (§8 I-7) with status reason; no A2A call | Sync/Stream/Submit Pre; UC-9 1a |
+| IT-INV-01 | Not-ready precondition | T1 | Runtime Agent state `Pending` / `Error` | error `runtimeAgentNotReady` → `*NotReadyError` → HTTP 409 with status reason; no A2A call | Sync/Stream/Submit Pre; UC-9 1a |
 | IT-INV-02 | Unknown target | T1 | unknown Worker; Model not in Worker | `*NotFoundError` | Pre |
 | IT-INV-03 | Sync postconditions | T1 | sync invoke | `Invocation{State: Succeeded, TraceID, ID=inv_…}`; ID decodes to (ra, task, ctx, owner); audit `invoke` start + terminal; metrics `adc_invocations_total{outcome=success}` | Sync Post; FR-085 |
-| IT-INV-04 | Concurrency limit | T1 | `maxConcurrentInvocations: 1`; two sync; two async with `queueLimit` 1 | second sync `*TooManyError` + `Retry-After`; async behaviour parameterised (queue vs 429, §8 I-8) | FR-086, D-Q-06 |
+| IT-INV-04 | Concurrency limit | T1 | `maxConcurrentInvocations: 1`; two sync; two async with `queueLimit` 1 | second sync `*TooManyError` + `Retry-After`; second async queued (FR-086 proposed default; parameter flips to 429 if Q-10 is answered otherwise), third async → 429 | FR-086, D-Q-06 |
 | IT-INV-05 | ID integrity and visibility | T1 | tamper one byte of ID; `carol` gets `bob`'s console invocation; admin gets it; anyone gets a webhook-triggered one | 404; 404; 200; 200 | Get; D-Q-07 |
 | IT-INV-06 | HandlePush authentication | T1 | bad token; expired token (+25 h); valid token with bad Ed25519 JWT when JWKS configured; valid | 401; 401; 401; 204 and cache updated | HandlePush; T-11 |
 | IT-INV-07 | Push payload not trusted | T1 | push body claims `completed` with forged output; `GetTask` returns `failed` | Invocation state `Failed` from `GetTask` | HandlePush |
-| IT-INV-08 | Polling fallback | T1 | push disabled | `GetTask` polls at 2 s, backing off to 30 s (fake clock); terminal state reached | Submit; GAP-04 |
+| IT-INV-08 | Polling fallback | T1 | push disabled | `GetTask` polls at 2 s, backing off to 30 s (fake clock); terminal state reached | Submit; GAP-11 |
 | IT-INV-09 | Cancel | T1 | owner cancels running; non-owner; terminal | 202 + `CancelTask`; 404; 409 terminal | Cancel |
 | IT-INV-10 | Stream relay cancel semantics | T1 | client disconnect; explicit cancel | no `CancelTask`; `CancelTask` | Stream; UC-9 3c |
 | IT-INV-11 | Sync timeout | T1 | fake delays beyond override 5 s | 504 `invocationTimeout` problem with `instance` = invocation ID; `CancelTask` best effort | Sync; FR-081 |
@@ -411,9 +411,9 @@ matrix row produces no scenario (NFR-007, AC-PERM-29/AC-NFR-13 rely on this at s
 
 | ID | Purpose | Tier | Setup / steps | Expected | Traces-to |
 |---|---|---|---|---|---|
-| IT-API-01 | Typed error → problem mapping | T1 | handler test injecting each typed error of 04 §4.1 | HTTP status and `code` exactly per table (incl. `*ConflictError` → 412 for If-Match and 409 for retries exhausted, `*RuntimeRejectedError{busy}` → 409 `sessionBusy`); body valid `application/problem+json`; `detail` sanitised | 04 §4.1, §4.3.3 |
-| IT-API-02 | Strict decoding | T1 | unknown field; `flags` and `spec.permissions` both present and different | 422; conflicting flags → 422 (§8 I-14) | 04 §4.3.1 |
-| IT-API-03 | Preconditions | T1 | PUT without `If-Match`; with stale ETag | 428 `preconditionRequired`; stale → 412 `preconditionFailed` with `currentVersion` (status parameterised, §8 I-6) | FR-034, Q-16 |
+| IT-API-01 | Typed error → problem mapping | T1 | handler test injecting each typed error of 04 §4.1 | HTTP status and `code` exactly per table (incl. `*ConflictError` → 409 `conflict` for a stale If-Match and for retries exhausted, `*NotReadyError` → 409 `runtimeAgentNotReady`, `*CSRFError` → 403 `csrf`, `*AuditWriteError` → 500, `*RuntimeRejectedError{busy}` → 409 `sessionBusy`); body valid `application/problem+json`; `detail` sanitised | 04 §4.1, §4.3.3 |
+| IT-API-02 | Strict decoding | T1 | unknown field; `flags` and `spec.permissions` both present and different | 422; conflicting flags → 422 (04 §4.3.1) | 04 §4.3.1 |
+| IT-API-03 | Preconditions | T1 | PUT without `If-Match`; with stale ETag | 428 `preconditionRequired`; stale → 409 `conflict` with `currentVersion` (FR-034) | FR-034, Q-16 |
 | IT-API-04 | Name immutability | T1 | PUT with body name ≠ path name | 422 | FR-032 |
 | IT-API-05 | Idempotency-Key | T1 | create twice with same key/principal; same key other principal; replay after 11 min (fake clock) | one commit, replay header `Idempotent-Replayed: true`; other principal not replayed (409 `alreadyExists`); after expiry 409 | 04 §4.3.1 |
 | IT-API-06 | Read-your-writes header | T1 | two API replicas; mutate on A, read on B with `X-ADC-Min-Commit` | B returns the new version; without header B may be stale; if not reached in 2 s → 504 | §6.1 |
@@ -446,7 +446,7 @@ Harness: T1 (`git-http`) for content assertions; T3 (Gitea + ArgoCD) where marke
 | IT-GIT-07 | No secret material — full-history scan | T1 + T3 | run all IT-API, IT-PM, IT-ESO flows with canaries | canary scan of every blob in every commit and every commit message (raw, base64, base64url, hex, URL-encoded): zero matches | FR-041, FR-132; NFR-001 |
 | IT-GIT-08 | Secret scan blocks commit | T1 | test-only hook places the just-generated webhook secret into the Connection `description` | 500 `secretLeakBlocked`; no commit; compensation deletes the generated value; alert metric +1 | FR-132; 04 §8.5 `ADCSecretScanBlocked` |
 | IT-GIT-09 | Out-of-band commit, other object | T1 | foreign commit to `prompts/x.yaml`; API updates `workers/w` with fresh ETag | success after non-ff retry; history linear; foreign change preserved | §6.2; AC-GITOPS-06 (component cause) |
-| IT-GIT-10 | Out-of-band commit, same object | T1 | foreign commit to `workers/w.yaml`; API update with old ETag | 412/409 per §8 I-6; foreign change preserved | FR-034 |
+| IT-GIT-10 | Out-of-band commit, same object | T1 | foreign commit to `workers/w.yaml`; API update with old ETag | 409 `conflict`; foreign change preserved | FR-034 |
 | IT-GIT-11 | Bootstrap empty repository | T1 | empty `gitops.path` | one commit `init console repository by <subject>` with `README.md` and `.gitkeep` per kind directory; second start makes no commit | UC-1 step 3; 05 §8.2 |
 | IT-GIT-12 | Push hook | T1 | `POST /hooks/gitops` valid HMAC; invalid HMAC | 204 + immediate fetch (snapshot advanced); 401 and no fetch | E33; FR-135 |
 | IT-GIT-13 | Shallow clone ancestry | T1 | 60 commits after the object's last change; ArgoCD revision is a descendant beyond depth 50 | lifecycle computation deepens/fetches as needed or treats revision as descendant via ArgoCD per-resource status; never reports `Committed` for an already-synced object | §6.1 rule 3; 04 C4 owned data |
@@ -469,7 +469,7 @@ provider store; ESO `refreshInterval` for fixtures `30s`).
 | IT-ESO-07 | basic encoding via ESO template | T3 | GitRepository with token Credential (`basicUsername: x-access-token`) and a basic-auth Credential | materialised keys `basic.x-access-token` = b64(`x-access-token:value`) and `basic` = b64(`user:password`) | 06 §3.1; DM-INV-14 |
 | IT-ESO-08 | Delete Credential | T3 | delete unreferenced console-managed Credential | after sync: canonical Secret, PushSecret, consumer ExternalSecrets/Secrets gone; remote entry deleted (ASM-04) | FR-045; DM-INV-24 |
 | IT-ESO-09 | Orphan sweep | T2 | canonical Secret without Credential older than grace (fake clock, grace 10 min) | deleted; younger orphan kept | §6.3 |
-| IT-ESO-10 | Least privilege | T2 | SubjectAccessReview for `adc-console`, `adc-controller`, `adc-webhook-receiver` SAs against Helm-rendered RBAC | `adc-console`: Secrets only in `adc-secrets`; receiver: only label-selected Secrets in `adc-system` (list with other label denied by RBAC + selector); controller: as §7.5 (see §8 I-30/I-31 for gaps) | NFR-006; §7.5 |
+| IT-ESO-10 | Least privilege | T2 | SubjectAccessReview for `adc-console`, `adc-controller`, `adc-webhook-receiver` SAs against Helm-rendered RBAC | `adc-console`: Secrets only in `adc-secrets`; receiver: only label-selected Secrets in `adc-system` (list with other label denied by RBAC + selector); controller: as 04 §7.5 (incl. gateway-token Secrets in `adc-secrets` and adapter-labelled ExternalSecrets in `adc-system`) | NFR-006; §7.5 |
 
 ### 3.4 Runtime Adapter ↔ kagent / agentgateway / ESO CRDs (golden) — IT-RAG
 
@@ -486,18 +486,18 @@ a T3 cluster in IT-RAG-27/28 so goldens cannot encode objects the real controlle
 | ID | Purpose | Tier | Setup / steps | Expected | Traces-to |
 |---|---|---|---|---|---|
 | IT-RAG-01 | Model basic | T2 | G-MODEL-BASIC | `ModelConfig adc-model-stub-a` (provider Anthropic, `model`, `anthropic.baseUrl`, `anthropic.maxTokens`, `apiKeySecret: adc-cred-stub-inference`, key `value`, `stream: true`) + ExternalSecret in `adc-runtime` | ApplyModel; 06 §3.2 |
-| IT-RAG-02 | Reasoning not applied | T2 | G-MODEL-REASONING (`reasoningLevel: high`) | no reasoning field in ModelConfig; Model status warning/condition (name per §8 I-15) | ADR-008; 06/GAP-1; AC-MODEL-05 (cause) |
-| IT-RAG-03 | Claude-family harness variant | T2 | G-MODEL-CLAUDE-HARNESS (Worker profile `claude`) | extra `adc-model-<m>-claude` with only provider/model/apiKeySecret/baseUrl; `unappliedSettings` lists maxTokens | 06 §3.2, 06/GAP-2 |
+| IT-RAG-02 | Reasoning not applied | T2 | G-MODEL-REASONING (`reasoningLevel: high`) | no reasoning field in ModelConfig; Model condition `SettingsApplied=False`, reason `ReasoningNotSupported`, `unappliedSettings` lists `spec.reasoningLevel` | ADR-008; GAP-01; AC-MODEL-05 (cause) |
+| IT-RAG-03 | Claude-family harness variant | T2 | G-MODEL-CLAUDE-HARNESS (Worker profile `claude`) | extra `adc-model-<m>-claude` with only provider/model/apiKeySecret/baseUrl; `unappliedSettings` lists maxTokens | 06 §3.2, GAP-02 |
 | IT-RAG-04 | Prompt library ConfigMap | T2 | G-PROMPT (text incl. `p-template-literal`) | `adc-prompt-<p>` labelled `kagent.dev/prompt-library: "true"`, text verbatim (trailing newlines trimmed); generated only when referenced by a Worker with ≥ 1 Runtime Agent | 06 §3.3; ADR-007 |
 | IT-RAG-05 | Chain mapping | T2 | G-WORKER-CHAIN: `[p-base, inline "INLINE-1", p-style, p-base]` | `dataSources` = distinct Prompts in first-use order + `adc-worker-<w>`; `systemPrompt` = include lines only (regex check), blank-line separated, `p-base` included twice; inline text only in `adc-worker-<w>` key `inline-2` | 06 §5.1; FR-062/063 |
 | IT-RAG-06 | Fan-out two Models | T2 | G-WORKER-FANOUT | per Runtime Agent: Agent, AgentTemplate, EgressPolicy `<a>-egress`, ExternalSecret `<a>-gw-token`; key `<a>` in `adc-gwkeys-<c>` for each attached Connection | FR-071; 06 §1.2, §2.4 |
-| IT-RAG-07 | No outbound Connections | T2 | G-WORKER-NO-EGRESS | no EgressPolicy and no `egressPolicyRefs` (06 §3.6) — see §8 I-5 | 06 §3.6; 06/GAP-17 |
+| IT-RAG-07 | No outbound Connections | T2 | G-WORKER-NO-EGRESS | no EgressPolicy and no `egressPolicyRefs` (06 §3.6) | 06 §3.6; GAP-17 |
 | IT-RAG-08 | Zero Models | T2 | G-WORKER-ZERO-MODELS | no runtime objects; Worker condition `RuntimeAgentsReady=False, NoModels`; phase `Synced` | FR-073; 05 §3.6 |
 | IT-RAG-09 | Single-origin Connection | T2 | G-CONN-ECHO-A-ITEMS | `AgentgatewayBackend echo-a-items-main` (static host/port 443, TLS + caBundle); `HTTPRoute echo-a-items-main` (one `matches[]` per method, `PathPrefix /c/echo-a-items/main/items`, `URLRewrite` hostname + `ReplacePrefixMatch`, `RequestHeaderModifier remove X-ADC-Gateway-Token`); access policy `…-access` with `apiKeyAuthentication`; credential policy per rule with `sectionName` | 06 §3.4; FR-090/092/094 |
 | IT-RAG-10 | Multi-origin Connection | T2 | G-CONN-OBSERVABILITY (Loki/Tempo/Thanos/Alertmanager) | one Backend/HTTPRoute/access policy per origin; distinct path prefixes | Q-22; 06 §2.3 |
 | IT-RAG-11 | Same origin, different Credentials | T2 | G-CONN-SAME-ORIGIN (`echo-a-items`, `echo-a-admin`) | separate routes/policies; each credential policy references its own `adc-cred-*` | inputs §1; FR-093 |
 | IT-RAG-12 | GitRepository rw-branch | T2 | G-GITREPO-RW | effective rules for `git` origin (info-refs, upload-pack, receive-pack) and `api` origin; git rules `Basic` (`basic.x-access-token`); `adc-worker-<w>` keys `git.<c>.<m>` per Runtime Agent with branch prefix `kagent/<w>/<m>/` | FR-110…FR-113; 06 §3.5, §5.2 |
-| IT-RAG-13 | GitRepository ro-api | T2 | G-GITREPO-RO-API | API rules only; generated section contains API-usage instructions and **no** clone commands (pending §8 I-27) | FR-112; 08 I-5 |
+| IT-RAG-13 | GitRepository ro-api | T2 | G-GITREPO-RO-API | API rules only; no `git.<c>` key; the `connections` section lists the API endpoints; **no** clone commands (FR-112 updated, 06 §3.5) | FR-112; 08 I-5 |
 | IT-RAG-14 | Inbound-only Connection | T2 | G-CONN-WEBHOOK | ExternalSecret `adc-cred-<secret>` in `adc-system` with `value` + `previous`; no agentgateway objects | 06 §3.4, §9.3 |
 | IT-RAG-15 | Worked example parity | T2 | G-WORKED-EXAMPLE (06 §9 inputs) | object set and counts equal 06 §9.4 (adc-runtime: 2 Agents, 2 AgentTemplates, 2 EgressPolicies, 2 ModelConfigs, 3 ConfigMaps, 3 ExternalSecrets; adc-egress: 3 Backends, 3 HTTPRoutes, 9 Policies, 4 ExternalSecrets; adc-system: 1 ExternalSecret) | 06 §9 |
 | IT-RAG-16 | Status back-mapping table | T2 | write fixture statuses `test/fixtures/runtime-status/*.yaml` onto generated objects: Agent `Accepted=False`, `ResolvedRefs=False`, `EgressPoliciesApplied=False` (each kagent reason), `Compatible=False`, `Ready` True/False, revision lag, warnings, `observedGeneration` lag; ModelConfig conditions and `secretHash`; HTTPRoute parent conditions; ExternalSecret `Ready=False` | console conditions/reasons and `runtimeAgents[]` exactly per 06 §8; messages sanitised (no Secret data) | 06 §8; FR-075, FR-134 |
@@ -505,7 +505,7 @@ a T3 cluster in IT-RAG-27/28 so goldens cannot encode objects the real controlle
 | IT-RAG-18 | GC on delete | T2 | delete Worker CR (finalizer `console.adc.dev/runtime-cleanup`) | all objects with `owner-kind=Worker, owner-name=<w>` in `adc-runtime`/`adc-egress` deleted, gateway-key entries removed, then finalizer removed; same for Model, Prompt, Connection, Credential owners | FR-076; 06 §1.4 |
 | IT-RAG-19 | GC on Model removal | T2 | remove one Model from Worker | only that agent's Agent, AgentTemplate, EgressPolicy, token ExternalSecret and `adc-gwkeys-*` key removed | FR-074; 06 §1.4 step 2 |
 | IT-RAG-20 | Orphan sweep | T2 | create labelled object with non-existent owner; controller restart between steps | deleted after grace (10 min, fake clock) | §6.3; 06 §1.4 step 3 |
-| IT-RAG-21 | Harness immutability → recreate | T2 | change `harnessProfile` with API confirmation | Agent deleted then recreated with same name, new UID; AgentTemplate updated in place; other agents untouched | 06/GAP-5; DM-INV-27; ADR-008 |
+| IT-RAG-21 | Harness immutability → recreate | T2 | change `harnessProfile` with API confirmation | Agent deleted then recreated with same name, new UID; AgentTemplate updated in place; other agents untouched | GAP-05; DM-INV-27; ADR-008 |
 | IT-RAG-22 | Drift repair | T2 | edit generated HTTPRoute path; delete ConfigMap `adc-worker-<w>`; add a foreign label | restored by next reconcile (≤ resync); foreign labels on generated objects left alone unless in the adapter's field set | §6.3 |
 | IT-RAG-23 | No-op reconcile | T2 | reconcile unchanged world 10× | zero writes; `runtimeSpecHash` unchanged; flag-only console change causes no runtime write | 05 §2.2 point 3, §2.4 |
 | IT-RAG-24 | Ownership metadata | T2 | all goldens | every generated object has the 06 §1.3 labels/annotations; none has ArgoCD tracking labels | 06 §1.3 |
@@ -543,8 +543,8 @@ user `breakglass` (group `adc:break-glass`).
 | IT-ADM-05 | Name and length (CEL) | T2 | Worker 40/41 chars; Model 22/23; Prompt 63/64; uppercase; trailing dash | boundary accept/reject per FR-030 | FR-030; DM-INV-01/02 |
 | IT-ADM-06 | Intra-object invariants (CEL) | T2 | Credential `type` change; `webhook-shared-secret` with `mode: external`; chain item with both/neither; duplicate `modelRefs`; `inbound.targetModel` not in `modelRefs`; Connection without egress and inbound; Prefix path ending in `/`; binding `encoding: basic` with `in: query`; description 1 025 chars; Prompt text 64 KiB + 1 | rejected each with the CEL message of 05 | DM-INV-14/17/19/20/28/29; UC-4 2b |
 | IT-ADM-07 | No inline secret value | T2 | Credential manifest with `spec.value: CANARY…` applied with server-side field validation `Strict` and with ArgoCD's apply mode | rejected (strict) or pruned (never stored: GET shows no field, etcd dump has no canary) | FR-041; T-03 |
-| IT-ADM-08 | Runtime Agent name collision webhook | T2 | existing Worker `a-b` with Model `c`; apply Worker `a` with Model `b-c`; then apply Model creation that would collide (05 DM-INV-05) | Worker denied; Model case per §8 I-28 (08 I-4: cannot collide on create) | FR-072; DM-INV-05 |
-| IT-ADM-09 | Helm-default Webhook ID uniqueness at admission | T2 | second Worker selecting a `helm-default` Connection for inbound | expected outcome parameterised: denied (04 C8) or accepted with `Valid=False` (05 §9) — §8 I-13 | FR-096; DM-INV-16 |
+| IT-ADM-08 | Runtime Agent name collision webhook | T2 | existing Worker `a-b` with Model `c`; apply Worker `a` with Model `b-c`; then apply Model creation that would collide (05 DM-INV-05) | Worker denied; Model creation accepted (a new Model has no associations, FR-072, DM-INV-05) | FR-072; DM-INV-05 |
+| IT-ADM-09 | Helm-default Webhook ID uniqueness at admission | T2 | second Worker selecting a `helm-default` Connection for inbound | accepted at admission; controller sets `Valid=False` (05 §2.5; 04 C8 enforces only DM-INV-05); the API rejects the same save with 422 | FR-096; DM-INV-16 |
 | IT-ADM-10 | Webhook down / slow | T2 | stop webhook server; delay 6 s | apply fails (`failurePolicy: Fail`; timeout 5 s); VAP-only rules still enforced | 04 C8 failure modes |
 | IT-ADM-11 | References not checked at admission | T2 | ArgoCD SA applies Worker before its Prompt (reverse sync-wave) | accepted; controller reports `ReferencesResolved=False` (IT-CTRL-03) | 05 §2.5 |
 
@@ -568,15 +568,15 @@ absence of an `echo-origin` record (08 §2.3).
 | IT-EGW-06 | Per-agent gateway token authorisation | T3 | token of `at-beta-stub-a` on `/c/echo-a-admin/…` (not attached to `at-beta`); no token; random token; token of a deleted Runtime Agent (after `Tc_route`) | 401 each; no records | ADR-003; T-06; FR-091 |
 | IT-EGW-07 | Attach / detach without restart | T3 | add `echo-a-admin` to `at-beta`; remove it | access granted, then revoked, each within `Tc_sync + Tc_route`; agent Pod not restarted (restartCount, Agent revision unchanged) | FR-101, FR-074; 06 §4 |
 | IT-EGW-08 | Agent cannot override injected credential | T3 | probe sends its own `Authorization: Bearer attacker` and `X-Forwarded-Host` | origin receives the Connection credential only; spoofed host ignored | FR-094; NFR-003 |
-| IT-EGW-09 | Injection methods | T3 | bindings: `Bearer {{value}}`; custom header `X-Api-Key: {{value}}`; `token {{value}}`; basic-auth Credential; token + `basicUsername`; `in: query` | headers as configured; basic = b64(user:secret); query → route not generated + `NotSupported` condition until V-7 (SP-19) | FR-090; DM-INV-14; 06/GAP-13 |
-| IT-EGW-10 | Credential rotation picked up | T3 | rotate `echo-a-token` | origin sees the new value within `Tc_rotate`; no gateway restart; no request ever carries an empty credential | UC-14; GAP-07 (SP-07) |
+| IT-EGW-09 | Injection methods | T3 | bindings: `Bearer {{value}}`; custom header `X-Api-Key: {{value}}`; `token {{value}}`; basic-auth Credential; token + `basicUsername`; `in: query` | headers as configured; basic = b64(user:secret); query → route not generated + `NotSupported` condition until V-7 (SP-19) | FR-090; DM-INV-14; GAP-13 |
+| IT-EGW-10 | Credential rotation picked up | T3 | rotate `echo-a-token` | origin sees the new value within `Tc_rotate`; no gateway restart; no request ever carries an empty credential | UC-14; GAP-20 (SP-07) |
 | IT-EGW-11 | Gateway token rotation with grace | T3 | admin rotate gateway tokens for `at-beta` (D-Q-14 surface) | old and new tokens accepted during grace, old rejected after; agent calls succeed throughout | 04 §7.4 / 06 §2.4 step 5 |
 | IT-EGW-12 | TLS origination | T3 | origin with test CA via `caBundleRef`; Connection without CA; `insecureSkipVerify: true` request via API | TLS succeeds; without CA → 503/handshake error and no plaintext fallback; API 422 unless Helm `egress.allowInsecureTLS` | 06 §3.4; 05 TLSSpec |
 | IT-EGW-13 | Path normalisation / traversal | T3 | `/c/echo-a-items/<o>/items/../admin`, `%2e%2e`, `//admin`, `/c/echo-a-items/../echo-a-admin/…`, encoded slash `%2F` | either normalised to an allowed path within the same Connection or denied; never reaches `/admin` with Connection A's credential and never reaches another Connection's route with the caller's token | FR-091; NFR-003 |
-| IT-EGW-14 | No cross-host redirect following | T3 | origin returns `302 Location: https://echo-b.test/x` | 302 relayed to agent; gateway does not follow; no record on `echo-b.test` | 06/GAP-12 |
-| IT-EGW-15 | kagent EgressPolicy blocks bypass (agent probe) | T3 | `stub-llm` script: agent calls `https://echo-b.test/` directly and `http://adc-egress…` with the placeholder header | direct call denied (no record); gateway call succeeds with token injected (placeholder replaced) | ADR-003; FR-091; GAP-02 (SP-02) |
-| IT-EGW-16 | Access log for denials | T3 | IT-EGW-02/03/06 | agentgateway access log entries with route/rule name, status, `trace_id`; collector derives `adc.connection` and `adc_egress_requests_total{outcome="denied"}` | FR-153; GAP-13 (SP-13) |
-| IT-EGW-17 | Inference path independent of Connections | T3 | Worker with zero Connections invokes `stub-llm` | inference succeeds (implicit, key injected by kagent); `stub-llm` sees the canary key, agent never reads it (agent env/files scan) | FR-053; GAP-03 (SP-03) |
+| IT-EGW-14 | No cross-host redirect following | T3 | origin returns `302 Location: https://echo-b.test/x` | 302 relayed to agent; gateway does not follow; no record on `echo-b.test` | GAP-12 |
+| IT-EGW-15 | kagent EgressPolicy blocks bypass (agent probe) | T3 | `stub-llm` script: agent calls `https://echo-b.test/` directly and `http://adc-egress…` with the placeholder header | direct call denied (no record); gateway call succeeds with token injected (placeholder replaced) | ADR-003; FR-091; GAP-07 (SP-02) |
+| IT-EGW-16 | Access log for denials | T3 | IT-EGW-02/03/06 | agentgateway access log entries with route/rule name, status, `trace_id`; collector derives `adc.connection` and `adc_egress_requests_total{outcome="denied"}` | FR-153; GAP-25 (SP-13) |
+| IT-EGW-17 | Inference path independent of Connections | T3 | Worker with zero Connections invokes `stub-llm` | inference succeeds (implicit, key injected by kagent); `stub-llm` sees the canary key, agent never reads it (agent env/files scan) | FR-053; GAP-17 (SP-03) |
 
 ### 3.8 InvocationService ↔ kagent A2A — IT-A2A
 
@@ -587,18 +587,18 @@ Harness: T3 (real kagent, `stub-llm`), console installed with sync timeout 5 s, 
 | IT-A2A-01 | Sync | T3 | E20 sync `#script:answer OK-1` | 200 `Succeeded`, output `OK-1`, `traceId`, `usage` when available (SP-08) | FR-081; ADR-006 |
 | IT-A2A-02 | SSE relay | T3 | E20 `Accept: text/event-stream`, `#script:stream 5 200` | first SSE event `invocation`; then thinking/partial events in `seq` order (mapping per SP-09); `final`; headers `X-Accel-Buffering: no`, `Cache-Control: no-store`; keepalive comment with a 20 s `#script:delay` | FR-082; E20 |
 | IT-A2A-03 | Streaming overhead | T3 | 50 runs; timestamps from `stub-llm` emission vs SSE receipt at the test client (same node) | p95 added latency ≤ 500 ms (component approximation of NFR-043; 08 I-11) | NFR-043 (§7.2) |
-| IT-A2A-04 | Async with push | T3 | E20 async; kagent push enabled (SP-04 config) | 202 + `Location`; push callback received on `/internal/a2a/push/<token>`; E21/E22 report `Succeeded` with output re-read via `GetTask` | FR-083; ADR-006; GAP-04 |
-| IT-A2A-05 | Async polling fallback | T3 | kagent push disabled | E21 reaches `Succeeded` via `GetTask` polling within 35 s | GAP-04 |
+| IT-A2A-04 | Async with push | T3 | E20 async; kagent push enabled (SP-04 config) | 202 + `Location`; push callback received on `/internal/a2a/push/<token>`; E21/E22 report `Succeeded` with output re-read via `GetTask` | FR-083; ADR-006; GAP-11 |
+| IT-A2A-05 | Async polling fallback | T3 | kagent push disabled | E21 reaches `Succeeded` via `GetTask` polling within 35 s | GAP-11 |
 | IT-A2A-06 | Sync timeout | T3 | `#script:delay 30` | 504 `invocationTimeout` with invocation id; `CancelTask` sent; E21 later shows `Canceled` (or `Succeeded` if kagent ignores cancel — recorded) | FR-081; UC-9 3a |
 | IT-A2A-07 | Stream cancel | T3 | E23 during `#script:stream 50 200` | `CancelTask`; SSE `final` with state `Canceled`; `stub-llm` stops receiving continuation calls | FR-082; AC-INVOKE-04 (cause) |
 | IT-A2A-08 | Client disconnect continues task | T3 | close SSE after 2 events | task completes; E21 `Succeeded` | UC-9 3c |
 | IT-A2A-09 | Session busy | T3 | two concurrent sync calls with the same `contextId` | one 200, one 409 `sessionBusy` | research §6; E20 |
-| IT-A2A-10 | Identity forwarding | T3 | `bob` starts async; `carol` E21 on it; kagent session owner via `ListTasks` as kagent admin | `carol` 404; kagent session owner = `sub-bob` | ADR-006 (I-01); GAP-05 (SP-05) |
+| IT-A2A-10 | Identity forwarding | T3 | `bob` starts async; `carol` E21 on it; kagent session owner via `ListTasks` as kagent admin | `carol` 404; kagent session owner = `sub-bob` | ADR-006 (I-01); GAP-18 (SP-05) |
 | IT-A2A-11 | Webhook principal | T3 | invocation started by receiver | kagent session owner `webhook:<connection>` | FR-099; UC-10 |
 | IT-A2A-12 | Runtime failure | T3 | `#script:fail` | `Failed` with sanitised `error.message`; audit outcome `failed` | UC-9 3b |
 | IT-A2A-13 | Not-ready agent | T3 | Agent `Ready=False` (ModelConfig pointing to unreachable endpoint) | 409 `runtimeAgentNotReady` with reason | UC-9 1a |
-| IT-A2A-14 | A2A port isolation | T3 | Pod in `default` namespace curls kagent `:8083` | connection refused/timeout (NetworkPolicy); Pod in `adc-system` succeeds | GAP-05; R-03; §7.2 |
-| IT-A2A-15 | Recent invocations | T3 | 3 invocations by `bob`, 1 webhook; E24 as `carol` | only the webhook one (and none of `bob`'s); behaviour of `ListTasks` filtering recorded (SP-10) | FR-083; GAP-10 |
+| IT-A2A-14 | A2A port isolation | T3 | Pod in `default` namespace curls kagent `:8083` | connection refused/timeout (NetworkPolicy); Pod in `adc-system` succeeds | GAP-18; R-03; §7.2 |
+| IT-A2A-15 | Recent invocations | T3 | 3 invocations by `bob`, 1 webhook; E24 as `carol` | only the webhook one (and none of `bob`'s); behaviour of `ListTasks` filtering recorded (SP-10) | FR-083; GAP-22 |
 
 ### 3.9 Webhook Receiver (C11) — IT-WR
 
@@ -609,13 +609,13 @@ marked T3 (through `adc-ingress` with `hook-sender`).
 |---|---|---|---|---|---|
 | IT-WR-01 | Valid HMAC dispatch | T1 + T3 | `hook-sender valid` to `/webhooks/hook-main/at-hook` | 202 `{invocationId, traceId}`; one A2A `SendMessage` with `returnImmediately`, caller `webhook:hook-main`, target `at-hook-<targetModel or first model>`; audit `invoke` actor `webhook:hook-main` | FR-095, FR-099; E31 |
 | IT-WR-02 | Invalid / missing / tampered signature | T1 | modes `wrong-secret`, `missing-signature`, `tampered-body` | 401 problem with only `type,title,status,traceId`; no dispatch; audit `webhookReject`; `adc_webhook_requests_total{outcome="unauthorized"}` and `adc_webhook_verify_failures_total{reason}` | FR-098; NFR-005 |
-| IT-WR-03 | Delivery-ID replay | T1 | same body + `X-GitHub-Delivery` twice within 10 min; again after 11 min | first 202; second: no dispatch, outcome `duplicate` (response code per §8 I-22); after window: dispatched | E31 at-most-once; FR-098 |
+| IT-WR-03 | Delivery-ID replay | T1 | same body + `X-GitHub-Delivery` twice within 10 min; again after 11 min | first 202; second: no dispatch, outcome `duplicate`, response 202 with the original invocation id (04 C11, 05 §3.3); after window: dispatched | E31 at-most-once; FR-098 |
 | IT-WR-04 | Timestamp replay window | T1 | Connection with timestamp header; stale timestamp | 401 `stale_timestamp` | FR-098 (§7.2) |
 | IT-WR-05 | Unknown targets, no leakage | T1 | unknown connection; known connection + unknown id; inbound disabled; Worker with zero Models; Worker not selecting this Connection | 404 with byte-identical bodies (except `traceId`); median latency difference between unknown-connection and bad-signature cases < 1 ms over 2 000 requests (dummy HMAC) | UC-10 3a; FR-073; 08 I-8 |
 | IT-WR-06 | Helm-default Webhook ID | T1 | `hook-default` (`helm-default`, Helm `webhooks.defaultId: adc-default`) selected by one Worker | `/webhooks/hook-default/adc-default` dispatches to that Worker; `/webhooks/hook-default/<worker-name>` → 404 | FR-096; inputs §5 |
-| IT-WR-07 | Payload mapping | T1 | JSON body; form-encoded body; binary body; headers incl. non-allow-listed `Authorization`, `Cookie` | A2A message per the payload rule (04 §3.11 or 05/06 `payload`, §8 I-11): JSON as data part / non-JSON as text; only allow-listed headers forwarded; `Authorization`/`Cookie` never forwarded | FR-099 |
+| IT-WR-07 | Payload mapping | T1 | JSON body; form-encoded body; binary body; headers incl. non-allow-listed `Authorization`, `Cookie` | A2A text message per `Connection.spec.inbound.payload` (preamble, `includeHeaders` lines, body; 05 §3.3, 06 §6): JSON as data part / non-JSON as text; only allow-listed headers forwarded; `Authorization`/`Cookie` never forwarded | FR-099 |
 | IT-WR-08 | Body size | T1 | exactly 1 MiB; 1 MiB + 1 B; chunked body without length exceeding limit | 202; 413; 413 (stream cut, no HMAC on partial data) | UC-10 3c |
-| IT-WR-09 | Failure rate limit | T1 | 11 failures from IP X in 60 s; valid requests from X after; failures from IP Y | 11th → 429 `rate_limited`; valid requests from X still accepted (failure bucket only — confirm, §8 I-22); Y unaffected; bucket resets after 60 s | NFR-005 |
+| IT-WR-09 | Failure rate limit | T1 | 11 failures from IP X in 60 s; valid requests from X after; failures from IP Y | 11th → 429 `rate_limited`; valid requests from X still accepted (failure bucket only, NFR-005); Y unaffected; bucket resets after 60 s | NFR-005 |
 | IT-WR-10 | Secret rotation overlap | T1 + T3 | rotate with overlap 60 s; send with old and new secret | both accepted during overlap (`UsedPrevious` metric/log); old rejected after `previousUntil` | Q-13; FR-100 |
 | IT-WR-11 | Config reload without restart | T3 | new Worker selects `hook-main` inbound; Secret rotated; Connection disabled inbound | endpoint live within `Tc_sync + 10 s`; new secret effective after ESO refresh; disabled → 404; receiver Pod restartCount 0 | FR-100 |
 | IT-WR-12 | Runtime unavailable | T1 | `fake-a2a` refuses connections | 503 with `Retry-After: 30`; outcome `unavailable` | UC-10 3d |
@@ -637,7 +637,7 @@ allowed and one denied probe against `echo-origin` impersonating the target host
 |---|---|---|---|
 | IT-CC-01 | Git provider GitHub `ro-api` | produces GitRepository; API rules only under `/repos/<owner>/<repo>`; no git origin | FR-110, FR-120; AC-CAT-02 |
 | IT-CC-02 | Git provider GitHub `ro-git` | info-refs + `git-upload-pack` only; `git-receive-pack` denied | FR-110; AC-CAT-03 |
-| IT-CC-03 | Git provider GitHub `rw-branch` | adds `git-receive-pack`; branch prefix template present in generated section; status warning that branch enforcement is provider-side (06/GAP-8) | FR-113; AC-CAT-04 |
+| IT-CC-03 | Git provider GitHub `rw-branch` | adds `git-receive-pack`; branch prefix template present in generated section; status warning that branch enforcement is provider-side (GAP-08) | FR-113; AC-CAT-04 |
 | IT-CC-04 | CI/CD GitHub Actions read-only / read-only+trigger | trigger variant adds `POST …/actions/workflows/*/dispatches`; notes "not enforced" present | inputs §9; AC-CAT-05 |
 | IT-CC-05 | Kubernetes cluster EKS read-only | rules exclude `/api/v1/secrets` and `/api/v1/namespaces/*/secrets` (probe to secrets path denied); only GET/LIST-style methods | inputs §9; AC-CAT-06 |
 | IT-CC-06 | Issues GitHub Issues read-only | GET only under issues paths | AC-CAT-07 |
@@ -646,7 +646,7 @@ allowed and one denied probe against `echo-origin` impersonating the target host
 | IT-CC-09 | SonarQube | read-only API paths; token header | AC-CAT-10 |
 | IT-CC-10 | Nexus | read-only; basic-auth slot | AC-CAT-11 |
 | IT-CC-11 | Container registry GHCR read-only | registry GET/HEAD manifests/blobs; push (`PUT`, `POST …/uploads`) denied | AC-CAT-12 |
-| IT-CC-12 | Cloud provider AWS restricted read-only | **blocked by SP-06** (SigV4); until then: template renders, adapter reports `UnsupportedError`/`NotSupported`, no route generated | GAP-06; AC-CAT-13 |
+| IT-CC-12 | Cloud provider AWS restricted read-only | **blocked by SP-06** (SigV4); until then: template renders, adapter reports `UnsupportedError`/`NotSupported`, no route generated | GAP-19; AC-CAT-13 |
 | IT-CC-13 | Template upgrade does not change instances | instantiate v1, ship v2 of the same template, restart | existing Connection unchanged (git diff empty); UI/E26 offers "re-apply vN" only | FR-121 (§7.2); AC-CAT-14 |
 
 ### 3.11 PromptRenderer (C13) integration — IT-PRS
@@ -657,7 +657,7 @@ allowed and one denied probe against `echo-origin` impersonating the target host
 | IT-PRS-02 | Inline text annotation | T1 | same | inline segments named `inline[1]`, `inline[3]` (1-based per 06 §5.1 key `inline-<i>`); source `inline` | FR-065 |
 | IT-PRS-03 | Template escaping end-to-end | T2 + T3 | Worker with `p-template-literal` and inline `{{ .Values }} {{include "x/y"}}` | E18 text contains the literal bytes; generated `systemPrompt` contains include lines only (regex `^(\{\{include "[a-z0-9-]+/[a-z0-9.-]+"\}\})?$` per line); T3: `stub-llm #script:echo-system` returns the literal bytes unchanged | FR-063; I-05 (04); 08 I-15; AC-PROMPT-10 (cause) |
 | IT-PRS-04 | Generated-section injection safety | T1 | GitRepository default branch / description containing `{{`, backticks, newline + `## Fake section` | rejected by validation (branch pattern) or rendered as inert text inside its section (description) | 06 §5.2 |
-| IT-PRS-05 | Include limit | T1 + T2 | Worker with capability-limit distinct Prompts, +1, and limit+5 duplicates of one Prompt | accepted; 422 with adapter capability message; duplicates do not count | DM-INV-21; §8 I-4 |
+| IT-PRS-05 | Include limit | T1 + T2 | Worker with capability-limit distinct Prompts, +1, and limit+5 duplicates of one Prompt | accepted (18); 422 with adapter capability message (19); duplicates do not count | DM-INV-21 |
 | IT-PRS-06 | Preview equals deployed | T2 | for each `test/fixtures/prompts/*.input.yaml`: E18 output vs resolving the generated `systemPrompt` includes against the generated ConfigMaps | byte-identical; SHA-256 equals `Worker.status.renderedPromptHash` | FR-065; 04 C13 |
 | IT-PRS-07 | Whitespace normalisation | T1 + T2 | Prompt text with trailing newlines, CRLF, leading BOM, NUL | identical normalisation in preview and ConfigMap (trailing newlines trimmed; CRLF preserved; NUL rejected) | 06 §3.3 |
 | IT-PRS-08 | Per-model branch prefix | T1 | preview with `model` absent vs deployed per agent | preview shows `kagent/<w>/<model>/` placeholder; deployed keys contain the concrete model | FR-113; Q-14 |
@@ -699,7 +699,7 @@ produced by running the real PolicyEngine over 08 fixtures at build time
 | IT-UI-05 | Zero-Model warning | Save with empty Models list | dialog text "No Models selected — this Worker will have no runnable agents." with "Save anyway" / "Cancel"; Cancel → no request; Save anyway → POST without extra flag; after save invocation panel disabled with the same explanation | inputs §4; UC-8; UI-8, UI-10 |
 | IT-UI-06 | UI follows `allowedActions`, not flags | MSW returns a resource whose flags say editable but `allowedActions.update=false` (and vice versa) | UI follows `allowedActions` in both cases | FR-005; 04 C1 |
 | IT-UI-07 | Protected associations | chain with `p-safety` (adminRelate) as `bob` | lock icon with explanation naming the flagged side; remove/edit disabled; dragging unprotected items around it allowed; moving it disabled | UI-6; FR-020 |
-| IT-UI-08 | Denial and conflict rendering | MSW 403 with 3 violations; 412/409 | all violations listed in human-readable form naming flag and resource; conflict dialog offers reload/diff | UI-14; FR-023 |
+| IT-UI-08 | Denial and conflict rendering | MSW 403 with 3 violations; 409 conflict | all violations listed in human-readable form naming flag and resource; conflict dialog offers reload/diff | UI-14; FR-023 |
 | IT-UI-09 | Read-only rendering | `update=false` resource | form read-only with "Only an admin can edit this resource"; Save/Delete hidden or disabled | UI-4 |
 | IT-UI-10 | Credential value handling | reveal permitted/not permitted; generated secret one-time display | masked by default; Reveal only when `revealValue`; auto-hide after 30 s (fake timers); value never in `localStorage`, `sessionStorage`, IndexedDB, URL or console logs (storage inspection) | UI-12; NFR-001 |
 | IT-UI-11 | Derived Runtime Agent names | type Worker name and select Models | live list `<worker>-<model>`; > 63 or collision warning from server validation shown inline | UI-7; FR-071/072 |
@@ -780,7 +780,7 @@ console→Kubernetes API (via `cluster.apiEndpoint` pointing through toxiproxy) 
 | IT-FI-16 | adc-controller down | scale to 0 | objects stay `Synced` (not `Ready`); admission webhook unavailable → ArgoCD sync errors; invocations/webhooks unaffected | scale up → `Ready` | §6.4 adc-controller row |
 | IT-FI-17 | adc-console down | scale to 0 during async invocation and webhook traffic | webhooks 202 (receiver independent); Runtime Agents keep serving; push callbacks fail | console back → invocation resolvable via `GetTask` (IT-INV-14) | NFR-031; §6.4 adc-console row |
 | IT-FI-18 | OTel collector down | toxiproxy timeout on OTLP | API latency p95 increase ≤ 10 %; bounded exporter queue; no request failures | collector back → export resumes | §6.4 collector row |
-| IT-FI-19 | Console crash during save | SIGKILL `adc-console` between push and response (test hook) | client sees connection error; retry with same `Idempotency-Key` on the restarted replica: either replay not possible (per-replica cache, D-Q-08) → 409 `alreadyExists`/412, never a second commit | git has exactly one commit for the change | AC-NFR-09 (cause); D-Q-08 |
+| IT-FI-19 | Console crash during save | SIGKILL `adc-console` between push and response (test hook) | client sees connection error; retry with same `Idempotency-Key` on the restarted replica: either replay not possible (per-replica cache, D-Q-08) → 409 `alreadyExists` or 409 `conflict`, never a second commit | git has exactly one commit for the change | AC-NFR-09 (cause); D-Q-08 |
 | IT-FI-20 | Receiver replica loss | delete one of two receiver Pods under 20 req/s webhook load | ≥ 99 % 202; no duplicate dispatch for retried deliveries on the surviving replica within dedupe window (cross-replica duplicates documented) | — | 04 C11 scaling |
 
 ---
@@ -795,26 +795,27 @@ can have fixed expected results.
 
 | Spike | Source item | Must prove (as test cases) | Blocks | Fallback if disproved |
 |---|---|---|---|---|
-| **SP-01** (blocking) | 04 GAP-01; 06 V-4, V-5 | (1) `apiKeyAuthentication` attached per HTTPRoute (via policy `targetRefs`) authenticates a key from the referenced Secret(s) → 200, any other key → 401; (2) the Secret layout used by 04 (label `secretSelector`, one Secret per agent) **or** 06 (one Secret per Connection, one key per agent) is accepted — test both, record which works; (3) `sha256:`-hashed keys accepted; (4) adding/removing a key or label takes effect within a measured bound (sets `Tc_route`); (5) two routes with different key sets are independent; (6) the key header is removable before upstream (`RequestHeaderModifier`) | IT-EGW-06/07/11, IT-RAG-06/09, IT-CC (all T3) | CEL `authorization` on API-key metadata; per-Worker listener; Istio ambient (R-01) |
-| **SP-02** (blocking) | 04 GAP-02; 06 V-3 | kagent EgressPolicy `authentication{header: X-ADC-Gateway-Token, prefix: ""}`: (1) request **with** placeholder value → header replaced with the Secret value; (2) request **without** the header → recorded behaviour (added or not); (3) request with a non-placeholder value → replaced or forwarded (security-relevant); (4) value change in the Secret propagates live | IT-EGW-15, IT-TEL-05, generated prompt section text (IT-PRS-01) | always-inject proxy sidecar; per-agent gateway listener |
-| SP-03 | 04 GAP-03; 06/GAP-17; V-13 | Runtime Agent with `egressPolicyRefs` (gateway origin only) can reach its ModelConfig `baseUrl` (`stub-llm`) without listing it; with the Model origin listed without authentication the key is still injected by ModelConfig; arbitrary origin denied | IT-EGW-17, IT-RAG-06/07 goldens | add Model origin as an extra EgressPolicy destination (06 fallback) |
-| **SP-04** (blocking) | 04 GAP-04; 06/GAP-11 | with `config.push.allowHttp=true`, `allowPrivateNetworks=true`: kagent POSTs to `http://adc-console.adc-system.svc:8080/adc/internal/a2a/push/<token>` on COMPLETED/FAILED/CANCELED/INPUT_REQUIRED; record payload schema, headers, JWT (Ed25519, `kid`, JWKS URL), retry policy; with defaults false → no callback (fallback path) | IT-A2A-04/05, IT-INV-06/07 expected payloads, `test/fixtures/a2a/kagent-*-push.jsonl` | polling only (`runtime.kagent.push.enabled=false`) |
-| **SP-05** (blocking) | 04 GAP-05; 06 V-9, V-10 | trusted-proxy mode: header carrying the JWT, required claims (`sub`, `iss`, `exp`, `aud`?), behaviour for unknown `iss`; session ownership by `sub` (GetTask/ListTasks by another `sub` fails); A2A Service name/port | IT-RC-02, IT-A2A-10/11/15, IT-INV-05 | ServiceAccount TokenReview mode (per-user ownership lost; D-Q-07 revisited) |
-| SP-06 | 04 GAP-06 | agentgateway `backend.auth.aws` signs requests with a per-Connection credential from a materialised Secret (static keys and/or assumed role) for one read-only API (e.g. STS GetCallerIdentity) | IT-CC-12 | AWS connector manual/unsupported for MVP (AC-CAT-13 manual) |
-| **SP-07** (blocking) | 04 GAP-07 | after updating a materialised Secret: (1) ModelConfig `status.secretHash` changes and the next inference uses the new key without Agent restart; (2) EgressPolicy-injected gateway token updates live; (3) agentgateway `backend.auth` and `apiKeyAuthentication` pick up new Secret data; measure bounds (sets `Tc_rotate`) | IT-ESO-05, IT-EGW-10/11, IT-WR-10 | adapter bumps an Agent annotation to force a revision (R-09) |
-| SP-08 | 04 GAP-08 | where token usage appears (A2A task metadata vs GenAI metrics `gen_ai.client.token.usage`) for the kagent harness | IT-A2A-01 `usage`, IT-TEL-08 token metric | derive from `stub-llm`/telemetry only; FR-153 token metric best effort |
-| **SP-09** (blocking) | 04 GAP-09; 06 V-8, 06/GAP-16 | capture `SendStreamingMessage` SSE for a `stub-llm` stream with thinking blocks: event kinds, where thinking text appears, final event shape; store as `test/fixtures/a2a/kagent-<version>-stream.jsonl` | IT-RC-09/15, IT-A2A-02/07, IT-UI-13 mapping | relay all as `status`/`partial` (no thinking separation) |
-| SP-10 | 04 GAP-10 | `ListTasks` filters (agent, context, user), paging, retention after Agent recreate | IT-A2A-15, IT-INV-13 | history from telemetry (R-07) |
-| **SP-11** (blocking) | 04 GAP-11 | one invocation with an egress call yields one trace id across console span → kagent spans → Substrate egress hop → agentgateway route span → `traceparent` at `echo-origin` | IT-TEL-05/06 | correlate by `adc.invocation_id` baggage/log fields; document broken parentage |
-| SP-12 | 04 GAP-12 | attribute carrying the agent name on kagent spans/logs | IT-TEL-05, dashboards | collector `transform` from resource attributes/pod labels |
-| SP-13 | 04 GAP-13 | agentgateway tracing/access-log attribute names (route name, rule `sectionName`, status) | IT-EGW-16, IT-TEL-08 (`adc_egress_requests_total`) | derive from route name via `k8sattributes`/log parsing |
+| **SP-01** (blocking) | 06 GAP-07; 06 V-4, V-5 | (1) `apiKeyAuthentication` attached per HTTPRoute (via policy `targetRefs`) authenticates a key from the referenced Secret(s) → 200, any other key → 401; (2) the chosen Secret layout (06 §2.4: one Secret `adc-gwkeys-<c>` per Connection, one key per agent) is accepted — also test the fallback layout (label `secretSelector`, one Secret per agent) and record which works; (3) `sha256:`-hashed keys accepted; (4) adding/removing a key or label takes effect within a measured bound (sets `Tc_route`); (5) two routes with different key sets are independent; (6) the key header is removable before upstream (`RequestHeaderModifier`) | IT-EGW-06/07/11, IT-RAG-06/09, IT-CC (all T3) | CEL `authorization` on API-key metadata; per-Worker listener; Istio ambient (R-01) |
+| **SP-02** (blocking) | 06 GAP-07; 06 V-3 | kagent EgressPolicy `authentication{header: X-ADC-Gateway-Token, prefix: ""}`: (1) request **with** placeholder value → header replaced with the Secret value; (2) request **without** the header → recorded behaviour (added or not); (3) request with a non-placeholder value → replaced or forwarded (security-relevant); (4) value change in the Secret propagates live | IT-EGW-15, IT-TEL-05, generated prompt section text (IT-PRS-01) | always-inject proxy sidecar; per-agent gateway listener |
+| SP-03 | 06 GAP-17; 06 V-13 | Runtime Agent with `egressPolicyRefs` (gateway origin only) can reach its ModelConfig `baseUrl` (`stub-llm`) without listing it; with the Model origin listed without authentication the key is still injected by ModelConfig; arbitrary origin denied | IT-EGW-17, IT-RAG-06/07 goldens | add Model origin as an extra EgressPolicy destination (06 fallback) |
+| **SP-04** (blocking) | 06 GAP-11 | with `config.push.allowHttp=true`, `allowPrivateNetworks=true`: kagent POSTs to `http://adc-console.adc-system.svc:8080/adc/internal/a2a/push/<token>` on COMPLETED/FAILED/CANCELED/INPUT_REQUIRED; record payload schema, headers, JWT (Ed25519, `kid`, JWKS URL), retry policy; with defaults false → no callback (fallback path) | IT-A2A-04/05, IT-INV-06/07 expected payloads, `test/fixtures/a2a/kagent-*-push.jsonl` | polling only (`runtime.kagent.push.enabled=false`) |
+| **SP-05** (blocking) | 06 GAP-18; 06 V-9, V-10 | trusted-proxy mode: header carrying the JWT, required claims (`sub`, `iss`, `exp`, `aud`?), behaviour for unknown `iss`; session ownership by `sub` (GetTask/ListTasks by another `sub` fails); A2A Service name/port | IT-RC-02, IT-A2A-10/11/15, IT-INV-05 | ServiceAccount TokenReview mode (per-user ownership lost; D-Q-07 revisited) |
+| SP-06 | 06 GAP-19 | agentgateway `backend.auth.aws` signs requests with a per-Connection credential from a materialised Secret (static keys and/or assumed role) for one read-only API (e.g. STS GetCallerIdentity) | IT-CC-12 | AWS connector manual/unsupported for MVP (AC-CAT-13 manual) |
+| **SP-07** (blocking) | 06 GAP-20 | after updating a materialised Secret: (1) ModelConfig `status.secretHash` changes and the next inference uses the new key without Agent restart; (2) EgressPolicy-injected gateway token updates live; (3) agentgateway `backend.auth` and `apiKeyAuthentication` pick up new Secret data; measure bounds (sets `Tc_rotate`) | IT-ESO-05, IT-EGW-10/11, IT-WR-10 | adapter bumps an Agent annotation to force a revision (R-09) |
+| SP-08 | 06 GAP-21 | where token usage appears (A2A task metadata vs GenAI metrics `gen_ai.client.token.usage`) for the kagent harness | IT-A2A-01 `usage`, IT-TEL-08 token metric | derive from `stub-llm`/telemetry only; FR-153 token metric best effort |
+| **SP-09** (blocking) | 06 GAP-16; 06 V-8 | capture `SendStreamingMessage` SSE for a `stub-llm` stream with thinking blocks: event kinds, where thinking text appears, final event shape; store as `test/fixtures/a2a/kagent-<version>-stream.jsonl` | IT-RC-09/15, IT-A2A-02/07, IT-UI-13 mapping | relay all as `status`/`partial` (no thinking separation) |
+| SP-10 | 06 GAP-22 | `ListTasks` filters (agent, context, user), paging, retention after Agent recreate | IT-A2A-15, IT-INV-13 | history from telemetry (R-07) |
+| **SP-11** (blocking) | 06 GAP-23 | one invocation with an egress call yields one trace id across console span → kagent spans → Substrate egress hop → agentgateway route span → `traceparent` at `echo-origin` | IT-TEL-05/06 | correlate by `adc.invocation_id` baggage/log fields; document broken parentage |
+| SP-12 | 06 GAP-24 | attribute carrying the agent name on kagent spans/logs | IT-TEL-05, dashboards | collector `transform` from resource attributes/pod labels |
+| SP-13 | 06 GAP-25 | agentgateway tracing/access-log attribute names (route name, rule `sectionName`, status) | IT-EGW-16, IT-TEL-08 (`adc_egress_requests_total`) | derive from route name via `k8sattributes`/log parsing |
 | SP-14 | 04 ASM-02, ASM-03 | ArgoCD `Application.status` fields used by ClusterReader; `argocd.argoproj.io/refresh: normal` triggers refresh; per-resource status keyed by group/kind/name | IT-CR-03, IT-OS-16, IT-GIT-14, IT-FI-05/06 | webhook-based refresh only |
 | SP-15 | 04 ASM-04, ASM-05; 06 V-1 | ESO version fields: `force-sync` annotation, `target.template.data` with `b64enc`, `PushSecret` `deletionPolicy: Delete`, `remoteRef.version`; behaviour with Kubernetes-backed and fake providers | IT-ESO-02/05/07/08, IT-RA-04 | delete-and-recreate ExternalSecret for refresh; explicit remote delete by SecretWriter |
-| SP-16 | 06 V-2, V-6 | Service DNS/port created for Gateway `adc-egress`; kind referenced by `policies.tls.caCertificateRefs` | IT-EGW-01/12, goldens | set `runtime.egress.baseUrl` explicitly; CA via ConfigMap |
+| SP-16 | 06 V-2, V-6 | Service DNS/port created for Gateway `adc-egress`; kind referenced by `policies.tls.caCertificateRefs` | IT-EGW-01/12, goldens | set `runtime.egressGateway.baseUrl` explicitly; CA via ConfigMap |
 | SP-17 | 06 V-11 | effect of Agent delete/recreate (harness change) on existing Sessions and running tasks | IT-RAG-21, UI confirmation text | warn "sessions are lost" |
-| SP-18 | new (not in 04/06 GAP lists, §8 I-25) | editing a prompt-library ConfigMap included by an AgentTemplate triggers a new kagent revision (or is read per request) so FR-066 holds without touching the Agent | IT-RAG-26, AC-PROMPT-04 | adapter writes a content-hash annotation on the AgentTemplate |
-| SP-19 | 06 V-7, 06/GAP-13 | query-parameter credential injection field in `backend.auth` | IT-EGW-09, IT-RA-07 | header injection only (MVP) |
+| SP-18 | 06 GAP-26; 06 V-15 (raised in §8 I-25) | editing a prompt-library ConfigMap included by an AgentTemplate triggers a new kagent revision (or is read per request) so FR-066 holds without touching the Agent | IT-RAG-26, AC-PROMPT-04 | adapter writes a content-hash annotation on the AgentTemplate |
+| SP-19 | 06 GAP-13; 06 V-7 | query-parameter credential injection field in `backend.auth` | IT-EGW-09, IT-RA-07 | header injection only (MVP) |
 | SP-20 | 04 ASM-09 (MVP profile, manual) | AWS API Gateway HTTP API integration timeout vs 60 s sync / 5 min stream | none at component level; AC-INST-10 / D-Q-15 | ALB/NLB path for invocation routes |
+| SP-21 | 06 GAP-27; 06 V-14 | a kagent-harness agent driven by `stub-llm` can (1) issue an HTTP request with a custom header (`X-ADC-Gateway-Token` placeholder) to the egress base URL and (2) run `git clone/fetch/push` via a shell tool with `http.extraHeader` | IT-EGW-15, IT-PRS-01, all T3 egress/git tests, 08 AC-EGRESS/AC-GITREPO (A-2) | product decision on a minimal tool (MCP is "not yet", Q-24) |
 
 ---
 
@@ -887,7 +888,7 @@ can have fixed expected results.
 |---|---|---|
 | FR-042 (value write-only for those who cannot see) | vacuous under the matrix (08 §8) | IT-PE-12, IT-PE-13 (property `WriteValue ⇒ RevealValue`) |
 | FR-098 replay window (optional) | not tested at system level | IT-WV-04, IT-WR-03, IT-WR-04 |
-| FR-113 enforcement beyond instructions | partial (08 AC-GITREPO-07) | IT-CC-03 (status warning), IT-RAG-12 (branch prefix per agent); enforcement itself out of console scope (06/GAP-8) |
+| FR-113 enforcement beyond instructions | partial (08 AC-GITREPO-07) | IT-CC-03 (status warning), IT-RAG-12 (branch prefix per agent); enforcement itself out of console scope (GAP-08) |
 | FR-114 (workspaces) | future | none (only capability flag absent: IT-RA-01 asserts `workspaces` not advertised) |
 | FR-121 (template upgrades) | manual only | IT-CC-13 (automated) |
 | NFR-007 (central policy module, matrix tests) | inspection only | IT-PE-01…15, IT-PM-01 coverage assertion |
@@ -904,43 +905,47 @@ for many of them (column "Traces-to" of §2–§5).
 
 ## 8. Issues found
 
-Precedence applied: 00 > 02 > 03 > 04/05/06. 04/05/06 are peers; where they conflict, the plan
-follows 06 for field-level runtime output (04 §3.7 delegates field-level output to 06), 05 for CRD
-schema, and 04 for component behaviour, and parameterises the affected tests.
+All issues raised by this plan against 02–06 were resolved in the cross-document consistency
+pass (precedence: 00 > research for runtime facts > 02 functional > 05 CRD fields/invariants/
+GitOps layout > 06 generated runtime objects > 04 components/API/Helm keys, with 409 for stale
+versions per 02). The tests above now assert the resolved behaviour; no expected result is
+parameterised on a document conflict any more. Remaining uncertainties are runtime spikes (§6)
+and product-owner decisions (`09-open-questions.md`); where a test depends on one, the row says so
+(e.g. IT-INV-04 on Q-10).
 
-| ID | Issue | Documents | Effect on tests / proposed resolution |
-|---|---|---|---|
-| I-1 | Runtime namespace named `adc-agents` (04 §3, §9.1/9.2, RBAC §7.5) vs `adc-runtime` (05 DM-Q-2, 06 §1.1). | 04 vs 05/06 | Goldens use `adc-runtime`; align 04. |
-| I-2 | Per-agent gateway authorisation designed twice: 04 §3.7/§7.4 — header `X-ADC-Agent-Key`, adapter-generated Secrets `adc-gwt-<agent>`/`adc-gwk-<agent>`, `secretSelector` on labels `conn.console.adc.dev/<c>=allow`, EgressPolicy `adc-gw-<agent>`, gateway port 80, URL `/c/<connection>[.<alias>]/<path>`; 06 §2 — header `X-ADC-Gateway-Token`, token written via SecretWriter to secret/ESO and materialised by ExternalSecrets `<a>-gw-token` / `adc-gwkeys-<c>` (one key per agent, `secretRef`), EgressPolicy `<a>-egress`, port 8080, URL `/c/<connection>/<origin-name>/<path>` always with origin segment. | 04 vs 06 | Goldens follow 06; SP-01 tests both key layouts; 04 §3.7/§7.4 must be aligned before IT-EGW expected values are final. |
-| I-3 | Agent template: 04 uses an inline `template` on the Agent, Prompt ConfigMap key `text`, aliases `p<i>`/`w`, one `AgentgatewayPolicy` per rule + route-level auth; 06 uses a separate `AgentTemplate <a>`, key `prompt`, alias = ConfigMap name, access policy per origin. | 04 vs 06 | Goldens follow 06. |
-| I-4 | Max distinct Prompts per Worker: 19 (04 §3.7, §4.2.8 `Capabilities`) vs 18 (05 DM-INV-21, 06 §5.3). | 04 vs 05/06 | IT-RA-01/IT-PRS-05 read the value from `Capabilities`; one number must be chosen (18 keeps a reserve). |
-| I-5 | EgressPolicy always generated per Runtime Agent (04 GatewayToken row) vs omitted when the Worker has no outbound Connections (06 §3.6). | 04 vs 06 | IT-RAG-07 follows 06; deny-all behaviour then depends on SP-03. |
-| I-6 | Stale-version status code: FR-034 (proposed, Q-16) and 05 DM-INV-26 say 409; 04 §4.1/§4.3.1/§6.2 use 412 for `If-Match` mismatch (409 only after internal retries). | 02/05 vs 04 | Spec precedence → 409 unless Q-16 is answered otherwise; IT-API-03, IT-GIT-10 parameterised. |
-| I-7 | `runtimeAgentNotReady` is raised as `*ValidationError` (04 §4.2.13) whose mapping is 422 (04 §4.1), but E20 specifies 409. | 04 internal | Introduce a dedicated typed error or mapping; IT-INV-01 expects 409. |
-| I-8 | FR-086 queues async invocations at the concurrency limit; 04 §4.2.13 queues in memory (`queueLimit`), D-Q-06 recommends 429-only for MVP, FR-130 forbids other stores. | 02 vs 04 internal | IT-INV-04 parameterised until D-Q-06 is decided. |
-| I-9 | Canonical YAML: 04 §4.2.4 "sorted keys" vs 05 §8.1 "keys in Go struct order". | 04 vs 05 | Choose one; IT-GOW-05 asserts byte stability plus the chosen order. |
-| I-10 | Connector identity: 04 ids `github-git`, `github-actions`, `version string`, Helm `catalog.enabled` + `catalog.extraTemplatesConfigMap`; 05 ids `<category>/<name>` (ConnectorRef pattern requires a `/`), `version int32`, Helm `connectors.disabled/extra`. 04 ids would fail 05's CRD pattern. | 04 vs 05 | IT-CC fixtures use 05 ids; align 04 and Helm schema. |
-| I-11 | Webhook → message: 04 §3.11 (text part + data part, Helm `webhooks.forwardHeaders`) vs 05/06 (`Connection.spec.inbound.payload.preamble`, `includeHeaders`, body as text). | 04 vs 05/06 | IT-WR-07 parameterised; decide one model (per-Connection config is more flexible). |
-| I-12 | Invocation identity/state: 04 signed `inv_…` id and state `InputRequired`; 06 §7 "invocation id = A2A task id" and state `Waiting`. | 04 vs 06 | Tests follow 04 (C9 owns the API contract); fix 06. |
-| I-13 | Admission webhook scope: 04 C8 also enforces Helm-default Webhook-ID uniqueness; 05 §2.5/§9 say the webhook checks only DM-INV-05 (others are not admission-blocking). | 04 vs 05 | IT-ADM-09 parameterised. |
-| I-14 | API resource carries top-level `flags` **and** `spec` "exactly the CRD spec", which contains `spec.permissions` (05 §2.2). Two sources for flags; conflict handling undefined. | 04 vs 05 | Define one (e.g. `flags` read-only mirror; writes via `flags` only); IT-API-02 expects 422 on conflict. |
-| I-15 | Reasoning-not-applied naming: 04 warning `ReasoningNotApplied`; 06 condition `SettingsApplied=False, ReasoningNotSupported` + `unappliedSettings`. | 04 vs 06 | IT-RAG-02 follows 06. |
-| I-16 | Commit subject kind casing: `create Worker/w` (04 §5.1) vs `update worker/triage` (05 §8.3). | 04 vs 05 | Fixtures `test/fixtures/commits` follow 05 (format owner). |
-| I-17 | Typed-error gaps: `CompleteLogin` uses `ForbiddenError{reason: loginFailed}` but `loginFailed` is not a `ReasonCode`; CSRF 403 `csrf` has no typed error; `AuditLogger.Record` returns `*AuditWriteError` (not in 04 §4.1, violating "exactly one of these types"); GitOpsWriter "paths under console/" and RuntimeClient "message ≤ 1 MiB" preconditions have no error type. | 04 internal | Tests assume `*ValidationError` for the last two; add missing types to 04 §4.1. |
-| I-18 | PolicyEngine methods have "errors: none" but preconditions (both nil, mismatched refs) have no defined outcome. | 04 internal | IT-PE-01 expects deny (fail-safe, consistent with C3 failure modes). |
-| I-19 | `SecretWriter.Put` idempotency text ("second call returns ConflictError only if version moved by another writer") cannot be satisfied without remembering the first call; it is also not what the API's `Idempotency-Key` handling needs. | 04 internal | IT-SW-07 expects equal `ValueMeta` for an identical replay; clarify the mechanism (e.g. value hash annotation). |
-| I-20 | Secret scan encodings: FR-132/04 §4.2.4 check raw, base64, base64url; 08 canary scan also covers hex and URL-encoded. A leak in those encodings would pass the console but fail acceptance. | 04 vs 08 | Extend the commit scan; IT-GOW-07 parameterised. |
-| I-21 | Webhook ingress path/URLs: 04 routes `<externalPath>/webhooks/…` and Helm `endpoints.webhookExternalURL`; 06 §6 static HTTPRoute matches `PathPrefix /webhooks` (no external path) and uses Helm `webhooks.externalBaseUrl`. | 04 vs 06 | IT-WR (T3) uses the 04 path with external path `/adc`; fix 06 route. |
-| I-22 | Unspecified: HTTP response for a duplicate delivery ID (04 E31 "at-most-once" + metric outcome `duplicate`); whether successful requests from a source over the failure limit are throttled (NFR-005 limits failures). | 02/04 | IT-WR-03/09 propose 202 (original id) and "failures only"; confirm. |
-| I-23 | Helm values schema differs: 04 §9.1 (`runtime.kagent.a2aBaseURL`, `harnessProfiles: {default: kagent-default}`, `runtime.egressGateway.*`, `agentKeyHeader`) vs 06 §9 (`a2aBaseUrl`, `harnessProfiles: {default: {harness, family}}`, `runtime.egress.{namespace,baseUrl,tokenHeader}`). | 04 vs 06 | `values-*.yaml` fixtures cannot satisfy both; one schema needed before T3 automation. |
-| I-24 | Prompt ConfigMaps: 04 PromptSync generates one per Prompt; 06 §3.3 only while referenced by a Worker with ≥ 1 Runtime Agent. | 04 vs 06 | IT-RAG-04 follows 06. |
-| I-25 | Missing GAP: neither 04 nor 06 states whether kagent creates a new Agent revision when an included prompt-library ConfigMap changes; FR-066/UC-17 depend on it. | 04/06 | New spike SP-18. |
-| I-26 | GAP numbering collision: 04 `GAP-01…13` and 06 `GAP-1…18` denote different items (e.g. 04 GAP-04 = push callbacks, 06 GAP-4 = workspaces). | 04 vs 06 | This plan writes `06/GAP-n`; rename 06 items (e.g. `RGAP-n`). |
-| I-27 | Generated clone instructions for `ro-api` GitRepositories: FR-112 appends clone instructions for every GitRepository; 06 §3.5 generates `git.<c>` for every GitRepository though `ro-api` has no git origin (08 I-5 still open). | 02 vs 06 | IT-RAG-13 expects API-usage text and no clone commands; needs spec change (FR-112). |
-| I-28 | 05 DM-INV-05 says the collision check runs "on Model create"; 08 I-4 shows a new Model has no Worker associations, so only Worker saves can collide (FR-072 wording). | 02/05 vs 08 | IT-ADM-08/IT-API-17 test Worker saves; Model-create case expects acceptance. |
-| I-29 | Lifecycle state set: FR-134/02 §8 and 05 §2.4 define six states; 04 `LifecycleState` and the OpenAPI enum add `Deleting` and `Unknown` (and 05 computes `Committed`/`Syncing` only in the API). | 02/05 vs 04 | IT-OS-16/17 assert all eight; Q-16 should list the two extra states. |
-| I-30 | 06 §2.4 writes gateway tokens "via SecretWriter" to secret/ESO, but SecretWriter is a library in `adc-console` (04 C5) and the `adc-controller` SA (where the adapter runs) has no write access to Secrets in `adc-secrets` (04 §7.5). | 04 vs 06 | IT-ESO-10 will fail one of the designs; decide where token values are written and grant RBAC accordingly. |
-| I-31 | 04 C7 CredentialSync (and 06 §9.3) create the webhook-secret ExternalSecret in `adc-system`, but 04 §7.5 grants `adc-controller` ExternalSecret rights only in agents/egress/secrets namespaces. | 04 internal / 06 | Add `adc-system` ExternalSecret rights (label-restricted) or move the materialisation namespace; IT-ESO-10. |
+| ID | Resolution (where changed) | Status |
+|---|---|---|
+| I-1 | Runtime namespace is `adc-runtime` in all documents (04 renamed). | RESOLVED |
+| I-2 | Per-agent gateway authorisation follows 06 §2.4 in 04 §3.7/§7.4 (header `X-ADC-Gateway-Token`, `<a>-gw-token`, `adc-gwkeys-<c>`, `<a>-egress`, port 8080, `/c/<connection>/<origin>/<path>`); SP-01 still records the fallback layout. | RESOLVED |
+| I-3 | 04 now uses a separate AgentTemplate `<a>`, ConfigMap key `prompt`, alias = ConfigMap name, per-origin access policy. | RESOLVED |
+| I-4 | Max distinct Prompts per Worker = 18 everywhere. | RESOLVED |
+| I-5 | EgressPolicy only for Runtime Agents with outbound Connections/GitRepositories (04 aligned to 06); inference reachability without it is 06 GAP-17 / SP-03. | RESOLVED |
+| I-6 | Stale `If-Match` → 409 `conflict` (04 §4.1/§4.3/§6.2 changed; FR-034). | RESOLVED |
+| I-7 | New typed error `*NotReadyError` → 409 `runtimeAgentNotReady`. | RESOLVED |
+| I-8 | 04 follows FR-086 (proposed in-memory queue); alternative listed under Q-10. | RESOLVED (proposed default; product decision Q-10) |
+| I-9 | Canonical YAML = 05 §8.1 (Go struct order); 04 §4.2.4 changed. | RESOLVED |
+| I-10 | Connector IDs `<category>/<name>`, integer version (05); Helm keys `catalog.enabled`/`catalog.extraTemplatesConfigMap` (04); 05 updated. | RESOLVED |
+| I-11 | Webhook message from `Connection.spec.inbound.payload` (05/06); 04 C11 changed, Helm `webhooks.forwardHeaders` removed. | RESOLVED |
+| I-12 | 06 §7 uses the 04 `inv_…` id and state `InputRequired`. | RESOLVED |
+| I-13 | Admission webhook enforces only DM-INV-05 (04 C8 changed). | RESOLVED |
+| I-14 | `flags` mirrors `spec.permissions`; conflicting write → 422 (04 §4.3.1). | RESOLVED |
+| I-15 | Reasoning status = `SettingsApplied=False, ReasoningNotSupported` (04 changed). | RESOLVED |
+| I-16 | Commit subjects use lowercase kind (04 §5 changed to 05 §8.3). | RESOLVED |
+| I-17 | 04 §4.1 adds `*CSRFError`, `*AuditWriteError`; `CompleteLogin` → `*UnauthenticatedError{loginFailed}`; caller-input precondition violations → `*ValidationError`. | RESOLVED |
+| I-18 | PolicyEngine precondition violation → `Allowed=false` (04 §4.2.2). | RESOLVED |
+| I-19 | `SecretWriter.Put` replay semantics defined (read-back compare) (04 §4.2.6). | RESOLVED |
+| I-20 | Commit scan covers raw, base64, base64url, hex, URL-encoded (04 §4.2.4). | RESOLVED |
+| I-21 | Webhook path `<externalPath>/webhooks/…`; 06 §6 route and Helm keys aligned to 04. | RESOLVED |
+| I-22 | Duplicate delivery → 202 with original invocation id; rate limit counts failures only (04 C11, proposed). | RESOLVED (proposed) |
+| I-23 | One Helm schema: 04 keys, 06 values (`runtime.egressGateway.*`, `harnessProfiles.<p>.{harness,family}`); 06 §9 updated. | RESOLVED |
+| I-24 | Prompt ConfigMaps only while referenced (04 PromptSync aligned to 06). | RESOLVED |
+| I-25 | Added as 06 GAP-26 / V-15; spike SP-18 remains. | RESOLVED (spike open) |
+| I-26 | GAP IDs are canonical in 06 (`GAP-01`…`GAP-27`); 04 maps its former IDs (04 §12); this plan uses the 06 IDs. | RESOLVED |
+| I-27 | FR-112 now gives `ro-api` API-usage instructions only (proposed, Q-23); 06 §3.5 generates no `git.<c>` for `ro-api`. | RESOLVED |
+| I-28 | FR-072 and DM-INV-05 check collisions on Worker save only. | RESOLVED |
+| I-29 | `Deleting`/`Unknown` added to FR-134, 02 §8, 05 §2.4 (proposed, Q-16). | RESOLVED |
+| I-30 | Gateway tokens written by the SecretWriter library linked into `adc-controller`; RBAC in 04 §7.5. | RESOLVED |
+| I-31 | `adc-controller` may manage adapter-labelled ExternalSecrets in `adc-system` (04 §7.5). | RESOLVED |
 
 ---
 

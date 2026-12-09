@@ -128,8 +128,11 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 * **Alternate / error flows:**
   * 3a. A referenced secret is missing or invalid → the console reports a readiness failure with
     the missing reference name (never its value) and does not serve mutations.
-  * 3b. GitOps repo unreachable or not writable → readiness failure; read-only degraded mode is
-    not offered in the MVP (proposed).
+  * 3b. GitOps repo unreachable or not writable **at startup** → readiness failure; read-only
+    degraded mode is not offered at startup in the MVP (proposed). If the GitOps repo or ArgoCD
+    becomes unavailable **after** startup, reads continue from the last loaded state, mutations
+    fail with `503` while the repo is unreachable, and objects stay `Committed` while ArgoCD is
+    unavailable (proposed; detailed in `04` §6.4).
   * 4a. Authenticated person not in the admin group → logged in as user.
 * **Postconditions:** console reachable through the configured ingress; health and telemetry
   visible; no console objects exist yet (or existing ones are loaded from the GitOps repo).
@@ -146,12 +149,14 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
   3. Permission checkboxes default to adminEdit set (kind default), adminConnect and adminRelate
      unset; admin may change them.
   4. Admin saves.
-  5. The console stores the value in secret/ESO and commits only the reference (e.g., an
-     ExternalSecret manifest) to the GitOps repo.
+  5. The console stores the value in secret/ESO and commits only the reference (the Credential
+     manifest, which names the secret/ESO store and key; ADR-005) to the GitOps repo.
 * **Alternate / error flows:**
   * 2a. Name invalid or already used → inline validation error.
   * 5a. Writing to secret/ESO fails → nothing is committed; error shown; no partial state.
   * 5b. Referenced external entry does not resolve after sync → status `Error` with ESO's message.
+  * 5c. The value was written but the commit fails → the console deletes the newly written value
+    (compensation) so no orphan value remains; error shown (proposed).
 * **Postconditions:** **[GitOps]**; Credential visible to all users as metadata; value visible
   only to admins (adminEdit set).
 
@@ -187,7 +192,7 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
   3. Admin enables **Inbound webhook**: enters the optional "URL to config on the other end"
      and chooses the Webhook ID mode (per-Worker name, or the Helm default Webhook ID).
   4. On save, the console generates a random shared secret, stores it in secret/ESO as a new
-     Credential (type `webhook-shared-secret`, adminEdit set), and links it to the Connection.
+     Credential (type `webhook-shared-secret`, adminEdit set (proposed; Q-26)), and links it to the Connection.
   5. The console displays the resulting webhook URL(s) and offers the admin a one-time reveal of
      the shared secret (and later reveals, since admin may always see values) to configure the
      external system.
@@ -304,7 +309,8 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
      Model in the Worker's Models list), passing the payload as the input message.
   4. Responds `202 Accepted` with an invocation ID.
 * **Alternate / error flows:**
-  * 3a. Unknown Webhook ID / Worker has no Runtime Agents → `404` (no information leakage).
+  * 3a. Unknown Webhook ID / Worker has no Runtime Agents → `404` (no information leakage; note
+    that 404 vs 401 still reveals which Webhook IDs exist, Q-25).
   * 3b. Secret verification fails → `401`; counted in metrics; audited.
   * 3c. Payload exceeds size limit (proposed 1 MiB) → `413`.
   * 3d. Runtime Agent unavailable → `503`; external system may retry.
@@ -350,8 +356,8 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 * **Main flow:**
   1. User clicks Delete; confirmation dialog lists the Runtime Agents and webhook endpoints that
      will be removed.
-  2. User confirms; the console removes the Worker's manifests and its Runtime Agents' manifests in
-     one commit.
+  2. User confirms; the console removes the Worker's manifest in one commit. Runtime Agents are
+     derived objects (not stored in git, ADR-001); the Runtime Adapter removes them after sync.
 * **Alternate / error flows:**
   * 1a. Worker adminEdit set → Delete not available to users.
   * 1b. Worker has associations protected by adminRelate → deletion by a user is denied, because
@@ -500,7 +506,8 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
   that every Runtime Agent name `<worker>-<model>` fits a 63-character DNS label (40 + 1 + 22 = 63).
 * **FR-031 Deletion when referenced.** A Prompt, Model, Connection, GitRepository or Credential that
   is referenced by any other object MUST NOT be deleted; the console lists the referencing objects
-  (proposed: no cascade; Q-8). A Worker can always be deleted subject to FR-014/FR-021.
+  (proposed: no cascade; Q-8); the request is rejected with `409` (proposed). A Worker can always
+  be deleted subject to FR-014/FR-021.
 * **FR-032 Names are immutable** after creation (proposed; Q-1). "Rename" is copy + delete.
 * **FR-033 Common fields:** name, description (optional, ≤ 1024 chars, proposed), labels (optional,
   proposed), flags, created-by/updated-by (IdP subject, derived from git history, proposed),
@@ -515,8 +522,8 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 * **FR-040 Fields:** name, description, type (proposed set: `api-key`, `bearer-token`, `basic-auth`,
   `webhook-shared-secret`, `generic`), value source (console-managed value | reference to existing
   secret/ESO entry; proposed, Q-6), flags, status (resolved / error, last refreshed).
-* **FR-041** The value is stored only in secret/ESO. Git holds only a reference (e.g., an
-  ExternalSecret manifest). The value never appears in git, logs, traces, metrics, audit entries,
+* **FR-041** The value is stored only in secret/ESO. Git holds only a reference (the Credential
+  manifest naming the secret/ESO store and key; ADR-005). The value never appears in git, logs, traces, metrics, audit entries,
   error messages or API list/get responses.
 * **FR-042** Value write is write-only for anyone who cannot see it (a user cannot overwrite an
   adminEdit Credential anyway, since that is an edit).
@@ -547,9 +554,9 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 * **FR-062 Chain.** A Worker's system prompt is an ordered list of items; each item is either a
   Prompt reference or inline text. The order is user-defined and significant.
 * **FR-063 Rendering.** The rendered system prompt is the concatenation of the items in order,
-  separated by a blank line (`"\n\n"`) (proposed). In the MVP the console appends a
-  system-generated, read-only section with GitRepository clone instructions (§4.9) after the chain
-  (proposed).
+  separated by a blank line (`"\n\n"`) (proposed). In the MVP the console appends
+  system-generated, read-only sections after the chain: Connection usage (FR-102) and
+  GitRepository instructions (FR-112) (proposed).
 * **FR-064** The same Prompt MAY appear more than once in a chain; the UI warns about duplicates
   (proposed).
 * **FR-065 Preview.** The Worker form shows a live rendered preview with each segment annotated by
@@ -573,12 +580,13 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
   GitRepositories and invocation settings, and that Model.
 * **FR-072 Collision check.** Because names may contain dashes, two pairs could produce the same
   Runtime Agent name (Worker `a-b` + Model `c` vs Worker `a` + Model `b-c`). The console MUST reject
-  a save (of a Worker, or creation of a Model) that would create a duplicate Runtime Agent name
-  (proposed; Q-1).
+  a Worker save that would create a duplicate Runtime Agent name (proposed; Q-1). (Creating a Model
+  cannot collide, because a new Model has no Worker associations yet.)
 * **FR-073 Zero Models.** A Worker with no Models can be saved after a warning (UC-8); it has no
   Runtime Agents, its invocation panel is disabled and its webhooks return `404`.
 * **FR-074 Diffing.** Adding a Model creates its Runtime Agent; removing a Model deletes its Runtime
-  Agent; any other change updates all Runtime Agents of the Worker. All in one GitOps commit.
+  Agent; any other change updates all Runtime Agents of the Worker. The change is one GitOps commit
+  of the Worker manifest; Runtime Agents are derived in-cluster and never committed (ADR-001).
 * **FR-075 Status.** Worker status aggregates: GitOps sync state and per-Runtime-Agent readiness
   (`Pending`, `Ready`, `Error` with reason).
 * **FR-076 Delete.** Deleting a Worker deletes all its Runtime Agents and inbound routes.
@@ -604,7 +612,7 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 
 * **FR-090 Fields:** name; connector (template id + variant, optional for hand-built Connections,
   proposed); template parameters; **egress**: origin (scheme + host + optional port), list of
-  rules {path pattern (prefix or glob, proposed), HTTP methods, Credential binding (optional:
+  rules {path pattern (prefix or exact match, proposed; glob/regex deferred, DM-Q-4), HTTP methods, Credential binding (optional:
   Credential + injection method such as `Authorization: Bearer`, custom header, basic auth)};
   **inbound webhook** (optional): enabled, Webhook ID mode (`worker-name` | `helm-default`), URL to
   config on the other end (optional), shared secret Credential (generated); flags.
@@ -616,7 +624,7 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
   winning rule's Credential is injected.
 * **FR-093 Multiple Connections per origin.** Several Connections MAY target the same origin with
   different path rules and Credentials. If a Worker selects two Connections whose rules overlap on
-  the same origin with different Credentials, the Worker save is rejected as ambiguous (proposed).
+  the same origin with different Credentials, the Worker save is rejected as ambiguous (proposed; Q-27).
 * **FR-094 Credential injection.** Credentials bound to rules are injected by the egress path; the
   Runtime Agent never receives the secret value.
 * **FR-095 Inbound webhook.** MVP inbound authentication is **shared secret only**. The shared
@@ -635,6 +643,15 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 * **FR-100 Reload.** Webhook processing components reload their configuration when it changes
   (triggered by GitOps changes or secret/ESO refresh) without restart.
 * **FR-101** Changing a Connection updates all Runtime Agents of Workers that use it.
+* **FR-102 Agent-visible addresses** (proposed; Q-23). The console tells each Runtime Agent, in a
+  system-generated read-only section of its rendered system prompt, the agent-visible base URL of
+  every attached Connection/GitRepository origin, the allowed paths/methods, and how to call them
+  (the Runtime Adapter defines the address scheme). Without it agents cannot use Connections while
+  MCP is not in the MVP.
+* **FR-103 Agent capabilities** (proposed; Q-24). Runtime Agents MUST have an HTTP-request
+  capability and a git (shell) capability that the model can drive, provided by the runtime
+  harness; these are required for "API calls through Connections" and for FR-112. Whether the
+  MVP runtime provides them out of the box is a technical verification (`06` GAP-27).
 
 ### 4.10 GitRepository
 
@@ -645,14 +662,18 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
   by hand (proposed).
 * **FR-111** GitRepositories are selected on Workers separately from Connections; adminConnect and
   adminRelate apply as for Connections.
-* **FR-112 MVP behaviour.** For each GitRepository on a Worker, the console appends system-prompt
-  instructions telling the Runtime Agent to obtain an up-to-date clone of the remote (clone if
-  absent, otherwise fetch/reset to the default branch) before working, through the egress path
-  with injected Credentials. This is slow but works.
+* **FR-112 MVP behaviour.** For each `ro-git` or `rw-branch` GitRepository on a Worker, the console
+  appends system-prompt instructions telling the Runtime Agent to obtain an up-to-date clone of the
+  remote (clone if absent, otherwise fetch/reset to the default branch) before working, through the
+  egress path with injected Credentials. This is slow but works. An `ro-api` GitRepository gives no
+  git access, so it gets API-usage instructions only (its endpoints appear in the FR-102 section)
+  (proposed; Q-23).
 * **FR-113 rw-branch.** Instructions tell the agent to create and push only branches under
   `kagent/<worker-name>/` (proposed suffix `<model-name>/<topic>` to separate Runtime Agents; Q-14).
-  Enforcement beyond instructions (egress rules and/or provider-side branch protection) is required
-  where technically possible (proposed; Q-14).
+  Enforcement beyond instructions is required where technically possible (proposed; Q-14). Branch
+  names travel inside the git push body, which the egress path cannot inspect (`06` GAP-08), so in
+  the MVP enforcement is provider-side (branch protection / rulesets and a least-privilege token)
+  configured by the admin as part of setting up the Git provider Connector.
 * **FR-114 Future behaviour.** When multi-repo workspaces are available (kagent 1.2), the Runtime
   Adapter maps GitRepositories to workspaces and stops appending clone instructions; the
   GitRepository object model does not change.
@@ -687,18 +708,21 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
   Worker fan-out are one commit). The commit message includes the action, object kind/name and the
   acting user's IdP subject (proposed format:
   `<verb> <kind>/<name> by <idp-subject>` plus a trailer line `Console-Actor: <idp-subject>`).
-* **FR-132** Secret values are never committed. Git holds only references (ExternalSecret manifests
-  or equivalent). The console MUST scan outgoing commits for values it knows to be secret and
+* **FR-132** Secret values are never committed. Git holds only references (Credential manifests;
+  ADR-005). The console MUST scan outgoing commits for values it knows to be secret and
   refuse the commit on a match (proposed).
 * **FR-133** The console relies on ArgoCD automatic sync; it MAY request an immediate refresh after
   committing (proposed).
 * **FR-134 Status** of every object reflects: `Committed` (in git, not yet synced) →
   `Syncing` (ArgoCD OutOfSync/Progressing) → `Synced` → `Ready` (runtime reconciled) or `Degraded`/
-  `Error` with reason (proposed state names; Q-16). The commit SHA and ArgoCD sync revision are shown.
+  `Error` with reason; additionally `Deleting` (deletion committed, runtime cleanup in progress) and
+  `Unknown` (cluster state cannot be read) (proposed state names; Q-16). The commit SHA and ArgoCD
+  sync revision are shown.
 * **FR-135** The console reads current object state from the GitOps repo (source of truth) and
   live status from the cluster (proposed). Out-of-band changes to the repo are picked up on refresh.
-* **FR-136** Repository layout and whether Runtime-Adapter output manifests are committed alongside
-  console objects are defined in the architecture documents (proposed: both committed; Q-15).
+* **FR-136** Repository layout is defined in the architecture documents. Per ADR-001 the GitOps repo
+  holds **only console objects**; Runtime-Adapter output (runtime objects) is derived in-cluster and
+  never committed. Layout: `05-data-model.md` §8.
 
 ### 4.13 Helm configuration
 
@@ -906,7 +930,7 @@ Notes:
 | NFR-040 | List page load with ≤ 500 objects | p95 ≤ 2 s |
 | NFR-041 | Save → commit pushed | p95 ≤ 5 s |
 | NFR-042 | Commit → Synced (with ArgoCD refresh request) | p95 ≤ 60 s |
-| NFR-043 | Streaming overhead (runtime first event → browser) | p95 ≤ 500 ms |
+| NFR-043 | Streaming overhead (model endpoint first token → first event in the browser, minus a no-console baseline) | p95 ≤ 500 ms |
 | NFR-044 | Webhook request → `202` response | p95 ≤ 2 s |
 | NFR-045 | Rendered-prompt preview update | ≤ 300 ms after keystroke |
 
@@ -934,6 +958,8 @@ Notes:
 | Ready | Runtime reconciled the object (e.g., Runtime Agent running, Credential resolved). |
 | Degraded | Partially ready (e.g., one of several Runtime Agents failing). |
 | Error | Sync or reconcile failed; reason shown. |
+| Deleting | Deletion committed; runtime objects being removed. |
+| Unknown | Cluster/runtime state cannot currently be read. |
 
 State names are proposed (Q-16).
 
@@ -973,16 +999,21 @@ Each entry records proposed details from this document that need confirmation.
 | Q-7 | Console authentication | OIDC login via the IdP; admin role from a group claim configured in Helm values. (§12 "internal inbound auth" is read as agent-inbound auth, not console login.) |
 | Q-8 | Deletion | Referenced resources cannot be deleted (no cascade); deleting a console-managed Credential deletes its secret/ESO value. |
 | Q-9 | Prompt chain | No nested Prompts (no cycles); `"\n\n"` separator; system-generated GitRepository section appended; size limits 64 KiB/Prompt, 256 KiB rendered; reference latest version (no pinning). |
-| Q-10 | Invocation mode | One mode per Worker drives UI; API may always request async; optional max concurrency per Runtime Agent with 429/queueing. |
+| Q-10 | Invocation mode | One mode per Worker drives UI; API may always request async; optional max concurrency per Runtime Agent: sync → 429, async → queued in memory (lost on console restart, since FR-130 allows no store). Alternative: 429 for async too (`04` D-Q-06). |
 | Q-11 | Webhook routing | URL `/webhooks/<connection>/<webhook-id>`; per-Worker ID by default; Helm default ID usable by only one Worker per Connection; target Runtime Agent = first listed Model. |
 | Q-12 | Webhook verification | HMAC-SHA256 body signature or secret header, constant-time compare, optional replay window; payload passed as input message; 1 MiB limit. |
 | Q-13 | Credential rotation | Propagation via ESO refresh (+ Runtime Agent restart if required); optional overlap window accepting old and new webhook secrets. |
 | Q-14 | rw-branch | Branch naming `kagent/<worker-name>/<model-name>/<topic>` to separate Runtime Agents; enforcement via egress rules and/or provider-side branch protection. |
-| Q-15 | GitOps layout | Repo layout; whether Runtime-Adapter output manifests are committed with console objects (proposed: yes); single target cluster/namespace in MVP; commit message format. |
-| Q-16 | Status & concurrency | State names (Committed/Syncing/Synced/Ready/Degraded/Error); optimistic concurrency with 409 on stale version. |
+| Q-15 | GitOps layout | Repo layout and commit message format (`05` §8); single target cluster/namespace in MVP. *Closed in part:* Runtime-Adapter output is **not** committed (ADR-001, FR-136). |
+| Q-16 | Status & concurrency | State names (Committed/Syncing/Synced/Ready/Degraded/Error, plus Deleting/Unknown); optimistic concurrency with 409 on stale version. |
 | Q-17 | Invocation history | Console persists no invocation results (storage rule); history/async results come from the runtime via the adapter and from telemetry. Retention? |
 | Q-18 | Audit storage | Audit as structured logs to Loki (dedicated stream) plus git history; minimum retention 90 days. |
-| Q-19 | Models | `terra-medium`→Claude Sonnet and `sol-medium`→Claude Opus mapping (from inputs, to confirm); reasoning level enumeration `none/low/medium/high`; inference egress implicitly allowed with injected Credential. |
+| Q-19 | Models | Mapping of the notes' two medium-tier models to `sonnet-medium` (Claude Sonnet) and `opus-medium` (Claude Opus) (from inputs §10, assumption to confirm; old names in the glossary's historical table); reasoning level enumeration `none/low/medium/high`; inference egress implicitly allowed with injected Credential. |
 | Q-20 | NFR targets | Performance targets in §7.5 and single-replica 99% availability for MVP. |
 | Q-21 | Telemetry content & links | Prompt/response content off in logs, truncated in traces; telemetry UI deep links via URL templates in Helm values. |
-| Q-22 | Connector details | Parameters/credential slots in §4.11; Observability connector as one multi-origin Connection; ES per-index r/w naming; SonarQube/Nexus read-only; template upgrades do not alter instances. |
+| Q-22 | Connector details | Parameters/credential slots in §4.11; Observability connector as one multi-origin Connection; ES per-index r/w naming; SonarQube/Nexus read-only; template upgrades do not alter instances. Per Connector, which restrictions are enforced by egress rules vs by the credential's own scope (AWS SigV4, EKS short-lived tokens, SonarQube query scoping, ES multi-index endpoints, GHCR redirects; `08` I-10). |
+| Q-23 | Generated prompt sections | FR-102 Connection-usage section and FR-112 per-access-mode GitRepository instructions (clone for `ro-git`/`rw-branch`, API usage for `ro-api`). |
+| Q-24 | Agent capabilities | FR-103: Runtime Agents need HTTP-request and git/shell tools from the runtime harness (MCP not in MVP). |
+| Q-25 | Webhook ID enumeration | UC-10 answers `404` for unknown Webhook IDs and `401` for bad signatures on known ones, which reveals which IDs (= Worker names) exist. Accept, or return a uniform status? |
+| Q-26 | Webhook secret flags | The generated webhook-secret Credential is adminEdit (UC-4), so users cannot rotate it even on a user-managed Connection. Inherit flags from the Connection instead? |
+| Q-27 | Overlapping Connections | FR-093 rejects Workers whose Connections overlap on one origin with different Credentials. With per-Connection addressing (`06` §2.3) no runtime ambiguity exists; keep rejection or relax to a warning? |
