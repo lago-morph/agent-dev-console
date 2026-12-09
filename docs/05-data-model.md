@@ -1343,9 +1343,9 @@ type Worker struct {
     Status WorkerStatus `json:"status,omitempty"`
 }
 
-// +kubebuilder:validation:XValidation:rule="self.modelRefs.all(m, self.modelRefs.exists_one(n, n.name == m.name))",message="modelRefs must be unique"
-// +kubebuilder:validation:XValidation:rule="self.connectionRefs.all(c, c.outbound || has(c.inbound))",message="each connectionRef must be used outbound and/or inbound"
-// +kubebuilder:validation:XValidation:rule="self.connectionRefs.all(c, !has(c.inbound) || !has(c.inbound.targetModel) || self.modelRefs.exists(m, m.name == c.inbound.targetModel))",message="inbound.targetModel must be one of modelRefs"
+// +kubebuilder:validation:XValidation:rule="!has(self.modelRefs) || self.modelRefs.all(m, self.modelRefs.exists_one(n, n.name == m.name))",message="modelRefs must be unique"
+// +kubebuilder:validation:XValidation:rule="!has(self.connectionRefs) || self.connectionRefs.all(c, c.outbound || has(c.inbound))",message="each connectionRef must be used outbound and/or inbound"
+// +kubebuilder:validation:XValidation:rule="!has(self.connectionRefs) || self.connectionRefs.all(c, !has(c.inbound) || !has(c.inbound.targetModel) || (has(self.modelRefs) && self.modelRefs.exists(m, m.name == c.inbound.targetModel)))",message="inbound.targetModel must be one of modelRefs"
 type WorkerSpec struct {
     CommonSpec `json:",inline"`
     // Default: all flags unset (FR-011)
@@ -1667,7 +1667,7 @@ Enforcement column: **API** = console API on save (authoritative, returns 4xx);
 | DM-INV-01 | `metadata.name` matches `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. | FR-030, inputs §4 | CRD (k8s name rules + pattern on refs), API |
 | DM-INV-02 | Name length: Worker ≤ 40, Model ≤ 22, all other kinds ≤ 63. Hence `<worker>-<model>` ≤ 40+1+22 = 63 (a DNS label). | FR-030, Q-1 | CRD (CEL on `self.metadata.name`), API |
 | DM-INV-03 | Names are immutable; rename = copy + delete. | FR-032 | inherent in Kubernetes; API |
-| DM-INV-04 | Names unique per kind (single namespace). | FR-030 | inherent; API |
+| DM-INV-04 | Names unique per kind (single namespace). Additionally Connection and GitRepository names are unique **across both kinds**, because both produce gateway objects and URL paths named after them (`06` §1.2). | FR-030 | inherent; API, CTRL |
 | DM-INV-05 | **Runtime Agent name uniqueness:** for all Workers W and Models M in W.modelRefs, the strings `W-M` are pairwise distinct across the installation (e.g. Worker `a-b`+Model `c` vs Worker `a`+Model `b-c`). Checked on Worker save and on Model create. | FR-072 | API, WH, CTRL (`Valid=False, RuntimeAgentNameCollision`; adapter refuses to generate the colliding agent) |
 | DM-INV-06 | **Reference existence:** every `promptRef`, `modelRefs[]`, `connectionRefs[]`, `gitRepositoryRefs[]`, `credentialRef`, `credentialBinding.credentialRef`, `sharedSecretRef`, `tls.caBundleRef` names an existing object of the right kind not being deleted. | FR-035 | API (reject 422), CTRL (`ReferencesResolved=False, ReferenceNotFound`) |
 | DM-INV-07 | **Kind-only creation:** Model, Connection, GitRepository, Credential can only be created by admin. | FR-012 | API (`403 adminOnlyKind`), L2 git protection |

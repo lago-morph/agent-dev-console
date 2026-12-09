@@ -1215,8 +1215,8 @@ Webhook Receiver route table entry (in memory, derived from the CRDs; not a Kube
 
 adc-runtime: 2 Agents, 2 AgentTemplates, 2 EgressPolicies, 2 ModelConfigs, 3 ConfigMaps,
 3 ExternalSecrets (+3 Secrets). adc-egress: 3 Backends, 3 HTTPRoutes, 9 Policies,
-4 ExternalSecrets (+4 Secrets). adc-system: 1 ExternalSecret (+1 Secret). Git: 11 console
-manifests.
+4 ExternalSecrets (+4 Secrets). adc-system: 1 ExternalSecret (+1 Secret). Git: 12 console
+manifests (4 Credentials, 2 Models, 2 Prompts, 2 Connections, 1 GitRepository, 1 Worker).
 
 ---
 
