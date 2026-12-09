@@ -345,19 +345,26 @@ Common log fields (all components, §8.4): `ts`, `level`, `msg`, `service`, `tra
 
 ### 3.5 C5 Secret Writer (secret/ESO)
 
-* **Responsibilities (ADR-005):** for every Credential there is one **canonical Secret**
-  `adc-cred-<credential-name>` in `adc-secrets`:
-  * *console-managed value* (`valueSource: managed`): C5 writes the Secret directly; if
-    `secrets.remoteStore` is configured it also writes an ESO `PushSecret` that pushes the Secret
-    to the remote store (so the provider holds the durable copy).
-  * *external reference* (`valueSource: external`, Q-6): C6 creates an ESO `ExternalSecret` that
-    materialises the canonical Secret from the referenced remote key; C5 never writes it and
-    `Put` returns `ErrExternallyManaged`.
-  * Webhook shared-secret generation: 32 bytes from `crypto/rand`, base64url (FR-043), stored with
-    an optional `previous` value and `previousExpiresAt` for the rotation overlap window (Q-13).
+* **Responsibilities (ADR-005; Credential fields per `05-data-model.md` §3.1):** for every
+  Credential there is one **canonical Secret** `adc-cred-<credential-name>` in `adc-secrets`:
+  * *console-managed value* (`spec.source.mode: console-managed`): C5 writes the canonical Secret
+    directly (properties `value`, or `username`/`password` for `basic-auth`); when
+    `spec.source.storeRef` is a remote store, C5 also writes an ESO `PushSecret` that pushes the
+    Secret to `spec.source.remoteKey` (the provider holds the durable copy). When the store is the
+    console's Kubernetes-backed store, the canonical Secret *is* the entry (see Issue I-12).
+  * *external reference* (`spec.source.mode: external`, Q-6): C6 creates an ESO `ExternalSecret`
+    that materialises the canonical Secret from `storeRef`/`remoteKey`; C5 never writes it and
+    `Put` returns `ExternallyManagedError`.
+  * Generation (FR-043): `spec.generation` (`bytes` ≥ 32 from `crypto/rand`, `encoding`
+    hex|base64url); the old value is kept in property `previous` with `previousUntil` while
+    `spec.rotation.overlapSeconds` > 0 (Q-13).
   * Read (reveal) and delete (FR-045).
+  * The **git-side** effect of a value write (bump of `spec.valueVersion` and annotations
+    `console.adc.dev/value-written-at|by`, commit verb `rotate`, `05-data-model.md` §3.1/§8.3) is
+    performed by the API via the Object Store, not by C5.
 * **Owned data:** canonical Secrets in `adc-secrets` (labels `console.adc.dev/credential=<name>`,
-  annotation `console.adc.dev/value-version=<n>`, never the value in annotations), PushSecrets.
+  annotation `console.adc.dev/value-version=<n>` mirroring `spec.valueVersion`, never the value
+  in annotations), PushSecrets.
 * **Dependencies:** Kubernetes API (RBAC limited to `secrets`, `pushsecrets` in `adc-secrets`),
   ESO.
 * **Deployment unit:** library in `adc-console`.
@@ -379,23 +386,25 @@ Common log fields (all components, §8.4): `ts`, `level`, `msg`, `service`, `tra
     prompt (via C13), Runtime Agent names (`<worker>-<model>`, FR-071), inbound bindings.
   * Field indexes for reverse lookups so that a change to a Prompt/Model/Connection/GitRepository/
     Credential re-enqueues every referencing Worker (FR-052, FR-066, FR-101).
-  * Credential materialisation: for `valueSource: external` create the ExternalSecret into
+  * Credential materialisation: for `spec.source.mode: external` create the ExternalSecret into
     `adc-secrets`; watch canonical Secrets and, on value-version change, call
     `RuntimeAdapter.RefreshCredential` (rotation propagation, UC-14).
   * **In-use finalizer** `console.adc.dev/in-use` on Model, Connection, GitRepository, Prompt,
     Credential while referenced (defence for FR-031 against out-of-band git deletes).
-  * Write `.status` of every console CRD: `observedGeneration`, conditions `ResolvedRefs`,
-    `RuntimeApplied`, `Ready`, per-Runtime-Agent entries for Worker (FR-075). Field names are
-    defined in `05-data-model.md`.
+  * Write `.status` of every console CRD (`05-data-model.md` §2.4): `observedGeneration`,
+    `observedChangeId`, `runtimeSpecHash`, `sync`, `phase`, conditions `Synced`, `Valid`,
+    `ReferencesResolved`, `RuntimeReconciled`, `Ready` (+ kind-specific, e.g. `SecretResolved`),
+    per-Runtime-Agent entries for Worker (FR-075), `Credential.status.materializations` and
+    `observedValueVersion`.
 * **Owned data:** console CRD `.status`; finalizers; ExternalSecrets in `adc-secrets`.
 * **Dependencies:** Kubernetes API, C7 (adapter), C13.
 * **Deployment unit:** Deployment `adc-controller` (2 replicas, leader election via Lease
   `adc-controller`; only the leader reconciles; the admission webhook is served by all replicas).
 * **Scaling/HA:** single active reconciler; `MaxConcurrentReconciles` 4 per kind; requeue with
   exponential backoff (5 ms → 5 min) per controller-runtime defaults.
-* **Failure modes:** adapter returns retriable error → condition `RuntimeApplied=False,
-  reason=Retrying`; non-retriable (`ErrUnsupported`, invalid mapping) → `Ready=False,
-  reason=<code>` without retry storm; unresolved reference (out-of-band) → `ResolvedRefs=False`,
+* **Failure modes:** adapter returns retriable error → condition `RuntimeReconciled=False,
+  reason=ApplyFailed`; non-retriable (`ErrUnsupported`, invalid mapping) → `Ready=False,
+  reason=<code>` without retry storm; unresolved reference (out-of-band) → `ReferencesResolved=False`,
   previously applied runtime objects are **kept** (no destructive action on partial state).
 * **Telemetry:** spans `adc.reconcile` (attrs `adc.kind`, `adc.name`, `adc.reconcile.result`);
   metrics `adc_reconcile_total{kind,result}`, `adc_reconcile_duration_seconds{kind}`,
@@ -412,7 +421,7 @@ label `app.kubernetes.io/managed-by=adc-runtime-adapter`, `console.adc.dev/sourc
 
 | Sub-reconciler | Input | Output objects (runtime namespace unless noted) | Basis |
 |---|---|---|---|
-| **CredentialSync** | Credential | ESO `ExternalSecret` per consuming namespace (`adc-agents` for inference keys, `adc-egress` for Connection credentials) reading the canonical Secret / remote key | ADR-005 |
+| **CredentialSync** | Credential | ESO `ExternalSecret` per consuming namespace (`adc-agents` for inference keys, `adc-egress` for Connection credentials, `adc-system` for webhook shared secrets read by C11) reading `spec.source.storeRef`/`remoteKey`; reported in `status.materializations` | ADR-005, `05-data-model.md` §3.1 |
 | **ModelSync** | Model | kagent `ModelConfig` `adc-model-<model>` (provider, `model`, `apiKeySecret`, `anthropic.baseUrl`, `anthropic.maxTokens` ← token limit); reasoning level → status warning `ReasoningNotApplied` (ADR-008, research §3) | research/kagent.md §3 |
 | **PromptSync** | Prompt | ConfigMap `adc-prompt-<prompt>` (key `text`, label `kagent.dev/prompt-library: "true"`) | ADR-007, research §5 |
 | **ConnectionSync** (incl. GitRepository) | Connection / GitRepository | in `adc-egress`: `AgentgatewayBackend` per origin (static + TLS), `HTTPRoute` per Connection with one named rule per path rule (path prefix + method match, URLRewrite), `AgentgatewayPolicy` per rule carrying `backend.auth` (Credential injection) and a route-level `traffic.apiKeyAuthentication` (per-agent authz, below) | ADR-003, agentgateway research §2–3 |
@@ -458,7 +467,7 @@ Key mapping decisions (fixed here because interfaces depend on them):
   own Substrate egress gateway from `ModelConfig.apiKeySecret` (research §3). Inference traffic
   does not traverse agentgateway in the MVP. **GAP-03**: whether the Model's `baseUrl` origin must
   additionally be granted in the agent's EgressPolicy.
-* **Harness:** `harnessRef` = Helm `runtime.kagent.defaultHarness` (default `kagent-default`; the
+* **Harness:** `harnessRef` = Helm `runtime.kagent.harnessProfiles[<Worker harnessProfile>]` (default `kagent-default`; the
   `claude` harness rejects `maxTokens`, research §3). Harness change ⇒ delete+recreate the Agent
   (immutable `harnessRef`).
 * **Responsibilities summary:** translate; never call A2A (that is C10); never read git.
@@ -494,7 +503,7 @@ Key mapping decisions (fixed here because interfaces depend on them):
     ServiceAccount or a break-glass group (`admission.allowedWriters`).
 * **Not enforced at admission:** role/flag authorization (the requester is ArgoCD, the human
   author is unknown — §7.2); referential existence (sync ordering would cause spurious failures;
-  handled by C6 `ResolvedRefs` + finalizers).
+  handled by C6 `ReferencesResolved` + finalizers; see `05-data-model.md` §2.5).
 * **Owned data:** none.
 * **Deployment unit:** policies in the Helm chart; webhook endpoint in `adc-controller`
   (Service `adc-admission`, cert from cert-manager or a chart-generated self-signed CA, D-Q-11).
@@ -569,23 +578,26 @@ Key mapping decisions (fixed here because interfaces depend on them):
 
 * **Responsibilities (ADR-004, FR-095…FR-100):** serve `POST <externalPath>/webhooks/{connection}/{webhookId}`;
   resolve Connection (must have inbound enabled) and target Worker (by Webhook ID: Worker name or
-  Helm default ID, FR-096); select inbound Runtime Agent (first Model in the Worker's list, Q-11);
-  verify via `WebhookVerifier` (HMAC-SHA256 or static header, constant time, optional replay
-  window, Q-12); enforce 1 MiB body limit (413); per-source-IP failure rate limit
+  Helm default ID, FR-096); select inbound Runtime Agent `<worker>-<targetModel>` where
+  `targetModel` is the Worker's `connectionRefs[].inbound.targetModel`, defaulting to the first
+  Model in `modelRefs` (Q-11, `05-data-model.md` AS-4/DM-INV-28); verify via `WebhookVerifier`
+  configured from `Connection.spec.inbound.signature` (`hmac-sha256` or `header-token`, header,
+  prefix; constant time; optional replay window, Q-12); enforce 1 MiB body limit (413); per-source-IP failure rate limit
   (10 failures/min, NFR-005; in-memory token bucket — agentgateway ingress `rateLimit` adds a
   global limit); dedupe delivery IDs (e.g. `X-GitHub-Delivery`) in an LRU (10 min); submit async
   invocation via RuntimeClient with identity `webhook:<connection>`; respond `202` with
   invocation ID (FR-099).
-* **Config reload (FR-100):** informers on Connection, Worker, Model CRDs (`adc-objects`) and
-  canonical Secrets (`adc-secrets`, label-selected); no restart needed when git or secret/ESO
-  changes.
+* **Config reload (FR-100):** informers on Connection, GitRepository, Worker CRDs
+  (`adc-objects`) and on the webhook shared-secret Secrets **materialised into `adc-system`** by
+  C6/C7 (`Credential.status.materializations`, label-selected); no restart needed when git or
+  secret/ESO changes.
 * **Message construction (proposed):** A2A message with one text part
   `"Webhook event from connection <c> (event <type>, delivery <id>)"` and one data part
   containing the parsed JSON payload (or text part if not JSON) and allow-listed headers
   (`webhook.forwardHeaders`, default: event-type and delivery-id headers).
 * **Owned data:** in-memory replay/dedupe LRU and rate-limit buckets.
-* **Dependencies:** Kubernetes API (read-only: console CRDs, Secrets in `adc-secrets` with
-  label selector), C10, C14.
+* **Dependencies:** Kubernetes API (read-only: console CRDs, label-selected Secrets in
+  `adc-system`), C10, C14.
 * **Deployment unit:** Deployment `adc-webhook-receiver`, 2 replicas, PDB `minAvailable: 1`,
   Service port 8080; ingress route `<externalPath>/webhooks/` only.
 * **Failure modes:** unknown connection/ID, inbound disabled, Worker without Runtime Agents →
@@ -636,8 +648,8 @@ Key mapping decisions (fixed here because interfaces depend on them):
 * **Generated sections** use templates shipped with the console (`prompt/templates/*.tmpl`,
   Go `text/template` executed by the console, not by kagent), parameterised by GitRepository
   name, remote URL rewritten to the egress gateway address (`/c/<gitrepo>/…`), default branch,
-  access mode, and branch prefix `<gitBranchPrefix><worker>/<model>/` (default prefix `kagent/`,
-  Q-14).
+  access mode, and branch prefix from `runtime.kagent.gitBranchTemplate` (default
+  `kagent/{{worker}}/{{model}}/`, Q-14).
 * **Owned data:** none. **Telemetry:** span `adc.prompt.render` (attrs segment count, bytes).
 
 ### 3.14 C14 Audit Logger
@@ -1016,18 +1028,12 @@ type CommitMessage struct {
 }
 ```
 
-Commit message format (FR-131, proposed):
-
-```
-update Worker/triage-bot by <idp-subject>
-
-<summary, e.g. "flags: adminRelate false -> true" or "models: +haiku-high">
-
-Console-Actor: <idp-subject>
-Console-Trace-Id: <trace-id>
-```
-
-Author/committer = the console bot identity (`gitops.author`), never the user's e-mail (privacy).
+Commit message format (FR-131): **as specified in `05-data-model.md` §8.3** (subject
+`<verb> <kind>/<name> by <idp-subject>`, trailers `Console-Actor`, `Console-Role`,
+`Console-Change-Id`, `Console-Action`, `Console-Trace-Id`). `CommitMessage` therefore also
+carries `Role`, `ChangeID` (UUIDv7, identical to the `console.adc.dev/change-id` annotation
+written into every manifest of the mutation) and `Action`. Author/committer = the console bot
+identity (`gitops.commitAuthor`), never the user's e-mail (privacy).
 
 | Method | Preconditions | Postconditions | Errors | Idempotency | Concurrency | Timeout |
 |---|---|---|---|---|---|---|
@@ -1052,7 +1058,8 @@ type ClusterReader interface {
 
 type ObservedObject struct {
     Exists             bool
-    SpecHash           string // annotation console.adc.dev/spec-hash (written by console in the manifest)
+    ChangeID           string // annotation console.adc.dev/change-id (written by console in the manifest)
+    ObservedChangeID   string // status.observedChangeId (written by controller)
     Generation         int64
     ObservedGeneration int64
     DeletionTimestamp  *time.Time
@@ -1113,8 +1120,8 @@ type SecretWriter interface {
 
 | Method | Preconditions | Postconditions | Errors | Idempotency | Concurrency | Timeout |
 |---|---|---|---|---|---|---|
-| Put | PolicyEngine allowed `writeValue` (or create); Credential `valueSource=managed`; `len(value)` 1 B…64 KiB; value never logged | canonical Secret has `value` (and type-specific keys, e.g. `username`/`password` for basic-auth); `value-version` incremented; PushSecret applied if remote store configured | `ConflictError` (version mismatch), `ExternallyManagedError`, `ValidationError` (size/type), `UnavailableError{secretStore|kubernetes}` | yes for identical (cred, expectedVersion, value): second call returns `ConflictError` only if version moved by another writer; API layer de-duplicates via `Idempotency-Key` | optimistic via Secret `resourceVersion` + `value-version` annotation | 5 s (+ 30 s optional wait for PushSecret Ready, reported via `StoreSynced`) |
-| Generate | as Put; Credential type `webhook-shared-secret` (or `generic` if allowed by type) | 32 random bytes base64url; previous value moved to `previous` with expiry if `keepPrevious>0` | as Put | **no** (new random value each call) → API requires `Idempotency-Key` | as Put | 5 s |
+| Put | PolicyEngine allowed `writeValue` (or create); Credential `spec.source.mode=console-managed`; `len(value)` 1 B…64 KiB; value never logged | canonical Secret has `value` (and type-specific keys, e.g. `username`/`password` for basic-auth); `value-version` incremented; PushSecret applied if remote store configured | `ConflictError` (version mismatch), `ExternallyManagedError`, `ValidationError` (size/type), `UnavailableError{secretStore|kubernetes}` | yes for identical (cred, expectedVersion, value): second call returns `ConflictError` only if version moved by another writer; API layer de-duplicates via `Idempotency-Key` | optimistic via Secret `resourceVersion` + `value-version` annotation | 5 s (+ 30 s optional wait for PushSecret Ready, reported via `StoreSynced`) |
+| Generate | as Put; Credential has `spec.generation.mode: random` | `spec.generation.bytes` (≥ 32) random bytes encoded per `spec.generation.encoding`; previous value moved to `previous` with expiry if `keepPrevious>0` | as Put | **no** (new random value each call) → API requires `Idempotency-Key` | as Put | 5 s |
 | Read | PolicyEngine allowed `revealValue`; **audit event already written** | value returned; no side effects | `NotFoundError` (no value yet), `UnavailableError` | yes | reads latest | 3 s |
 | Meta | — | — | `NotFoundError`, `UnavailableError` | yes | — | 3 s |
 | Delete | Credential deletion committed (or create compensation) | Secret + PushSecret absent; remote entry deletion delegated to PushSecret `deletionPolicy: Delete` (**ASM-04**) | `UnavailableError` | yes | — | 5 s |
@@ -1189,7 +1196,8 @@ type WorkerDesired struct {
     Generation    int64
     RuntimeAgents []RuntimeAgentDesired // one per Model (FR-071)
     Inbound       []InboundBinding       // Connections used inbound
-    DefaultsRef   string                 // harness/template defaults (FR-070), "" = Helm default
+    HarnessProfile  string               // Worker spec.runtime.harnessProfile (FR-070), "" = "default"
+    TemplateProfile string               // Worker spec.runtime.templateProfile, "" = "default"
 }
 
 type RuntimeAgentDesired struct {
@@ -1228,8 +1236,8 @@ type RuntimeAdapter interface {
 | Method | Preconditions | Postconditions | Errors | Idempotency | Concurrency | Timeout |
 |---|---|---|---|---|---|---|
 | Capabilities | — | constant per process | — | yes | — | — |
-| ApplyCredential | Credential `ResolvedRefs` | ExternalSecrets exist in each consuming namespace (`adc-agents`, `adc-egress`) where the Credential is referenced; unreferenced copies removed | retriable (`UnavailableError`), `RuntimeRejectedError` | yes (SSA) | leader-only; per-object serialised by controller-runtime work queue | 30 s |
-| RefreshCredential | value-version increased | all ExternalSecrets for the Credential annotated to force a refresh (ESO `force-sync` annotation, **ASM-05**); gateway/kagent pick up the Secret change (**GAP-07**: whether kagent EgressPolicy / ModelConfig re-read rotated Secrets without Agent restart — ModelConfig has `status.secretHash`, research §3, suggesting yes for models) | retriable | yes | as above | 30 s |
+| ApplyCredential | Credential `Valid` | ExternalSecrets exist in each consuming namespace (`adc-agents`, `adc-egress`) where the Credential is referenced; unreferenced copies removed | retriable (`UnavailableError`), `RuntimeRejectedError` | yes (SSA) | leader-only; per-object serialised by controller-runtime work queue | 30 s |
+| RefreshCredential | `spec.valueVersion` > `status.observedValueVersion` | all ExternalSecrets for the Credential annotated to force a refresh (ESO `force-sync` annotation, **ASM-05**); gateway/kagent pick up the Secret change (**GAP-07**: whether kagent EgressPolicy / ModelConfig re-read rotated Secrets without Agent restart — ModelConfig has `status.secretHash`, research §3, suggesting yes for models) | retriable | yes | as above | 30 s |
 | ApplyModel | Model + inference Credential resolved | ModelConfig applied; status warning `ReasoningNotApplied` when reasoning ≠ none and unsupported | `UnsupportedError` (provider not mappable), retriable | yes | as above | 30 s |
 | ApplyPrompt | — | ConfigMap applied | retriable | yes | as above | 30 s |
 | ApplyConnection | all bound Credentials resolved | Backend(s), HTTPRoute, Policies applied; route `Accepted` reflected in status | `UnsupportedError` (e.g. injection method), retriable | yes | as above | 30 s |
@@ -1558,10 +1566,15 @@ export interface CredentialCreateRequest<S> extends WriteRequest<S> {
   value?: { data: string } | { generate: true } | { basicAuth: { username: string; password: string } };
 }
 
+// Connection / GitRepository create or update may generate the inbound shared secret in the same commit:
+export interface ConnectionWriteRequest<S> extends WriteRequest<S> {
+  generateWebhookSecret?: { credentialName?: string; flags?: Flags };  // default name "<connection>-webhook"
+}
+
 export interface CredentialValueMeta {
   valueVersion: number; updatedAt: string; updatedBy: string;
   hasPrevious: boolean; previousUntil?: string; storeSynced: boolean;
-  valueSource: "managed" | "external";
+  sourceMode: "console-managed" | "external";
 }
 ```
 
@@ -1767,17 +1780,25 @@ updated local snapshot, FR-011 "immediately"); existing associations unchanged (
         content: {application/json: {schema: {type: object, properties: {value: {type: string}, valueVersion: {type: integer}}}}}
 ```
 
-* Value endpoints use a **separate ETag** `"v<valueVersion>"` (value version), not the git blob
-  SHA, because value changes do not produce git commits (UC-14 step 2, UC-16).
-* Pre (all writes): Credential exists and is committed; `valueSource = managed` (else 409
-  `externallyManaged`, UI offers E17); PolicyEngine `writeValue`.
-* Post: value in secret/ESO only; `valueVersion+1`; audit `writeValue|generateValue|rotateValue`
-  with `valueVersion` (never the value, FR-041); C6 propagates (§5.10). The generated value is
+* Value endpoints use a **separate ETag** `"v<valueVersion>"` (`spec.valueVersion`), so a
+  description edit and a rotation do not conflict with each other.
+* Pre (all writes): Credential exists and is committed; `spec.source.mode = console-managed`
+  (else 409 `externallyManaged`, UI offers E17); PolicyEngine `writeValue`.
+* Order and post: (1) `SecretWriter.Put/Generate` writes the new value to secret/ESO;
+  (2) one commit (verb `rotate`, `05-data-model.md` §8.3) bumps `spec.valueVersion` and the
+  `value-written-at|by` annotations — the only git change of a value write (UC-14 step 2: "git
+  changes only if the reference changes … version annotation to trigger refresh"); (3) audit
+  `writeValue|generateValue|rotateValue` with `valueVersion` (never the value, FR-041); (4) after
+  sync C6 forces refresh in every consumer namespace (§5.9). If step 2 fails, the response is
+  503 `gitUnavailable` with `detail` "value stored, propagation pending"; consumers still receive
+  the new value at their next `refreshInterval`, and a retry of the same request with the same
+  `Idempotency-Key` only re-attempts the commit. The generated value is
   returned **once** in the E14/E15 response (UI-12); afterwards only via E16.
 * Reveal pre: `revealValue` allowed; post: audit `revealValue` written **before** the response;
   failure to audit → 500, no value returned.
 * Credential **create with value** (E4 on `credentials`): order is (1) validate+authorize,
-  (2) `SecretWriter.Put/Generate` with `expectedVersion=0`, (3) commit the Credential manifest,
+  (2) `SecretWriter.Put/Generate` with `expectedVersion=0`, (3) commit the Credential manifest
+  (`valueVersion: 1`),
   (4) on commit failure `SecretWriter.Delete` (compensation). Guarantee: no committed Credential
   without a value attempt; an orphaned value without a manifest is cleaned up by C6's orphan sweep
   (canonical Secrets without a Credential older than 10 min).
@@ -1941,8 +1962,8 @@ sequenceDiagram
   participant GIT as GitOps repo
   participant CTRL as Controller
   A->>UI: New Connection from connector, enable inbound webhook
-  UI->>API: POST /api/v1/credentials {type webhook-shared-secret, value.generate true}
-  API->>API: authorize create (admin), validate
+  UI->>API: POST /api/v1/connections {inbound, generateWebhookSecret {credentialName}}
+  API->>API: authorize create of Connection and Credential (admin), validate both
   API->>SW: Generate(cred, expectedVersion 0)
   SW->>K8S: create Secret adc-secrets/adc-cred-name (value, value-version 1)
   opt remote store configured
@@ -1951,7 +1972,7 @@ sequenceDiagram
     ESO->>ESO: push value to secret/ESO provider
   end
   SW-->>API: value (in memory), meta
-  API->>OS: Mutate: Credential manifest (reference only), KnownSecrets=[value]
+  API->>OS: Mutate: Credential manifest (reference only) + Connection manifest, KnownSecrets=[value]
   OS->>OS: secret scan of outgoing files (FR-132)
   OS->>GIT: push commit
   alt commit fails
@@ -1961,14 +1982,17 @@ sequenceDiagram
     API->>API: audit create + generateValue (valueVersion 1)
     API-->>UI: 201 Credential + one-time value
   end
-  UI->>API: POST /api/v1/connections {inbound webhook, sharedSecretRef cred}
-  API-->>UI: 201 (separate commit, webhook URL shown, FR-097)
+  Note over UI,API: Credential and Connection are created in ONE commit with two files (05-data-model §8.3): the request is POST /api/v1/connections with generateWebhookSecret, steps above run inside that request
+  API-->>UI: 201 Connection + Credential, webhook URL(s) (FR-097), one-time secret
   Note over CTRL,K8S: after sync, CTRL creates ExternalSecrets for consuming namespaces and the Receiver informer picks up the Connection
 ```
 
-Design note: the UI performs two API calls (Credential, then Connection) so that each is an
-independent, authorised, audited mutation. A combined "create Connection with inline secret" is
-D-Q-10 (would need a two-object commit; supported by `Mutation.ChangeSet`).
+Design note: `POST /api/v1/connections` (and `/gitrepositories`) accepts the write-only request
+field `generateWebhookSecret: {credentialName?: string, flags?: Flags}` (default name
+`<connection>-webhook`); the API creates the generated Credential and the Connection in one
+`Mutation` (two upserts, one commit) as required by `05-data-model.md` §8.3, and audits both
+creations. Creating the Credential separately and referencing it via
+`spec.inbound.sharedSecretRef` remains possible.
 
 ### 5.3 Sync invocation (UC-9, mode sync)
 
@@ -2079,7 +2103,7 @@ sequenceDiagram
   else unknown id or Worker has no Runtime Agents
     WR-->>GH: 404
   else valid
-    WR->>WR: resolve Worker by Webhook ID, Runtime Agent = first Model, dedupe delivery id
+    WR->>WR: resolve Worker by Webhook ID, Runtime Agent = worker-targetModel, dedupe delivery id
     WR->>RC: Submit(caller webhook:gh-actions, message from payload)
     RC->>KAG: SendMessage returnImmediately
     KAG-->>RC: task submitted
@@ -2156,6 +2180,7 @@ sequenceDiagram
   actor A as admin or permitted user
   participant API
   participant SW as Secret Writer
+  participant GIT as GitOps repo + ArgoCD
   participant K8S as Kubernetes API
   participant ESO
   participant CTRL as Controller + adapter
@@ -2169,15 +2194,17 @@ sequenceDiagram
   opt remote store
     SW->>K8S: PushSecret reconciles, ESO pushes new value
   end
-  API->>API: audit rotateValue v4 (no git commit)
+  API->>GIT: commit "rotate Credential/c by sub" (spec.valueVersion 4)
+  API->>API: audit rotateValue v4
   API-->>A: 200 meta v4 + one-time value + link to URL to config on the other end
-  K8S-->>CTRL: Secret value-version changed
+  GIT-->>K8S: ArgoCD syncs Credential (valueVersion 4)
+  K8S-->>CTRL: Credential valueVersion 4 > observedValueVersion 3
   CTRL->>K8S: annotate ExternalSecrets of c to force refresh (ASM-05)
   ESO->>K8S: update materialised Secrets in adc-agents and adc-egress
   K8S-->>AGW: Secret change, new injected credential
   K8S-->>KAG: Secret change, ModelConfig secretHash (GAP-07)
   K8S-->>WR: Secret informer update, accepts current + previous until expiry
-  CTRL->>K8S: Credential.status lastRefreshed, dependents ok
+  CTRL->>K8S: Credential.status observedValueVersion 4, materializations refreshed
 ```
 
 ### 5.10 Model deletion blocked by references (FR-031)
@@ -2204,3 +2231,761 @@ sequenceDiagram
   Note over GIT: Out-of-band git delete: ArgoCD prunes, but finalizer console.adc.dev/in-use keeps the CR<br/>until referrers are gone, status Deleting with reason InUse
 ```
 
+---
+
+## 6. Consistency model
+
+### 6.1 Sources of truth and read-your-writes
+
+| Data | Source of truth | Read path | Staleness bound |
+|---|---|---|---|
+| Object spec, flags, associations | GitOps repo branch head | API snapshot (C4) | ≤ fetch interval (30 s) or immediate after own write / push hook |
+| Lifecycle state, conditions, Runtime Agent readiness | computed: git + ArgoCD Application + CRD `.status` | ClusterReader informers | seconds |
+| Credential values | secret/ESO (canonical Secret) | SecretWriter | none (direct read) |
+| Invocation state/results | runtime (kagent tasks) | RuntimeClient | none (direct read); push cache is an optimisation |
+| Configuration | Helm values | process start | restart |
+
+**Read-your-writes guarantee:** after a 2xx mutation response carrying `X-ADC-Commit: C`, any
+subsequent read that sends `X-ADC-Min-Commit: C` observes the mutation (spec, flags, version)
+on any replica, or fails with 503/504 after 2 s. The same replica guarantees it without the
+header (snapshot advanced before responding). It does **not** guarantee cluster/runtime state:
+that is surfaced as lifecycle state.
+
+**Lifecycle-state algorithm** (FR-134, per object `o`, evaluated in order):
+
+1. `o` absent in git snapshot but CR exists → `Deleting` (or `Error` with reason `InUse` if a
+   console finalizer blocks deletion for > 5 min).
+2. Manifest in git unparsable → `Error/InvalidManifest`.
+3. Let `Cg` = last commit touching `o`'s file. If ArgoCD `SyncRevision` is not `Cg` and not a
+   descendant of `Cg` (ancestry checked in the local clone) → `Committed` (ArgoCD has not seen
+   it) — unless ArgoCD `OperationPhase=Running`, then `Syncing`.
+4. ArgoCD has seen it but the CR is missing, the CR's `console.adc.dev/change-id` annotation ≠
+   the change-id in git, or ArgoCD per-resource status is `OutOfSync` → `Syncing`; if the last
+   ArgoCD operation for that revision `Failed`/`Error` → `Error` with ArgoCD's message.
+5. CR change-id matches but `status.observedChangeId` ≠ change-id (controller not done) →
+   `Syncing`; equal and `Ready` condition `Unknown` → `Synced`.
+6. Conditions: `Ready=True` → `Ready`; Worker with some Runtime Agents Ready and some not →
+   `Degraded`; `Ready=False` with non-retriable reason → `Error`; otherwise `Synced`.
+7. Informer cache unsynced or stale > 60 s → `Unknown`.
+
+This is the rule table of `05-data-model.md` §2.4 expressed as an algorithm. The change-id
+annotation (UUIDv7 per mutation) is written by the API into every manifest it commits;
+manifests edited out-of-band without a new change-id fall back to ArgoCD's per-resource sync
+status (step 4).
+
+### 6.2 Write concurrency and conflict handling
+
+* **Object-level optimistic concurrency** (FR-034, Q-16): `If-Match` carries the git blob SHA of
+  the object's manifest. Inside the commit transaction the precondition is checked against the
+  **latest fetched tree**, not the request's snapshot: mismatch → 412 with `currentVersion`;
+  the UI offers reload/diff (UI-14).
+* **Cross-object invariants** (references exist, targets' adminConnect, Runtime Agent name
+  collisions, webhook ID uniqueness, deletion-when-referenced, adminRelate) are re-validated by
+  re-running `Build` (validation + PolicyEngine) on every tree the transaction tries to commit
+  onto. Within one replica a mutex serialises transactions; across replicas (and against
+  out-of-band pushes) git's non-fast-forward rejection forces a refetch and re-run. This makes
+  console mutations **serialisable** with respect to each other.
+* **Out-of-band commits** (humans pushing to the GitOps repo) are not authorised by the console
+  (§7.6 threat T-07); they are validated by admission (C8) and surfaced via status. Branch
+  protection should restrict pushes to the console bot (D-Q-04).
+* **Credential values** have their own version (`valueVersion`) with optimistic concurrency on
+  the canonical Secret; value and metadata are therefore independently versioned.
+
+### 6.3 Drift detection and repair
+
+| Drift | Detection | Repair |
+|---|---|---|
+| Console CR edited in cluster (kubectl) | ArgoCD OutOfSync; admission blocks non-ArgoCD writers (C8) | ArgoCD `selfHeal: true` on the `adc-objects` Application |
+| Runtime object edited/deleted (Agent, ModelConfig, HTTPRoute, …) | controller watches on owned objects (`SetupWatches`) | re-apply via server-side apply (force) on next reconcile; periodic resync 10 min |
+| Runtime object orphaned (no console source) | periodic sweep by label `managed-by=adc-runtime-adapter` + `console.adc.dev/source` not found | delete after 10 min grace |
+| Canonical Secret orphaned | sweep (Secret without Credential CR, older than 10 min) | delete |
+| Git snapshot behind remote | snapshot age metric; push hook | fetch |
+| Runtime reality vs status (e.g. Agent crash) | kagent `Agent.status` conditions | status only; no console action |
+
+### 6.4 Degraded-mode matrix
+
+| Dependency down | Reads (UI/API) | Mutations | Invocations | Webhooks | Runtime Agents |
+|---|---|---|---|---|---|
+| Git server | served from last snapshot, header `X-ADC-Snapshot-Age`, banner | 503 `gitUnavailable` (no queueing) | unaffected | unaffected | unaffected |
+| ArgoCD | normal; objects stay `Committed`, E28 shows "ArgoCD not reconciling since …" | succeed (git), not applied — **no direct-apply fallback** (would break the single source of truth) | unaffected | unaffected | unaffected |
+| Kubernetes API (target) | specs OK, state `Unknown` | commit succeeds; Credential value ops 503 | likely fail (runtime unreachable) | 503 | runtime-dependent |
+| secret/ESO provider | normal | Credential value ops 503; Credential create with value 503 (nothing committed) | unaffected until Secrets expire | unaffected (cached Secrets) | unaffected until refresh |
+| IdP | existing sessions continue to expiry; new logins fail | as reads | as reads | unaffected | unaffected |
+| kagent | normal, Runtime Agents `Unknown/Error` | succeed, runtime apply retried | 503 `runtimeUnavailable` | 503 + `Retry-After` | — |
+| adc-controller | normal; objects stay `Synced` (not `Ready`) | succeed; admission webhook down ⇒ ArgoCD sync fails & retries | unaffected | unaffected | unaffected |
+| adc-console | — | — | — | unaffected (NFR-031) | unaffected |
+| OTel Collector | unaffected (exporters drop after bounded queue, metric `otelcol_exporter_send_failed`) | unaffected | unaffected | unaffected | unaffected |
+
+---
+
+## 7. Security design
+
+### 7.1 Authentication flow
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Browser
+  participant API as Console API (BFF)
+  participant IDP as IdP
+  B->>API: GET /adc/ (no session)
+  API-->>B: SPA, then GET /api/v1/me returns 401
+  B->>API: GET /adc/auth/login?returnTo=/workers
+  API-->>B: 302 IdP authorize (code, PKCE S256, state, nonce) + __Host-adc-login cookie
+  B->>IDP: authenticate (MFA per IdP policy)
+  IDP-->>B: 302 /adc/auth/callback?code&state
+  B->>API: callback
+  API->>IDP: token request (code, verifier, client secret from secret/ESO)
+  IDP-->>API: ID token (+ access token)
+  API->>API: verify signature (JWKS), iss, aud, exp, nonce, read sub + groups claim
+  API->>API: role = admin if adminGroup in groups else user, audit login
+  API-->>B: 302 returnTo + __Host-adc-session (encrypted, HttpOnly, Secure, SameSite=Lax)
+```
+
+* Session cookie content (AES-GCM encrypted with the session keyset): `sub`, `iss`, display
+  name, role, `iat`, `exp`, session id. No IdP tokens are stored (no downstream calls on the
+  user's behalf are needed). TTL 8 h absolute, idle 1 h (proposed).
+* Bearer tokens for automation: JWT access tokens from the same IdP, audience
+  `auth.oidc.apiAudience`; role from the same groups claim.
+* kagent-facing identity: console-minted short-lived JWT (§3.10).
+
+### 7.2 Authorization enforcement points
+
+| Point | What is enforced | Why here |
+|---|---|---|
+| API mutation pipeline (C2 → PolicyEngine) | Every row of the permission matrix: adminOnlyKind, adminEdit, adminConnect, adminRelate, flagsAdminOnly, credentialValue (FR-010…FR-023) | Only place where the human principal is known (FR-005). |
+| API read path | Credential values excluded from all responses except E16; invocation visibility (D-Q-07) | FR-013, FR-016 |
+| Commit transaction | Re-evaluation against latest tree (TOCTOU) | UC-7 7a |
+| Admission (C8) | Structural invariants; only ArgoCD SA (and break-glass group) may write console CRs; collision check | Protects against out-of-band writers; cannot know the human author. |
+| Kubernetes RBAC | Least-privilege SAs (§7.5); users have no direct RBAC on console CRDs, Secrets, kagent kinds | Prevents bypassing the console. |
+| agentgateway egress | Deny-by-default routes; per-agent key → per-Connection authorization; credential injection | FR-091…FR-094, NFR-003 |
+| kagent EgressPolicy | Runtime Agent can reach only the egress gateway origin (+ model per GAP-03) | ADR-003 |
+| Webhook Receiver | Shared-secret verification per Connection | FR-095, FR-098 |
+| NetworkPolicies | kagent A2A port reachable only from `adc-system`; `/internal/*` and metrics ports not exposed via ingress; egress namespace reachable only from kagent runtime | Compensates unverified-signature trusted-proxy JWTs (GAP-05) |
+
+### 7.3 Secrets handling
+
+* Values live only in secret/ESO: canonical Secrets in `adc-secrets` (+ remote store via
+  PushSecret), ESO-materialised copies in `adc-agents` / `adc-egress` (ADR-005). Git holds the
+  Credential CR (reference only) — enforced by CRD schema (no value field), admission policy, and
+  the commit secret scan (FR-132).
+* In-process: values are `[]byte`, zeroed after use where practical; never logged (slog
+  `LogValuer` redaction for types `SecretValue`), never attached to spans, never in error
+  messages; HTTP access logs exclude request bodies for `/credentials/*/value*` and `/webhooks/*`.
+* Console's own secrets (all via ExternalSecret or pre-created Secret, never in values):
+  target-cluster credential, GitOps git token, GitOps push-hook HMAC secret, cloud credential,
+  OIDC client secret, session keyset, invocation/push signing key, admission webhook TLS.
+* Browser: revealed values only in memory, masked by default, auto-hide after 30 s, copy-to-
+  clipboard button; no localStorage/sessionStorage (NFR-001).
+
+### 7.4 Gateway token lifecycle (ADR-003)
+
+| Phase | Action |
+|---|---|
+| Create | On first reconcile of a Runtime Agent: 32 random bytes → Secret `adc-gwt-<agent>` (`adc-agents`, key `token`), Secret `adc-gwk-<agent>` (`adc-egress`) holding the key in the format agentgateway accepts (hashed `sha256:` form if supported, GAP-01), labels `conn.console.adc.dev/<connection>=allow` for each attached Connection/GitRepository; EgressPolicy `adc-gw-<agent>` injecting header `X-ADC-Agent-Key` from `adc-gwt-<agent>`. |
+| Attach/detach Connection | Relabel `adc-gwk-<agent>` only (token unchanged); effective on gateway config push. |
+| Rotate | Every `runtime.kagent.gatewayToken.rotationPeriod` (default 30 d) or on demand: create `adc-gwk-<agent>-<n+1>` with the new key **and** keep the old one (both labelled) → update `adc-gwt-<agent>` → after `gracePeriod` (default 10 min) delete the old key Secret. |
+| Delete | Runtime Agent removed → delete both Secrets and the EgressPolicy (finalizer `console.adc.dev/runtime-cleanup`). |
+| Compromise response | Admin action "Revoke gateway tokens" for a Worker = immediate rotate with `gracePeriod: 0` (D-Q-14 API surface). |
+
+### 7.5 Service accounts and RBAC (least privilege, NFR-006)
+
+| SA | Namespace | Permissions |
+|---|---|---|
+| `adc-console` | `adc-system` | get/list/watch console CRDs (`adc-objects`); get/create/update/delete `secrets`, `pushsecrets` in `adc-secrets`; get/list/watch + patch (annotation only, enforced by VAP) ArgoCD `applications/adc-objects`; no access to runtime namespaces. |
+| `adc-controller` | `adc-system` | update `*/status` and finalizers of console CRDs; full on kagent kinds, ConfigMaps, Secrets in `adc-agents`; full on Gateway API + agentgateway kinds, Secrets in `adc-egress`; ExternalSecrets in `adc-agents`, `adc-egress`, `adc-secrets`; watch Secrets in `adc-secrets`; leases. |
+| `adc-webhook-receiver` | `adc-system` | get/list/watch console CRDs; get/list/watch Secrets in `adc-system` with label `console.adc.dev/type=webhook-shared-secret` (label-selected informer). |
+| ArgoCD app controller | `argocd` | write console CRDs in `adc-objects` only (AppProject `adc` restricts destinations and kinds to `console.adc.dev/*`). |
+
+### 7.6 Threat model (STRIDE-lite)
+
+| ID | Threat (category) | Asset / entry point | Mitigations | Residual |
+|---|---|---|---|---|
+| T-01 | User forges a crafted API request to attach adminConnect Model or edit protected association (E, T) | API | Server-side PolicyEngine on full before/after diff; re-check in commit transaction; 403 + audit + metric | Low |
+| T-02 | Session theft / CSRF (S) | Browser session | `__Host-` cookie, HttpOnly, Secure, SameSite=Lax, CSRF header, short TTL, CSP `default-src 'self'` | Low |
+| T-03 | Secret value leaks to git (I) | GitOps repo | No value fields in CRD; VAP; commit secret scan of known values; review of PushSecret direction | Low |
+| T-04 | Secret value leaks via logs/traces (I) | Telemetry | Redaction hooks; no body logging on sensitive routes; collector `attributes/delete` + `transform` scrubbing processors; content capture truncated/off (FR-155) | Medium (agent-produced content may contain secrets the agent fetched) |
+| T-05 | Runtime Agent exfiltrates data to arbitrary hosts (I) | Egress | kagent EgressPolicy allows only gateway origin; gateway deny-by-default routes per path/method | Medium (GAP-03 model origin; allowed APIs themselves can be abused, e.g. writing issues) |
+| T-06 | Agent A uses Connection of Worker B (E) | agentgateway | Per-agent key + per-Connection selector; key injected outside the agent; header stripped upstream | Medium until GAP-01 verified; later Istio ambient `source.identity` |
+| T-07 | Out-of-band git commit bypasses console authorization (E, R) | GitOps repo | Branch protection (only console bot may push, D-Q-04); admission structural checks; commit audit via git history; ArgoCD AppProject restrictions | Medium (git admins are de facto admins) |
+| T-08 | Forged webhook triggers agent (S) | `/webhooks` | HMAC-SHA256 / token, constant time, replay window, dedupe, rate-limited failures, 1 MiB limit, no information leakage on 404 | Low |
+| T-09 | Prompt injection via webhook payload (T, E) | Runtime Agent | Payload passed as data part, labelled untrusted in the generated system-prompt section; least-privilege egress limits blast radius | High inherent (LLM) — documented |
+| T-10 | Forged identity to kagent A2A (S) | kagent :8083 | NetworkPolicy to `adc-system` only; short-lived console-signed JWT; platform must not expose 8083 (GAP-05) | Medium |
+| T-11 | Forged push callback (S, T) | `/internal/a2a/push` | Signed push token per invocation; optional kagent Ed25519 JWT verification; result always re-read via GetTask; not routed by ingress | Low |
+| T-12 | Elevation via the console's own credentials (E) | cluster/git/cloud creds | Separate SAs with least privilege; creds only via secret/ESO; no user-supplied kubeconfig paths | Low |
+| T-13 | DoS: invocation flood / large prompts (D) | API, kagent | Per-principal rate limits, concurrency limits, size limits (1 MiB message, 256 KiB prompt), agentgateway ingress rate limits | Medium |
+| T-14 | Repudiation of changes/reveals (R) | Audit | Audit events for all FR-160 actions, git trailer `Console-Actor`, trace ids, Loki retention ≥ 90 d (Q-18) | Low |
+| T-15 | Admin role spoofing via IdP claim manipulation (S, E) | OIDC | Signature/iss/aud/nonce validation; groups claim name configured; admin group membership managed in IdP | Low |
+| T-16 | Public reachability of EC2 kind cluster bypassing API Gateway (S) | MVP ingress | Security group allows 443 only; origin-verify header injected by API Gateway and required by the agentgateway ingress listener (D-Q-15) | Medium |
+
+---
+
+## 8. Observability design
+
+### 8.1 Trace propagation path
+
+```mermaid
+flowchart LR
+  B["Browser (optional OTel web)"] -->|traceparent| AGWI["agentgateway ingress span"]
+  AGWI --> API["adc-console: HTTP server span → adc.invoke"]
+  EXT["External webhook sender"] --> AGWI2["agentgateway ingress span"] --> WR["adc-webhook-receiver: adc.webhook.receive"]
+  API -->|traceparent + baggage| KAG["kagent: invoke_agent → chat / execute_tool spans"]
+  WR -->|traceparent + baggage| KAG
+  KAG -->|traceparent (GAP-11 via Substrate egress)| AGWE["agentgateway egress: route span"]
+  AGWE -->|traceparent| ORIG["External origin"]
+  KAG -->|GenAI chat span| LLM["Inference endpoint"]
+  API -. push callback, links to invocation trace .-> API
+```
+
+* W3C `tracecontext` + `baggage` everywhere (`OTEL_PROPAGATORS=tracecontext,baggage`; kagent
+  supports baggage via env, research §7). Baggage keys set by the console:
+  `adc.invocation_id`, `adc.worker`, `adc.model`, `adc.runtime_agent` (non-sensitive only).
+* Async invocations: the push-callback span is a new trace **linked** (span link) to the
+  original invocation span; the invocation id ties them together in logs.
+* agentgateway ingress/egress tracing: `AgentgatewayPolicy.spec.frontend.tracing` targeting the
+  Gateways, OTLP gRPC to the collector (research §7); `clientSampling` honours incoming parent.
+
+### 8.2 Required span attributes
+
+| Attribute | Set by | Value | Notes |
+|---|---|---|---|
+| `adc.worker` | console, receiver | Worker name | |
+| `adc.model` | console, receiver | Model name | |
+| `adc.runtime_agent` | console, receiver | `<worker>-<model>` | kagent spans carry the agent name (assumed `gen_ai.agent.name`, GAP-12) |
+| `adc.connection` | receiver (inbound); agentgateway route name `conn-<connection>` (egress) | Connection name | egress: derived from route name in collector `transform` |
+| `adc.invocation_id` | console, receiver | `inv_…` (payload hash, not the signed token) | also baggage |
+| `adc.invocation.mode` | console | sync / sync-streaming / async | |
+| `adc.trigger` | console, receiver | console / api / webhook | |
+| `enduser.pseudo_id` | console | `HMAC-SHA256(telemetry pepper, IdP subject)` truncated to 16 hex chars | user subject **hash**; never the raw subject in spans/metrics (audit logs carry the raw subject) |
+| `a2a.task.id`, `gen_ai.conversation.id` | RuntimeClient; kagent | task id, context id | kagent emits these (research §7) |
+| `adc.kind`, `adc.name`, `adc.commit.sha` | API mutations, controller | object ref, commit | |
+| `adc.authz.allowed`, `adc.authz.reasons` | PolicyEngine span | bool, list | |
+| `http.*`, `url.path`, `server.address` | all HTTP spans | semconv | `url.query` dropped |
+
+### 8.3 Metrics (MVP list, FR-153)
+
+| Metric | Type | Labels | Source |
+|---|---|---|---|
+| `adc_invocations_total` | counter | worker, runtime_agent, mode, outcome, trigger | C9/C11 |
+| `adc_invocation_duration_seconds` | histogram | worker, runtime_agent, mode | C9 |
+| `adc_invocation_ttfb_seconds` | histogram | runtime_agent | C9 (streaming) |
+| `adc_invocations_inflight` | gauge | runtime_agent | C9 |
+| `gen_ai.client.token.usage` (kagent) / `adc_tokens_total` | counter | model, runtime_agent, direction(in/out) | kagent GenAI metrics if emitted (GAP-08); else from A2A usage metadata |
+| `agentgateway_*` request metrics | counter/histogram | route (→ connection), status | agentgateway `:15020/metrics` (research §7); `adc_egress_requests_total{connection,outcome}` via collector relabel (allowed = 2xx–4xx not 401/403/404-route; denied = 401/403/route-not-found) |
+| `adc_webhook_requests_total` | counter | connection, outcome | C11 |
+| `adc_authz_denials_total` | counter | kind, action, reason | C2 |
+| `adc_gitops_commit_duration_seconds` | histogram | — | C4 (NFR-041) |
+| `adc_gitops_commit_to_synced_seconds` | histogram | kind | C4 (NFR-042) |
+| `adc_gitops_snapshot_age_seconds` | gauge | — | C4 |
+| `adc_objects` | gauge | kind, state | C6 |
+| `adc_runtime_agents` | gauge | state | C6 |
+| `adc_reconcile_total` / `_duration_seconds` | counter / histogram | kind, result | C6 |
+| `adc_secret_ops_total` | counter | op, outcome | C5 |
+| `adc_credential_reveals_total` | counter | role | C2 |
+| `adc_http_requests_total` / `_duration_seconds` | counter / histogram | route, method, code | C2, C11 |
+| `adc_a2a_requests_total` / `_duration_seconds` | counter / histogram | method, outcome | C10 |
+| `adc_audit_write_failures_total` | counter | — | C14 |
+
+Cardinality rule: labels never contain IdP subjects, invocation ids, task ids or free text.
+Worker/runtime_agent labels are bounded by the number of objects (≤ 500, NFR-040).
+
+### 8.4 Log schema
+
+#### 8.4.1 Operational logs (all console components; JSON, one line)
+
+```json
+{"ts":"2026-12-09T21:40:00.123Z","level":"info","service":"adc-console","component":"api",
+ "msg":"mutation committed","trace_id":"4bf9…","span_id":"00f0…",
+ "route":"/api/v1/workers/{name}","method":"PUT","status":200,"duration_ms":412,
+ "subject_hash":"9f2c1a7d3b6e4f01","role":"user","kind":"Worker","name":"triage-bot",
+ "commit_sha":"a1b2c3d","worker":"triage-bot","invocation_id":null}
+```
+
+Required fields: `ts`, `level`, `service`, `component`, `msg`, `trace_id`, `span_id`; contextual:
+`worker`, `model`, `runtime_agent`, `connection`, `invocation_id`, `subject_hash`, `kind`, `name`,
+`commit_sha`, `problem_code` (FR-152). Loki labels (low cardinality only): `service`,
+`namespace`, `level`, `stream` (`app` | `audit` | `access`).
+
+#### 8.4.2 Audit events
+
+```json
+{"ts":"…","level":"info","log.type":"audit","event_id":"01JF…","service":"adc-console",
+ "actor":"<idp-subject>","actor_role":"admin","action":"revealValue","kind":"Credential",
+ "name":"gh-actions-webhook","outcome":"success","reasons":[],"trace_id":"…",
+ "commit_sha":null,"details":{"valueVersion":"4"}}
+```
+
+Collector routes `log.type=audit` to Loki stream `{stream="audit"}` (Q-18); retention ≥ 90 d.
+
+### 8.5 Dashboards and alerts (MVP)
+
+Dashboards (Grafana JSON shipped in the chart under `observability.dashboards.enabled`):
+
+1. **Console overview:** request rate/error/latency per route, mutations by kind/outcome,
+   authz denials by reason, sessions, GitOps commit latency and commit→synced latency, snapshot age,
+   objects by state.
+2. **Workers & invocations:** invocations by Worker/Runtime Agent/mode/outcome, latency
+   percentiles, TTFB, inflight, token usage by Model, Runtime Agents by state; table of recent
+   failed invocations with trace links.
+3. **Egress & webhooks:** egress requests by Connection and outcome (allowed/denied), upstream
+   status codes, webhook requests by Connection/outcome, verification failures.
+4. **Controller:** reconcile rate/errors/duration, adapter apply errors by sub-reconciler,
+   ExternalSecret sync failures.
+
+Alerts (PrometheusRule-compatible, evaluated by the platform's ruler — Thanos Ruler assumed,
+ASM-06):
+
+| Alert | Expression (sketch) | Severity |
+|---|---|---|
+| `ADCApiErrorRateHigh` | 5xx ratio on `adc_http_requests_total` > 5 % for 10 m | warning |
+| `ADCGitOpsUnavailable` | `increase(adc_gitops_commits_total{outcome="unavailable"}[5m]) > 0` or snapshot age > 300 s | critical |
+| `ADCSyncLagHigh` | p95 `adc_gitops_commit_to_synced_seconds` > 120 s for 15 m (NFR-042) | warning |
+| `ADCObjectsInError` | `adc_objects{state="Error"} > 0` for 15 m | warning |
+| `ADCRuntimeAgentsNotReady` | `adc_runtime_agents{state!="Ready"} > 0` for 15 m | warning |
+| `ADCWebhookAuthFailures` | `rate(adc_webhook_requests_total{outcome="unauthorized"}[5m]) > 0.2` | warning (possible attack / rotation drift) |
+| `ADCEgressDeniedSpike` | denied egress rate per Connection > 1/s for 10 m | info |
+| `ADCAuditWriteFailure` | `increase(adc_audit_write_failures_total[5m]) > 0` | critical |
+| `ADCSecretScanBlocked` | `increase(adc_secret_scan_blocks_total[1h]) > 0` | critical |
+| `ADCControllerDown` | no `up` for adc-controller for 5 m | critical |
+
+### 8.6 Collector configuration for dev (single OTel Collector)
+
+Deployed as a DaemonSet on the single-node kind cluster (needs host log access for `filelog`);
+for multi-node MVP use the same config as a DaemonSet (agent) — gateway tier is later.
+
+```yaml
+receivers:
+  otlp:
+    protocols: {grpc: {endpoint: 0.0.0.0:4317}, http: {endpoint: 0.0.0.0:4318}}
+  filelog:                       # kagent + agentgateway stdout JSON logs (kagent logs not bridged to OTLP, research §7)
+    include: [/var/log/pods/kagent_*/*/*.log, /var/log/pods/adc-agents_*/*/*.log, /var/log/pods/agentgateway-system_*/*/*.log]
+    operators: [{type: container}, {type: json_parser, parse_from: body, if: 'body matches "^\\{"'}]
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: agentgateway       # :15020/metrics (research §7)
+          kubernetes_sd_configs: [{role: pod}]
+          relabel_configs: [{source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name], regex: agentgateway, action: keep},
+                            {source_labels: [__address__], regex: '(.+):\d+', replacement: '$1:15020', target_label: __address__}]
+        - job_name: kagent-controller  # :8443 secure metrics when enabled (research §7)
+          scheme: https
+          tls_config: {insecure_skip_verify: true}   # dev only
+          kubernetes_sd_configs: [{role: pod, namespaces: {names: [kagent]}}]
+processors:
+  memory_limiter: {check_interval: 1s, limit_percentage: 80, spike_limit_percentage: 20}
+  k8sattributes: {extract: {metadata: [k8s.namespace.name, k8s.pod.name, k8s.deployment.name]}}
+  resource/env: {attributes: [{key: deployment.environment, value: dev, action: upsert}]}
+  attributes/scrub:              # defence in depth for secrets (T-04)
+    actions:
+      - {pattern: '(?i).*(authorization|cookie|x-adc-agent-key|api[-_]?key|secret|token|password).*', action: delete}
+  transform/connection:          # derive adc.connection from agentgateway route names conn-<name>
+    trace_statements:
+      - context: span
+        statements: ['set(attributes["adc.connection"], ConvertCase(Substring(attributes["route"], 5, Len(attributes["route"]) - 5), "lower")) where attributes["route"] != nil and IsMatch(attributes["route"], "^conn-")']
+  routing/audit: {}              # (connector-based routing below)
+  batch: {}
+connectors:
+  routing:
+    default_pipelines: [logs/app]
+    table:
+      - {statement: 'route() where attributes["log.type"] == "audit"', pipelines: [logs/audit]}
+exporters:
+  otlp/tempo: {endpoint: tempo-distributor.observability.svc:4317, tls: {insecure: true}}
+  prometheusremotewrite/thanos: {endpoint: http://thanos-receive.observability.svc:19291/api/v1/receive}
+  otlphttp/loki: {endpoint: http://loki-gateway.observability.svc/otlp}            # Loki native OTLP
+  otlphttp/loki-audit:
+    endpoint: http://loki-gateway.observability.svc/otlp
+    headers: {X-Scope-OrgID: audit}   # or stream label via resource attribute, D-Q-16
+service:
+  pipelines:
+    traces:       {receivers: [otlp], processors: [memory_limiter, k8sattributes, resource/env, attributes/scrub, transform/connection, batch], exporters: [otlp/tempo]}
+    metrics:      {receivers: [otlp, prometheus], processors: [memory_limiter, k8sattributes, resource/env, batch], exporters: [prometheusremotewrite/thanos]}
+    logs/in:      {receivers: [otlp, filelog], processors: [memory_limiter, k8sattributes, resource/env, attributes/scrub], exporters: [routing]}
+    logs/app:     {receivers: [routing], processors: [batch], exporters: [otlphttp/loki]}
+    logs/audit:   {receivers: [routing], processors: [batch], exporters: [otlphttp/loki-audit]}
+```
+
+Notes: exact processor/connector syntax must be validated against the collector-contrib
+version in use (ASM-07); the `transform/connection` attribute name for agentgateway route spans
+depends on agentgateway's tracing attributes (`schema/tracing.md`, not inspected — GAP-13).
+Console components push logs via OTLP *and* write JSON to stdout; in dev the `filelog` include
+list deliberately excludes `adc-system` to avoid duplicates.
+
+---
+
+## 9. Deployment design
+
+### 9.1 Helm values schema (commented)
+
+```yaml
+# ---- Global -------------------------------------------------------------------
+global:
+  environment: dev                 # dev | mvp — selects ingress profile defaults
+  imageRegistry: ghcr.io/<org>
+  imagePullSecrets: []
+
+namespaces:
+  create: true
+  system: adc-system               # console components
+  objects: adc-objects             # console CRD instances (ArgoCD destination)
+  secrets: adc-secrets             # canonical Credential Secrets
+  runtime: adc-agents              # kagent objects (Agents, ModelConfigs, EgressPolicies, prompt CMs)
+  egress: adc-egress               # agentgateway egress objects
+
+# ---- Target cluster (FR-141) ---------------------------------------------------
+cluster:
+  apiEndpoint: ""                  # "" = in-cluster; else https://<api-server>
+  credential:                      # required when apiEndpoint != ""
+    secretRef: {name: "", key: kubeconfig}           # pre-created k8s Secret, or:
+    externalSecret:                                  # rendered as ExternalSecret
+      enabled: false
+      storeRef: {kind: ClusterSecretStore, name: platform-store}
+      remoteKey: ""                                  # secret/ESO key holding a kubeconfig or token
+      refreshInterval: 1h
+  caBundle: ""                     # optional PEM
+
+cloud:
+  credential:                      # cloud credentials via ExternalSecret (inputs §7)
+    externalSecret: {enabled: false, storeRef: {kind: ClusterSecretStore, name: platform-store}, remoteKey: ""}
+
+# ---- GitOps (FR-131, FR-141) ----------------------------------------------------
+gitops:
+  repoUrl: https://github.com/<org>/<gitops-repo>.git
+  branch: main
+  path: console                    # console/<kind-plural>/<name>.yaml
+  commitAuthor: {name: adc-console-bot, email: adc-console-bot@noreply.invalid}
+  fetchInterval: 30s
+  credential:                      # git token with push rights to branch
+    externalSecret: {enabled: true, storeRef: {kind: ClusterSecretStore, name: platform-store}, remoteKey: adc/gitops-token}
+    secretRef: {name: "", key: token}
+  webhookSecret:                   # HMAC secret for /hooks/gitops (optional)
+    externalSecret: {enabled: false, storeRef: {kind: ClusterSecretStore, name: platform-store}, remoteKey: ""}
+  argocd:
+    namespace: argocd
+    createApplication: true
+    applicationName: adc-objects
+    project: adc                   # AppProject restricting kinds to console.adc.dev
+    createProject: true
+    syncPolicy: {automated: {prune: true, selfHeal: true}}
+    repoCredentialSecret: {create: true}   # ArgoCD repository Secret via ExternalSecret (same remoteKey)
+
+# ---- Authentication (FR-001, FR-002, Q-7) ---------------------------------------
+auth:
+  oidc:
+    issuerURL: https://idp.example.com/
+    clientID: adc-console
+    clientSecret:
+      externalSecret: {enabled: true, storeRef: {kind: ClusterSecretStore, name: platform-store}, remoteKey: adc/oidc-client-secret}
+    scopes: [openid, profile, email, groups]
+    groupsClaim: groups
+    subjectClaim: sub
+    apiAudience: adc-api           # bearer tokens for API clients
+  adminGroup: adc-admins           # admin iff groupsClaim contains this value
+  session:
+    ttl: 8h
+    idleTimeout: 1h
+    keys:                          # cookie encryption keyset (rotation: first signs, all verify)
+      externalSecret: {enabled: true, storeRef: {kind: ClusterSecretStore, name: platform-store}, remoteKey: adc/session-keys}
+
+# ---- Runtime selection (ADR-002) ------------------------------------------------
+runtime:
+  adapter: kagent                  # only "kagent" in MVP
+  kagent:
+    namespace: kagent              # kagent controller namespace
+    a2aBaseURL: http://kagent-controller.kagent.svc:8083   # A2A at /agents/<ns>/<name> (research §6)
+    authMode: trusted-proxy        # trusted-proxy | insecure (dev) — must match kagent config.server.auth.mode
+    harnessProfiles:               # Worker spec.runtime.harnessProfile -> kagent Harness (05 I-6); "default" used when unset
+      default: kagent-default      # kagent harness: supports maxTokens (claude harness does not, research §3)
+    templateProfiles:              # Worker spec.runtime.templateProfile -> AgentTemplateSpec defaults merged by the adapter (06)
+      default: {}
+    gitBranchTemplate: "kagent/{{worker}}/{{model}}/"   # rw-branch prefix (inputs §9, Q-14, 05 I-7)
+    push:
+      enabled: true                # requires kagent config.push.allowHttp/allowPrivateNetworks (GAP-04)
+      jwksURL: http://kagent-controller.kagent.svc:8083/.well-known/jwks.json   # optional callback signature check
+    gatewayToken: {rotationPeriod: 720h, gracePeriod: 10m}
+  egressGateway:
+    create: true                   # create Gateway "adc-egress" in namespaces.egress
+    gatewayClassName: agentgateway
+    serviceHost: adc-egress.adc-egress.svc.cluster.local
+    agentKeyHeader: X-ADC-Agent-Key
+
+# ---- Webhooks (inputs §5, FR-096) ----------------------------------------------
+webhooks:
+  defaultId: admin                 # default Webhook ID (kagent quickstart style)
+  maxBodyBytes: 1048576
+  replayWindow: 5m
+  failureRateLimitPerMinute: 10
+  forwardHeaders: [X-GitHub-Event, X-GitHub-Delivery]
+  receiver: {replicas: 2}
+
+# ---- Endpoints (FR-141: internal/external URL incl. path) -----------------------
+endpoints:
+  external:
+    url: https://console.example.dev/adc   # browser + webhook base; path prefix "/adc" honoured by all routes
+  internal:
+    url: http://adc-console.adc-system.svc:8080/adc   # used for kagent push callbacks
+  webhookExternalURL: ""           # default: <external.url>/webhooks
+
+# ---- Ingress (FR-143) ---------------------------------------------------------------
+ingress:
+  profile: cloudflare-tunnel       # cloudflare-tunnel (dev) | aws-apigw-agentgateway (mvp) | none
+  gateway:                         # agentgateway ingress Gateway (both profiles)
+    create: true
+    name: adc-ingress
+    namespace: adc-system
+    listenerPort: 8443
+    tls: {secretName: adc-ingress-tls}          # in-cluster TLS (dev tunnel may use HTTP)
+    rateLimit: {requestsPerMinute: 600, webhookRequestsPerMinute: 120}
+  cloudflareTunnel:
+    enabled: true
+    tunnelToken:
+      externalSecret: {enabled: true, storeRef: {kind: ClusterSecretStore, name: platform-store}, remoteKey: adc/cloudflare-tunnel-token}
+  awsApiGateway:
+    originVerifyHeader: X-Origin-Verify          # injected by API Gateway, required by the ingress listener (T-16)
+    originVerifySecret:
+      externalSecret: {enabled: false, storeRef: {kind: ClusterSecretStore, name: platform-store}, remoteKey: adc/origin-verify}
+
+# ---- secret/ESO for Credentials (ADR-005, Q-6) ----------------------------------
+secrets:
+  storeRef:                        # default spec.source.storeRef for new Credentials (05 §3.1)
+    kind: ClusterSecretStore
+    name: adc-store                # chart can create a Kubernetes-backed store over namespaces.secrets
+    create: true
+  remoteKeyPrefix: "adc/"          # console-managed remoteKey = <prefix>credentials/<name> (05 §3.1, see I-12)
+  pushToRemote: false              # true when storeRef is a remote provider: canonical Secret is pushed via PushSecret (ADR-005)
+  allowExternalReferences: true    # Credential spec.source.mode=external (Q-6)
+  invocationSigningKey:
+    externalSecret: {enabled: true, storeRef: {kind: ClusterSecretStore, name: platform-store}, remoteKey: adc/invocation-key}
+
+# ---- Worker defaults (FR-070) -----------------------------------------------------
+workers:
+  defaults:
+    invocationMode: sync           # written explicitly into new Workers (05 §3.6)
+
+# ---- Limits (FR-142) -------------------------------------------------------------
+limits:
+  promptBytes: 65536
+  renderedPromptBytes: 262144
+  invocation: {syncTimeout: 300s, streamIdleTimeout: 60s, maxMessageBytes: 1048576, queueLimit: 100}
+  rateLimits: {mutationsPerMinute: 20, invocationsPerMinute: 60}
+
+# ---- Connector catalog (FR-120) --------------------------------------------------
+catalog:
+  enabled: [github-git, github-actions, eks, github-issues, observability, elasticsearch, sonarqube, nexus, ghcr, aws]
+  extraTemplatesConfigMap: ""
+
+# ---- Telemetry (FR-150, ADR-009) -------------------------------------------------
+telemetry:
+  otlp:
+    endpoint: http://otel-collector.observability.svc:4317
+    protocol: grpc
+  metrics: {mode: otlp}            # otlp | prometheus
+  sampling: {ratio: 1.0}
+  resourceAttributes: {deployment.environment: dev}
+  contentCapture: {logs: false, spans: true, maxBytes: 4096}   # FR-155, Q-21
+  userHashPepper:
+    externalSecret: {enabled: true, storeRef: {kind: ClusterSecretStore, name: platform-store}, remoteKey: adc/telemetry-pepper}
+  links:                           # UI deep links (UC-15, Q-21); {traceId},{worker},{runtimeAgent},{from},{to}
+    trace: "https://grafana.example.dev/explore?…tempo…{traceId}"
+    logs: "https://grafana.example.dev/explore?…loki…{runtimeAgent}…{from}…{to}"
+    metrics: "https://grafana.example.dev/d/adc-workers?var-worker={worker}"
+  agentgateway:
+    configureTracing: true         # create frontend tracing/accessLog AgentgatewayPolicy on adc Gateways
+  dashboards: {enabled: true}
+  alerts: {enabled: true}
+
+# ---- Component deployment ---------------------------------------------------------
+console:    {replicas: 1, resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 512Mi}}}
+controller: {replicas: 2, resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 512Mi}}}
+admission:
+  certManager: {enabled: false}    # else chart-generated self-signed CA (D-Q-11)
+  allowedWriters:                 # spec writers; adc-controller may write status/finalizers only (05 §2.5)
+    - system:serviceaccount:argocd:argocd-application-controller
+    - system:serviceaccount:adc-system:adc-controller
+  breakGlassGroup: "adc:break-glass"   # matches 05-data-model §2.5 policy
+networkPolicies: {enabled: true}
+```
+
+### 9.2 Namespaces and placement
+
+| Namespace | Contents | Written by |
+|---|---|---|
+| `adc-system` | adc-console, adc-controller, adc-webhook-receiver, ingress Gateway + routes, cloudflared (dev), console ExternalSecrets | Helm |
+| `adc-objects` | Worker, Model, Connection, GitRepository, Prompt, Credential CRs | ArgoCD (from git); status by adc-controller |
+| `adc-secrets` | canonical Credential Secrets, PushSecrets, ExternalSecrets for external Credentials | adc-console (C5), adc-controller |
+| `adc-agents` | kagent Agents, ModelConfigs, EgressPolicies, prompt and worker ConfigMaps, gateway-token Secrets, ExternalSecrets | adc-controller (C7) |
+| `adc-egress` | egress Gateway, HTTPRoutes, AgentgatewayBackends, AgentgatewayPolicies, Connection-credential ExternalSecrets, gateway key Secrets | Helm (Gateway) + adc-controller |
+| `kagent`, `agentgateway-system`, `argocd`, `external-secrets`, `observability` | platform | platform |
+
+kagent `global.watchNamespaces` / `rbac.namespaces` must include `adc-agents` (research §8;
+platform configuration, ASM-08).
+
+### 9.3 Dev topology (Cloudflare tunnel → kind on a home machine)
+
+```mermaid
+flowchart LR
+  DEV["Developer browser"] -->|HTTPS| CFE["Cloudflare edge (TLS, optional Access)"]
+  GH["GitHub (webhooks, GitOps repo)"] -->|HTTPS| CFE
+  CFE -->|tunnel| CFD["cloudflared Deployment (adc-system)"]
+  subgraph KIND["kind cluster (single node, home machine)"]
+    CFD --> IGW["agentgateway ingress Gateway adc-ingress"]
+    IGW -->|"/adc/webhooks/*"| WR["adc-webhook-receiver"]
+    IGW -->|"/adc/*"| API["adc-console"]
+    API --> KAG["kagent"]
+    WR --> KAG
+    KAG --> EGW["agentgateway egress Gateway adc-egress"]
+    OTC["OTel Collector (DaemonSet)"]
+    ARGO["ArgoCD"]
+    ESO["ESO"]
+  end
+  EGW -->|HTTPS| EXT["GitHub API, inference endpoints, ..."]
+  ARGO -->|poll| GH
+  OTC --> OBS["Loki / Thanos / Tempo (in-cluster or remote)"]
+```
+
+* cloudflared runs in-cluster (outbound-only tunnel), so the home machine opens no inbound ports.
+* `endpoints.external.url` = the tunnel hostname + `/adc`; `endpoints.internal.url` = Service URL.
+* kagent `authMode: insecure` permitted in dev only (chart refuses `insecure` when
+  `global.environment=mvp`).
+
+### 9.4 MVP topology (AWS API Gateway → agentgateway on EC2 kind)
+
+```mermaid
+flowchart LR
+  USR["Users / GitHub webhooks"] -->|HTTPS custom domain| APIGW["AWS API Gateway (HTTP API)<br/>TLS, throttling, adds X-Origin-Verify"]
+  APIGW -->|HTTPS to EC2 public endpoint, SG 443| EC2
+  subgraph EC2["EC2 instance"]
+    subgraph KIND["kind cluster (extraPortMappings 443 -> ingress NodePort)"]
+      IGW["agentgateway ingress Gateway<br/>requires X-Origin-Verify, rate limits"]
+      IGW -->|"/adc/webhooks/*"| WR["adc-webhook-receiver x2"]
+      IGW -->|"/adc/*"| API["adc-console"]
+      CTRL["adc-controller x2"]
+      KAG["kagent + Runtime Agents"]
+      EGW["agentgateway egress Gateway"]
+      OTC["OTel Collector"]
+      ARGO["ArgoCD"]
+      ESO["ESO"]
+    end
+  end
+  KAG --> EGW --> ORIG["External origins"]
+  ESO -->|cloud credential via ExternalSecret| SM["secret/ESO provider"]
+  OTC --> OBS["Loki / Thanos / Tempo"]
+```
+
+* API Gateway HTTP API with an HTTP proxy integration to the EC2 endpoint, path `/adc/{proxy+}`;
+  streaming responses (SSE) through API Gateway are subject to its integration timeout
+  (**ASM-09**: HTTP API integration timeout max 30 s would cut sync-streaming and long sync
+  invocations — D-Q-15 evaluates a direct ALB/NLB path or WebSocket alternative for
+  `/api/v1/**/invocations`).
+* TLS: public TLS at API Gateway; API Gateway → EC2 over HTTPS with a certificate on the ingress
+  Gateway (`ingress.gateway.tls`).
+* Origin-verify header: API Gateway parameter mapping adds `X-Origin-Verify: <secret>`;
+  the ingress Gateway rejects requests without it (AgentgatewayPolicy
+  `traffic.apiKeyAuthentication` with header location, research §5) — protects against direct
+  hits on the EC2 IP (T-16).
+* The same agentgateway installation provides two Gateways: `adc-ingress` (public listener) and
+  `adc-egress` (cluster-internal ClusterIP listener only).
+
+### 9.5 Bootstrap order (UC-1)
+
+1. Platform: kind, kagent (with `adc-agents` watched, push settings), agentgateway, ArgoCD, ESO,
+   OTel Collector, ClusterSecretStore(s), secret/ESO entries listed in §7.3.
+2. `helm install adc` → CRDs, namespaces, RBAC, ExternalSecrets, Gateways, AppProject +
+   Application, Deployments.
+3. adc-console start-up checks (FR-144): values schema; required Secrets present (reports names);
+   git clone and push permission check (dry-run: `git push --dry-run` of a no-op ref);
+   IdP discovery; Kubernetes access; runtime CRDs present (controller). If the repo path is empty
+   it commits `console/README.md` (UC-1 step 3).
+4. Readiness true → admin logs in (role from group claim).
+
+---
+
+## 10. Open design questions and risks
+
+### 10.1 Open design questions
+
+| ID | Question | Proposal |
+|---|---|---|
+| D-Q-01 | Import kagent/agentgateway Go API types or apply unstructured objects? | Unstructured + local typed structs for the few fields used, to decouple from upstream module versions; contract tests against CRD schemas. |
+| D-Q-02 | Egress addressing: path prefix on one gateway origin (chosen) vs per-Connection hostnames. | Path prefix (`/c/<connection>[.<alias>]/`). Revisit with Istio ambient waypoint (agents call real hostnames). |
+| D-Q-03 | Per-agent authz mechanism: apiKeyAuthentication + secretSelector (chosen) vs CEL on apiKey metadata vs Istio ambient `source.identity`. | Spike GAP-01 first; ambient later hardening (ADR-003). |
+| D-Q-04 | GitOps repo branch protection: only the console bot may push to `gitops.branch`? | Yes for MVP; human edits via PR to a separate branch merged by admins (treated as admin actions). |
+| D-Q-05 | Role changes mid-session (admin removed from group). | Session TTL 8 h / idle 1 h; optional re-check of group claim via refresh token later. |
+| D-Q-06 | FR-086 async queueing without a store. | In-memory per-replica queue (lost on restart, documented) or reject with 429 for MVP. Recommend 429-only for MVP. |
+| D-Q-07 | Visibility of invocation results across users (not specified by inputs). | Owner + admins; webhook-triggered visible to all users. Requires impersonating the owner principal toward kagent (sessions owned by creator). |
+| D-Q-08 | Idempotency-Key storage is per replica (no DB). | Acceptable for 1-replica MVP; with HA use consistent hashing on key at ingress or accept rare duplicates. |
+| D-Q-09 | May API callers stream a `sync` Worker? | Yes (transport choice); Worker mode only drives the UI default (FR-084). |
+| D-Q-10 | Should `generateWebhookSecret` also be offered when *editing* a Connection to add inbound later? | Yes, same field on PUT (two-file commit); otherwise regenerate via E15. |
+| D-Q-11 | Admission webhook certificates: cert-manager dependency vs self-signed CA generated by chart. | Self-signed by default (no extra dependency), cert-manager optional. |
+| D-Q-12 | Browser-side tracing. | Off in MVP; API creates root spans. |
+| D-Q-13 | Sampling in MVP (ratio vs tail sampling). | Ratio 0.2 + always sample errors via collector tail sampling when moving beyond single collector. |
+| D-Q-14 | API surface for gateway-token revocation and Runtime Agent restart. | `POST /api/v1/workers/{name}:revoke-gateway-tokens` (admin) — not in MVP list above. |
+| D-Q-15 | AWS API Gateway timeouts vs streaming/long sync (ASM-09); origin protection of EC2. | Route invocation paths via an ALB/NLB (or API Gateway REST API with longer timeout/streaming if available); origin-verify header for all paths. |
+| D-Q-16 | Audit stream separation in Loki: tenant header vs stream label. | Stream label `stream=audit` in one tenant (simplest); tenant split if retention differs. |
+| D-Q-17 | Which harness for MVP? `kagent` harness supports `maxTokens`; `claude` harness rejects it (research §3). | `kagent-default`; Model token limit documented as ignored if the harness changes. |
+| D-Q-18 | Model inference through agentgateway (AI backend) instead of kagent's direct injection. | Later; would give uniform egress telemetry and per-agent model authz. |
+
+### 10.2 Risks
+
+| ID | Risk | Impact | Likelihood | Mitigation |
+|---|---|---|---|---|
+| R-01 | GAP-01/GAP-02 fail: per-agent gateway authorization cannot be expressed as designed. | Weaker isolation between Workers (T-06). | Medium | Spike in week 1; fallbacks: CEL on apiKey, per-Worker gateway listener/port, Istio ambient. |
+| R-02 | Agents do not reliably send the placeholder header / path-prefixed URLs from prompt instructions. | Egress calls fail (fail-closed) → poor UX. | High | Generated "egress usage" section with examples; later MCP tools per Connection (inputs §12) remove the dependency. |
+| R-03 | kagent trusted-proxy accepts unverified JWTs; anyone reaching :8083 can impersonate. | Identity spoofing to kagent. | Medium | NetworkPolicy; do not expose kagent publicly; ServiceAccount TokenReview mode later (research §6). |
+| R-04 | GitOps latency (commit → ArgoCD → controller → kagent) exceeds NFR-042 without refresh hook. | Slow feedback. | Medium | ArgoCD refresh annotation; GitHub push webhook to ArgoCD; UI progress states. |
+| R-05 | kagent API churn (alpha, `v1alpha3`, Agent workspace added in 1.1). | Adapter breakage. | High | Adapter isolated (NFR-011); contract tests per kagent version; pin kagent version in platform. |
+| R-06 | Prompt injection via webhook payloads or fetched content (T-09). | Agent misuse of allowed Connections. | High | Least-privilege Connections; rw only on own branch; audit/telemetry; human review of writes. |
+| R-07 | No console DB: invocation history depends on kagent retention/ListTasks capabilities (GAP-10). | FR-083 partially unmet. | Medium | Telemetry (Tempo/Loki) as fallback history view. |
+| R-08 | API Gateway integration timeouts break streaming in MVP (ASM-09). | sync-streaming unusable via public path. | Medium | D-Q-15. |
+| R-09 | Secret rotation not picked up by kagent without restart (GAP-07). | Stale credentials until restart. | Medium | Adapter bumps an annotation to trigger Agent revision if needed (06-runtime-mapping). |
+| R-10 | Single-replica console (NFR-030) is a SPOF for UI/API. | Downtime; agents and webhooks unaffected. | Low | Stateless design permits 2 replicas once D-Q-08 accepted. |
+
+---
+
+## 11. Issues found in input documents
+
+Precedence applied: `00-inputs.md` > `02-spec.md` > `03-architecture-decisions.md`.
+
+| ID | Issue | Documents | Resolution in this design |
+|---|---|---|---|
+| I-01 | ADR-006 says the console forwards identity via `X-User-Id` in kagent `trusted-proxy` mode, but the research shows trusted-proxy **ignores** `X-User-Id` and reads an (unverified-signature) JWT; `X-User-Id` works only in `insecure` mode. | ADR-006 vs research/kagent.md §6 | Console sends a console-minted JWT (`sub` = IdP subject) in trusted-proxy mode; `X-User-Id` only in dev `insecure` mode (§3.10). ADR-006 should be amended. |
+| I-02 | FR-136/Q-15 propose committing Runtime-Adapter output manifests to the GitOps repo alongside console objects; ADR-001/ADR-002 state git contains **only** console kinds and the adapter applies runtime objects directly. | 02-spec FR-136/Q-15 vs ADR-001/002 | The spec explicitly defers this choice to the architecture documents ("defined in the architecture documents", proposed), so ADR-001 governs: only console kinds in git. Q-15 should be closed accordingly. |
+| I-03 | UC-2 step 5 / FR-041 give "an ExternalSecret manifest" in git as the example reference; ADR-005 puts the reference in the Credential CR and generates ExternalSecrets in runtime namespaces from the adapter (never via git). | 02-spec vs ADR-005 | Compatible ("e.g."); follow ADR-005. Spec example wording could be aligned. |
+| I-04 | ADR-003 omits that kagent EgressPolicy credential injection **replaces an existing placeholder header** — the agent must send the header for the gateway token to be injected. | ADR-003 vs research/kagent.md §4 | Placeholder header `X-ADC-Agent-Key` sent by agents per generated instructions (§3.7, GAP-02, R-02). |
+| I-05 | ADR-007 maps Prompts to keys in a ConfigMap and chains via `{{include}}`, but does not address (a) `dataSources` MaxItems=20 and (b) that `systemPrompt` is a Go template, so inline chain text placed directly into it would be template-evaluated. | ADR-007 vs research/kagent.md §2, §5 | One ConfigMap per Prompt + one per-Worker ConfigMap for inline/generated segments, all included via `{{include}}`; max 19 distinct Prompts per Worker exposed as an adapter capability (§3.7). |
+| I-06 | Glossary says agentgateway "terminates inbound traffic (webhooks)"; ADR-003 says "agentgateway terminates nothing inbound"; ADR-004 routes webhooks through agentgateway to the console receiver. | 01-glossary vs ADR-003/004 | Read ADR-003's sentence as referring to the egress Gateway only. Design: separate ingress Gateway (public, terminates inbound HTTP and forwards to receiver/API) and egress Gateway (in-cluster only). |
+| I-07 | Inputs §9 / FR-110 fix the rw branch prefix as `kagent/<agent-name>/…`, a runtime name inside a console behaviour (NFR-010 runtime neutrality). | 00-inputs vs 02-spec NFR-010 | Inputs win: default prefix `kagent/{{worker}}/{{model}}/`, made configurable (`runtime.kagent.gitBranchTemplate`) so a different runtime can change it without object-model changes. |
+| I-08 | ADR-006 relies on push-notification callbacks to the console, but kagent defaults `config.push.allowHttp=false` and `allowPrivateNetworks=false`, which block an in-cluster HTTP callback. | ADR-006 vs research/kagent.md §6 | Platform must enable both (ASM/GAP-04); console falls back to polling `GetTask`. |
+| I-09 | FR-086 proposes queueing async invocations when the concurrency limit is reached, but FR-130 forbids any other persistent store. | 02-spec FR-086 vs FR-130 | Queue only in memory (lossy) or reject with 429 — D-Q-06 recommends 429 for MVP. |
+| I-10 | FR-053 says inference Credentials are injected "by the runtime/gateway"; ADR-003 routes all external egress through agentgateway, but kagent injects model keys itself (Substrate egress gateway), so inference traffic does not traverse agentgateway. | 02-spec FR-053, ADR-003 vs research/kagent.md §3 | MVP uses kagent's own model-key injection; agentgateway handles Connection egress only; D-Q-18 for later unification; GAP-03 on whether the model origin must be in the EgressPolicy. |
+| I-11 | ADR-008 says the default Harness comes from Helm values; research shows the `claude` harness rejects `maxTokens`, so the Model "token limit" (inputs §4/§10) is only applicable with the `kagent` harness. | ADR-008 vs research/kagent.md §3 | Default harness `kagent-default` (D-Q-17); adapter surfaces `TokenLimitNotApplied` warning otherwise. |
+| I-12 | (Coordination with `05-data-model.md`, not an input contradiction.) 05 fixes console-managed `remoteKey = <secrets.remoteKeyPrefix>credentials/<name>` (path-like). With the default Kubernetes-backed store (k8s Secret never saved to git) the entry is a Secret whose name cannot contain `/`. | 05 §3.1 vs ADR-005 MVP implementation | For the Kubernetes-backed store the SecretWriter maps `remoteKey` → canonical Secret `adc-cred-<name>` (store-specific key mapping) and the chart's store uses that mapping; for remote stores the PushSecret writes to `remoteKey` verbatim. To be confirmed jointly with 05. |
+
+---
+
+## 12. Gaps and assumptions register
+
+| ID | Statement | Needed for | Verification |
+|---|---|---|---|
+| GAP-01 | agentgateway `apiKeyAuthentication.secretSelector` selects key Secrets by label, can be attached per HTTPRoute, and accepts `sha256:` hashed keys in the format the adapter writes. | Per-agent Connection authorization (§3.7, §7.4) | Spike with agentgateway v1.8.1 (AGP lines 1606–1634, e2e tests). |
+| GAP-02 | kagent EgressPolicy header injection requires a placeholder header present in the request (replace-only); behaviour when absent. | Agent → gateway auth (§3.7) | Spike; `egress-policies.md:115-127`. |
+| GAP-03 | Whether a Runtime Agent must have its Model's `baseUrl` origin listed in an EgressPolicy, or kagent grants it implicitly with the ModelConfig. | FR-053, deny-by-default | Read kagent credential-injection / compiler code. |
+| GAP-04 | kagent push callbacks to in-cluster HTTP URLs require `config.push.allowHttp` and `allowPrivateNetworks` = true; callback payload format and auth header. | Async push (§3.9) | kagent `a2a-push-notifications.md`; platform config. |
+| GAP-05 | kagent trusted-proxy mode JWT requirements (required claims, issuer handling) for a console-minted token. | Identity forwarding (§3.10) | `oidc-proxy-authentication.md:85-104` + test. |
+| GAP-06 | AWS SigV4 signing per Connection Credential via agentgateway `backend.auth.aws`. | AWS Cloud provider connector | Spike. |
+| GAP-07 | Whether kagent and agentgateway pick up rotated Secret values without restart (ModelConfig `secretHash` suggests yes for models; EgressPolicy "live updates" refers to policy changes). | Rotation (UC-14) | Spike. |
+| GAP-08 | Token usage exposure (A2A metadata and/or GenAI metrics) by kagent. | Token metrics FR-153 | Inspect kagent telemetry registry. |
+| GAP-09 | Exact A2A streaming event types emitted by kagent for "thinking" vs answer text. | Stream mapping (§4.2.9) | Capture a stream from kagent. |
+| GAP-10 | `ListTasks` filtering by agent/user and retention. | FR-083 history | kagent proto/docs. |
+| GAP-11 | Trace context propagation through kagent's Substrate egress interception to agentgateway. | End-to-end traces G-6 | Spike. |
+| GAP-12 | kagent span attribute carrying the agent name (assumed `gen_ai.agent.name`). | Correlation | `telemetry/registry` in kagent. |
+| GAP-13 | agentgateway tracing/access-log attribute names (route name) for Connection derivation. | Egress telemetry | `schema/tracing.md`. |
+| ASM-01 | An A2A 1.0 Go client SDK may not exist/fit; hand-written client planned. | C10 | — |
+| ASM-02 | ArgoCD `Application.status` exposes `sync.revision`, `sync.status`, `health.status`, `operationState.phase/message`, per-resource `resources[].status` (standard ArgoCD). | Lifecycle states | ArgoCD docs (not in research). |
+| ASM-03 | ArgoCD honours annotation `argocd.argoproj.io/refresh` for on-demand refresh. | FR-133 | ArgoCD docs. |
+| ASM-04 | ESO `PushSecret` supports deleting the remote entry on PushSecret deletion (`deletionPolicy: Delete`). | FR-045 | ESO docs. |
+| ASM-05 | ESO `ExternalSecret` supports forced refresh via a `force-sync` annotation. | Rotation propagation | ESO docs. |
+| ASM-06 | The platform evaluates alert rules (Thanos Ruler or equivalent) and provides Grafana. | Alerts/dashboards | Platform team. |
+| ASM-07 | OTel Collector contrib build with `filelog`, `prometheus`, `k8sattributes`, `transform`, `routing` connector, `prometheusremotewrite`, `otlphttp`. | §8.6 | Collector distribution choice. |
+| ASM-08 | Platform's kagent installation watches `adc-agents` and runs in `trusted-proxy` mode for MVP. | Runtime | Platform team. |
+| ASM-09 | AWS API Gateway HTTP API integration timeout (≈30 s) limits long-running sync/streaming invocations. | MVP ingress | AWS docs. |
