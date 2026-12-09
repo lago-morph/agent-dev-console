@@ -1,0 +1,167 @@
+# 00 — Consolidated Inputs and Decisions (authoritative source for all docs)
+
+This file captures every requirement and decision given by the product owner so far.
+All other documents in `docs/` MUST be consistent with it. Where a later document needs
+to make an assumption not covered here, it must be listed in that document's
+"Assumptions / Open Questions" section and not presented as a decision.
+
+## 0. Precedence of sources
+
+1. Product owner's typed messages in the design session (current thinking) — highest.
+   The latest message wins over earlier ones.
+2. Handwritten note "Kagent-dev-portal 2026-12-09" (security / permissions; photographed as two pages, it is one page).
+3. Handwritten note "Kagent interface 2026-12-04".
+4. Handwritten note "Kagent use 2026-12-07" (within it, lower text beats higher text).
+
+The notes (2–4) were written *before* the decision to use the console's own object
+model; their kagent-specific terms are mapped to console terms in §2.
+
+## 1. Product summary
+
+A **developer console** (web UI + API) for creating and operating AI agents on an
+agent runtime platform. It is **runtime neutral**: users manipulate console-owned
+objects; a runtime adapter translates them to the runtime. The initial (and MVP-only)
+runtime is **kagent** on Kubernetes, supplemented by an **agentgateway** instance for
+egress features kagent's EgressPolicy lacks (path-level egress filtering; multiple
+Connections to the same origin with different credentials for different paths;
+credential injection).
+
+Assume kagent, agentgateway and the Kubernetes cluster are provided (not built by us).
+
+## 2. Terminology (console terms are canonical)
+
+| Console term | Meaning | Older note term / runtime counterpart |
+|---|---|---|
+| **Worker** | A configured agent definition. Encapsulates the kagent `Agent` object and defaults for kagent AgentTemplates and Harnesses. | "Agent", "AgentGroup" (notes). kagent `Agent` |
+| **Model** | An inference endpoint + model + settings (reasoning level, token limit) + inference credential. Created by admins in the console (not fixed). | "ModelConfig", "Models (4 choices)". kagent `ModelConfig` |
+| **Connection** | A named external system the Worker may reach and/or be triggered by. Holds egress definition (origin, allowed outbound paths/methods, credential bindings) **plus inbound webhook config**. | "Destination", "EgressPolicy", "Webhook", "Int/ext". kagent `EgressPolicy` + agentgateway routes/policies |
+| **GitRepository** | First-class object *derived from* Connection (a Connection specialization) with additional actions, e.g. system-prompt instructions to obtain an up-to-date clone of the remote. | Bitbucket r/o git, r/w git on branch |
+| **Prompt** | First-class reusable prompt text. Worker system prompts are built by chaining Prompts. | "Shared Prompts", "System Prompt (can chain existing)". kagent: ConfigMap with a specific annotation + key name in the ConfigMap |
+| **Credential** | A reference to a secret value held in a secret provider (via "secret/ESO"). Includes inference API keys, connection credentials, **webhook shared secrets**. | "Credentials (vault, ASM, SSM)", "Shared secret" |
+| **admin** / **user** | The two security roles. admin has all rights of user plus more. | "admin", "logged in", "priv", "unpriv" |
+
+Webhook is **not** a separate object; it is part of Connection.
+
+## 3. Security model (MVP)
+
+* Two roles: **admin** and **user** (any authenticated person). admin ⊇ user.
+  User identity is recorded (e.g., audit, git commit messages) but not otherwise used
+  for authorization beyond role.
+* Three per-resource permission flags (only **admin** can change them):
+  1. **adminEdit** (formerly "read only") — if set, only admin can edit/delete the
+     resource; users can see it.
+  2. **adminConnect** — if set, users can see the resource but only admin can attach
+     (connect) it to a Worker. Example: users may use `haiku-low`/`haiku-high` Models,
+     while a `fable` Model is adminConnect and only admin can attach it.
+  3. **adminRelate** — if set on a resource, an *existing* association between it and
+     another resource (e.g., a Prompt attached to a Worker) can be seen by users but
+     only edited/removed by admin.
+* Resource kinds that are **adminEdit by default**: Model, Connection (incl.
+  GitRepository), Credential. Resources of kinds that default to adminEdit **can only
+  be created by admin**. Other kinds (Worker, Prompt) default to all flags unset.
+* **Credential visibility:** if a Credential has adminEdit set, only admin can see its
+  value. An admin may create a Credential with adminEdit and adminRelate unset so a
+  developer can manage it themselves.
+* **UI:** next to the Save button are the permission checkboxes ("Admin edit",
+  "Admin connect", "Admin relate"). For non-admins they are always greyed out but show
+  the current state.
+* Webhook shared secrets are Credentials.
+* "Edit is edit" — editing is not restricted to add-only (the old note "edit can only
+  add" for models is dropped).
+
+## 4. Worker configuration (form fields)
+
+* **Name**: lowercase letters, digits, dash.
+* **System prompt**: an ordered chain of Prompts (and/or inline text).
+* **Connections**: inbound (webhook) and outbound (egress) — chosen from a list of
+  Connections; adminConnect ones are greyed out for users.
+* **GitRepositories**: chosen from list.
+* **Models**: a list (zero or more). One runtime agent is deployed per selected Model,
+  named `<worker-name>-<model-name>`. If no Model is selected the user can still save
+  but is told no runnable agents will be available.
+* **Concurrency / invocation mode**: `sync`, `async`, `sync-streaming` (streamed
+  "thinking").
+* Model settings live on Model: model id, reasoning level, token limit.
+* MVP CRUD: create, read, edit, delete.
+
+## 5. Inbound (webhook) on Connections
+
+* MVP inbound auth: **webhook with shared secret only** (shared secret = Credential,
+  generated by the console).
+* Webhook fields: ID, URL to config on the other end (optional), shared secret.
+* Webhook ID is either the Worker/agent name or a value set in the Helm values file.
+  (In kagent quickstart this is a single admin id used for everything.)
+* Note history: "each external does webhook processing; can be told to reload via a
+  git-provider webhook or secret-provider trigger" — external webhook processors reload
+  their config when it changes.
+
+## 6. Storage rule
+
+Everything is stored as one of:
+1. a **Kubernetes object** — declared as manifests (e.g., ConfigMaps) in a **GitOps git
+   repo** that **ArgoCD** automatically syncs into the cluster;
+2. an entry in the console's **Helm values file**;
+3. a secret in a **secret provider** ("secret/ESO": a k8s Secret never saved to git,
+   Vault, AWS Secrets Manager, Azure Key Vault, etc.). **External Secrets Operator (ESO)**
+   manages the connection to the secret provider.
+
+Never refer to a specific secret provider in docs; write "secret/ESO".
+Commit messages in the GitOps repo include the acting user's identity (IdP subject).
+
+## 7. Helm / deployment configuration
+
+* Values file holds config; secrets created separately (secret/ESO).
+* Target cluster: API endpoint + credential (k8s Secret or ExternalSecret).
+* Cloud credentials via ExternalSecret.
+* GitOps repo URL in values; git credentials via ExternalSecret.
+* Internal/external endpoint URL including path.
+* Default webhook ID.
+* Ingress — dev: Cloudflare (tunnel) → home-machine kind cluster. MVP: cloud API
+  gateway (AWS API Gateway) → agentgateway on an EC2 instance running kind.
+
+## 8. Observability (MVP, baked in from the start)
+
+Logs → Loki, metrics → Thanos (Prometheus-compatible remote write), traces → Tempo.
+Use the simplest collectors for dev (e.g., a single OpenTelemetry Collector).
+Console, runtime agents and agentgateway must all emit correlated telemetry.
+
+## 9. Connector catalog — first set of connectors to build (MVP targets)
+
+Each is a pre-made Connection template; credential refs point to secret/ESO.
+
+| Connector | Variants | MVP target |
+|---|---|---|
+| Git provider | r/o API; r/o git; r/w git on own branch `kagent/<agent-name>/...` with branch-create | GitHub |
+| CI/CD | read-only; read-only + submit/trigger pipeline (distinction **not enforced** for now) | GitHub Actions |
+| Kubernetes cluster | read-only, no secrets | EKS |
+| Issues | read-only | GitHub Issues |
+| Observability | Loki + Tempo + Thanos together (one connector), plus Alertmanager | — |
+| Elasticsearch | API key; read-only keys pre-made, more on request; each key a separate Connection; esp. repo memory in an ES index (r/w per index) | — |
+| SonarQube | — | — |
+| Nexus | — | — |
+| Container registry | read-only | GHCR |
+| Cloud provider | restricted read-only | AWS |
+
+## 10. Models (examples, created by admin, not fixed)
+
+Note examples mapped to Claude equivalents: `luna-low`/`luna-high` → `haiku-low`/
+`haiku-high` (Claude Haiku), `astra` → `fable` (Claude Fable). `terra-medium` and
+`sol-medium` mapping to Claude Sonnet / Claude Opus is an **assumption** to confirm.
+Current model ids: `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`,
+`claude-fable-5-2`.
+
+## 11. Git repositories / workspaces
+
+* kagent 1.1 "workspaces" can check out **one** repo in the template; kagent 1.2 will
+  allow multiple.
+* MVP: preload repos in a hack-ish way — add instructions to the system prompt to clone
+  the repo (slow but works). Move to kagent workspaces when multi-repo is released.
+
+## 12. Not in MVP ("not yet")
+
+* Skills (from S3/OCI, zip file)
+* MCP servers (plan: start with API calls through Connections; move to MCP over time
+  for each supported pre-made Connection)
+* Internal inbound auth: Keycloak/OIDC JWT; no-auth with hard-coded identity
+* CSI volumes (when available)
+* kagent workspaces (until multi-repo)
