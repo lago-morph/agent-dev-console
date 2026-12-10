@@ -207,3 +207,51 @@ Current model ids: `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`,
     kind carried in an annotation. The storage interface must be modular so it can be
     switched later to CRDs, or to kro / Crossplane compositions that produce the kagent
     and agentgateway objects.
+
+## 14. Decisions of 2026-12-10, round 2 (supersede anything above that conflicts)
+
+1. **Endpoint — new first-class console object (inbound).** Inbound configuration moves
+   out of Connection into **Endpoint**. Connection is now **outbound only**; Endpoint is
+   **inbound only**; they hold different data.
+   * **Types:** `open` (no authentication), `webhook` (HMAC signature; refers to a
+     Credential holding the shared secret), `bearer-token` (refers to a Credential holding
+     the token). Bearer-token Endpoints serve **sync and sync-streaming** calls.
+   * **Flags:** `internal` and `external`. Both set, or either one set, are normal. Neither
+     set **disables** the Endpoint without deleting it. The flags tell the console which
+     ingresses to configure and which DNS zones to update; the configuration needed to do
+     that (ingress classes, DNS zones/providers, base URLs, etc.) is in the Helm values.
+   * **URL:** `<base-url>/<endpoint-name>/<worker-name>-<model-name>`. Example: base
+     `https://api.example.com`, Endpoint `github`, Worker `review`, Model `sonnet-medium`
+     (Sonnet at medium effort) → `https://api.example.com/github/review-sonnet-medium`.
+     Base URLs (internal, external) come from Helm values.
+   * **Subscriptions:** a Worker subscribes to **0..n** Endpoints. The ingress proxy
+     **duplicates each incoming message to every Worker subscribed** to the Endpoint.
+   * A Worker that must accept several bearer tokens or several webhook shared secrets
+     needs one Endpoint per token/secret.
+   * This replaces §5 (webhook on Connection) and §13.7's URL form.
+2. **No Connector catalog.** There is only the Connection object. The §9 table is a
+   **to-do list of Connections to create early on** using the console, not a product
+   feature. The branch idea in its git r/w row (`kagent/<agent-name>/...`) is a note for
+   that future Connection, **not a system requirement**; Workers do not get their own
+   branches. (Supersedes the branch convention in §13.9; the §13.9 admin reminder about
+   repository branch rules / token scope remains.)
+3. **GitRepository** stays as originally described in §2: a thin shell over a Connection
+   that adds system-prompt instructions for obtaining an up-to-date clone of the remote.
+   No access-mode variants or branch conventions beyond that.
+4. **Inbound Auth Proxy** is built by this project for now. After MVP it will be replaced
+   by plugging into another API gateway.
+5. **Harness override is not in MVP.** One harness for all Workers, set in the Helm values
+   file.
+6. **Remaining open questions — accepted as recommended:**
+   * Deleting a containing object that has adminRelate set is admin-only (Q-28).
+   * adminRelate field kept on kinds that contain nothing; it has no effect there and its
+     checkbox is disabled (DM-Q-12).
+   * Model naming examples: terra → Sonnet, sol → Opus (Q-19).
+   * Reasoning effort values: `low`, `medium`, `high`; absent = reasoning off.
+   * Reasoning is behind a Helm flag, off by default until the thinking-block spike passes.
+   * ESO mechanics for reading/writing existing secret entries: as proposed (Q-29),
+     revisit later.
+   * Internal callers on `open` Endpoints rely on network policy; external direct calls
+     require a `webhook` or `bearer-token` Endpoint (replaces the Q-31 proposal).
+7. **Terminology:** "invocation" and "invocation mode" are one glossary entry. Old note
+   terms are removed from the docs once no longer used.
