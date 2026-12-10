@@ -251,7 +251,6 @@ Current model ids: `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`,
    * Reasoning is behind a Helm flag, off by default until the thinking-block spike passes.
    * ESO mechanics for reading/writing existing secret entries: as proposed (Q-29),
      revisit later.
-   * Internal callers on `open` Endpoints rely on network policy; external direct calls
-     require a `webhook` or `bearer-token` Endpoint (replaces the Q-31 proposal).
+   * Caller authentication (Q-31) is superseded by the Endpoint types in §14.1.
 7. **Terminology:** "invocation" and "invocation mode" are one glossary entry. Old note
    terms are removed from the docs once no longer used.
