@@ -478,6 +478,20 @@ The per-kind intra-object rules shown as `+kubebuilder:validation:XValidation` m
 are part of the logical schema: the console evaluates them (CEL library) together with the
 JSON Schema; with the `crd` backend they become CRD `x-kubernetes-validations`.
 
+**Additional guard policies (new 2026-12-10; referenced by `04` §7.5, `07` I-44).** RBAC cannot
+restrict by object name prefix, label or patched field, so the chart also ships the following
+ValidatingAdmissionPolicies (same conventions as above: `failurePolicy: Fail`, binding with
+`validationActions: [Deny]`; CEL illustrative, VERIFY `06` V-20). Each applies only to the named
+service account and leaves all other writers to RBAC:
+
+| Policy | Match | Rule (CEL, abbreviated) | Purpose |
+|---|---|---|---|
+| `adc-console-secrets` | `secrets`, `pushsecrets`, `externalsecrets` in `adc-secrets`; CREATE/UPDATE/DELETE by `system:serviceaccount:adc-system:adc-console` | name (of `object`, or `oldObject` on DELETE) `.startsWith('adc-push-')` or `.startsWith('adc-reveal-')` | console writes only push and reveal objects (`04` §7.3, D-Q-23) |
+| `adc-controller-secrets` | `secrets`, `pushsecrets` in `adc-secrets`; by `…:adc-controller` | label `console.adc.dev/type` ∈ {`gateway-token`, `gateway-key`} on object (and oldObject on UPDATE/DELETE) | controller writes only gateway tokens/keys (`04` §7.4) |
+| `adc-controller-system` | `externalsecrets`, `httproutes`, `agentgatewaypolicies` in `adc-system`; by `…:adc-controller` | label `managed-by=adc-runtime-adapter` on object (and oldObject) | controller touches only adapter-owned objects in `adc-system` |
+| `adc-console-argo-refresh` | `applications.argoproj.io` named `adc-objects`, UPDATE by `…:adc-console` | `object.spec == oldObject.spec && object.metadata.labels == oldObject.metadata.labels` and the only changed annotation is `argocd.argoproj.io/refresh` | console may only request a refresh (`04` §4.2.5 `RequestRefresh`, FR-133) |
+| `adc-status-writer` | `configmaps` in `adc-status`; CREATE/UPDATE/DELETE | writer is `…:adc-controller` (or group `adc:break-glass`) | status is written only by the controller (§2.4) |
+
 ---
 
 ## 3. Kinds
@@ -2107,12 +2121,15 @@ Console-Actor: <idp-subject>
 Console-Actor-Name: <display name, optional, proposed>
 Console-Role: admin|user
 Console-Change-Id: <uuidv7, same as console.adc.dev/change-id>
-Console-Action: create|update|delete|rotate|set-flags
+Console-Action: create|update|delete|write-value|rotate|set-flags
 Console-Trace-Id: <W3C trace id of the API request>
 ```
 
-* `<verb>` ∈ `create`, `update`, `delete`, `rotate` (Credential `valueVersion` bump),
-  `set-flags` (only flags changed).
+* `<verb>` ∈ `create`, `update`, `delete`, `write-value` (value set or generated on an existing
+  Credential, `04` E13/E14: `valueVersion` bump), `rotate` (value rotated, `04` E15:
+  `valueVersion` bump), `set-flags` (only flags changed). *Added 2026-12-10 (`07` I-43):*
+  `write-value`. A Credential **create** that carries a value stays `create`. `Console-Action`
+  always equals `<verb>`.
 * Author and committer are the console's git identity (Helm `gitops.commitAuthor`); the acting
   person is recorded in the subject and trailers, so authorship cannot be forged by choosing a
   git author name. The IdP subject is an opaque identifier, not an email address.
@@ -2184,6 +2201,8 @@ type ObjectCodec interface {
 
 // StatusStore persists controller-written status, never in git.
 type StatusStore interface {
+    // GetStatus returns (nil, nil) when no status exists yet (or the stored status belongs to a
+    // different object UID); errors only for an unavailable store (`04` §4.2.5, `07` I-36).
     GetStatus(ctx context.Context, kind Kind, name string) (any, error)
     PutStatus(ctx context.Context, obj Object, status any) error   // optimistic, by object UID
     DeleteStatus(ctx context.Context, kind Kind, name string) error

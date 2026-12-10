@@ -150,7 +150,7 @@ already provides:
 | kagent (version recorded in the test report; research baseline `main` @ a7a377f2, API `v1alpha3`) | Runtime for Runtime Agents |
 | agentgateway (research baseline v1.8.1) | Egress path, per-Model LLM routes, inbound routing to Runtime Agents |
 | ArgoCD | Syncs the GitOps repo |
-| ESO + one secret/ESO store backed by a provider that supports ESO `PushSecret` (not the Kubernetes provider) | Holds all secret values; console writes go through `PushSecret` |
+| ESO + one secret/ESO store backed by a provider that supports ESO `PushSecret` (not the Kubernetes provider) | Holds all secret values; console writes go through `PushSecret`. **Store requirement** (`07` I-41): the store must support `PushSecret` with **per-property** writes to an entry (`remoteRef.property`) without deleting other properties, an update/deletion policy that never deletes pre-existing entries, and `ExternalSecret` reads of single properties; it must hold a pre-created entry (with an unrelated extra property) for the `existing`-entry criteria. Component tests stand this in with a second Kubernetes-backed store (`07` A7-2). |
 | Platform default AgentTemplate presets (via the fixture values, §4.1) | MCP tool from `stub-mcp` and Skill `adc-test-skill` (§3.3) |
 | GitOps repo on GitHub (`<test-org>/adc-acceptance-gitops`, fresh per run or reset to a tagged empty commit) | Console storage |
 | OIDC IdP (test realm) with group `adc-admins` | Console login |
@@ -207,6 +207,13 @@ agentgateway LLM route (`06` §3.2); the `stub-*` Models' endpoint is `stub-llm`
   `#script:sh <command>` (one shell tool call; answer with exit code and stdout),
   `#script:delay <seconds>`, `#script:stream <n> <interval-ms>` (n answer tokens streamed by
   `stub-llm`, each timestamped), `#script:fail` (HTTP 500 to the Runtime Agent).
+* **Thinking-block mode** (new 2026-12-10; `07` I-40, used by `07` IT-LLM-03/07; AC-MODEL-12 itself uses the real model):
+  directive `#mode:thinking-strict`. When a request carries `thinking: {type: adaptive}` (or
+  `enabled`), the response starts with a `thinking` content block carrying an opaque `signature`
+  (also in SSE as `thinking_delta`/`signature_delta`); any follow-up request in the same tool loop
+  whose assistant turn lacks the previously returned thinking blocks with byte-identical
+  `signature` is rejected with HTTP 400 (`invalid_request_error`), mimicking the provider's
+  round-trip rule. Without the directive, `thinking` is recorded but not enforced.
 * Exposes recorded requests to the harness (`GET /_records`).
 
 **`a2a-caller`** — the test harness's agent client (A2A v1.0: `SendMessage`,

@@ -1061,6 +1061,13 @@ Notes:
   `Degraded`, `05` §3.2, `04` §6) and the **Model detail page** displays it as an informational
   notice (the level is stored and takes effect once the switch is enabled). Worker forms do not
   show it (`04` I-22).
+* **UI-20 Overwrite confirmation for existing entries** (proposed, new 2026-12-10; `04` D-Q-24).
+  When a Credential references an **existing** secret-provider entry (FR-046), the create form
+  writes no value by default. Entering a value requires ticking an explicit "Overwrite the
+  existing entry in the secret provider" checkbox with a warning that other consumers of the entry
+  are affected; without it the API rejects the request (`409 existingEntryOverwriteRequired`,
+  `04` §4.3.5). A Credential with a pinned version shows its value field read-only (`05`
+  DM-INV-32).
 
 ---
 
@@ -1174,7 +1181,7 @@ by the console from git, ArgoCD and runtime state rather than stored on the cons
 | §13.5 Contains relations | FR-017–FR-021, §5, UC-12, UC-13, UC-16, UI-6, Q-2, Q-28 |
 | §13.6 Console purely for setup | §1.1, §1.4, UC-9 (withdrawn), UC-10, UC-15, FR-080–FR-089, UI-10 (withdrawn), Q-4, Q-17, Q-30, Q-31 |
 | §13.7 Endpoint URLs | FR-087, FR-141, UC-18, UI-17 |
-| §13.8 Credentials read/write | UC-2, UC-14, FR-040, FR-046, Q-6, Q-29 |
+| §13.8 Credentials read/write | UC-2, UC-14, FR-040, FR-046, UI-20, Q-6, Q-29 |
 | §13.9 Branch rules | UC-5, FR-113, UI-18, Q-14 |
 | §13.10 Webhook 404 vs 401 | UC-10, FR-098, Q-25 |
 | §13.11 Storage | FR-130, FR-134, FR-137, §8 |

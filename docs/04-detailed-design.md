@@ -463,7 +463,8 @@ storage-specific code sits behind `StorageBackend` / `ObjectCodec` / `StatusStor
 writes** Credential values for both `source.type: managed` (entry created by the console) and
 `source.type: existing` (entry already in the secret provider). The component is renamed
 **Credential Store** and its interface `CredentialStore` (§4.2.6) because it now reads as well as
-writes; `03`, `05` and `06` still call it "SecretWriter" — same component (Issue I-16).
+writes; all documents now use this name (`03` ADR-005, `05` §3.1, `06`, `07` §2.6; Issue I-16
+resolved).
 **The mechanics below are to be revisited** (`00` §13.8; `06` GAP-29, V-1, V-23; `02` Q-29).
 
 * **Responsibilities:**
@@ -490,7 +491,8 @@ writes; `03`, `05` and `06` still call it "SecretWriter" — same component (Iss
   * **Read-only entries:** `remoteRef.version` pinned → value writes rejected with
     `*ValueReadOnlyError` (409 `valueReadOnly`, DM-INV-32).
   * The **git-side** effect of a value write (bump of `spec.valueVersion` and annotations
-    `console.adc.dev/value-written-at|by`, commit verb `rotate`, `05` §3.1/§8.3) is performed by
+    `console.adc.dev/value-written-at|by`, commit verb `write-value` for E13/E14 and `rotate` for
+    E15, `05` §3.1/§8.3) is performed by
     the API via the Object Store, not by C5.
 * **Gateway tokens and per-Model gateway keys:** the same library is linked into `adc-controller`,
   where C7 writes per-Runtime-Agent gateway tokens (`<secrets.remoteKeyPrefix>gateway-tokens/<a>`,
@@ -897,7 +899,12 @@ deployable.** The console never sits on this path; it only produces the proxy's 
   * webhook URLs `<endpoints.webhookExternalURL>/<connection>/<webhookId>` (FR-097, Q-11);
   * `agentPathPrefix` (path of the base URLs; internal and external must be equal, D-Q-25) used by
     C7 for the inbound HTTPRoute matches.
-* An unset base URL yields no URL for that audience (UC-18 1b). No I/O, no runtime knowledge.
+* **Required vs optional (FR-141, aligned 2026-12-10):** `endpoints.agents.internalBaseUrl` is
+  **required** — Helm schema validation (`values.schema.json`, `required`) fails the install/upgrade
+  without it, and the constructor rejects an empty value. `endpoints.agents.externalBaseUrl` is
+  **optional**: empty = external agent access disabled; then no external endpoint/card URLs are
+  produced (UC-18 1b) and `endpoints.webhookExternalURL` must be set explicitly if any Connection
+  uses inbound webhooks (Helm validation fails otherwise). No I/O, no runtime knowledge.
 * **Used by:** C2 (E2, E37, Worker/Connection representations) and C6 (status
   `runtimeAgents[].endpoints`, `webhookEndpoints`; filled once the inbound route is accepted,
   `05` §3.6). Interface §4.2.15.
@@ -1009,6 +1016,7 @@ problems (§4.3.3).
 | `*ReferencedError` | `Ref, Referrers []ObjectRef` | Delete blocked: object is contained by others (FR-031, DM-INV-22) | 409 `referenced` |
 | `*ExternallyManagedError` | — | **Withdrawn (2026-12-10)** (existing entries are now writable, `00` §13.8); replaced by `*ValueReadOnlyError` | — |
 | `*ValueReadOnlyError` | `Ref, Reason` (`versionPinned`) | Value write on a Credential whose `remoteRef.version` is pinned (DM-INV-32) | 409 `valueReadOnly` |
+| `*OverwriteRequiredError` | `Ref` | Create (E4) of a Credential with `source: existing` that carries a value without `overwriteExisting: true` (D-Q-24, UI-20; new 2026-12-10, `07` I-33) | 409 `existingEntryOverwriteRequired` |
 | `*UnavailableError` | `Dependency` (`git`, `kubernetes`, `secretStore`, `idp`, `argocd`; `runtime` only inside C6/C7), `RetryAfter` | Dependency down | 503 |
 | `*TimeoutError` | `Op` | Deadline exceeded | 504 |
 | `*SecretLeakError` | `Files []string` | Outgoing commit contained a known secret value (FR-132) | 500 `secretLeakBlocked` (alerted) |
@@ -1146,9 +1154,13 @@ below are for `RoleUser`; every failed check appends a reason):
 3. **Contained-list diff** on the object as container: `D = diff(before.Associations(),
    after.Associations())` (delete: all of before are removed) producing `added`, `removed`,
    `changed` (same Source+Role key, different Target or Attrs) and `reordered`. For the Prompt
-   chain the diff is taken over the **subsequence of `promptRef` entries** (AS-1): inline-text
-   items (AS-2) belong to the Worker and are governed by adminEdit only, as long as the
-   `promptRef` sequence is unchanged (proposed, `05` DM-Q-14).
+   chain the diff is taken over the **whole chain composition** — the ordered sequence of all
+   items, `promptRef` (AS-1) **and** inline-text (AS-2) items, each inline item identified by its
+   position/item id and not by its text. Adding, removing or moving any item (inline or
+   `promptRef`) is a change in `D`. Editing the **text of an existing inline item in place**
+   (same position, same item kind) is not in `D`: it is a change of the Worker's own content,
+   governed by step 2 (Worker adminEdit) only (*revised 2026-12-10*, `02` FR-017/FR-018, `05`
+   DM-INV-12, DM-Q-14 closed; the earlier "`promptRef` subsequence only" rule is withdrawn).
 4. **adminRelate of the container** (FR-017, FR-018, FR-020, DM-INV-12): if `D` is non-empty and
    `before.Flags().AdminRelate` (the **containing** object; for create there is no before, so no
    check) → one `adminRelate` reason per changed entry, `Resource` = the container. The flags of the
@@ -1216,7 +1228,7 @@ type ObjectStore interface {
 // Mutation: Precheck is re-run against every tree the transaction attempts to commit onto.
 type Mutation struct {
     Actor    core.Principal
-    Verb     string                 // "create" | "update" | "delete" | "set-flags"
+    Verb     string                 // "create" | "update" | "delete" | "set-flags" | "write-value" (E13/E14) | "rotate" (E15); 05 §8.3
     Primary  core.ObjectRef
     IfMatch  map[core.ObjectRef]core.Version // "" = must not exist; absent key = no check
     // Build computes the change set from the latest snapshot; it must call validation and
@@ -1322,8 +1334,8 @@ Additional console-side contract (pre/postconditions of the `05` methods as used
 | `Codec().Decode(bytes)` / `DecodeLive(u)` | — | logical object with schema defaults applied (FR-011 flags defaults) | `*ValidationError{code: EnvelopeInvalid | UnsupportedSchemaVersion | InvalidSpec}` | yes (pure) | — | — |
 | `Get/List` | informers synced (`HasSynced`) | live object incl. `metadata.uid`, `deletionTimestamp`, finalizers, `change-id`, and `observedSpecHash` input (`sha256(spec.yaml)`) | `*UnavailableError{kubernetes}` if the cache is stale > 60 s | yes | eventual (informer) | in-memory |
 | `Watch(h)` | — | events per object in order | `*UnavailableError` | — | at-least-once | stream |
-| `Status().PutStatus(obj, st)` | caller is the C6 leader; `st.ObservedSpecHash` = hash of the processed `spec.yaml` | status ConfigMap `adc-status/<kind>.<name>` created/updated with `object-uid` = `obj` UID; a mismatching existing UID is replaced | `*ConflictError` (retry), `*UnavailableError` | yes (SSA, field manager `adc-controller`) | last writer = leader | 5 s |
-| `Status().GetStatus` | — | decoded `<Kind>Status` or absent | `*UnavailableError` | yes | informer | in-memory |
+| `Status().PutStatus(obj, st)` | caller is the C6 leader; `st.ObservedSpecHash` = hash of the processed `spec.yaml` | status ConfigMap `adc-status/<kind>.<name>` created/updated with `object-uid` = `obj` UID; a mismatching existing UID is replaced | `*ConflictError` (retry), `*UnavailableError` (status namespace unavailable or RBAC denied: C6 continues the runtime apply, counts `adc_status_writes_total{outcome="error"}`, logs a warning and retries with backoff; see §6.4) | yes (SSA, field manager `adc-controller`) | last writer = leader | 5 s |
+| `Status().GetStatus` | — | decoded `<Kind>Status`; **absent** status (no status ConfigMap, or its `object-uid` ≠ the live object's UID) is returned as `(nil, nil)` — not an error; the lifecycle algorithm treats it as "controller not done" (§6.1 step 5 → `Syncing`) (`07` I-36) | `*UnavailableError` (informer unsynced/stale; lifecycle → `Unknown`, §6.1 step 7) | yes | informer | in-memory |
 | `Status().DeleteStatus` | object ConfigMap gone (finalizers removed) | status ConfigMap absent | `*UnavailableError` | yes | — | 5 s |
 
 ```go
@@ -1788,13 +1800,13 @@ type IdentityForwarder interface {
 package endpoints
 
 type Config struct {
-    InternalBaseURL string // endpoints.agents.internalBaseUrl ("" = not configured)
-    ExternalBaseURL string // endpoints.agents.externalBaseUrl ("" = not configured)
-    WebhookBaseURL  string // endpoints.webhookExternalURL (default <origin of ExternalBaseURL>/webhooks)
+    InternalBaseURL string // endpoints.agents.internalBaseUrl (REQUIRED; Helm validation fails without it)
+    ExternalBaseURL string // endpoints.agents.externalBaseUrl (optional; "" = external access disabled)
+    WebhookBaseURL  string // endpoints.webhookExternalURL (default <origin of ExternalBaseURL>/webhooks; required if ExternalBaseURL is "")
 }
 
 type AgentEndpoints struct {
-    Internal, External         string // <base>/<worker>-<model>; "" if base not configured
+    Internal, External         string // <base>/<worker>-<model>; External "" if the external base is not configured
     InternalCard, ExternalCard string // + "/.well-known/agent-card.json"
 }
 
@@ -1807,7 +1819,7 @@ type EndpointResolver interface {
 
 | Method | Preconditions | Postconditions | Errors | Idempotency | Concurrency | Timeout |
 |---|---|---|---|---|---|---|
-| New (constructor) | base URLs absolute (`http`/`https`), no query/fragment; internal and external path equal (D-Q-25) | resolver | startup error naming the Helm key (FR-144) | — | — | — |
+| New (constructor) | `InternalBaseURL` non-empty; base URLs absolute (`http`/`https`), no query/fragment; if `ExternalBaseURL` is set, internal and external path equal (D-Q-25) | resolver | startup error naming the Helm key (FR-144) | — | — | — |
 | AgentEndpoints | names valid (`<worker>-<model>` ≤ 63) | pure string concatenation with exactly one `/` separator; e.g. `https://api.example.com/agent` + `review` + `haiku-low` → `https://api.example.com/agent/review-haiku-low` | none | yes (pure) | goroutine-safe | — |
 | WebhookURL | — | `<WebhookBaseURL>/<connection>/<webhookId>` | none | yes | — | — |
 
@@ -1959,7 +1971,8 @@ components:
         code:     {type: string, enum: [unauthenticated, csrf, forbidden, notFound, alreadyExists,
                    conflict, preconditionRequired, validation, referenced, valueReadOnly,
                    unsupportedByRuntime, tooManyRequests, gitUnavailable, kubernetesUnavailable,
-                   secretStoreUnavailable, idpUnavailable, secretLeakBlocked, internal]}
+                   secretStoreUnavailable, idpUnavailable, secretLeakBlocked, internal,
+                   existingEntryOverwriteRequired]}   # 409, E4 existing entry + value without overwriteExisting (07 I-33)
                    # Withdrawn 2026-12-10: externallyManaged, runtimeAgentNotReady, sessionBusy,
                    # runtimeUnavailable, invocationTimeout, runtimeRejected
         traceId:  {type: string}
@@ -1981,7 +1994,7 @@ components:
         currentVersion: {type: string}   # 409 conflict (stale version)
 ```
 
-Example 403 (UC-12b/c: user adds `fable` to a Worker whose adminRelate is set):
+Example 403 (UC-12 cases (b) and (c): user adds `fable` to a Worker whose adminRelate is set):
 
 ```json
 {
@@ -1999,7 +2012,7 @@ Example 403 (UC-12b/c: user adds `fable` to a Worker whose adminRelate is set):
 Error-message hygiene: `detail` never contains secret values, raw runtime error bodies, or
 stack traces; runtime messages copied into conditions are sanitised (truncated to 512 chars,
 secret-regex scrubbed). The `harnessOverrideAdminOnly` reason comes from `05` DM-INV-27 and is
-not yet in `02` FR-023's list (Issue I-19).
+listed in `02` FR-023 (Issue I-19, resolved).
 
 #### 4.3.4 Endpoint catalogue
 
@@ -2012,7 +2025,7 @@ authenticated principal (user or admin). All mutations: audited, one commit, res
 | E1 | `GET /api/v1/me` | principal, role, CSRF token | auth | 200 | 401 |
 | E2 | `GET /api/v1/config` | UI config: limits, telemetry link templates, console external URL, **agent base URLs** (`endpoints.agents.internalBaseUrl` / `externalBaseUrl`), webhook base URL, default Webhook ID, default harness profile, capabilities (incl. reasoning enabled), whether external agent calls are enabled at the proxy | auth | 200 | 401 |
 | E3 | `GET /api/v1/{kindPlural}` | list | auth (FR-013) | 200 | 401, 503 git (stale served with header) |
-| E4 | `POST /api/v1/{kindPlural}` | create | `AuthorizeChange(nil, after)`: users only for Worker, Prompt with default flags and (Worker) default harness profile (FR-011/012, DM-INV-27); adminConnect on each contained object (FR-015) | 201 + `Location`, `ETag` | 403, 409 alreadyExists, 422, 503 |
+| E4 | `POST /api/v1/{kindPlural}` | create | `AuthorizeChange(nil, after)`: users only for Worker, Prompt with default flags and (Worker) default harness profile (FR-011/012, DM-INV-27); adminConnect on each contained object (FR-015) | 201 + `Location`, `ETag` | 403, 409 alreadyExists / existingEntryOverwriteRequired (Credential), 422, 503 |
 | E5 | `GET /api/v1/{kindPlural}/{name}` | read | auth | 200 + `ETag` | 404 |
 | E6 | `PUT /api/v1/{kindPlural}/{name}` | full replace (metadata.labels, flags?, spec) | `AuthorizeChange(before, after)`: adminEdit (FR-014), flags (FR-010), **container's adminRelate** for any change to its contained lists (FR-017–FR-020), contained object's adminConnect for added entries (FR-015), harness override (DM-INV-27) | 200 + `ETag` | 403, 404, 409 conflict, 428, 422, 503 |
 | E7 | `PATCH /api/v1/{kindPlural}/{name}` | JSON Merge Patch (`application/merge-patch+json`) — same semantics as E6 after merge | as E6 | 200 | as E6 |
@@ -2173,8 +2186,8 @@ updated local snapshot, FR-011 "immediately"); existing associations unchanged (
   entries are writable (the former 409 `externallyManaged` is withdrawn).
 * Order and post (both source types, the Credential reference is already committed):
   (1) `CredentialStore.Put/Generate` writes the new value (push Secret + PushSecret; for
-  `existing` only the properties named in `remoteRef.properties`); (2) one commit (verb `rotate`,
-  `05` §8.3) bumps `spec.valueVersion` and the `value-written-at|by` annotations — the only git
+  `existing` only the properties named in `remoteRef.properties`); (2) one commit (verb `write-value` for E13/E14,
+  `rotate` for E15, `05` §8.3) bumps `spec.valueVersion` and the `value-written-at|by` annotations — the only git
   change of a value write; (3) audit `writeValue|generateValue|rotateValue` with `valueVersion`
   and `source` (never the value, FR-041); (4) after sync C6 forces refresh in every consumer
   namespace (§5.9). If step 2 fails, the response is 503 `gitUnavailable` with `detail` "value
@@ -2197,7 +2210,11 @@ updated local snapshot, FR-011 "immediately"); existing associations unchanged (
     a failure here returns 503 `secretStoreUnavailable` with `detail` "reference saved,
     value not written" (the reference stays; the admin retries via E13). Compensation is impossible
     for an overwrite, hence commit-first. Without a value the console writes nothing; the entry's
-    resolvability shows as `SecretResolved` after sync (UC-2 5b).
+    resolvability shows as `SecretResolved` after sync (UC-2 5b). A request that carries a value
+    **without** `overwriteExisting: true` is rejected in step (1) with **409
+    `existingEntryOverwriteRequired`** (`*OverwriteRequiredError`): nothing is committed and no
+    `CredentialStore.Put` is issued (`07` I-33, IT-API-26). E13 (explicit value update of an
+    existing Credential) needs no flag.
 
 **E18 Render preview.**
 
@@ -2261,7 +2278,8 @@ editable** in the console (`00` §13.2, FR-079).
 
 **P1 Webhook delivery (Inbound Auth Proxy).** Request: any content type, raw body ≤
 `payload.maxBodyBytes` (default 1 MiB). Response `202`: `{"taskId":"…","traceId":"…"}`. Errors
-return `application/problem+json` with only `type`, `title`, `status`, `traceId`. Guarantees:
+return `application/problem+json` with only `type`, `title`, `status`, `traceId` (proxy error
+model below). Guarantees:
 route lookup and verification take comparable time for unknown and known Webhook IDs (a dummy HMAC
 is computed for unknown ones, although 404-vs-401 disclosure is accepted, `00` §13.10);
 verification before any payload parsing; at-most-once dispatch per delivery ID within the dedupe
@@ -2272,6 +2290,24 @@ except to enforce the size limit; responses (incl. SSE) are streamed through unb
 send `A2A-Version: 1.0` (`06` §7). Async results are obtained by `GetTask` on the same endpoint or
 by push notifications to a caller-supplied URL (`06` GAP-11); the console is never a callback
 target.
+
+**Proxy error model (P1–P3; new 2026-12-10, `07` I-34).** The Inbound Auth Proxy is not the
+console API and does not use the console `Problem.code` enum of §4.3.3. Its success bodies and
+problems (`application/problem+json`, members **only** `type`, `title`, `status`, `traceId` — no
+`detail`, `code` or `violations`, to avoid disclosure) are fixed as follows; the problem is
+identified by its `type` URI `https://adc.dev/problems/proxy/<name>`:
+
+| Status | `type` name | When |
+|---|---|---|
+| 202 | — (body `{"taskId": "<A2A task id>", "traceId": "<trace id>"}`) | P1 delivery accepted and dispatched to the Runtime Agent; duplicate delivery ID within the dedupe window → 202 with the **original** `taskId` (C17, FR-098) |
+| 401 | `unauthenticated` | P1 bad/missing signature or shared secret on a known Webhook ID; P2/P3 caller authentication failed on the internal listener (Q-31) |
+| 401 | `externalAgentAuthNotConfigured` | P2/P3 on the external listener while `inboundProxy.external.agentCalls.enabled: false` (default, D-Q-21); nothing forwarded |
+| 404 | `notFound` | unknown Webhook ID / Connection (P1, `00` §13.10) or unknown `<worker>-<model>` (P2/P3) |
+| 413 | `payloadTooLarge` | body above `payload.maxBodyBytes` (P1) or the P2 size limit |
+| 429 | `tooManyRequests` | per-source failure rate limit (P1, counts failures only) or concurrency limit (P2, Q-10); `Retry-After` set |
+| 503 | `unavailable` | no routing table loaded, Secret cache not synced, or `adc-ingress`/kagent unreachable; `Retry-After` set |
+
+Streaming responses and A2A JSON-RPC errors returned by kagent on P2 are passed through unchanged.
 
 **E34 Readiness semantics.** `adc-console /readyz` = initial git clone done ∧ informers synced
 (object and status ConfigMaps, Application) ∧ IdP discovery done ∧ required secrets present (UC-1)
@@ -2742,6 +2778,7 @@ commits; manifests edited out-of-band without a new change-id are detected throu
 | IdP | existing sessions continue to expiry; new logins fail | as reads | unaffected | unaffected |
 | kagent | normal, Runtime Agents `Unknown/Error` | succeed, runtime apply retried | 503 from proxy (`Retry-After`) | — |
 | adc-controller | normal; objects stay `Synced` (not `Ready`); routing table frozen | succeed; with the optional webhook enabled, ArgoCD sync fails & retries | unaffected (last table) | unaffected |
+| Status namespace `adc-status` / status writes (namespace missing, RBAC denied, `PutStatus` failing; new 2026-12-10, `07` I-35) | normal; objects whose status is absent or stale show `Syncing` (§6.1 step 5), `Unknown` if the status informer is unsynced (step 7), eventually `Error/SyncTimeout` (step 8) | succeed; **runtime apply continues** — status writes are not a precondition for C7; metric `adc_status_writes_total{outcome="error"}`, controller warning event, alert | unaffected | unaffected; once writes succeed again all statuses are rewritten within one resync |
 | adc-console | — | — | unaffected (NFR-031) | unaffected |
 | Inbound Auth Proxy (C17) | normal; Connections `WebhookReady=Unknown` | succeed | **all agent calls and webhooks fail** (503 at the edge) — R-14 | unaffected (running tasks continue) |
 | agentgateway ingress `adc-ingress` | normal | succeed | 503 from proxy | unaffected |
@@ -2832,6 +2869,9 @@ sequenceDiagram
 ### 7.5 Service accounts and RBAC (least privilege, NFR-006)
 
 *Rewritten (2026-12-10) for ConfigMap storage and the Inbound Auth Proxy.*
+Restrictions marked "enforced by VAP" below are the guard policies specified in `05` §2.5
+("Additional guard policies": `adc-console-secrets`, `adc-controller-secrets`,
+`adc-controller-system`, `adc-console-argo-refresh`, `adc-status-writer`; `07` I-44).
 
 | SA | Namespace | Permissions |
 |---|---|---|
@@ -3219,9 +3259,9 @@ endpoints:
   external:
     url: https://console.example.com      # console UI/API (path prefix allowed, e.g. https://example.com/adc)
   agents:                                 # endpoint URL = <base>/<worker>-<model>; both bases must have the SAME path (D-Q-25)
-    internalBaseUrl: http://adc-inbound.adc-system.svc.cluster.local:8080/agent   # Inbound Auth Proxy internal listener
-    externalBaseUrl: https://api.example.com/agent                               # public, via edge → proxy external listener
-  webhookExternalURL: ""           # "" = <scheme://host of agents.externalBaseUrl>/webhooks; served by the proxy (P1)
+    internalBaseUrl: http://adc-inbound.adc-system.svc.cluster.local:8080/agent   # REQUIRED (schema validation fails without it); Inbound Auth Proxy internal listener
+    externalBaseUrl: https://api.example.com/agent                               # OPTIONAL; "" = external agent access disabled (FR-141, UC-18 1b); public, via edge → proxy external listener
+  webhookExternalURL: ""           # "" = <scheme://host of agents.externalBaseUrl>/webhooks; REQUIRED when externalBaseUrl is "" and inbound webhooks are used; served by the proxy (P1)
 
 # ---- Inbound Auth Proxy (C17; ADR-004; Q-30, Q-31) ---------------------------------
 inboundProxy:
@@ -3490,11 +3530,11 @@ flowchart LR
 | D-Q-19 | Inbound Auth Proxy: build a small Go service (proposed) or adopt an off-the-shelf proxy (e.g. oauth2-proxy + custom HMAC filter)? Its Secret read RBAC is limited to webhook-secret Secrets in `adc-system`. | Build (`cmd/adc-inbound-proxy`, sub-chart `adc-inbound-proxy`): HMAC/shared-secret verification and identity minting are small; off-the-shelf proxies lack provider HMAC schemes. Proposal pending Q-30. |
 | D-Q-20 | Identity of internal callers (Q-31): asserted `X-ADC-Caller` header vs ServiceAccount token (TokenReview) vs mTLS. | MVP: asserted header + NetworkPolicy on the internal listener (identity `internal:<caller>`, unverified, documented); later TokenReview or mesh identity. |
 | D-Q-21 | External direct agent calls (Q-31): which authentication (OIDC bearer, API keys per caller)? | MVP: disabled (`inboundProxy.external.agentCalls.enabled: false` → 401 `externalAgentAuthNotConfigured`); webhooks remain available externally. Product owner decision. |
-| D-Q-22 | Rename `SecretWriter` → `CredentialStore` (read/write incl. existing entries) across `03`/`05`/`06`. | Adopted here (C5); other documents to follow (Issue I-16). |
+| D-Q-22 | Rename `SecretWriter` → `CredentialStore` (read/write incl. existing entries) across `03`/`05`/`06`. | **Resolved:** adopted in all documents (C5; `03`, `05`, `06`, `07`; Issue I-16). |
 | D-Q-23 | Reveal of Credential values: lifecycle of the temporary ExternalSecret/Secret `adc-reveal-<cred>`. | Created in `adc-secrets` on demand, deleted after read or on timeout (`secrets.reveal`); a periodic sweeper in adc-controller deletes leftovers older than 2× timeout. Mechanics to revisit (Q-29, GAP-29). |
-| D-Q-24 | Writing values of an *existing* entry: may a create overwrite properties already present? | No by default: create commits the reference only; property writes require `overwriteExisting: true` and an admin or owner confirmation (UI-20); never delete the entry (V-23). |
+| D-Q-24 | Writing values of an *existing* entry: may a create overwrite properties already present? | No by default: create commits the reference only; property writes require `overwriteExisting: true` and an explicit confirmation by an editor of the Credential (`02` UI-20); a value without the flag → 409 `existingEntryOverwriteRequired` (§4.3.5); never delete the entry (V-23). |
 | D-Q-25 | May internal and external agent base URLs have different paths? | No for MVP: both must share the same path (start-up check), so one routing table serves both listeners. |
-| D-Q-26 | Routing table format and reload in the proxy. | ConfigMap `adc-inbound-routes`, key `routes.yaml` (Issue I-17), watched by the proxy; atomic swap on parse success, last good table kept on error (metric + condition). |
+| D-Q-26 | Routing table format and reload in the proxy. | ConfigMap `adc-inbound-routes`, key `routes.yaml` (proposed, kept; Issue I-17), watched by the proxy; atomic swap on parse success, last good table kept on error (metric + condition). |
 | D-Q-27 | Gateway names: public edge `adc-edge` vs `06`'s `adc-ingress` behind the proxy. | `adc-edge` = public edge, `adc-ingress` = Gateway behind the proxy (Issue I-14). |
 | D-Q-28 | Optional validating webhook for ConfigMap storage enabled by default? | No (default false): VAP covers writer identity and envelope; JSON Schema is enforced by the console and the controller (`InvalidSpec`), see R-13. |
 
@@ -3541,20 +3581,20 @@ Precedence applied: `00-inputs.md` > `02-spec.md` > `05-data-model.md` > `06-run
 | I-10 | FR-053 inference injection "by the runtime/gateway" vs kagent's own model-key injection. | 02-spec, ADR-003 | *Superseded:* inference goes through a per-Model LLM route on the egress Gateway; the provider key is injected by agentgateway (`06` §3.2, D-Q-18). | SUPERSEDED |
 | I-11 | Model "token limit" only applicable with the `kagent` harness. | ADR-008 vs research/kagent.md §3 | *Updated:* default profile = multi-provider kagent harness (`00` §13.1); Claude/Codex harness only for specialized Workers (admin override); dropped settings → `unappliedSettings`. | RESOLVED |
 | I-12 | `remoteKey` path-like vs Kubernetes-backed store Secret names (no `/`). | 05 §3.1 vs ADR-005 | CredentialStore maps managed `remoteRef.key` → Secret `adc-cred-<name>` for the Kubernetes-backed store; remote stores use the key verbatim. | OPEN — 06 V-1, mechanics revisit Q-29 / GAP-29. |
-| I-13 | Namespace of reveal ExternalSecret/Secret: `06` §1.1 lists `adc-system`, `06` §3.1.1 `adc-secrets`. | 06 internal | `adc-secrets` (Secret RBAC already scoped there). | OPEN — `06` to align. |
-| I-14 | `06` §6.1 names the Gateway behind the proxy `adc-ingress`, the former name of the public edge Gateway in this document. | 06 vs 04 (previous) | Public edge renamed `adc-edge`; `adc-ingress` per `06` (D-Q-27). | RESOLVED (here) — `07`/`08` to align. |
-| I-15 | `06` §9 lists `runtime.kagent.a2aBaseURL` and also `a2aHost`/`a2aPort` for `adc-kagent-a2a`. | 06 internal | Adopt `a2aHost`/`a2aPort`; `a2aBaseURL` withdrawn (§9.1). | OPEN — `06` to drop `a2aBaseURL`. |
-| I-16 | `03` ADR-005, `05`, `06` still name the component `SecretWriter`; it now reads and writes, incl. existing entries. | 03/05/06 vs 00 §13.8 | Renamed `CredentialStore` (C5, §4.2.6, D-Q-22). | OPEN — other documents to rename. |
-| I-17 | Format/key of the proxy routing table not fixed by `06` §6. | 06 | ConfigMap `adc-inbound-routes`, key `routes.yaml` (§4.2.14, D-Q-26). | PROPOSED |
-| I-18 | `02` still lists invocation FRs (FR-080…FR-087) and webhook-to-console delivery. | 02 vs 00 §13.6 | Treated as withdrawn per `00` §13.6 (precedence); endpoints E20–E24, E31, E32 withdrawn. | OPEN — `02` owner to mark withdrawn where not done. |
-| I-19 | Field-level rule "harness profile admin-only" (DM-INV-27) is not in `02` FR-023's admin-only list. | 02 FR-023 vs 05 DM-INV-27 / 00 §13.1 | Enforced by PolicyEngine (`ReasonHarnessOverrideAdminOnly`, §4.2.2). | OPEN — `02` FR-023 to add it. |
+| I-13 | Namespace of reveal ExternalSecret/Secret: `06` §1.1 lists `adc-system`, `06` §3.1.1 `adc-secrets`. | 06 internal | `adc-secrets` (Secret RBAC already scoped there). | RESOLVED — `06` §1.1/§3.1.1 aligned (`06` I-06-17); D-Q-23; `07` I-37. |
+| I-14 | `06` §6.1 names the Gateway behind the proxy `adc-ingress`, the former name of the public edge Gateway in this document. | 06 vs 04 (previous) | Public edge renamed `adc-edge`; `adc-ingress` per `06` (D-Q-27). | RESOLVED — `07` (T3, IT-PROXY) and `08` (AC-INST-10, AC-INVOKE) use `adc-edge` / `adc-ingress` accordingly. |
+| I-15 | `06` §9 lists `runtime.kagent.a2aBaseURL` and also `a2aHost`/`a2aPort` for `adc-kagent-a2a`. | 06 internal | Adopt `a2aHost`/`a2aPort`; `a2aBaseURL` withdrawn (§9.1). | RESOLVED — `06` uses `a2aHost`/`a2aPort` only (`06` I-06-17). |
+| I-16 | `03` ADR-005, `05`, `06` still name the component `SecretWriter`; it now reads and writes, incl. existing entries. | 03/05/06 vs 00 §13.8 | Renamed `CredentialStore` (C5, §4.2.6, D-Q-22). | RESOLVED — `03` ADR-005, `05` §3.1, `06`, `07` renamed (`07` I-38; suite ID IT-SW kept for ID stability). |
+| I-17 | Format/key of the proxy routing table not fixed by `06` §6. | 06 | ConfigMap `adc-inbound-routes`, key `routes.yaml` (§4.2.14, D-Q-26); kept as the proposed format, used by `07` goldens (IT-RA-17). | RESOLVED (proposed format; `07` I-39) |
+| I-18 | `02` still lists invocation FRs (FR-080…FR-087) and webhook-to-console delivery. | 02 vs 00 §13.6 | Treated as withdrawn per `00` §13.6 (precedence); endpoints E20–E24, E31, E32 withdrawn. | RESOLVED — `02` FR-080…FR-086 and UC-9 marked withdrawn; FR-087–FR-089 restated for the proxy path. |
+| I-19 | Field-level rule "harness profile admin-only" (DM-INV-27) is not in `02` FR-023's admin-only list. | 02 FR-023 vs 05 DM-INV-27 / 00 §13.1 | Enforced by PolicyEngine (`ReasonHarnessOverrideAdminOnly`, §4.2.2). | RESOLVED — `02` FR-023 lists the harness override and reason `harnessOverrideAdminOnly`. |
 | I-20 | Q-31 (caller authentication) has no product decision. | 00 §13.6, 02 Q-31 | Proposal: webhooks via HMAC/shared secret; internal callers by asserted header + NetworkPolicy; external agent calls disabled (D-Q-20, D-Q-21). | OPEN — product owner. |
 | I-21 | Q-30 (proxy deployable) has no product decision. | 02 Q-30 | Separate Deployment `adc-inbound-proxy`, sub-chart, Go (D-Q-19). | PROPOSED |
-| I-22 | `02` UI-19 says no "not applied" indicator for reasoning, `05` reports `SettingsApplied=False, ReasoningDisabledByPlatform` when `reasoning.enabled=false`. | 02 UI-19 vs 05 §3.2 | Condition kept in status (API), UI shows it only on the Model detail page, not in Worker forms. | OPEN — `02`/`05` to align. |
+| I-22 | `02` UI-19 says no "not applied" indicator for reasoning, `05` reports `SettingsApplied=False, ReasoningDisabledByPlatform` when `reasoning.enabled=false`. | 02 UI-19 vs 05 §3.2 | Condition kept in status (API), UI shows it only on the Model detail page, not in Worker forms. | RESOLVED — `02` UI-19 and `05` §3.2 aligned (informational condition, Model detail page). |
 
 ---
 
-Issues raised against this document by `07` §8 (I-1…I-31) and resolved in earlier passes. Rows
+Issues raised against this document by `07` §8 (`07` I-1…I-31) and resolved in earlier passes. Rows
 that concerned the withdrawn invocation path are marked; all others remain valid with the
 renames of this revision (CRD → console-object ConfigMap, SecretWriter → CredentialStore):
 
@@ -3581,6 +3621,16 @@ renames of this revision (CRD → console-object ConfigMap, SecretWriter → Cre
 | 07 I-26 | GAP IDs canonical in `06`; §12 maps former IDs. | RESOLVED |
 | 07 I-29 | `Deleting`/`Unknown` states (FR-134 / Q-16, `05` §2.4). | RESOLVED |
 | 08 I-6 | Sync timeout → `Error/SyncTimeout` (§6.1). | RESOLVED (proposed) |
+| 07 I-32 | `02` UI-20 added (overwrite confirmation for existing entries); D-Q-24 cites it. | RESOLVED |
+| 07 I-33 | E4 `existing` + value without `overwriteExisting` → 409 `existingEntryOverwriteRequired` (`*OverwriteRequiredError`, §4.1, §4.3.3, §4.3.5); nothing committed or written. | RESOLVED |
+| 07 I-34 | Proxy error model for P1–P3 (§4.3.5): `type`-URI-identified problems incl. 401 `externalAgentAuthNotConfigured`; 202 body `{taskId, traceId}`. | RESOLVED |
+| 07 I-35 | Status-write failure: runtime apply continues, status degraded (§4.2.5 `PutStatus`, §6.4 row "Status namespace"). | RESOLVED |
+| 07 I-36 | `GetStatus` absent → `(nil, nil)` (§4.2.5, `05` §10.1). | RESOLVED |
+| 07 I-37 | Reveal objects in `adc-secrets` (I-13). | RESOLVED |
+| 07 I-38 | CredentialStore naming in all documents (I-16). | RESOLVED |
+| 07 I-39 | `routes.yaml` kept as the proposed key (I-17). | RESOLVED (proposed) |
+| 07 I-43 | Commit verbs `write-value` (E13/E14) and `rotate` (E15) in `Mutation.Verb` and `05` §8.3. | RESOLVED |
+| 07 I-44 | §7.5 VAP restrictions specified in `05` §2.5 ("Additional guard policies"). | RESOLVED |
 
 ## 12. Gaps and assumptions register
 
