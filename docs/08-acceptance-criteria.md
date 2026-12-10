@@ -126,7 +126,7 @@ reason of FR-023. "No commit" means the GitOps repo HEAD is unchanged.
 | Test caller credential / position | per Q-31; until decided: harness pod inside the platform network calling the internal base URL with the caller identity the proxy requires (proposed in Q-31) | FR-088, Q-31, I-17 |
 | Unauthenticated agent call status | 401 (403 accepted) | FR-088, Q-31 |
 | Reasoning Helm flag | `runtime.kagent.reasoning.enabled` (`06` §3.2; key owned by `04`) — `true` in the fixture, `false` in variant R0 | FR-054, `06` GAP-01 |
-| Harness-override denial reason | `403 harnessOverrideAdminOnly` | `05` DM-INV-27, I-20 |
+| Harness-override denial reason | `403 harnessOverrideAdminOnly` | FR-023, `05` DM-INV-27 |
 | ConfigMap envelope keys | annotation `console.adc.dev/kind`, labels `console.adc.dev/{managed,kind,name}`, name `<kind>.<name>`, data key `spec.yaml`, namespaces `adc-objects` / `adc-status` | FR-130, `05` §2.0, §2.4 |
 | Shared-secret entropy | ≥ 256 bits | FR-043 |
 | Delete-blocked status code | 409 | FR-031 (proposed) |
@@ -411,7 +411,8 @@ decisions) are marked "*Revised 2026-12-10*" in their body.
 #### AC-INST-04 Invalid configuration is reported by key
 *Trace:* FR-144, FR-141 · *Priority:* MVP-must · *Verify:* automated e2e
 - **Given** values with (a) a malformed external endpoint URL, (b) no default Webhook ID,
-  (c) no GitOps repo URL, (d) a malformed internal or external agent base URL
+  (c) no GitOps repo URL, (d) a malformed internal or external agent base URL, (e) no internal
+  agent base URL (mandatory, FR-141; a missing *external* base URL is valid, AC-INVOKE-23)
 - **When** each variant is installed
 - **Then** startup validation fails and the error names the offending values key for each variant.
 
@@ -453,8 +454,9 @@ decisions) are marked "*Revised 2026-12-10*" in their body.
 
 #### AC-INST-10 Ingress profiles
 *Trace:* FR-143, NFR-004, UC-10 · *Priority:* MVP-must (MVP profile) / MVP-should (dev profile) · *Verify:* manual
-- **Given** (a) the MVP profile: AWS API Gateway → agentgateway on an EC2 instance running kind;
-  (b) the dev profile: Cloudflare tunnel → kind on a home machine
+- **Given** (a) the MVP profile: AWS API Gateway → agentgateway public edge Gateway `adc-edge` on an
+  EC2 instance running kind; (b) the dev profile: Cloudflare tunnel → `adc-edge` on kind on a home
+  machine (`04` D-Q-27; the edge forwards to the inbound auth proxy)
 - **When** a tester logs in, `hook-sender` sends a valid webhook to `at-hook` through the public
   endpoint, and `a2a-caller` (outside the cluster) calls `at-beta-stub-a`'s external endpoint URL
 - **Then** in each profile the UI works over TLS, the webhook returns 202 from the inbound auth
@@ -673,13 +675,15 @@ does not govern them, inputs §13.5 / FR-017. Replaced by AC-PERM-30.)
 - **Given** `at-rel-src` (adminRelate set, adminEdit unset) with chain `[p-base, inline INLINE-R]`,
   Model `stub-a`, Connection `echo-a-items` (outbound), GitRepository `gh-test-ro`
 - **When** `bob` tries (API and UI) to: add `p-style`, `stub-b`, `echo-userconn` and `gh-test-open`
-  (none adminConnect); remove or replace any existing item of the four lists; reorder the chain;
-  change `echo-a-items` from outbound to inbound+outbound
-- **Then** each API request returns 403 `adminRelate` naming `at-rel-src` and the list; nothing is
+  (none adminConnect); add a new inline text item; remove or replace any existing item of the four
+  lists (incl. `INLINE-R`); reorder the chain; change `echo-a-items` from outbound to
+  inbound+outbound; then edit the text of `INLINE-R` in place
+- **Then** each list change returns 403 `adminRelate` naming `at-rel-src` and the list; nothing is
   committed; in the UI the chain and the Model, Connection and GitRepository lists show a lock with
   add/remove/reorder/edit controls disabled and the explanation "This object's relations can only
-  be changed by an admin"; `bob` can still change the description successfully; `alice` can
-  perform each change.
+  be changed by an admin"; the in-place edit of `INLINE-R`'s text succeeds with one commit (inline
+  text content is governed by the Worker's adminEdit, FR-017/FR-018, `05` AS-2), as does a change
+  of the description; `alice` can perform each change.
 
 #### AC-PERM-16 adminRelate on a Model, Connection or GitRepository protects its Credential bindings
 *Trace:* FR-017, FR-018, FR-020, UC-16, UI-6, inputs §13.5, §5 matrix (Model, Connection and GitRepository relate-edit) · *Priority:* MVP-must · *Verify:* automated e2e
@@ -773,8 +777,8 @@ call an agent is decided by the inbound auth proxy, Q-31; see AC-INVOKE-18.)
 - **Given** the denied requests of AC-PERM-03…AC-PERM-31 and AC-WORKER-16
 - **When** their responses, the UI messages, metrics and audit stream are examined
 - **Then** each response is 403 with one of the reasons `adminEdit`, `adminConnect`,
-  `adminRelate`, `adminOnlyKind`, `flagsAdminOnly`, `credentialValue` (and
-  `harnessOverrideAdminOnly`, §2.4, I-20) and identifies the
+  `adminRelate`, `adminOnlyKind`, `flagsAdminOnly`, `credentialValue`,
+  `harnessOverrideAdminOnly` (FR-023) and identifies the
   resource/association; the UI renders a human-readable message naming the flag and resource;
   the API-denial metric by reason increases by the number of denials; each denial has an audit
   entry.
@@ -795,7 +799,7 @@ call an agent is decided by the inbound auth proxy, Q-31; see AC-INVOKE-18.)
   Prompt relate-edit, Credential relate-edit) are verified as having no effect.
 
 #### AC-PERM-30 adminRelate on a contained object does not govern the association
-*Trace:* FR-017, FR-018, inputs §13.5, Q-28, §5 matrix (Prompt relate-edit, Credential relate-edit), UC-16 · *Priority:* MVP-must · *Verify:* automated e2e
+*Trace:* FR-017, FR-018, UI-6, inputs §13.5, Q-28, §5 matrix (Prompt relate-edit, Credential relate-edit), UC-16 · *Priority:* MVP-must · *Verify:* automated e2e
 *New 2026-12-10 (replaces AC-PERM-14 and AC-PERM-17).*
 - **Given** Worker `at-add` and Connection `echo-userconn` (both flags unset), and contained
   objects with adminRelate set and adminConnect unset: `p-safety`, `stub-pinned`, `echo-relate`,
@@ -806,7 +810,9 @@ call an agent is decided by the inbound auth proxy, Q-31; see AC-INVOKE-18.)
   `pinned-token` to a rule of `echo-userconn` and unbinds it; removes or replaces each item of
   `at-rel-tgt`
 - **Then** every change succeeds with one commit naming `sub-bob`; the UI shows no lock on these
-  items (locks appear only when the containing object's adminRelate is set).
+  items (locks appear only when the containing object's adminRelate is set); on the Prompt and
+  Credential forms the "Admin relate" checkbox is shown disabled with the hint that it has no
+  effect on kinds that contain nothing (FR-018, UI-6; proposed, `05` DM-Q-12).
 
 #### AC-PERM-31 The contained object's adminConnect governs adding only
 *Trace:* FR-015, FR-017, FR-019, inputs §13.5, §5 note 3 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -1064,13 +1070,15 @@ and AC-MODEL-11.)
   `format`) is preserved alongside `effort`.
 
 #### AC-MODEL-11 No reasoning fields when the platform flag is disabled
-*Trace:* FR-054, `06` GAP-01, I-19 · *Priority:* MVP-must · *Verify:* automated e2e
+*Trace:* FR-054, UI-19, `06` GAP-01, I-19 · *Priority:* MVP-must · *Verify:* automated e2e
 *New 2026-12-10.*
 - **Given** install variant R0 (reasoning Helm flag disabled), otherwise as AC-MODEL-10
 - **When** each Runtime Agent of `at-reason` is called
 - **Then** no recorded request contains `thinking` or `output_config.effort`; the calls succeed;
-  re-enabling the flag by `helm upgrade` makes AC-MODEL-10 pass without any console edit or
-  commit.
+  `stub-a` and `stub-b` (reasoning set) report the informational condition
+  `SettingsApplied=False, ReasoningDisabledByPlatform` in API status and on their Model detail
+  page (UI-19), `stub-none` does not; re-enabling the flag by `helm upgrade` makes AC-MODEL-10
+  pass and clears the condition without any console edit or commit.
 
 #### AC-MODEL-12 Reasoning with tool use completes on the real model
 *Trace:* FR-054, FR-103, inputs §13.3, `06` GAP-01, I-19 · *Priority:* MVP-must · *Verify:* automated e2e (retry ×3)
@@ -1088,8 +1096,9 @@ and AC-MODEL-11.)
 - **Given** `alice` opens Models → New
 - **When** she opens the reasoning selector and submits `extreme` via the API
 - **Then** the selector offers `none`, `low`, `medium`, `high` (plus `max` only if Q-33 adds it)
-  with a hint that the level maps to adaptive thinking + effort; no "not applied" indicator is
-  shown; the API rejects `extreme` with a field error.
+  with a hint that the level maps to adaptive thinking + effort; with the fixture's reasoning
+  flag enabled no `ReasoningDisabledByPlatform` notice is shown (for the disabled flag see
+  AC-MODEL-11); the API rejects `extreme` with a field error.
 
 ### 5.6 Prompt CRUD and chaining (AC-PROMPT)
 
@@ -1291,7 +1300,7 @@ and AC-MODEL-11.)
   calls.
 
 #### AC-WORKER-16 Harness override is admin-only
-*Trace:* FR-077, FR-070, UI-7, Q-32, `05` DM-INV-27, §5 matrix (Worker set harness override) · *Priority:* MVP-should · *Verify:* automated e2e
+*Trace:* FR-077, FR-070, FR-023, UI-7, Q-32, `05` DM-INV-27, §5 matrix (Worker set harness override) · *Priority:* MVP-should · *Verify:* automated e2e
 *New 2026-12-10.*
 - **Given** `at-harness` (default harness, flags unset) and the Helm-configured `claude` profile
 - **When** `bob` sends an update setting the `claude` profile (API) and opens the form (UI); then
@@ -1838,7 +1847,7 @@ Withdrawn (2026-12-10: the console relays no streams.)
 *Trace:* FR-088, NFR-003, `06` I-06-13 · *Priority:* MVP-should · *Verify:* automated e2e
 *New 2026-12-10.*
 - **Given** a test pod in a non-platform namespace
-- **When** it sends A2A requests directly to the agentgateway ingress and to the runtime's A2A
+- **When** it sends A2A requests directly to the agentgateway ingress Gateway `adc-ingress` (behind the proxy, `06` §6.1) and to the runtime's A2A
   listener for `at-beta-stub-a`, with a forged identity header
 - **Then** the connections are refused or rejected and `stub-llm` receives nothing.
 
@@ -1852,13 +1861,16 @@ Withdrawn (2026-12-10: the console relays no streams.)
 - **Then** the behaviour matches the Q-31 decision (proposed: rejected, `stub-llm` receives
   nothing), while webhooks on the same external base keep working (AC-HOOK-01).
 
-#### AC-INVOKE-23 Missing base URL is omitted with a hint
-*Trace:* UC-18 (1b), FR-141, I-16 · *Priority:* MVP-should · *Verify:* automated e2e
-*New 2026-12-10.*
-- **Given** an install variant without an internal agent base URL (only if FR-141 is relaxed, I-16)
-- **When** `bob` opens `at-alpha`
-- **Then** only the external URLs are shown, with a hint that the admin has not configured the
-  internal base URL.
+#### AC-INVOKE-23 Missing external base URL is omitted with a hint
+*Trace:* UC-18 (1b), FR-141, FR-078, UI-17, I-16 · *Priority:* MVP-should · *Verify:* automated e2e
+*New 2026-12-10; revised 2026-12-10 (I-16: the external base URL is optional, the internal one
+mandatory).*
+- **Given** an install variant without an external agent base URL (external agent access disabled,
+  `04` D-Q-21) and with an explicit webhook external URL
+- **When** `bob` opens `at-alpha` and gets it via the API
+- **Then** only the internal URLs are shown (UI and API), with a hint that the admin has not
+  configured the external base URL; the console starts normally; webhooks to `at-hook` on the
+  configured webhook external URL still return 202 (AC-HOOK-01).
 
 ### 5.12 GitOps storage and status (AC-GITOPS)
 
@@ -2587,7 +2599,7 @@ explained in §8.
 | FR-020 | AC-PERM-15, AC-PERM-16 |
 | FR-021 | AC-PERM-09, AC-PERM-20 |
 | FR-022 | AC-PERM-08, AC-MODEL-04, AC-WORKER-10 |
-| FR-023 | AC-PERM-05, AC-PERM-27, AC-UI-03 |
+| FR-023 | AC-PERM-05, AC-PERM-27, AC-UI-03, AC-WORKER-16 |
 | FR-030 | AC-CRED-03, AC-MODEL-02, AC-PROMPT-03, AC-WORKER-02, AC-WORKER-03 |
 | FR-031 | AC-PERM-09, AC-DEL-03, AC-DEL-04 |
 | FR-032 | AC-WORKER-04 |
@@ -2717,7 +2729,7 @@ explained in §8.
 | UI-3 | AC-PERM-01, AC-PERM-05, AC-PERM-26 |
 | UI-4 | AC-PERM-08 |
 | UI-5 | AC-PERM-10, AC-PERM-12 |
-| UI-6 | AC-PERM-15, AC-PERM-16 |
+| UI-6 | AC-PERM-15, AC-PERM-16, AC-PERM-30 |
 | UI-7 | AC-PROMPT-06, AC-PROMPT-07, AC-WORKER-01, AC-WORKER-02, AC-WORKER-11, AC-WORKER-15, AC-WORKER-16, AC-WORKER-18, AC-GITREPO-03 |
 | UI-8 | AC-PROMPT-08, AC-WORKER-06, AC-UI-05 |
 | UI-9 | AC-WORKER-01, AC-GITOPS-02, AC-GITOPS-03 |
@@ -2728,9 +2740,9 @@ explained in §8.
 | UI-14 | AC-PERM-27, AC-WORKER-12, AC-UI-03 |
 | UI-15 | AC-DEL-01, AC-DEL-03 |
 | UI-16 | AC-UI-04 |
-| UI-17 | AC-WORKER-06, AC-INVOKE-13 |
+| UI-17 | AC-WORKER-06, AC-INVOKE-13, AC-INVOKE-23 |
 | UI-18 | AC-GITREPO-11 |
-| UI-19 | AC-MODEL-13 |
+| UI-19 | AC-MODEL-11, AC-MODEL-13 |
 
 Inputs coverage: every section of `00-inputs.md` §1–§11 and §13 is covered through the spec IDs
 above (spec §9); inputs §12 ("not yet") is out of scope (§1). Inputs-specific checks referenced
@@ -2799,13 +2811,13 @@ directly: §1 (AC-EGRESS-01/06), §3 (AC-PERM-*), §4 (AC-WORKER-*), §5 (AC-HOO
 | I-13 | rw-branch restriction cannot be enforced at the egress layer. | FR-113, Q-14 | Provider-side rules. | RESOLVED 2026-12-10 — no console enforcement (inputs §13.9); AC-GITREPO-07 withdrawn; reminder and convention tested (AC-GITREPO-11/12). |
 | I-14 | The generated webhook-secret Credential is always adminEdit, so users cannot rotate it even on a user-managed Connection. | UC-4, UC-16 | Inherit flags from the Connection, or document. | OPEN — Q-26. |
 | I-15 | ADR-007 rendered prompts through kagent templating (template injection risk). | ADR-007, FR-063 | Include verbatim. | RESOLVED — AC-PROMPT-10. |
-| I-16 | FR-141 says the values MUST include the internal and external agent base URLs, but UC-18 1b describes a base URL that is not configured ("omitted with a hint"). | FR-141, UC-18 (1b) | Either make one base URL optional in FR-141 (then AC-INVOKE-23 applies) or drop UC-18 1b (then AC-INVOKE-23 is withdrawn and AC-INST-04 (d) covers a missing URL). | OPEN (new 2026-12-10). |
+| I-16 | FR-141 says the values MUST include the internal and external agent base URLs, but UC-18 1b describes a base URL that is not configured ("omitted with a hint"). | FR-141, UC-18 (1b) | Either make one base URL optional in FR-141 (then AC-INVOKE-23 applies) or drop UC-18 1b (then AC-INVOKE-23 is withdrawn and AC-INST-04 (d) covers a missing URL). | RESOLVED 2026-12-10 — internal base URL mandatory, external base URL optional (external agent access may be disabled, `04` D-Q-21): FR-141, FR-087, FR-078, UC-18 (precondition, 1b), UI-17 updated in `02`; AC-INVOKE-23 now covers a missing external base URL; AC-INST-04 (e) covers a missing internal base URL. |
 | I-17 | Caller authentication on the agent endpoints is undecided (Q-31); the MVP-must agent-call ACs need a test caller credential, and the proposed Q-31 answer rejects direct agent calls on the external base URL, so only internal calls are verifiable. | FR-088, Q-31, AC-INVOKE-15…18/22, AC-INST-10 | Decide Q-31 (at least for the MVP test environment). | OPEN (new 2026-12-10). |
 | I-18 | Ownership of the inbound auth proxy is open (Q-30, `06` I-06-12): whether it is part of the SUT (console Helm release) or a provided component affects AC-INST-01 and who must fix proxy defects. | §3.1, Q-30 | Decide Q-30. | OPEN (new 2026-12-10). |
-| I-19 | Reasoning: `06` gates injection behind a Helm flag defaulting to `false` until `06` GAP-01 is verified, while inputs §13.3 makes reasoning a requirement; `06` reports `SettingsApplied=False, ReasoningDisabledByPlatform` although UI-19 says "no 'not applied' indicator"; and the kagent harness drops thinking blocks in tool loops (`06` I-06-15), which may make the Anthropic API reject multi-turn tool use. | FR-054, UI-19, `06` §3.2, GAP-01 | Acceptance requires AC-MODEL-10/12 to pass with the flag enabled; align UI-19 and `06` on whether a disabled flag is shown; default the flag to `true` once the spike passes. | OPEN (new 2026-12-10). |
-| I-20 | The harness-override denial reason `harnessOverrideAdminOnly` (`05` DM-INV-27) is not in FR-023's list of reasons, and the admin-only override itself is proposed (Q-32). | FR-023, FR-077, Q-32 | Add the reason to FR-023 or map it to `adminEdit`/`flagsAdminOnly`. | OPEN (new 2026-12-10); AC-WORKER-16 is MVP-should with the reason as a test parameter. |
-| I-21 | adminRelate on Prompt and Credential has no effect (FR-018, Q-28), yet inputs §3 describes an admin creating a Credential "with adminEdit and adminRelate unset so a developer can manage it". | FR-018, Q-28, inputs §3 | Confirm Q-28 (the developer's ability to rebind depends on the containing object's adminRelate). | OPEN (new 2026-12-10); AC-PERM-30 asserts the `02` rule. |
-| I-22 | Inline text in a Worker chain: `02` FR-017/FR-018 treat the whole chain (incl. inline text) as a contained list protected by the Worker's adminRelate, while `05` AS-2 governs inline text content by adminEdit only (only its position by adminRelate). | FR-017, FR-018, `05` §1.3 | Align `05` with `02` (or state the exception in `02`). AC-PERM-15 does not assert editing inline text in place. | OPEN (new 2026-12-10). |
+| I-19 | Reasoning: `06` gates injection behind a Helm flag defaulting to `false` until `06` GAP-01 is verified, while inputs §13.3 makes reasoning a requirement; `06` reports `SettingsApplied=False, ReasoningDisabledByPlatform` although UI-19 says "no 'not applied' indicator"; and the kagent harness drops thinking blocks in tool loops (`06` I-06-15), which may make the Anthropic API reject multi-turn tool use. | FR-054, UI-19, `06` §3.2, GAP-01 | Acceptance requires AC-MODEL-10/12 to pass with the flag enabled; align UI-19 and `06` on whether a disabled flag is shown; default the flag to `true` once the spike passes. | PARTLY RESOLVED 2026-12-10 — display aligned: with the flag off the Model reports the informational condition `SettingsApplied=False, ReasoningDisabledByPlatform`, shown on the Model detail page (`02` UI-19, `05` §3.2, `04` I-22); AC-MODEL-11/13 updated. OPEN: the flag default (`true` once GAP-01 / I-06-15 spike passes) and the thinking-block risk; acceptance still requires AC-MODEL-10/12 with the flag enabled. |
+| I-20 | The harness-override denial reason `harnessOverrideAdminOnly` (`05` DM-INV-27) is not in FR-023's list of reasons, and the admin-only override itself is proposed (Q-32). | FR-023, FR-077, Q-32 | Add the reason to FR-023 or map it to `adminEdit`/`flagsAdminOnly`. | RESOLVED 2026-12-10 — FR-023 lists `harnessOverrideAdminOnly` and the admin-only harness override (`04` §4.2.2); AC-PERM-27 and AC-WORKER-16 trace FR-023. The admin-only override itself remains proposed (Q-32). |
+| I-21 | adminRelate on Prompt and Credential has no effect (FR-018, Q-28), yet inputs §3 describes an admin creating a Credential "with adminEdit and adminRelate unset so a developer can manage it". | FR-018, Q-28, inputs §3 | Confirm Q-28 (the developer's ability to rebind depends on the containing object's adminRelate). | RESOLVED 2026-12-10 per inputs §13.5 (and the supersession note in inputs §3): adminRelate is owned by containing objects and has no effect on kinds that contain nothing (Prompt, Credential) — stated in `02` FR-018/UC-16/Q-28, `05` §1.3 and the glossary; the developer's ability to rebind depends on the containing object's adminRelate. AC-PERM-30 asserts it (incl. the disabled checkbox, proposed `05` DM-Q-12). |
+| I-22 | Inline text in a Worker chain: `02` FR-017/FR-018 treat the whole chain (incl. inline text) as a contained list protected by the Worker's adminRelate, while `05` AS-2 governs inline text content by adminEdit only (only its position by adminRelate). | FR-017, FR-018, `05` §1.3 | Align `05` with `02` (or state the exception in `02`). AC-PERM-15 does not assert editing inline text in place. | RESOLVED 2026-12-10 — inline text is part of the Worker's spec: content governed by the Worker's adminEdit, chain composition (add/remove/move of any item, incl. inline) by the Worker's adminRelate; aligned in `02` FR-017/FR-018/UC-12/UI-6, `05` AS-2/§6/DM-INV-12 (DM-Q-14 closed) and the glossary; AC-PERM-15 now asserts both. `04` §4.2.2 step 3 (PolicyEngine diff over the `promptRef` subsequence only) still to align. |
 
 ---
 

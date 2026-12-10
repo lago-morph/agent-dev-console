@@ -39,8 +39,8 @@ In scope:
 * Two-role security model (admin, user) and three per-resource permission flags.
 * Connector catalog of pre-made Connection templates (§9 of inputs).
 * Worker fan-out into one Runtime Agent per selected Model; display of each Runtime Agent's
-  internal and external endpoint URL `<base-url>/<worker-name>-<model-name>` (base URLs from the
-  Helm values); invocation mode (sync, async, sync-streaming) as Worker configuration honored by
+  internal and (if configured) external endpoint URL `<base-url>/<worker-name>-<model-name>` (base
+  URLs from the Helm values; FR-141); invocation mode (sync, async, sync-streaming) as Worker configuration honored by
   the runtime / inbound auth proxy.
 * Configuration of inbound webhooks on Connections (Webhook ID, shared-secret Credential, URL to
   config on the other end); the webhook requests themselves are received and verified by the
@@ -144,7 +144,8 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 * **Main flow:**
   1. Admin writes a Helm values file (§4.13): target cluster API endpoint and credential reference,
      GitOps repo URL and git credential ExternalSecret, cloud credential ExternalSecret, internal
-     and external agent endpoint base URLs (including path; inputs §13.7), default Webhook ID,
+     agent endpoint base URL and, optionally, external agent endpoint base URL (including path;
+     inputs §13.7, FR-141), default Webhook ID,
      ingress settings, IdP
      settings and admin group mapping (proposed), telemetry endpoints.
   2. Admin runs `helm install`.
@@ -292,7 +293,8 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
   * 7b. A referenced resource was deleted concurrently → save rejected.
   * 7c. No Models → UC-8.
 * **Postconditions:** **[GitOps]**; one Runtime Agent per Model is deployed; Worker status shows
-  per-Runtime-Agent readiness and each Runtime Agent's internal and external endpoint URL (UC-18).
+  per-Runtime-Agent readiness and each Runtime Agent's internal and (if configured) external
+  endpoint URL (UC-18).
 
 ### UC-8 User saves a Worker with no Models
 
@@ -326,7 +328,8 @@ entirely by the inbound auth proxy, agentgateway and the runtime.
 * **Main flow:**
   1. External system sends `POST <external-endpoint>/webhooks/<connection>/<webhook-id>`
      (URL format proposed; Q-11) with a signature/secret derived from the shared secret.
-  2. Ingress (cloud API gateway) routes the request to the **inbound auth proxy**.
+  2. Ingress (cloud API gateway, then the agentgateway public edge Gateway `adc-edge`, `04` D-Q-27)
+     routes the request to the **inbound auth proxy**.
   3. The inbound auth proxy resolves the target Worker from the Webhook ID, verifies the shared
      secret, and forwards the request to agentgateway, which routes it to the Worker's inbound
      Runtime Agent (proposed: the first Model in the Worker's Models list) as an **async** call,
@@ -366,7 +369,8 @@ entirely by the inbound auth proxy, agentgateway and the runtime.
   * c. **adminRelate:** a Worker has adminRelate set (adminEdit unset); its Prompt chain and its
     Model, Connection and GitRepository lists show a lock icon and add/remove/reorder controls are
     disabled, while other fields (e.g., description) stay editable. An API save that changes any
-    of those lists returns `403` reason `adminRelate`. (adminRelate on a contained Prompt has no
+    of those lists returns `403` reason `adminRelate`. Editing the text of an existing inline
+    chain item stays possible (Worker adminEdit, FR-018). (adminRelate on a contained Prompt has no
     effect on the Worker's chain, FR-017.)
   * d. **Admin-only kind:** user opens Models/Connections/GitRepositories/Credentials → no "New"
     button; API create returns `403` reason `adminOnlyKind`.
@@ -435,7 +439,8 @@ entirely by the inbound auth proxy, agentgateway and the runtime.
 
 * **Actor:** admin, then user.
 * **Main flow:**
-  1. Admin creates a Credential (UC-2) and unticks adminEdit and adminRelate (adminConnect unset).
+  1. Admin creates a Credential (UC-2) and unticks adminEdit (adminConnect unset; the Credential's
+     own adminRelate has no effect, FR-018).
   2. Admin creates or edits a Connection with adminEdit unset that binds this Credential (or the
      user binds it, step 4).
   3. User can now reveal, edit and rotate the Credential's value, rename its description, and
@@ -461,8 +466,8 @@ entirely by the inbound auth proxy, agentgateway and the runtime.
 ### UC-18 User views a Runtime Agent's endpoint URLs
 
 * **Actor:** user.
-* **Preconditions:** Worker has at least one Model; internal and external base URLs are configured
-  in the Helm values (FR-141).
+* **Preconditions:** Worker has at least one Model; the internal base URL is configured in the
+  Helm values (mandatory); the external base URL is optional (FR-141).
 * **Main flow:**
   1. User opens the Worker; for each Runtime Agent the console shows its readiness and its
      **internal** and **external** endpoint URL `<base-url>/<worker-name>-<model-name>` (e.g., base
@@ -474,7 +479,9 @@ entirely by the inbound auth proxy, agentgateway and the runtime.
      inbound auth proxy (which authenticates the caller) → agentgateway → Runtime Agent.
 * **Alternate flows:**
   * 1a. Worker has no Models → no URLs; explanation as in UC-8.
-  * 1b. A base URL is not configured → that URL is omitted with a hint for the admin.
+  * 1b. The external base URL is not configured (external access disabled, FR-141) → the external
+    URL is omitted with a hint for the admin; the internal URL is still shown. (The internal base
+    URL is mandatory; without it the console does not start, FR-144.)
   * 1c. Runtime Agent not `Ready` → URL shown with the status reason.
 * **Postconditions:** none (read-only).
 
@@ -523,7 +530,10 @@ entirely by the inbound auth proxy, agentgateway and the runtime.
   **contains** relations, not peer relations: the **containing object** owns the association and
   its adminRelate flag governs it. The containment relations are:
   * a **Worker** contains its Prompt chain (Prompt references and inline text), its Model list, its
-    Connection list (incl. inbound/outbound marks) and its GitRepository list;
+    Connection list (incl. inbound/outbound marks) and its GitRepository list. Inline text is part
+    of the Worker's own spec (not a relation to another object): its **content** is governed by the
+    Worker's adminEdit, and the **chain composition** (adding, removing or moving any chain item,
+    inline or Prompt reference) by the Worker's adminRelate (FR-018);
   * a **Connection** contains its Credential bindings (including the webhook shared-secret
     Credential);
   * a **Model** contains its inference Credential reference;
@@ -536,8 +546,15 @@ entirely by the inbound auth proxy, agentgateway and the runtime.
   (FR-015).
 * **FR-018 adminRelate — scope.** adminRelate on a containing object restricts **every** change to
   its contained lists: adding, removing, replacing and reordering items and changing association
-  attributes. Other fields of the object remain governed by adminEdit only. adminRelate on an
-  object that contains nothing (Prompt, Credential) has no effect in the MVP (proposed; Q-28).
+  attributes. For the Prompt chain this includes adding, removing and moving inline-text items;
+  editing the text of an existing inline item in place is a change of the Worker's own content and
+  is governed by the Worker's adminEdit only (2026-12-10, `05` AS-2). Other fields of the object
+  remain governed by adminEdit only. adminRelate is owned by containing objects (inputs §13.5): on
+  kinds that contain nothing (Prompt, Credential) it has **no effect** — it is stored, and the UI
+  shows the checkbox disabled with a hint (proposed, `05` §1.3, DM-Q-12). Inputs §3's example of a Credential "with
+  adminEdit and adminRelate unset so a developer can manage it" is superseded accordingly (inputs
+  §3 note): whether a developer may rebind it depends on the containing Model/Connection/
+  GitRepository's adminRelate (UC-16).
 * **FR-019 Composite checks.** A user change to a containing object's associations requires
   **all** of: containing object adminEdit unset (FR-014); containing object adminRelate unset
   (FR-017); for each added contained object, its adminConnect unset (FR-015).
@@ -552,8 +569,13 @@ entirely by the inbound auth proxy, agentgateway and the runtime.
 * **FR-022 "Edit is edit."** Edits are not restricted to additions; any field may be changed by
   anyone permitted to edit.
 * **FR-023** Every denial returns `403` with a machine-readable reason (`adminEdit`,
-  `adminConnect`, `adminRelate`, `adminOnlyKind`, `flagsAdminOnly`, `credentialValue`) and the
-  offending resource/association, and is counted in metrics.
+  `adminConnect`, `adminRelate`, `adminOnlyKind`, `flagsAdminOnly`, `credentialValue`,
+  `harnessOverrideAdminOnly`) and the offending resource/association, and is counted in metrics.
+  Admin-only actions independent of flags: creating objects of admin-only kinds (FR-012),
+  setting or clearing flags (FR-010), and setting or changing a Worker's **harness override**
+  (a profile other than the Helm default; FR-077, `05` DM-INV-27, reason
+  `harnessOverrideAdminOnly`; proposed, Q-32). A user may still save a Worker whose override an
+  admin set, as long as the user does not change it.
 
 ### 4.3 Common object rules
 
@@ -665,8 +687,8 @@ entirely by the inbound auth proxy, agentgateway and the runtime.
   **kagent harness** by default. The Claude or Codex harness is used only for Workers that need
   features specific to Claude or Codex. Selection is an admin-only harness override on the Worker
   (proposed; Q-32); users see the effective harness read-only.
-* **FR-078 Endpoint URLs.** For each Runtime Agent the console displays its internal and external
-  endpoint URL (FR-087).
+* **FR-078 Endpoint URLs.** For each Runtime Agent the console displays its internal and (if the
+  external base URL is configured) external endpoint URL (FR-087, FR-141).
 * **FR-079 Default AgentTemplate (inputs §13.2).** MCP tools and Skills MAY be preset in the default
   AgentTemplate, configured by the admin/platform (Helm values or platform manifests, proposed).
   They are shown read-only (proposed) and are **not editable in the console**; console-managed MCP
@@ -694,7 +716,8 @@ invocation history. FR-080 to FR-086 are withdrawn accordingly.
   separately for **internal** and **external** callers (FR-141). The endpoint of a Runtime Agent is
   `<base-url>/<worker-name>-<model-name>`. Example: base `https://api.example.com/agent`, Worker
   `review`, Model `haiku-low` → `https://api.example.com/agent/review-haiku-low`. The console
-  displays both URLs per Runtime Agent (UC-18, UI-17).
+  displays the internal URL and, when the external base URL is configured, the external URL per
+  Runtime Agent (UC-18, UI-17).
 * **FR-088 Call path (decided, inputs §13.6).** Callers reach Runtime Agents through the
   **inbound auth proxy**, which handles authentication and forwards to **agentgateway**, which
   routes to the Runtime Agent. How the proxy authenticates internal vs external callers is open
@@ -852,8 +875,12 @@ invocation history. FR-080 to FR-086 are withdrawn accordingly.
   secrets are created separately via secret/ESO and referenced by name.
 * **FR-141** Values MUST include: target cluster API endpoint and credential reference (k8s Secret
   or ExternalSecret); cloud credentials (ExternalSecret); GitOps repo URL and git credentials
-  (ExternalSecret); internal and external agent endpoint base URLs including path (FR-087); default
-  Webhook ID; ingress settings.
+  (ExternalSecret); the **internal** agent endpoint base URL including path (FR-087); default
+  Webhook ID; ingress settings. The **external** agent endpoint base URL (including path) is
+  **optional** (2026-12-10): external access may be disabled (proposed, `04` D-Q-21, Q-31); when it
+  is not set, no external endpoint URLs are displayed (UC-18 1b) and a webhook external URL must be
+  configured explicitly if Connections use inbound webhooks (it otherwise derives from the external
+  base URL, `04` §9.1). If both base URLs are set they share the same path (proposed, `04` D-Q-25).
 * **FR-142** Values SHOULD include (proposed): IdP issuer/client id and client-secret reference;
   admin group name; secret/ESO store reference for console-managed Credentials; OTLP endpoint and
   resource attributes; telemetry UI link templates; runtime adapter selection (`kagent`) and
@@ -988,7 +1015,10 @@ Notes:
 * **UI-6 Protected associations.** When the containing object has adminRelate set, its contained
   lists (Worker: Prompt chain, Models, Connections, GitRepositories; Model/Connection/GitRepository:
   Credential bindings) show a lock and have add/remove/reorder/edit controls disabled for users,
-  with the explanation "This object's relations can only be changed by an admin".
+  with the explanation "This object's relations can only be changed by an admin". The text of
+  existing inline chain items stays editable if the Worker's adminEdit is unset (FR-018). On
+  Prompt and Credential forms the "Admin relate" checkbox is shown disabled with the hint that it
+  has no effect on kinds that contain nothing (FR-018; proposed, `05` DM-Q-12).
 * **UI-7 Worker form.** Name field with live validation and derived Runtime Agent names; prompt
   chain editor (add Prompt / add inline text / drag-to-reorder / remove); live rendered preview
   (FR-065); Connections picker with inbound/outbound indicators; GitRepositories picker with access
@@ -1016,14 +1046,21 @@ Notes:
   if blocked, which objects reference the resource.
 * **UI-16 Accessibility** (proposed): keyboard-navigable forms, WCAG 2.1 AA contrast; greyed-out
   controls are also marked with `aria-disabled` and a text reason.
-* **UI-17 Endpoint URLs.** The Worker page lists, per Runtime Agent, the internal and external
-  endpoint URL `<base-url>/<worker-name>-<model-name>` with copy buttons, readiness and the Worker's
-  invocation mode (UC-18). No URLs when the Worker has no Models.
+* **UI-17 Endpoint URLs.** The Worker page lists, per Runtime Agent, the internal and (if the
+  external base URL is configured, FR-141) external endpoint URL
+  `<base-url>/<worker-name>-<model-name>` with copy buttons, readiness and the Worker's invocation
+  mode (UC-18). No URLs when the Worker has no Models.
 * **UI-18 rw-branch reminder.** The GitRepository form shows, for access mode `rw-branch`, a
   reminder to configure branch protection rules in the repository and/or scope the token; the
   console does not enforce branch names (FR-113).
 * **UI-19 Model reasoning.** The Model form offers the reasoning level enumeration (FR-050) with a
-  hint that it maps to adaptive thinking + effort (FR-054); no "not applied" indicator.
+  hint that it maps to adaptive thinking + effort (FR-054). *Revised 2026-12-10:* while the
+  platform's reasoning switch is off (Helm `runtime.kagent.reasoning.enabled`, default `false`
+  until verified, `06` §3.2 / GAP-01), the Model reports the informational status condition
+  `ReasoningDisabledByPlatform` (`SettingsApplied=False`; the Model stays usable, state
+  `Degraded`, `05` §3.2, `04` §6) and the **Model detail page** displays it as an informational
+  notice (the level is stored and takes effect once the switch is enabled). Worker forms do not
+  show it (`04` I-22).
 
 ---
 
@@ -1179,7 +1216,7 @@ for traceability.
 | Q-25 | Webhook ID enumeration | **RESOLVED 2026-12-10** (inputs §13.10): accepted as proposed — the inbound auth proxy answers `404` for unknown Webhook IDs and `401` for bad signatures on known ones (UC-10, FR-098). |
 | Q-26 | Webhook secret flags | The generated webhook-secret Credential is adminEdit (UC-4), so users cannot rotate it even on a user-managed Connection. Inherit flags from the Connection instead? (Under inputs §13.5 its binding is governed by the Connection's adminRelate.) |
 | Q-27 | Overlapping Connections | FR-093 rejects Workers whose Connections overlap on one origin with different Credentials. With per-Connection addressing (`06` §2.3) no runtime ambiguity exists; keep rejection or relax to a warning? |
-| Q-28 | Contains-relation details | (proposed) Deleting a containing object (e.g., a Worker) with adminRelate set is admin-only (FR-021); adminRelate on objects that contain nothing (Prompt, Credential) has no effect in the MVP (FR-018); inputs §3's example "Credential with adminRelate unset so a developer can manage it" therefore relies on the containing Model/Connection/GitRepository's adminRelate. Confirm. |
+| Q-28 | Contains-relation details | *Partly closed 2026-12-10 (inputs §13.5):* adminRelate is owned by containing objects, so on kinds that contain nothing (Prompt, Credential) it has no effect (FR-018); inputs §3's Credential example is superseded (developer rebinding depends on the containing Model/Connection/GitRepository's adminRelate, UC-16); inline chain text: content by the Worker's adminEdit, chain composition by its adminRelate (FR-017/FR-018). *Still proposed:* deleting a containing object (e.g., a Worker) with adminRelate set is admin-only (FR-021). Confirm. |
 | Q-29 | ESO mechanics for Credentials | How the console reads values of pre-existing provider entries (ExternalSecret materialising a Secret the console may read vs direct provider access), writes via PushSecret (to new and to pre-existing entries), ownership/deletion policy for pre-existing entries, required provider permissions, and refresh latency. To be revisited (inputs §13.8). |
 | Q-30 | Inbound auth proxy ownership | Who builds and operates the inbound auth proxy (inputs §13.6)? Proposed: the console project ships it as a separate deployable (own Helm chart/sub-chart), not part of the console UI/API, configured from console objects and secret/ESO. Also: its performance targets (streaming overhead, formerly NFR-043). |
 | Q-31 | Proxy authentication of callers | How the inbound auth proxy authenticates internal vs external callers (internal base URL vs external base URL). MVP decided only for webhooks (shared secret, inputs §5); Keycloak/OIDC JWT and no-auth with hard-coded identity are "not yet" (inputs §12). Proposed for MVP: on the external base URL only webhook routes (shared secret) are accepted and direct agent endpoint calls are rejected until an external auth method is decided; the internal base URL is reachable only from inside the platform network (network policy) with the caller identity passed in a header. Also: which caller identity it forwards to the runtime and logs. |

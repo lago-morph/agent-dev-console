@@ -157,8 +157,9 @@ routed through a per-Model agentgateway LLM route to apply reasoning effort (`00
 via A2A" is replaced. The receiver's verification logic becomes part of the **Inbound Auth
 Proxy**.
 
-* **Path:** caller → (dev: Cloudflare tunnel; MVP: AWS API Gateway) → **Inbound Auth Proxy**
-  → **agentgateway ingress Gateway** → **kagent A2A endpoint** of the Runtime Agent. The
+* **Path:** caller → (dev: Cloudflare tunnel; MVP: AWS API Gateway) → agentgateway public edge
+  Gateway `adc-edge` → **Inbound Auth Proxy** → **agentgateway ingress Gateway** `adc-ingress`
+  → **kagent A2A endpoint** of the Runtime Agent. The
   console is not on this path.
 * **Inbound Auth Proxy** responsibilities: authenticate the caller (MVP: webhook shared secret
   — HMAC signature for providers that sign, e.g. GitHub `X-Hub-Signature-256`, or a static
@@ -187,9 +188,9 @@ Proxy**.
   remote key, properties) — never the value.
 * *Rewritten (2026-12-10, `00` §13.8):* the console **reads and writes** credential values,
   including entries that **already exist** in the secret provider (`source.type: existing`),
-  not only entries it created (`source.type: managed`). Mechanism, through the **SecretWriter**
-  interface (`04` C5):
-  * **Write** (create, update, rotate, generate webhook secret): the SecretWriter writes the
+  not only entries it created (`source.type: managed`). Mechanism, through the **Credential Store**
+  (`CredentialStore` interface, `04` C5; formerly "SecretWriter"):
+  * **Write** (create, update, rotate, generate webhook secret): the Credential Store writes the
     value into a Kubernetes Secret in the console's secrets namespace and an ESO **PushSecret**
     pushes it to the provider entry `remoteRef`. For `existing` entries the push updates only
     the referenced properties; the console never deletes an `existing` entry.
@@ -202,7 +203,7 @@ Proxy**.
     entries, avoiding a long-lived plaintext copy in the console namespace, and the
     Kubernetes-backed-store case are open (`06` GAP-29, spike).
 * Gateway tokens (ADR-003) and per-Model gateway keys are written by the Runtime Adapter
-  through the same SecretWriter library and follow the same rule (never in git or status).
+  through the same CredentialStore library and follow the same rule (never in git or status).
 
 *Revised:* gateway-token storage added (`06` §2.4 is authoritative for it). *Rewritten
 (2026-12-10):* read/write of existing entries via PushSecret/ExternalSecret.
@@ -223,8 +224,9 @@ no invocation history.
 * **What the console does:** it generates the routing configuration (agentgateway routes per
   Runtime Agent, `06` §6; Inbound Auth Proxy routing table) and **displays the endpoint URLs**
   of each Runtime Agent: `<base-url>/<worker-name>-<model-name>`, once for the **internal**
-  and once for the **external** base URL, both from Helm values (`endpoints.agents.internalBaseUrl`,
-  `endpoints.agents.externalBaseUrl`, proposed key names; `04` owns the Helm schema). Example:
+  base URL (mandatory) and, if configured, once for the **external** base URL (optional: external
+  agent access may be disabled, `02` FR-141, `04` D-Q-21), from Helm values
+  (`endpoints.agents.internalBaseUrl`, `endpoints.agents.externalBaseUrl`; `04` owns the Helm schema). Example:
   base `https://api.example.com/agent`, Worker `review`, Model `haiku-low` →
   `https://api.example.com/agent/review-haiku-low`.
 * **Identity forwarding** is the proxy's job: kagent `trusted-proxy` mode ignores `X-User-Id`
@@ -309,8 +311,10 @@ accounts for default-template data sources.
     (`anthropic_adk.go:350-392, 446-463` keep only `text` and `tool_use`), so they are not sent
     back on the next turn of a tool loop. Whether the Anthropic API accepts that with thinking
     enabled must be verified end to end before the mapping is switched on. Until then the
-    adapter can generate the route without the thinking injection (Helm flag) and reports
-    `SettingsApplied=False` for `reasoning`.
+    adapter can generate the route without the thinking injection (Helm flag
+    `runtime.kagent.reasoning.enabled`, default `false`) and reports the informational condition
+    `SettingsApplied=False, ReasoningDisabledByPlatform`, which the Model detail page displays
+    (`02` UI-19, `05` §3.2).
 
 *Revised:* separate AgentTemplate per Runtime Agent; default Harness name and Claude-harness
 restriction added; status naming aligned with `05`/`06`. *Revised (2026-12-10):* harness
