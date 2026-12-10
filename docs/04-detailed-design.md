@@ -29,12 +29,13 @@ including existing provider entries (C5 **Credential Store**, `00` §13.8).
 * **Inbound Auth Proxy** (C17) rewritten per `06` §6.4: built by this project (`00` §14.4);
   type-based authentication (`open` none, `webhook` HMAC, `bearer-token` token), subscription
   check, mode enforcement from the A2A request form (`webhook` async only, `400
-  modeNotAllowedForEndpointType`), verbatim path/query pass-through, no fan-out; identity
-  `endpoint:<e>`.
+  modeNotAllowedForEndpointType`; *moved to agentgateway r6*), verbatim path/query pass-through,
+  no fan-out; identity `endpoint:<e>`.
 * **Withdrawn:** the Connection template library (C12, E25–E27), the webhook part of
   Connections, GitRepository access modes and branch conventions, per-Worker harness selection,
-  the per-Model LLM route and the Helm reasoning switch (Model effort is a dropdown with only
-  `default`; inference goes directly through the kagent ModelConfig), the Worker invocation
+  the per-Model LLM route and the Helm reasoning switch (Model effort was a dropdown with only
+  `default` — *replaced r6 by the per-model choices of `models.available[]`*; inference goes
+  directly through the kagent ModelConfig), the Worker invocation
   mode. Model names are free-form.
 * **Helm values** adopt `06` §6.1 `inbound.*` and `runtime.kagent.harness` /
   `defaultTemplate` (§9.1, withdrawn keys listed there).
@@ -1890,7 +1891,7 @@ type EndpointDesired struct {
     Endpoint         string
     SpecHash         string
     Type             string            // open | webhook | bearer-token
-    Modes            []string          // derived (FR-186): open/bearer-token -> async, sync, sync-streaming; webhook -> async
+    Modes            []string          // derived (FR-186) for status/UI only (not in the routing table, r6): open/bearer-token -> async, sync, sync-streaming; webhook -> async
     Sides            []EndpointSide    // enabled sides only; empty = disabled
     CredentialSecret string            // adc-cred-<cred> in adc-system; "" for open
     Webhook          *v1alpha1.WebhookEndpointSpec // webhook only (signature, deliveryIdHeader, payload)
@@ -2964,57 +2965,66 @@ list server-side (422 `ModelNotAvailable` / `EffortNotAvailable`, DM-INV-41). *(
 considered: extending E38 `/runtime/platform`; rejected because the list is console
 configuration, not runtime state, and is needed on every Model form.)*
 
-**P1 Webhook delivery (Inbound Auth Proxy; rewritten r2–r5).** `POST
+**P1 Webhook delivery (Inbound Auth Proxy → agentgateway; rewritten r2–r5; revised r6).** `POST
 <base>/<e>/<a>[<rest>][?<query>]` on a `webhook` Endpoint. Request: any content type, raw body ≤
-`min(webhook.payload.maxBodyBytes, inbound.proxy.maxBodyBytes)` (default 1 MiB), signature header
-per the Endpoint (default `X-Hub-Signature-256: sha256=<hex>`). Response `202`:
-`{"taskId":"…","traceId":"…"}`. Guarantees: processing order of §3.17 (404 → 413 → 401 → 404 →
-400); verification before any payload parsing; the converted message is sent to exactly the
-Runtime Agent named in the path (no fan-out); at-most-once dispatch per delivery id within the
-dedupe window (per replica, D-Q-38). Webhook Endpoints serve **async only** (FR-186): sync,
-streaming and task-operation request forms → 400 `modeNotAllowedForEndpointType`; result
-retrieval is not offered on webhook Endpoints (proposed, `05` DM-Q-18, D-Q-30).
+`min(webhook.payload.maxBodyBytes, inbound.proxy.maxBodyBytes)` (≤ 1 MiB, `00` §18.8), signature
+header per the Endpoint (default `X-Hub-Signature-256: sha256=<hex>`). Response `202`:
+`{"taskId":"…"}` (shaped by the generated agentgateway policy). Guarantees: proxy processing order
+of §3.17 (404 → 413 → 401 → 404); verification before any other reading of the body; the proxy
+forwards the body unchanged and agentgateway sends the converted message to exactly the Runtime
+Agent named in the path (no fan-out). Webhook Endpoints are **input only and async** (`00`
+§18.4, FR-186): a JSON-RPC A2A body (sync, streaming, task operations, push-notification config,
+even async `SendMessage`) → agentgateway 400 `modeNotAllowedForEndpointType`; no result
+retrieval (accepted 2026-12-10 r6, A-03). *Withdrawn r6:* at-most-once dispatch per delivery id
+(dedupe) and the accept-timeout `202` with a proxy-generated delivery id — not expressible in
+agentgateway (`06` GAP-38); a redelivery creates a new task in the MVP unless the fallback is
+chosen (D-Q-39, Issue I-34).
 
-**P2/P3 Calls on `open` and `bearer-token` Endpoints (Inbound Auth Proxy; rewritten r2–r5).** The
-proxy does not interpret A2A bodies on these types (all three modes are allowed, so no
-classification is needed) except to enforce the size limit; the caller selects async (`SendMessage`
-+ `configuration.returnImmediately: true`), sync (`SendMessage`) or sync-streaming
-(`SendStreamingMessage`) per request (`00` §17; kagent honouring the form: `06` V-25 / GAP-35).
-Responses (incl. SSE) are streamed through unbuffered. Callers send `A2A-Version: 1.0` and, for
-`bearer-token`, `Authorization: Bearer <token>` (`06` §7). Async results are obtained by `GetTask`
-/ `SubscribeToTask` on the **same** Endpoint URL or by push notifications to a caller-supplied URL
-(`06` GAP-11); REST-style paths appended to the URL are forwarded verbatim but answered 404 by
-kagent (`06` GAP-34). The console is never a callback target.
+**P2/P3 Calls on `open` and `bearer-token` Endpoints (rewritten r2–r5; revised r6).** The proxy
+does not interpret bodies on any type; it enforces the size limit, authenticates, checks the
+subscription and forwards. The caller selects async (`SendMessage` +
+`configuration.returnImmediately: true`), sync (`SendMessage`) or sync-streaming
+(`SendStreamingMessage`) per request with the A2A 1.0 request form and header `A2A-Version: 1.0`
+(`00` §17, §18.9; kagent honouring the form: `06` V-25 / GAP-35; accepted 2026-12-10 r6, A-02).
+Responses (incl. SSE) are streamed through unbuffered. `bearer-token` callers send
+`Authorization: Bearer <token>` (stripped before forwarding). Async results are obtained by
+`GetTask` on the **same bare** Endpoint URL, cancellation by `CancelTask`, or by push
+notifications to a caller-supplied URL (push-notification-config methods; `06` GAP-11). Extra
+path segments and query strings reach agentgateway but not kagent (`06` §6.3). The console is
+never a callback target. The agent card (P3) is not routed in the MVP.
 
-**Proxy error model (P1–P5; new 2026-12-10, `07` I-34; rewritten r2–r5).** The Inbound Auth
-Proxy is not the console API and does not use the console `Problem.code` enum of §4.3.3. Its
-problems (`application/problem+json`, members **only** `type`, `title`, `status`, `traceId` — no
-`detail`, `code` or `violations`, to avoid disclosure; **exception:** the 400 carries
-`reason: "modeNotAllowedForEndpointType"` because the caller is already authenticated and the
-reason is decided, `00` §17) are identified by the `type` URI
-`https://adc.dev/problems/proxy/<name>`. Checks run in the order of §3.17 (step in brackets):
+**Proxy error model (P1–P5; new 2026-12-10, `07` I-34; rewritten r2–r5; revised r6).** The
+Inbound Auth Proxy is not the console API and does not use the console `Problem.code` enum of
+§4.3.3. Its problems (`application/problem+json`, members **only** `type`, `title`, `status`,
+`traceId` — no `detail`, `code` or `violations`, to avoid disclosure) are identified by the
+`type` URI `https://adc.dev/problems/proxy/<name>`. Checks run in the order of §3.17 (step in
+brackets). *Revised r6:* the proxy produces only the statuses marked "proxy"; the others are
+produced behind it and passed through unchanged.
 
-| Status | `type` name | When |
-|---|---|---|
-| 202 | — (body `{"taskId": "<A2A task id>", "traceId": "<trace id>"}`) | P1 delivery accepted and dispatched to the Runtime Agent; duplicate delivery id within the dedupe window → 202 with the **original** `taskId`; GAP-35 fallback → 202 with a proxy-generated id (D-Q-32) |
-| 404 | `notFound` | [1] path has fewer than two segments after the side's base path; [2] unknown Endpoint, **disabled** Endpoint or Endpoint not enabled on this side; [4b] unknown Runtime Agent or Runtime Agent whose Worker does not subscribe to the Endpoint — identical bodies and comparable timing (`00` §13.10, §15.1, FR-179) |
-| 413 | `payloadTooLarge` | [3] body above the Endpoint / proxy limit |
-| 401 | `unauthenticated` | [4a] `bearer-token`: missing/wrong token; `webhook`: missing/invalid signature — on a known, enabled Endpoint, **before** the subscription check, so an unauthenticated caller learns nothing about subscriptions (I-24) |
-| 400 | `modeNotAllowedForEndpointType` (also as body member `reason`) | [5] a mode the Endpoint type does not serve (`webhook`: sync, sync-streaming, task operations) (`00` §17, FR-186) |
-| 405 | `methodNotAllowed` | [5] non-POST (incl. agent card) on a `webhook` Endpoint (proposed) |
-| 429 | `tooManyRequests` | per-(Endpoint, source) authentication-failure bucket exhausted, `open`-Endpoint request limit (proposed), or concurrency limit returned by agentgateway (Q-10); `Retry-After` set |
-| 503 | `unavailable` | no routing table loaded, the Endpoint's Credential Secret not cached, or `adc-ingress`/kagent unreachable; `Retry-After` set |
+| Status | `type` name / body | Origin | When |
+|---|---|---|---|
+| 202 | body `{"taskId": "<A2A task id>"}` | agentgateway (webhook policy) | P1 delivery converted and accepted by kagent. *(Proxy-side 202 with `traceId`, duplicate-delivery 202 with the original `taskId` and the accept-timeout 202 with a proxy-generated id: Withdrawn r6 — fallback only, D-Q-39.)* |
+| 404 | `notFound` | proxy | [1] path has fewer than two segments after the side's base path; [2] unknown Endpoint, **disabled** Endpoint or Endpoint not enabled on this side; [4b] unknown Runtime Agent or Runtime Agent whose Worker does not subscribe to the Endpoint — identical bodies and comparable timing (`00` §13.10, §15.1, FR-179) |
+| 413 | `payloadTooLarge` | proxy | [3] body above the Endpoint / proxy limit (≤ 1 MiB, every Endpoint type, FR-190) |
+| 401 | `unauthenticated` | proxy | [4a] `bearer-token`: missing/wrong token; `webhook`: missing/invalid signature or stale timestamp — on a known, enabled Endpoint, **before** the subscription check, so an unauthenticated caller learns nothing about subscriptions (I-24; accepted 2026-12-10 r6, A-10 (b)) |
+| 400 | body `{"error": "modeNotAllowedForEndpointType"}` | agentgateway (webhook policy) | a JSON-RPC A2A body on a `webhook` Endpoint (`00` §17, §18.4, FR-186; `06` §6.4). *(Formerly proxy step [5]: withdrawn from the proxy r6.)* |
+| 404 / 405 | — | agentgateway | non-POST on any Endpoint type (incl. the agent card): `06` §6.3 has no matching rule → 404; `02` FR-179 requires 405 on `webhook` Endpoints (accepted r6, A-03) — Issue I-32 |
+| 429 | `tooManyRequests` (proxy) / agentgateway body | proxy / agentgateway | proxy: per-(Endpoint, source) authentication-failure bucket exhausted or `open`-Endpoint request limit (off by default); agentgateway: per-Runtime-Agent concurrency limit for every mode (accepted 2026-12-10 r6, A-18); `Retry-After` set by the proxy |
+| 503 | `unavailable` | proxy | no routing table loaded, the Endpoint's Credential Secret not cached (A-06), or `adc-ingress` unreachable; `Retry-After` set |
 
-Streaming responses, A2A JSON-RPC errors and HTTP statuses returned by kagent on P2/P3 (incl. its
-404 for unserved remainders, GAP-34) are passed through unchanged. *(Withdrawn r2: 401
-`externalAgentAuthNotConfigured` — callers are authenticated by Endpoint type on both sides.)*
+Streaming responses, A2A JSON-RPC errors and HTTP statuses returned by agentgateway or kagent on
+P1–P3 are passed through unchanged. *(Withdrawn r2: 401 `externalAgentAuthNotConfigured` —
+callers are authenticated by Endpoint type on both sides. Withdrawn r6 from the proxy: 400
+`modeNotAllowedForEndpointType` with body member `reason`, 405 `methodNotAllowed`.)*
 
 **E34 Readiness semantics.** `adc-console /readyz` = initial git clone done ∧ informers synced
 (object and status ConfigMaps, Application) ∧ IdP discovery done ∧ required secrets present (UC-1)
 ∧ Endpoint base URLs valid (`inbound.internal.baseUrl` present). After becoming ready, git/IdP
 outages do **not** flip readiness (degraded mode, §6.4); they are reported in E28 and alerts.
 `adc-controller /readyz` = runtime CRDs present ∧ caches synced ∧ (webhook cert loaded, only if the
-optional validating webhook is enabled). `adc-inbound-proxy /readyz` = P4.
+optional validating webhook is enabled); *r6:* the configured `models.available[]` and
+`defaults.<kind>` are valid against the adapter capabilities (DM-INV-41, ADR-011). Each proxy
+instance's `/readyz` = P4.
 
 ---
 
@@ -3069,7 +3079,7 @@ sequenceDiagram
   K8S-->>KAG: Agent objects
   KAG->>KAG: compile revision, start actors
   KAG->>K8S: Agent.status Ready
-  CTRL->>K8S: HTTPRoutes review-alpha-inbound, review-beta-inbound (rules ep-github, ep-api), keys in adc-gwkeys-<c>
+  CTRL->>K8S: HTTPRoutes review-alpha-inbound, review-beta-inbound (rules ep-github, ep-api) + policies <a>-inbound-rewrite, <a>-ep-github-webhook; keys in adc-gwkeys-<c>
   CTRL->>K8S: regenerate adc-inbound-routes (routes github/review-alpha, github/review-beta, api/review-alpha, api/review-beta)
   K8S-->>IAP: routing table watch event, atomic swap
   CTRL->>IAP: GET :9090/status (per-Endpoint hashes)
@@ -3092,8 +3102,8 @@ ready) or `Error`; inbound route rejected → `InboundRoutesAccepted=False`, the
 ### 5.2 Admin creates a Connection with a generated webhook secret — Withdrawn (2026-12-10 r2)
 
 Withdrawn: a Connection is egress only (`00` §14.1); inbound configuration and its generated
-shared secret belong to an Endpoint — see §5.14. Connections are created with E4 like every other
-admin-only kind (no template step, `00` §14.2).
+shared secret belong to an Endpoint and a separately created Credential — see §5.14. Connections are created with E4 like every other
+kind (admin-only with the shipped `defaults.connection`; no template step, `00` §14.2).
 
 ### 5.3 Sync invocation — Withdrawn (2026-12-10)
 
@@ -3112,14 +3122,16 @@ proxy path (`06` §7, GAP-11); the console is never a callback target.
 
 ### 5.6 Inbound webhook trigger (UC-10) — external system → `webhook` Endpoint → proxy → agentgateway → kagent
 
-*Rewritten (2026-12-10 r2–r5, ADR-004, `06` §6.4).* The console is not on this path.
+*Rewritten (2026-12-10 r2–r5, ADR-004, `06` §6.4); revised r6 (`00` §18.3, §18.4): the proxy
+authenticates only; mode enforcement, conversion and the `202` answer are the generated
+agentgateway policy (§4.2.16).* The console is not on this path.
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant GH as External system (GitHub)
   participant ING as API Gateway / tunnel + external ingress Gateway adc-edge
-  participant IAP as Inbound Auth Proxy (external listener :8081)
+  participant IAP as Inbound Auth Proxy adc-inbound (external port :8081)
   participant AGWI as agentgateway adc-ingress
   participant KAG as kagent A2A (:8083)
   participant RA as Runtime Agent review-alpha
@@ -3129,34 +3141,37 @@ sequenceDiagram
   IAP->>IAP: [1] strip base path, split /github + /review-alpha + rest
   alt [2] github unknown, disabled or not enabled on external
     IAP-->>GH: 404
-  else [3] body over maxBodyBytes
+  else [3] body over 1 MiB (or the Endpoint's lower limit)
     IAP-->>GH: 413
   else [4a] HMAC-SHA256 invalid (value and previous, constant time)
     IAP->>IAP: log, metric, failure bucket per (Endpoint, source)
     IAP-->>GH: 401
   else [4b] review-alpha unknown or review not subscribed to github
     IAP-->>GH: 404 (same body as [2])
-  else [5] JSON-RPC sync / streaming / task operation
-    IAP-->>GH: 400 modeNotAllowedForEndpointType
-  else [6] duplicate X-GitHub-Delivery within the window
-    IAP-->>GH: 202 {original taskId}
-  else valid delivery
-    IAP->>IAP: [6] convert: SendMessage, returnImmediately true, message = preamble + X-GitHub-Event line + raw body
-    IAP->>IAP: [7] strip signature header, Authorization, Cookie, X-User-Id; identity JWT sub=endpoint:github; X-Forwarded-Host
-    IAP->>AGWI: POST /github/review-alpha (A2A-Version 1.0, traceparent)
-    AGWI->>AGWI: HTTPRoute review-alpha-inbound rule ep-github, concurrency limit if set
-    AGWI->>KAG: POST /agents/adc-runtime/review-alpha (ReplacePrefixMatch, a2a backend adc-kagent-a2a)
-    KAG->>RA: start task (trusted-proxy principal endpoint:github)
-    KAG-->>AGWI: Task (accepted, returnImmediately; GAP-35 / V-25)
-    AGWI-->>IAP: 200 JSON-RPC result
-    IAP-->>GH: [8] 202 {taskId, traceId}
+  else authenticated and routed
+    IAP->>IAP: [5] strip signature header, Authorization, Cookie, X-User-Id; keep X-GitHub-Event (forwardHeaders); identity JWT sub=endpoint:github
+    IAP->>AGWI: POST /github/review-alpha<rest>?<query> verbatim, body unchanged (traceparent)
+    AGWI->>AGWI: HTTPRoute review-alpha-inbound rule ep-github (POST), concurrency limit if set
+    alt body is A2A JSON-RPC (any method)
+      AGWI-->>IAP: 400 modeNotAllowedForEndpointType (policy review-alpha-ep-github-webhook)
+      IAP-->>GH: 400 (passed through)
+    else any other body (the GitHub event)
+      AGWI->>AGWI: convert: SendMessage, configuration.returnImmediately true, message = preamble + X-GitHub-Event line + raw body; A2A-Version 1.0
+      AGWI->>KAG: POST /agents/adc-runtime/review-alpha (rest and query dropped; a2a backend adc-kagent-a2a)
+      KAG->>RA: start task (trusted-proxy principal endpoint:github)
+      KAG-->>AGWI: Task (accepted, returnImmediately; GAP-35 / V-25)
+      AGWI-->>IAP: 202 {taskId} (response transformation)
+      IAP-->>GH: 202 {taskId} (passed through)
+    end
   end
 ```
 
 Only `review-alpha` receives the delivery — no other Runtime Agent of `review` and no other
-subscriber of `github` (no fan-out, FR-178). Results of webhook-triggered runs are visible in
-kagent and telemetry (UC-15); nothing is recorded by the console. If kagent does not return
-immediately, the D-Q-32 fallback answers `202` after `inbound.proxy.webhook.acceptTimeout`.
+subscriber of `github` (no fan-out, FR-178). Webhook Endpoints are input only: results of
+webhook-triggered runs are visible in kagent and telemetry (UC-15) and are not retrievable
+through the Endpoint (`00` §18.4); a Worker may report results by its own logic (out of
+scope). Nothing is recorded by the console. *(Withdrawn r6: the duplicate-delivery branch and
+the accept-timeout fallback in the proxy — `06` GAP-38, D-Q-39.)*
 
 ### 5.7 Egress call from a Runtime Agent through agentgateway
 
@@ -3302,33 +3317,33 @@ sequenceDiagram
   API->>OS: Snapshot (worker.review, endpoint.github, endpoint.api) + status ConfigMap of worker.review
   API->>EPR: URLs(e, type, enabled sides, review, m) for each subscribed Endpoint e and each modelRefs entry m
   EPR-->>API: github (external only): https://api.example.com/github/review-alpha; api: https://agents.internal.example.com/api/review-alpha and https://api.example.com/api/review-alpha (and the same for review-beta)
-  API-->>UI: runtimeAgents[] (state, endpointUrls[] with type, modes, routed, card URLs), requestForms, hints
+  API-->>UI: runtimeAgents[] (state, endpointUrls[] with type, modes, routed; no card URLs in the MVP), requestForms (A2A 1.0), hints
   UI-->>U: copy buttons; per URL the type and served modes (github: async only); "Pending: <reason>" for non-routed pairs; disabled Endpoints listed without URLs
 ```
 
-### 5.12 Caller calls a Runtime Agent through a `bearer-token` Endpoint (UC-22; outside the console; rewritten r2–r5)
+### 5.12 Caller calls a Runtime Agent through a `bearer-token` Endpoint (UC-22; outside the console; rewritten r2–r5; revised r6)
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant C as Internal caller (partner CI)
   participant ING as internal ingress Gateway adc-internal
-  participant IAP as Inbound Auth Proxy (internal listener :8080)
+  participant IAP as Inbound Auth Proxy adc-inbound (internal port :8080)
   participant AGWI as agentgateway adc-ingress
   participant KAG as kagent A2A (:8083)
   participant RA as Runtime Agent review-beta
   C->>ING: POST https://agents.internal.example.com/api/review-beta<br/>SendStreamingMessage, Authorization: Bearer t, A2A-Version 1.0, traceparent
   ING->>IAP: HTTPRoute adc-ep-api-internal (PathPrefix /api) → adc-inbound:8080, path and query unchanged
-  IAP->>IAP: [1] split /api + /review-beta; [2] api enabled on internal; [3] size ok
+  IAP->>IAP: [1] split /api + /review-beta; [2] api enabled on internal; [3] size ≤ 1 MiB
   IAP->>IAP: [4a] constant-time compare of t with value / previous of adc-cred-api-bearer-token
   alt token wrong or missing
     IAP-->>C: 401
   else [4b] review-beta not routed for api
     IAP-->>C: 404
-  else authenticated and routed (bearer-token serves all three modes: no body parsing)
-    IAP->>IAP: [7] strip Authorization, Cookie, X-User-Id; identity JWT sub=endpoint:api
-    IAP->>AGWI: POST /api/review-beta (body unchanged, streaming, no buffering)
-    AGWI->>KAG: /agents/adc-runtime/review-beta (rule ep-api, ReplacePrefixMatch, a2a backend)
+  else authenticated and routed (no body parsing on any type)
+    IAP->>IAP: [5] strip Authorization, Cookie, X-User-Id; identity JWT sub=endpoint:api
+    IAP->>AGWI: POST /api/review-beta (path remainder and query verbatim, body unchanged, streaming, no buffering)
+    AGWI->>KAG: POST /agents/adc-runtime/review-beta (rule ep-api; policy review-beta-inbound-rewrite drops rest and query; a2a backend)
     KAG->>RA: execute (session = contextId)
     loop SSE events
       KAG-->>AGWI: status / message / artifact updates
@@ -3336,17 +3351,26 @@ sequenceDiagram
       IAP-->>C: pass-through
     end
   end
-  Note over C,IAP: async: SendMessage + configuration.returnImmediately true → Task; later GetTask on the same URL.<br/>POST …/api/review-beta/tasks/42 is forwarded verbatim but answered 404 by kagent (06 GAP-34).<br/>open Endpoints: same flow without step 4a (identity endpoint:<e> shared by all callers, GAP-36).
+  Note over C,IAP: async: SendMessage + configuration.returnImmediately true → Task; later GetTask (or CancelTask) on the same bare URL.<br/>Extra path segments / query strings reach agentgateway only, never kagent (00 §18.3).<br/>open Endpoints: same flow without step 4a (identity endpoint:<e> shared by all callers, accepted 00 §18.5).
 ```
 
 ### 5.13 Inference call through a per-Model LLM route — Withdrawn (2026-12-10 r3)
 
 Withdrawn with the per-Model LLM route and the Helm reasoning switch (`00` §15.4, `06` §3.2):
 inference goes from the Runtime Agent directly to the Model's endpoint with the key injected by
-kagent from the ModelConfig; the only effort value `default` sends no thinking/effort
-parameters. The future option is documented in `06` §3.2.1 only.
+kagent from the ModelConfig; effort maps to the ModelConfig's provider field where one exists
+(OpenAI `reasoningEffort`; `default` sends nothing). *Revised r6 (`00` §18.2):* the former
+"future option" is withdrawn too — inference is never routed through agentgateway (`06`
+§3.2.1).
 
-### 5.14 Admin creates an Endpoint with a generated Credential (UC-19; new 2026-12-10 r2)
+### 5.14 Admin creates an Endpoint (UC-19; new 2026-12-10 r2; revised r6: generated-Credential path withdrawn)
+
+*Revised r6 (`00` §18.7, FR-047):* the former path "Admin creates an Endpoint with a generated
+Credential" (Credential Store `Generate` + two-file commit + one-time value in the Endpoint
+response) is **withdrawn**. The Credential (`webhook-shared-secret` for `github`) is created
+beforehand as a Credential (UC-2, E4 on `credentials`, optionally with a generated value, E14);
+the Endpoint only references it. Creating an Endpoint is admin-only because the shipped
+`defaults.endpoint.permissions.adminEdit` is true — not because of a special case (`00` §18.6).
 
 ```mermaid
 sequenceDiagram
@@ -3354,44 +3378,36 @@ sequenceDiagram
   actor A as admin
   participant UI
   participant API
-  participant CS as Credential Store
-  participant K8S as Kubernetes API
-  participant ESO
   participant OS as Object Store
   participant GIT as GitOps repo
   participant CTRL as Controller + adapter
+  participant K8S as Kubernetes API
+  participant ESO
   participant ING as side ingress Gateways
   participant DNS as DNS automation
-  participant IAP as Inbound Auth Proxy
-  A->>UI: New Endpoint github: type webhook, External only, Generate secret
-  UI->>API: POST /api/v1/endpoints {spec, generateCredential {credentialName github-webhook-secret}} (Idempotency-Key)
-  API->>API: authorize (admin-only kind), validate DM-INV-33/34/35/37/39, Credential type webhook-shared-secret
-  API->>CS: Generate(cred managed, expectedVersion 0)
-  CS->>K8S: Secret adc-secrets/adc-push-github-webhook-secret (+ PushSecret for a remote store)
-  CS-->>API: value (in memory), meta
-  API->>OS: Mutate: ConfigMaps credential.github-webhook-secret + endpoint.github, KnownSecrets=[value]
-  OS->>GIT: push one commit (two files, 05 §8.2/§8.3)
-  alt commit fails
-    API->>CS: Delete(cred) compensation
-    API-->>UI: 503 or 4xx, nothing committed
-  else commit ok
-    API->>API: audit create x2 + generateValue (valueVersion 1)
-    API-->>UI: 201 Endpoint + generatedCredential (one-time value), side base URL https://api.example.com/github
-  end
+  participant IAP as Inbound Auth Proxy (every instance serving external)
+  Note over A,API: before: Credential github-webhook-secret created with E4 on credentials (UC-2)
+  A->>UI: New Endpoint github: type webhook, External only, Credential github-webhook-secret (picker of existing Credentials)
+  UI->>API: POST /api/v1/endpoints {spec.credentialRef github-webhook-secret, external true, internal false} (Idempotency-Key)
+  API->>API: defaults from defaults.endpoint; authorize (configured adminEdit default → admin only); validate DM-INV-33/34/35/37/39/40/42
+  API->>OS: Mutate: ConfigMap endpoint.github
+  OS->>GIT: push one commit (one file, 05 §8.2/§8.3)
+  API->>API: audit create
+  API-->>UI: 201 Endpoint, side base URL https://api.example.com/github
   Note over CTRL,IAP: after ArgoCD sync
   CTRL->>K8S: ExternalSecret adc-cred-github-webhook-secret in adc-system (CredentialSync)
   ESO->>K8S: Secret adc-cred-github-webhook-secret (value)
-  CTRL->>K8S: HTTPRoute adc-ep-github-external on adc-edge (EndpointSync)
+  CTRL->>K8S: HTTPRoute adc-ep-github-external on adc-edge → Service adc-inbound:8081 (EndpointSync)
   K8S-->>ING: route attached; status.parents Accepted
-  K8S-->>DNS: hostname api.example.com published (external-dns, proposed, V-26)
+  K8S-->>DNS: hostname api.example.com published (external-dns, accepted r6 A-12; V-26)
   CTRL->>K8S: adc-inbound-routes: endpoints[github] (no routes until a Worker subscribes)
   K8S-->>IAP: table + Secret loaded; /status reports the github hash
   CTRL->>K8S: status endpoint.github: Enabled, IngressReady, DNSReady, ProxyConfigLoaded, modes [async]
 ```
 
-The admin then enters the URL(s) of the subscribing Runtime Agents and the one-time secret in the
-external system (link `webhook.externalConfigUrl`). An Endpoint referencing an existing Credential
-is a one-file commit without the Credential Store step.
+The admin then enters the URL(s) of the subscribing Runtime Agents and the Credential's value
+(revealed with E16 or noted when it was generated) in the external system (link
+`webhook.externalConfigUrl`).
 
 ### 5.15 User subscribes a Worker to an Endpoint (UC-21; new 2026-12-10 r2)
 
@@ -3418,7 +3434,7 @@ sequenceDiagram
     OS->>OS: commit worker.review
     OS-->>U: 200 Committed
     Note over CTRL,IAP: after sync
-    CTRL->>K8S: add rule ep-api to review-alpha-inbound and review-beta-inbound
+    CTRL->>K8S: add rule ep-api (+ targetRefs entry in <a>-inbound-rewrite) to review-alpha-inbound and review-beta-inbound
     CTRL->>K8S: adc-inbound-routes: routes (api, review-alpha), (api, review-beta)
     K8S-->>IAP: table reload, /status hash for api
     CTRL->>K8S: status worker.review endpointUrls (api, routed) and endpoint.api subscribers
@@ -3552,15 +3568,15 @@ commits; manifests edited out-of-band without a new change-id are detected throu
 | Kubernetes API (target) | specs OK, state `Unknown` | commit succeeds; Credential value ops 503 | proxy keeps its loaded table; runtime-dependent | runtime-dependent |
 | secret/ESO provider | normal | Credential value ops and reveals 503; Credential create with value 503 (managed: nothing committed) | unaffected (cached Secrets) until refresh fails | unaffected until refresh |
 | IdP | existing sessions continue to expiry; new logins fail | as reads | unaffected | unaffected |
-| kagent | normal, Runtime Agents `Unknown/Error` | succeed, runtime apply retried | 503 from proxy (`Retry-After`) | — |
+| kagent | normal, Runtime Agents `Unknown/Error` | succeed, runtime apply retried | upstream error from agentgateway (typically 503), passed through by the proxy | — |
 | adc-controller | normal; objects stay `Synced` (not `Ready`); routing table, ingress routes and inbound rules frozen (new subscriptions / Endpoints not routed yet) | succeed; with the optional webhook enabled, ArgoCD sync fails & retries | unaffected (last table) | unaffected |
 | Status namespace `adc-status` / status writes (namespace missing, RBAC denied, `PutStatus` failing; new 2026-12-10, `07` I-35) | normal; objects whose status is absent or stale show `Syncing` (§6.1 step 5), `Unknown` if the status informer is unsynced (step 7), eventually `Error/SyncTimeout` (step 8) | succeed; **runtime apply continues** — status writes are not a precondition for C7; metric `adc_status_writes_total{outcome="error"}`, controller warning event, alert | unaffected | unaffected; once writes succeed again all statuses are rewritten within one resync |
 | adc-console | — | — | unaffected (NFR-031) | unaffected |
-| Inbound Auth Proxy (C17) | normal; Endpoints `ProxyConfigLoaded=False, ProxyNotReady` (`Degraded`) | succeed | **all calls to all Endpoints fail** (503 at the ingress) — R-14 | unaffected (running tasks continue) |
+| Inbound Auth Proxy (C17) | normal; Endpoints `ProxyConfigLoaded=False, ProxyNotReady` (`Degraded`) | succeed | **all calls on the sides served by the failed instance fail** (503 at the ingress) — with the MVP's single instance: all calls to all Endpoints, internal and external (R-14); with two instances only one side | unaffected (running tasks continue) |
 | Side ingress Gateway / tunnel / API Gateway (one side) | normal; Endpoints `IngressReady=False` for that side (if the route is rejected) | succeed | calls on that side fail; the other side unaffected | unaffected |
 | DNS automation | normal; `DNSReady=False, DNSPending/DNSError` for new hostnames | succeed | existing records keep working; a new side hostname is not resolvable | unaffected |
 | Endpoint Credential Secret (ESO / provider) | normal; Credential `SecretResolved=False`, Endpoint `ReferencesResolved=False` | succeed | proxy keeps the cached value; an Endpoint whose Secret was never loaded answers 503 | unaffected |
-| agentgateway ingress `adc-ingress` | normal | succeed | 503 from proxy | unaffected |
+| agentgateway ingress `adc-ingress` | normal | succeed | 503 from proxy; webhook conversion and mode enforcement unavailable with it (r6) | unaffected |
 | agentgateway egress (`adc-egress`) | normal | succeed | calls reach agents; inference works (direct via ModelConfig), Connection / GitRepository egress fails | degraded (no Connection egress) |
 | OTel Collector | unaffected (exporters drop after bounded queue, metric `otelcol_exporter_send_failed`) | unaffected | unaffected | unaffected |
 
@@ -3603,17 +3619,17 @@ sequenceDiagram
 
 | Point | What is enforced | Why here |
 |---|---|---|
-| API mutation pipeline (C2 → PolicyEngine) | Every row of the `02` §5 matrix: adminOnlyKind (incl. Endpoint), adminEdit (incl. Endpoint side flags), **container's adminRelate** (incl. a Worker's Endpoint subscriptions and an Endpoint's Credential), contained object's adminConnect on add (incl. subscribing to an Endpoint), flagsAdminOnly, credentialValue (FR-010…FR-023, FR-177, FR-184) | Only place where the human principal is known (FR-005). |
-| API read path | Credential values excluded from all responses except E16 and the one-time value of E14/E15/E39 | FR-013, FR-016 |
+| API mutation pipeline (C2 → PolicyEngine) | Every row of the `02` §5 matrix: adminOnlyKind (derived from the configured `defaults.<kind>` adminEdit, *r6*; no kind hard-coded), adminEdit (incl. Endpoint side flags), **container's adminRelate** (incl. a Worker's Endpoint subscriptions and an Endpoint's Credential), contained object's adminConnect on add (incl. subscribing to an Endpoint), flagsAdminOnly, credentialValue (FR-010…FR-023, FR-177, FR-184) | Only place where the human principal is known (FR-005). |
+| API read path | Credential values excluded from all responses except E16 and the one-time value of E14/E15 (and E4 on `credentials` with a generated value); *E39 one-time value withdrawn r6* | FR-013, FR-016 |
 | Commit transaction | Re-evaluation against latest tree (TOCTOU) | UC-7 7a |
 | Admission (C8) | VAP on ConfigMaps in `adc-objects`: only ArgoCD SA (and break-glass group) may write; controller may change finalizers only; envelope; kind immutability; optional webhook: JSON Schema + collision check | Protects against out-of-band writers; cannot know the human author. |
 | Kubernetes RBAC | Least-privilege SAs (§7.5); users have no direct RBAC on `adc-objects`, `adc-status`, Secrets, kagent kinds. ConfigMap storage gives no per-kind RBAC (ADR-001 consequence) — acceptable because only ArgoCD writes | Prevents bypassing the console. |
 | Side ingress (Helm `inbound.<side>.ingress`) | Only paths `<basePath>/<e>` of **enabled** Endpoints on that side are routed to the proxy (generated `adc-ep-<e>-<side>`); an internal-only Endpoint has no route on the external Gateway | FR-174, FR-176; defence in depth (the proxy re-checks the side, step 2) |
-| Inbound Auth Proxy (C17) | Per Endpoint: enabled on this side; authentication by type (`open` none, `webhook` HMAC, `bearer-token` token; constant time); subscription of the named Runtime Agent's Worker; modes served by the type; size limit; strips client identity headers; forwards one identity JWT `endpoint:<e>` | `00` §13.6, §14.1, §15.1, §17; agentgateway has no HMAC verification (ADR-004, `06` GAP-06). |
-| agentgateway `adc-ingress` | Only (Endpoint, Runtime Agent) pairs with an `ep-<e>` rule are routed; per-agent concurrency limits | ADR-004, `06` §6.3 (defence in depth behind the proxy's 404) |
+| Inbound Auth Proxy (C17) — **authentication only** (*r6*) | Per Endpoint: enabled on this side; size limit (≤ 1 MiB); authentication by type (`open` none, `webhook` HMAC, `bearer-token` token; constant time); subscription of the named Runtime Agent's Worker; strips authentication and client identity headers on every type (FR-191); forwards one identity JWT `endpoint:<e>` | `00` §13.6, §14.1, §15.1, §18.3; agentgateway has no HMAC verification (ADR-004, `06` GAP-06). |
+| agentgateway `adc-ingress` | Only (Endpoint, Runtime Agent) pairs with an `ep-<e>` rule are routed; `POST` only; rewrite to the kagent path (extra path and query dropped); **modes served by the type** — `webhook` rules refuse A2A JSON-RPC bodies (`400`) and convert other bodies to async `SendMessage` (*moved from the proxy r6*, §4.2.16); per-agent concurrency limits | ADR-004, `06` §6.3–§6.4 (defence in depth behind the proxy's 404) |
 | agentgateway egress | Deny-by-default routes; per-agent gateway token checked against the Connection's key Secret `adc-gwkeys-<c>`; credential injection | FR-091…FR-094, NFR-003 |
 | kagent EgressPolicy | Runtime Agent can reach only the egress gateway origin (+ the model origin kagent derives itself, 06 GAP-17) | ADR-003 |
-| NetworkPolicies | kagent A2A port 8083 reachable only from `adc-ingress`; `adc-ingress` reachable only from `adc-inbound-proxy`; proxy `external` port only from the external ingress Gateway; proxy `internal` port only from the internal ingress Gateway (or, without an internal ingress, from caller namespaces allowed by Helm `inbound.proxy.internalCallerNamespaceSelector`); proxy `ops` port only from `adc-controller` and the metrics scraper; egress namespace reachable only from the runtime namespace | Compensates unverified-signature trusted-proxy JWTs (06 GAP-18, `06` I-06-13); proxy bypass (T-17) |
+| NetworkPolicies | kagent A2A port 8083 reachable only from `adc-ingress`; `adc-ingress` reachable only from the proxy instances (`inbound.proxy.instances[]`); proxy `external` port only from the external ingress Gateway; proxy `internal` port only from the internal ingress Gateway (or, without an internal ingress, from caller namespaces allowed by Helm `inbound.proxy.internalCallerNamespaceSelector`); proxy `ops` port only from `adc-controller` and the metrics scraper; egress namespace reachable only from the runtime namespace | Compensates unverified-signature trusted-proxy JWTs (06 GAP-18, `06` I-06-13); proxy bypass (T-17) |
 
 ### 7.3 Secrets handling
 
@@ -3626,8 +3642,10 @@ sequenceDiagram
   the logical schema (no value field), the API, and the commit secret scan (FR-132, DM-INV-25).
 * In-process: values are `[]byte`, zeroed after use where practical; never logged (slog
   `LogValuer` redaction for types `SecretValue`), never attached to spans, never in error
-  messages; HTTP access logs exclude request bodies for `/credentials/*/value*` and E39/E42 with
-  `generateCredential`; the proxy never logs request bodies, `Authorization` or signature headers.
+  messages; HTTP access logs exclude request bodies for `/credentials/*/value*` and Credential
+  creates with a value (*E39/E42 `generateCredential` withdrawn r6*); the proxy never logs
+  request bodies, `Authorization` or signature headers and strips them before forwarding
+  (FR-191), so they never reach agentgateway logs, kagent or the model context.
 * Console's own secrets (all via ExternalSecret or pre-created Secret, never in values):
   target-cluster credential, GitOps git token, GitOps push-hook HMAC secret, cloud credential,
   OIDC client secret, session keyset, optional webhook TLS. Proxy secret: identity-JWT signing key
@@ -3671,13 +3689,13 @@ Endpoints.* Restrictions marked "enforced by VAP" below are the guard policies s
 |---|---|---|---|---|
 | T-01 | User forges a crafted API request to attach an adminConnect Model or Endpoint, or change a Worker's lists under adminRelate (E, T) | API | Server-side PolicyEngine on full before/after diff (contains rules); re-check in commit transaction; 403 + audit + metric | Low |
 | T-02 | Session theft / CSRF (S) | Browser session | `__Host-` cookie, HttpOnly, Secure, SameSite=Lax, CSRF header, short TTL, CSP `default-src 'self'` | Low |
-| T-03 | Secret value leaks to git (I) | GitOps repo | No value fields in the logical schema; API refuses commits with value-looking data keys (single `spec.yaml`); commit secret scan of known values (incl. Credentials generated with an Endpoint); PushSecret direction reviewed | Low |
+| T-03 | Secret value leaks to git (I) | GitOps repo | No value fields in the logical schema; API refuses commits with value-looking data keys (single `spec.yaml`); commit secret scan of known values (incl. generated Credential values); PushSecret direction reviewed | Low |
 | T-04 | Secret value leaks via logs/traces (I) | Telemetry | Redaction hooks; no body, `Authorization` or signature logging in the proxy or on sensitive routes; collector `attributes/delete` + `transform` scrubbing processors; content capture truncated/off (FR-155) | Medium (agent-produced content may contain secrets the agent fetched) |
 | T-05 | Runtime Agent exfiltrates data to arbitrary hosts (I) | Egress | kagent EgressPolicy allows only gateway origins; gateway deny-by-default routes per path/method | Medium (06 GAP-17 model origin; allowed APIs themselves can be abused) |
 | T-06 | Agent A uses Connection of Worker B (E) | agentgateway | Per-agent gateway token + per-Connection key Secret; token injected outside the agent; header stripped upstream | Medium until 06 GAP-07/V-4 verified; later Istio ambient `source.identity` |
 | T-07 | Out-of-band git commit bypasses console authorization (E, R) | GitOps repo | Branch protection (only console bot may push, D-Q-04); VAP envelope/writer checks; controller `Valid=False`; optional schema webhook; commit audit via git history; ArgoCD AppProject restrictions | Medium (git admins are de facto admins; ConfigMaps have no server-side schema, 06 GAP-32) |
-| T-08 | Forged call to a `webhook` or `bearer-token` Endpoint (S) | Proxy P1/P2 | HMAC-SHA256 / bearer token per Endpoint, constant time (both `value` and `previous`), optional replay window, delivery-id dedupe, per-(Endpoint, source) failure buckets, size limit; one Credential per Endpoint (FR-173) limits blast radius; 404-vs-401 disclosure of Endpoint names accepted (`00` §13.10) | Low |
-| T-09 | Prompt injection via webhook payload or call input (T, E) | Runtime Agent | Payload passed as data, labelled untrusted in the converted message (preamble); least-privilege egress limits blast radius | High inherent (LLM) — documented |
+| T-08 | Forged call to a `webhook` or `bearer-token` Endpoint (S) | Proxy P1/P2 | HMAC-SHA256 / bearer token per Endpoint, constant time (both `value` and `previous`), optional replay window, per-(Endpoint, source) failure buckets, size limit (1 MiB, checked before authentication); one Credential per Endpoint (FR-173) limits blast radius; 404-vs-401 disclosure of Endpoint names accepted (`00` §13.10). *Revised r6:* no delivery-id dedupe in the MVP (`06` GAP-38) — a replayed valid delivery within the replay window (if configured) or without one creates a new task | Low–Medium (replays without a replay window, D-Q-39) |
+| T-09 | Prompt injection via webhook payload or call input (T, E) | Runtime Agent | Payload passed as data, labelled untrusted in the converted message (preamble, built by the generated agentgateway policy, r6); least-privilege egress limits blast radius | High inherent (LLM) — documented |
 | T-10 | Forged identity to kagent A2A (S) | kagent :8083 | NetworkPolicy: 8083 only from `adc-ingress`, `adc-ingress` only from the proxy; proxy strips client identity headers and sets its own JWT `endpoint:<e>` (06 GAP-18, V-9) | Medium |
 | T-11 | Forged push callback | — | **Withdrawn (2026-12-10)** — the console receives no push callbacks. | — |
 | T-12 | Elevation via the console's own credentials (E) | cluster/git/cloud creds | Separate SAs with least privilege; creds only via secret/ESO; no user-supplied kubeconfig paths; the controller holds no DNS-provider credentials | Low |
@@ -3690,11 +3708,13 @@ Endpoints.* Restrictions marked "enforced by VAP" below are the guard policies s
 | T-19 | Plaintext reveal copy readable in `adc-secrets` (I) | Reveal Secret | Created on demand, deleted after read, sweep after 5 min; `adc-secrets` access limited to `adc-console`/`adc-controller` SAs | Medium (`06` GAP-29, DM-Q-16) |
 | T-20 | Console overwrites a platform-managed existing provider entry (T) | secret/ESO | Admin-only by default (adminEdit); create-time overwrite requires `overwriteExisting: true`; PushSecret limited to named properties, never delete (`06` V-23); audited | Medium (D-Q-24) |
 | T-21 | Malicious or broken default AgentTemplate (MCP tools/Skills) or harness image affects every Runtime Agent (T, E) | Helm values / platform | Template and harness image only via Helm (platform admins); image digest-pinned and built in CI (`06` V-28); not editable in the console (`00` §13.2); tool egress still deny-by-default except kagent-derived MCP URLs (`06` GAP-28) | Medium |
-| T-22 | Abuse of an `open` Endpoint (new r2): anyone who reaches the side calls the Runtime Agent, consumes inference budget and can use its Connections within their limits (S, D, E) | Proxy P2 on `open` | Admin-only Endpoint creation (proposed); UI warning for `open` + `External` (Q-36 f); optional per-source request limit; per-agent concurrency limit; egress least privilege; telemetry per Endpoint | Medium–High when external (product decision, D-Q-37) |
-| T-23 | Cross-caller task/session visibility within one Endpoint (new r3, I) | kagent tasks via `GetTask`/`ListTasks` | All callers of an Endpoint share the principal `endpoint:<e>`; one Credential per Endpoint makes it ≈ one caller for `bearer-token`; webhook Endpoints refuse task operations (400); `open` Endpoints: everyone shares it | Medium until `06` V-29 (GAP-36, I-06-21, D-Q-33) |
+| T-22 | Abuse of an `open` Endpoint (new r2): anyone who reaches the side calls the Runtime Agent, consumes inference budget and can use its Connections within their limits (S, D, E) | Proxy P2 on `open` | Admin-only Endpoint creation with the shipped `defaults.endpoint` (configurable, `00` §18.6 — an installer who lets users create Endpoints accepts more exposure); UI warning for `open` + `External` (accepted 2026-12-10 r6, A-11 (f)); optional per-source request limit; per-agent concurrency limit; egress least privilege; telemetry per Endpoint | Medium–High when external (D-Q-37) |
+| T-23 | Cross-caller task/session visibility within one Endpoint (new r3, I) | kagent tasks via `GetTask` / `CancelTask` | All callers of an Endpoint share the principal `endpoint:<e>`; one Credential per Endpoint makes it ≈ one caller for `bearer-token`; webhook Endpoints refuse task operations (400, agentgateway); `open` Endpoints: everyone shares it. **Accepted** (`00` §18.5; A-04 accepted r6; GAP-36 closed): callers that must be distinguished use separate Endpoints | Accepted risk (D-Q-33 resolved) |
 | T-24 | Subscription probing (new r3, I) | Proxy | Authentication (step 4a) runs before the subscription check (4b) and unknown / disabled / non-subscribed answers are identical 404s with comparable timing (dummy HMAC for unknown Endpoints) | Low (on `open` Endpoints subscriptions are discoverable by design — anyone may call) |
-| T-25 | Path / query smuggling through verbatim pass-through (new r3, T) | Proxy → agentgateway → kagent | Routing and auth use only the first two segments; the remainder is never decoded by the proxy; no normalisation on `adc-ingress` (`06` §6.1) so `..` cannot be re-interpreted into another agent's prefix (rewrite replaces only the matched `/<e>/<a>` prefix); kagent serves only its fixed routes (GAP-34) | Low (verify with V-24) |
-| T-26 | Internal-only Endpoint exposed externally by ingress / DNS misconfiguration (new r2, I, E) | Side ingress, DNS | Routes generated only for enabled sides; the proxy re-checks that the Endpoint is enabled on the listener's side (step 2) and the external listener port is reachable only from the external ingress | Low |
+| T-25 | Path / query smuggling through verbatim pass-through (new r3; revised r6, T) | Proxy → agentgateway → kagent | Routing and auth use only the first two segments; the remainder is never decoded by the proxy; no normalisation on `adc-ingress` (`06` §6.1); agentgateway replaces the **whole** path and query with the literal kagent path (`ReplaceFullPath` + `:path` transformation), so neither `<rest>` nor `<query>` reaches kagent (`00` §18.3) | Low (verify with V-24, V-30) |
+| T-26 | Internal-only Endpoint exposed externally by ingress / DNS misconfiguration (new r2, I, E) | Side ingress, DNS | Routes generated only for enabled sides; the proxy re-checks that the Endpoint is enabled on the listener's side (step 2) and the external listener port is reachable only from the external ingress; optional separate internal / external proxy instances (FR-188, *r6*) | Low |
+| T-27 | CEL injection through Endpoint data in the generated webhook policy (new r6, T, E) | agentgateway `adc-ingress` | `InboundPolicyGenerator` renders `preamble` and header names/values only as escaped CEL string literals (§4.2.16); `includeHeaders` schema-validated (DM-INV-42); golden tests with hostile inputs | Low |
+| T-28 | Webhook body reaches kagent unconverted or a JSON-RPC body selects a mode / push URL (new r6, T) | agentgateway webhook policy | Policy order and conversion verified by V-32 before go-live; A2A-shaped bodies refused (`400`, `06` I-06-27); fallback design (D-Q-39) | Medium until V-32 |
 
 ---
 
@@ -3705,7 +3725,9 @@ traces start at the Inbound Auth Proxy. Console API requests have their own trac
 Invocation telemetry of the console (spans `adc.invoke`, metrics `adc_invocations_*`,
 `adc_a2a_*`, push-callback spans) is **withdrawn**. *Revised r2–r5:* proxy telemetry is
 labelled per Endpoint and side; the LLM route telemetry is withdrawn (inference goes direct,
-`06` §3.2).
+`06` §3.2). *Revised r6:* the proxy no longer classifies modes or converts webhooks, so mode
+and conversion telemetry come from agentgateway `adc-ingress` (access logs and spans per route
+rule `<a>-inbound/ep-<e>` and policy); proxy telemetry is additionally labelled per instance.
 
 ### 8.1 Trace propagation path
 
@@ -3746,7 +3768,8 @@ flowchart LR
 | `adc.endpoint` | proxy | Endpoint name | new r2 |
 | `adc.endpoint.type` | proxy | `open` / `webhook` / `bearer-token` | new r2 |
 | `adc.inbound.side` | proxy | `internal` / `external` | replaces `adc.inbound.listener` (withdrawn r2) |
-| `adc.inbound.mode` | proxy | `async` / `sync` / `sync-streaming` / `other` (card, task operations) | new r3; replaces `adc.inbound.kind` (withdrawn r2: webhook vs agent call is now the Endpoint type) |
+| `adc.inbound.mode` | — | — | **Withdrawn (2026-12-10 r6:** the proxy parses no bodies, `00` §18.3); the A2A method is visible in kagent spans and, for webhook rules, in agentgateway's access log (status 400 vs 202) |
+| `adc.inbound.instance` | proxy | instance name (`inbound.proxy.instances[].name`) | new r6 |
 | `adc.invocation_id`, `adc.invocation.mode` | — | **Withdrawn (2026-12-10)** | runtime task ids (`a2a.task.id`) are used instead |
 | `enduser.pseudo_id` | console API (console users) | `HMAC-SHA256(telemetry pepper, subject)` truncated to 16 hex chars | never the raw subject in spans/metrics (audit logs carry the raw IdP subject). *Revised r2: not set by the proxy; the inbound principal is `endpoint:<e>`.* |
 | `a2a.task.id`, `gen_ai.conversation.id` | proxy (from responses when visible), kagent | task id, context id | kagent emits these (research §7) |
@@ -3754,20 +3777,22 @@ flowchart LR
 | `adc.authz.allowed`, `adc.authz.reasons` | PolicyEngine span | bool, list | |
 | `http.*`, `url.path`, `server.address` | all HTTP spans | semconv | `url.query` dropped |
 
-Proxy span name: `adc.inbound` (one server span per request; child span `adc.inbound.forward`
-for the upstream call; for webhook Endpoints a child `adc.inbound.webhook.accept`).
+Proxy span name: `adc.inbound` (one server span per request; child spans
+`adc.inbound.authenticate` and `adc.inbound.forward` for the upstream call). *(Child
+`adc.inbound.webhook.accept`: Withdrawn r6 — the webhook conversion is an agentgateway policy.)*
 
 ### 8.3 Metrics (MVP list, FR-153)
 
 | Metric | Type | Labels | Source |
 |---|---|---|---|
 | `adc_invocations_total`, `adc_invocation_duration_seconds`, `adc_invocation_ttfb_seconds`, `adc_invocations_inflight`, `adc_a2a_requests_total` / `_duration_seconds` | — | — | **Withdrawn (2026-12-10)** (C9/C10) |
-| `adc_inbound_requests_total` | counter | side, endpoint, endpoint_type, mode, runtime_agent, outcome (`2xx`/`400`/`401`/`404`/`405`/`413`/`5xx`) | C17 — calls by Endpoint/Worker/Runtime Agent/outcome (FR-153). *Revised r2: labels `listener`, `kind` withdrawn.* `runtime_agent` is empty for 404s on unknown pairs. |
-| `adc_inbound_request_duration_seconds` | histogram | side, endpoint, mode | C17 (NFR-044 for webhook acceptance) |
+| `adc_inbound_requests_total` | counter | instance, side, endpoint, endpoint_type, runtime_agent, outcome (`2xx`/`400`/`401`/`404`/`405`/`413`/`429`/`5xx`; 400/405/202 for webhooks are agentgateway statuses passed through) | C17 — calls by Endpoint/Worker/Runtime Agent/outcome (FR-153). *Revised r2: labels `listener`, `kind` withdrawn. Revised r6: label `mode` withdrawn (no classification in the proxy; mode per request from kagent / agentgateway telemetry), label `instance` added.* `runtime_agent` is empty for 404s on unknown pairs. |
+| `adc_inbound_request_duration_seconds` | histogram | side, endpoint, endpoint_type | C17 (NFR-044 for webhook acceptance, end to end incl. agentgateway and kagent) |
 | `adc_inbound_stream_ttfb_seconds` | histogram | endpoint, runtime_agent | C17 (streaming first byte) |
 | `adc_inbound_auth_failures_total` | counter | endpoint, endpoint_type, reason (`missing_credentials`/`bad_token`/`bad_signature`/`secret_unavailable`, as `AuthResult.Reason`, §4.2.14) | C17 (new r2; unknown Endpoints are counted with `endpoint=""`) |
-| `adc_inbound_webhook_duplicates_total` | counter | endpoint | C17 (new r2) |
-| `adc_inbound_config_info` | gauge (=1) | hash | C17 (new r2; loaded routing-table hash, compared with the controller's `proxyConfigHash`) |
+| `adc_inbound_webhook_duplicates_total` | — | — | **Withdrawn (2026-12-10 r6:** no delivery-id dedupe in the MVP, `06` GAP-38; fallback only, D-Q-39) |
+| `adc_inbound_config_info` | gauge (=1) | instance, hash | C17 (new r2; loaded routing-table hash per instance, compared with the controller's `proxyConfigHash`) |
+| agentgateway `adc-ingress` request metrics | counter/histogram | route (`<a>-inbound`), rule (`ep-<e>`), status | agentgateway `:15020/metrics` (new r6): webhook conversions (202) and refusals (400) per Endpoint via collector relabel of the rule name |
 | `adc_endpoint_subscriptions` | gauge | endpoint | C6 (new r2; number of subscribed enabled Runtime Agents) |
 | `adc_inbound_config_generated_info` | gauge (=1) | hash | C7 InboundSync (new r2; hash of the routing table last written to `adc-inbound-routes`) |
 | `adc_inbound_routes_generation` | — | — | **Withdrawn (2026-12-10 r2: replaced by `adc_inbound_config_info{hash}`)** |
@@ -3806,9 +3831,11 @@ used as label values (`endpoint=""`).
 
 Required fields: `ts`, `level`, `service`, `component`, `msg`, `trace_id`, `span_id`; contextual:
 `worker`, `model`, `runtime_agent`, `connection`, `endpoint`, `subject_hash`, `kind`, `name`,
-`commit_sha`, `change_id`, `problem_code`; proxy: `side`, `endpoint`, `endpoint_type`, `mode`,
-`identity` (`endpoint:<e>`), `delivery_id`, `a2a_task_id`, `status`, `outcome` (FR-152; the
-former `invocation_id`, `listener`, `caller_hash` and webhook-identifier fields are withdrawn). The
+`commit_sha`, `change_id`, `problem_code`; proxy: `instance`, `side`, `endpoint`,
+`endpoint_type`, `identity` (`endpoint:<e>`), `status`, `outcome` (FR-152; the former
+`invocation_id`, `listener`, `caller_hash` and webhook-identifier fields are withdrawn; *r6:*
+`mode`, `delivery_id`, `a2a_task_id` withdrawn from the proxy — it parses no bodies; task ids
+are in kagent and agentgateway logs). The
 proxy logs the method and the path only up to `/<endpoint>/<agent>`; never bodies, query strings,
 `Authorization` or signature headers. Loki labels (low cardinality only): `service`, `namespace`,
 `level`, `stream` (`app` | `audit` | `access`).
@@ -3837,10 +3864,11 @@ Dashboards (Grafana JSON shipped in the chart under `observability.dashboards.en
    Worker/Runtime Agent/Endpoint/outcome and latency from the proxy, TTFB for streams, token usage
    by Model (kagent GenAI metrics, if emitted), Runtime Agents by state; links to traces filtered
    by Runtime Agent (UC-15).
-3. **Endpoints, inbound & egress** (*revised r2*): per Endpoint and side: requests by mode and
-   outcome, auth failures by reason, webhook duplicates, subscriber count, routing-table hash
-   (proxy vs controller); egress requests by Connection and outcome (allowed/denied), upstream
-   status codes.
+3. **Endpoints, inbound & egress** (*revised r2; r6*): per Endpoint, side and proxy instance:
+   requests by outcome, auth failures by reason, subscriber count, routing-table hash per
+   instance (proxy vs controller); webhook conversions / refusals from agentgateway
+   `adc-ingress`; egress requests by Connection and outcome (allowed/denied), upstream status
+   codes. *(Webhook duplicates panel: withdrawn r6.)*
 4. **Controller:** reconcile rate/errors/duration, status writes, adapter apply errors by
    sub-reconciler, ExternalSecret/PushSecret sync failures, Endpoint conditions (IngressReady,
    DNSReady, ProxyConfigLoaded).
@@ -3855,8 +3883,8 @@ ASM-06):
 | `ADCSyncLagHigh` | p95 `adc_gitops_commit_to_synced_seconds` > 120 s for 15 m (NFR-042) | warning |
 | `ADCObjectsInError` | `adc_objects{state="Error"} > 0` for 15 m | warning |
 | `ADCRuntimeAgentsNotReady` | `adc_runtime_agents{state!="Ready"} > 0` for 15 m | warning |
-| `ADCInboundProxyDown` | no `up` for adc-inbound-proxy for 2 m | critical |
-| `ADCInboundRoutesStale` | *Revised r2:* proxy `adc_inbound_config_info{hash}` differs from the hash in ConfigMap `adc-inbound-routes` (exported by the controller as `adc_inbound_config_generated_info{hash}`) for 5 m | warning |
+| `ADCInboundProxyDown` | no `up` for any proxy instance (`inbound.proxy.instances[]`) for 2 m | critical |
+| `ADCInboundRoutesStale` | *Revised r2/r6:* any proxy instance's `adc_inbound_config_info{instance,hash}` differs from the hash in ConfigMap `adc-inbound-routes` (exported by the controller as `adc_inbound_config_generated_info{hash}`) for 5 m | warning |
 | `ADCWebhookAuthFailures` | **Withdrawn (2026-12-10 r2: replaced by `ADCInboundAuthFailures`)** | — |
 | `ADCInboundAuthFailures` | `sum by (endpoint) (rate(adc_inbound_auth_failures_total[5m])) > 0.2` | warning (possible attack / rotation drift) |
 | `ADCEndpointIngressNotReady` | `adc_objects{kind="Endpoint",state!="Ready"} > 0` for 15 m (IngressReady / DNSReady / ProxyConfigLoaded false) | warning |
@@ -3940,7 +3968,12 @@ list deliberately excludes `adc-system` to avoid duplicates.
 `inbound.external` (`baseUrl`, `ingress`, `dns` per side), `inbound.proxy.*`,
 `runtime.kagent.harness.{name, image}`, `runtime.kagent.defaultTemplate.{name, spec}`; 04 adds
 `inbound.<side>.ingress.create`, the remaining `inbound.proxy.*` settings and
-`inbound.proxy.identityJwt`. Withdrawn keys are listed at the end of this section.
+`inbound.proxy.identityJwt`. *Revised r6 (`00` §18; `06` I-06-24; `05` I-29, I-30; ADR-011):*
+adopts `models.available[]`, `defaults.<kind>.*`, `inbound.proxy.instances[]` (replaces
+`inbound.proxy.service` / `ports` / `replicas`), `inbound.proxy.maxBodyBytes` (≤ 1 MiB) and
+marks `inbound.proxy.webhook.*` as fallback-only. Withdrawn keys are listed at the end of this
+section; they are rejected at install and start-up with a message naming the replacement
+(accepted 2026-12-10 r6, A-08 (a)).
 
 ```yaml
 # ---- Global -------------------------------------------------------------------
@@ -4055,7 +4088,7 @@ endpoints:
 # ---- Endpoints: base URLs, side ingress, DNS, Inbound Auth Proxy (C17; ADR-004; 06 §6.1, §6.2) ----
 inbound:
   internal:                        # REQUIRED (FR-144); Endpoint URL = <baseUrl>/<endpoint>/<worker>-<model>
-    baseUrl: https://agents.internal.example.com   # or the proxy Service directly: http://adc-inbound.adc-system.svc.cluster.local:8080 (I-06-22, D-Q-35)
+    baseUrl: https://agents.internal.example.com   # or the serving proxy instance's Service directly: http://adc-inbound.adc-system.svc.cluster.local:8080 (A-13 accepted r6)
     ingress:                       # optional; absent = baseUrl points at the proxy Service directly (no adc-ep-*-internal routes)
       create: false                # true = the chart renders the Gateway itself (dev); false = platform-owned Gateway
       gateway: {name: adc-internal, namespace: adc-system, sectionName: https}
@@ -4068,26 +4101,31 @@ inbound:
       gateway: {name: adc-edge, namespace: adc-system, sectionName: https}
       hostname: api.example.com
     dns: {provider: external-dns, zone: example.com}
-  proxy:
-    enabled: true                  # separate deployable (sub-chart adc-inbound-proxy), proposed
+  proxy:                           # settings shared by all proxy instances (C17; authentication only, 00 §18.3)
+    enabled: true                  # separate deployable (sub-chart adc-inbound-proxy)
     image: {repository: adc-inbound-proxy, tag: ""}
-    replicas: 2
-    service: adc-inbound
-    ports: {internal: 8080, external: 8081, ops: 9090}   # ops: /healthz /readyz /metrics /status (P4, P5)
-    routesConfigMap: adc-inbound-routes                  # generated by adc-controller (C7 InboundSync), key routes.yaml (06 §6.5)
-    maxBodyBytes: 1048576          # upper bound for Endpoint webhook.payload.maxBodyBytes and for all bodies (413)
+    instances:                     # new r6 (00 §18.3, FR-188; 06 §6.1): 1–2 entries; every configured side served by exactly one instance
+    - name: adc-inbound            # MVP default: ONE instance serving both sides (Deployment + Service of this name)
+      sides: [internal, external]
+      replicas: 2
+      ports: {internal: 8080, external: 8081, ops: 9090}   # ops: /healthz /readyz /metrics /status (P4, P5)
+    # Two-instance alternative (internal side isolated, e.g. different DNS zone / network):
+    # - {name: adc-inbound-internal, sides: [internal], replicas: 2, ports: {internal: 8080, ops: 9090}}
+    # - {name: adc-inbound-external, sides: [external], replicas: 2, ports: {external: 8081, ops: 9090}}
+    routesConfigMap: adc-inbound-routes                  # generated by adc-controller (C7 InboundSync), key routes.yaml (06 §6.5); shared by all instances
+    maxBodyBytes: 1048576          # inbound payload limit for EVERY Endpoint type (413); ≤ 1 MiB (00 §18.8, DM-INV-40); upper bound for webhook payload.maxBodyBytes
     identityHeader: Authorization  # header carrying the trusted-proxy JWT to kagent — VERIFY V-9
     identityJwt:                   # JWT sub endpoint:<e> for kagent trusted-proxy mode (06 §6.4, V-9)
       ttl: 5m
       signingKey:
         externalSecret: {enabled: true, storeRef: {kind: ClusterSecretStore, name: platform-store}, remoteKey: adc/inbound-identity-key}
-    trustForwardedHeaders: true    # preserve Host / X-Forwarded-* for agent-card URL rewriting (06 GAP-30)
     internalCallerNamespaceSelector: {matchLabels: {adc.dev/agent-caller: "true"}}   # NetworkPolicy on the internal port when the internal side has no ingress
     authFailureRateLimitPerMinute: 10    # failed authentications per (Endpoint, source) (NFR-005, D-Q-38)
-    openEndpointRateLimitPerMinute: 0    # 0 = off; per-source request limit on open Endpoints (D-Q-37)
-    webhook:
-      dedupeWindow: 10m            # delivery-id LRU per Endpoint (webhook.signature.deliveryIdHeader)
-      acceptTimeout: 5s            # wait for the task id before answering 202 (GAP-35, D-Q-32)
+    openEndpointRateLimitPerMinute: 0    # 0 = off; per-source request limit on open Endpoints (A-11 (f), D-Q-37)
+    configSecretWait: 10s          # bounded wait for newly referenced Secrets before a table swap (A-06)
+    webhook:                       # FALLBACK ONLY (06 I-06-26, D-Q-39): used only if the proxy-side webhook conversion is chosen; ignored otherwise
+      acceptTimeout: 5s            # A-02 accept timeout (not expressible in agentgateway, GAP-38)
+      dedupeWindow: 10m            # delivery-id cache window (not expressible in agentgateway, GAP-38)
     streaming: {idleTimeout: 300s}
     resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
   ingressGateway:                  # agentgateway Gateway behind the proxy (06 §6.1)
@@ -4095,6 +4133,58 @@ inbound:
     name: adc-ingress
     listenerPort: 8080
   kagentBackend: {name: adc-kagent-a2a}   # AgentgatewayBackend type a2a → runtime.kagent.a2aHost:a2aPort
+
+# ---- Models and effort choices (new r6; 00 §18.1, FR-056; 05 §3.2.1, DM-INV-41; 06 §3.2) ----
+models:
+  available:                       # the Model form's model dropdown (E45); efforts[] = choices IN ADDITION to "default"
+  - provider: anthropic            # kagent ModelConfig has no Anthropic effort field → only "default" (GAP-01)
+    modelId: claude-haiku-5-5
+    displayName: Claude Haiku 5.5
+    efforts: []
+  - provider: anthropic
+    modelId: claude-sonnet-5-5
+    displayName: Claude Sonnet 5.5
+    efforts: []
+  - provider: anthropic
+    modelId: claude-opus-5-5
+    displayName: Claude Opus 5.5
+    efforts: []
+  - provider: anthropic
+    modelId: claude-fable-5-2
+    displayName: Claude Fable 5.2
+    efforts: []
+  # - provider: openai             # example: mapped to ModelConfig spec.openAI.reasoningEffort (06 §3.2, V-31)
+  #   modelId: gpt-5.6
+  #   displayName: GPT-5.6
+  #   efforts: [none, low, medium, high, xhigh]
+
+# ---- Per-kind defaults (new r6; 00 §18.6, ADR-011, FR-011, FR-012, FR-145; 05 §2.2.1) ----
+# Shipped values; installers override only what they care about. A kind can be created only by
+# admins iff its permissions.adminEdit default is true (no kind is hard-coded, Endpoint included).
+defaults:
+  worker:
+    permissions: {adminEdit: false, adminConnect: false, adminRelate: false}
+  prompt:
+    permissions: {adminEdit: false, adminConnect: false, adminRelate: false}
+  model:
+    permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}
+    effort: default                # preselected in the effort dropdown when allowed for the model
+  connection:
+    permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}
+  gitrepository:
+    permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}
+    cloneInstructions: {directory: "/tmp/repos/{{.Name}}"}
+  credential:
+    permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}
+    rotation: {refreshInterval: 1h, overlapSeconds: 0}
+    generation: {bytes: 32, encoding: hex}   # used when an editor chooses "generate" on the Credential form / E14 (never inline, FR-047)
+  endpoint:
+    permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}
+    internal: true                 # side flags preselected on create (A-11 (b), accepted r6)
+    external: false
+    webhook:
+      signature: {algorithm: hmac-sha256, header: X-Hub-Signature-256, prefix: "sha256="}
+      payload: {maxBodyBytes: 1048576}       # ≤ inbound.proxy.maxBodyBytes ≤ 1 MiB (DM-INV-40)
 
 # ---- Ingress edge (FR-143) ------------------------------------------------------------
 ingress:
@@ -4137,8 +4227,9 @@ gitRepositories:
 
 # ---- Limits (FR-142) -------------------------------------------------------------
 limits:
-  promptBytes: 65536
-  renderedPromptBytes: 262144
+  promptBytes: 65536               # Prompt text ≤ 64 KiB (decided, 00 §18.8; schema maximum 65536)
+  renderedPromptBytes: 262144      # 256 KiB (accepted r6, A-26)
+  # inbound payload limit: inbound.proxy.maxBodyBytes (≤ 1 MiB, 00 §18.8)
   rateLimits: {mutationsPerMinute: 20}
 
 # ---- Telemetry (FR-150, ADR-009) -------------------------------------------------
@@ -4174,9 +4265,18 @@ networkPolicies: {enabled: true}   # §7.2; requires a CNI that enforces them (A
 ```
 
 Schema validation (chart `values.schema.json`): `inbound.internal.baseUrl` required;
-`runtime.kagent.harness.image` required and digest-pinned (warning otherwise); a side with
-`ingress` requires `gateway.name` and `hostname`, and `hostname` must equal the host of the side's
-`baseUrl`; `inbound.proxy.maxBodyBytes` ≥ 1 KiB.
+`runtime.kagent.harness.image` required and digest-pinned (error in the `mvp` profile, warning in
+dev; accepted 2026-12-10 r6, A-08 (b)); a side with `ingress` requires `gateway.name` and
+`hostname`, and `hostname` must equal the host of the side's `baseUrl`; 1 KiB ≤
+`inbound.proxy.maxBodyBytes` ≤ 1 048 576 (*r6*); *new r6:* `inbound.proxy.instances` has 1–2
+entries with unique DNS-label names, non-empty `sides`, each configured side listed by exactly
+one instance, a port for each side served (`06` §6.1); `models.available` non-empty, unique
+(`provider`, `modelId`), `displayName` ≤ 64, `efforts[]` values from the `ModelEffort` enum
+(mappability per provider checked at console start-up against the adapter's `EffortValues`,
+DM-INV-41); `defaults` keys are console kinds (lowercase), `permissions.*` booleans, other
+entries valid against the kind's schema fragment (`defaults.model.effort` a `ModelEffort`,
+`defaults.endpoint.webhook.payload.maxBodyBytes` ≤ 1 MiB); `limits.promptBytes` ≤ 65 536; any
+withdrawn key present → error naming its replacement.
 
 **Withdrawn keys (2026-12-10):** `runtime.kagent.a2aBaseURL` (→ `a2aHost`/`a2aPort`, `06` §9),
 `runtime.kagent.templateProfiles` (→ default AgentTemplate), `runtime.kagent.push.*` (no push
@@ -4192,7 +4292,7 @@ name `adc-ingress` now denotes the Gateway behind the proxy).
 |---|---|
 | `runtime.kagent.harnessProfiles.*`, `runtime.kagent.harnessOverride.*`, `runtime.kagent.harnesses.*` | single harness, no override (`00` §14.5, §15.5) → `runtime.kagent.harness.{name, image}` |
 | `runtime.kagent.defaultTemplates.*` | → `runtime.kagent.defaultTemplate.{name, spec}` |
-| `runtime.kagent.reasoning.enabled` | Model effort has only `default`; no reasoning injection (r3) |
+| `runtime.kagent.reasoning.enabled` | Model effort has only `default`; no reasoning injection (r3). *r6:* effort choices per model come from `models.available[]` |
 | `runtime.kagent.gitBranchTemplate` | GitRepository is thin; no branch convention (r2) |
 | `runtime.egressGateway.llmListenerPort`, `runtime.egressGateway.llmBaseUrl` | LLM route withdrawn; inference direct via kagent ModelConfig (r3, `06` §3.2) |
 | `webhooks.defaultId` | webhooks are `webhook` Endpoints (r2) |
@@ -4206,11 +4306,20 @@ name `adc-ingress` now denotes the Gateway behind the proxy).
 | `gitRepositories.rwBranchReminder` | access modes withdrawn (r2); UI-18 shows a generic write-access reminder |
 | `catalog.enabled`, `catalog.extraTemplatesConfigMap` | Connection template catalog withdrawn (r2, `00` §14) |
 
+**Withdrawn keys (2026-12-10 r6):**
+
+| Withdrawn key | Reason / replacement |
+|---|---|
+| `inbound.proxy.service`, `inbound.proxy.ports`, `inbound.proxy.replicas` | → `inbound.proxy.instances[].{name, ports, replicas}` (one or two instances, `00` §18.3; `06` I-06-24) |
+| `inbound.proxy.trustForwardedHeaders` | the agent card is not routed in the MVP (`06` §6.6) and the proxy no longer shapes responses; agentgateway's `a2a` backend handles card URLs if a card rule is added later (I-06-23) |
+| `inbound.proxy.webhook.acceptTimeout`, `inbound.proxy.webhook.dedupeWindow` (as MVP keys) | kept **only** for the proxy-side fallback (D-Q-39, `06` I-06-26); ignored unless the fallback is enabled |
+| `runtime.kagent.reasoning.*` (re-confirmed), any `runtime.egressGateway.llm*` key | inference is not routed through agentgateway, not even as a future option (`00` §18.2); effort choices → `models.available[].efforts[]` |
+
 ### 9.2 Namespaces and placement
 
 | Namespace | Contents | Written by |
 |---|---|---|
-| `adc-system` | adc-console, adc-controller, adc-inbound-proxy (+ Service `adc-inbound`), edge Gateway `adc-edge` + console route, optional internal Gateway `adc-internal` (dev), generated per-Endpoint side routes `adc-ep-<e>-<side>`, ingress Gateway `adc-ingress` + `AgentgatewayBackend adc-kagent-a2a`, generated inbound HTTPRoutes `<a>-inbound` / limits policies, routing table `adc-inbound-routes`, Endpoint Credential ExternalSecrets `adc-cred-<cred>`, cloudflared (dev), console ExternalSecrets | Helm + adc-controller (C7) |
+| `adc-system` | adc-console, adc-controller, the Inbound Auth Proxy instance(s) of `inbound.proxy.instances[]` (MVP: Deployment + Service `adc-inbound`), edge Gateway `adc-edge` + console route, optional internal Gateway `adc-internal` (dev), generated per-Endpoint side routes `adc-ep-<e>-<side>`, ingress Gateway `adc-ingress` + `AgentgatewayBackend adc-kagent-a2a`, generated inbound HTTPRoutes `<a>-inbound` with their rewrite / webhook / limits AgentgatewayPolicies (*r6*), routing table `adc-inbound-routes`, Endpoint Credential ExternalSecrets `adc-cred-<cred>`, cloudflared (dev), console ExternalSecrets | Helm + adc-controller (C7) |
 | `adc-objects` | console-object ConfigMaps `<kind>.<name>` (Worker, Model, Connection, GitRepository, Prompt, Credential, Endpoint) | ArgoCD (from git); finalizers by adc-controller |
 | `adc-status` | status ConfigMaps `<kind>.<name>` (key `status.yaml`) | adc-controller (C6) only; not managed by ArgoCD |
 | `adc-secrets` | push Secrets + PushSecrets `adc-push-<cred>`, short-lived reveal ExternalSecrets/Secrets `adc-reveal-<cred>`, Kubernetes-backed store Secrets, gateway tokens | adc-console (C5), adc-controller (C5 library) |
@@ -4253,7 +4362,8 @@ flowchart LR
 * `endpoints.external.url` = the tunnel hostname for the console; `inbound.external.baseUrl` =
   a second tunnel hostname (e.g. `https://api.example.com`) routed to `adc-edge`;
   `inbound.internal.baseUrl` = the proxy Service (`http://adc-inbound.adc-system.svc.cluster.local:8080`,
-  no internal ingress, DNSReady `NotManaged`). The tunnel hostnames are configured by the
+  no internal ingress, DNSReady `NotManaged`; one proxy instance serves both sides, and in-cluster
+  callers also go through it, `00` §18.3). The tunnel hostnames are configured by the
   developer in Cloudflare (`06` GAP-33; no external-dns in dev).
 * kagent `authMode: insecure` permitted in dev only (chart refuses `insecure` when
   `global.environment=mvp`).
@@ -4314,17 +4424,22 @@ flowchart LR
 2. `helm install adc` → namespaces (incl. `adc-status`), RBAC, ValidatingAdmissionPolicy (+
    optional webhook), ExternalSecrets, Gateways (`adc-edge`, optional `adc-internal`,
    `adc-ingress`, `adc-egress`), `AgentgatewayBackend adc-kagent-a2a`, the single Harness and the
-   default AgentTemplate, AppProject + Application, Deployments `adc-console`, `adc-controller`,
-   `adc-inbound-proxy`. No CRDs with the `configmap` backend.
+   default AgentTemplate, AppProject + Application, Deployments `adc-console`, `adc-controller`
+   and one per `inbound.proxy.instances[]` entry (MVP: `adc-inbound`). No CRDs with the
+   `configmap` backend.
 3. adc-console start-up checks (FR-144): values schema; required Secrets present (reports names);
    `inbound.internal.baseUrl` valid (and `inbound.external.baseUrl` if set; base paths may differ);
    git clone and push permission check (dry-run: `git push --dry-run` of a no-op ref); IdP
-   discovery; Kubernetes access. adc-controller: runtime CRDs present; Harness and default
+   discovery; Kubernetes access; *r6:* `models.available[]` against the adapter's
+   `EffortValues` / `Providers` (`ModelCatalog`, DM-INV-41), `defaults.<kind>` complete and valid
+   (`KindDefaults`, ADR-011), proxy instances cover every configured side; withdrawn keys
+   rejected naming the replacement (A-08 (a)). adc-controller: runtime CRDs present; Harness and default
    AgentTemplate present; side Gateways named in `inbound.<side>.ingress.gateway` exist. If the
    repo path is empty the console commits `console/README.md` and the kind directories (UC-1
    step 3, `05` §8.2).
-4. adc-controller writes an initial `adc-inbound-routes` with no Endpoints and no routes; the proxy
-   becomes ready (every Endpoint path answers 404 until an admin creates an Endpoint).
+4. adc-controller writes an initial `adc-inbound-routes` with no Endpoints and no routes; every
+   proxy instance becomes ready (every Endpoint path answers 404 until an Endpoint is created —
+   by an admin with the shipped defaults).
 5. Readiness true → admin logs in (role from group claim).
 
 ---
@@ -4344,7 +4459,7 @@ flowchart LR
 | D-Q-07 | ~~Visibility of invocation results across users.~~ | **Withdrawn (2026-12-10):** no invocation results in the console. |
 | D-Q-08 | Idempotency-Key storage is per replica (no DB). | Acceptable for 1-replica MVP (mutations only); with HA use consistent hashing on key at the edge or accept rare duplicates. |
 | D-Q-09 | ~~May API callers stream a `sync` Worker?~~ | **Withdrawn (2026-12-10):** streaming is a property of the runtime A2A endpoint; the proxy passes it through. |
-| D-Q-10 | ~~Should `generateWebhookSecret` also be offered when *editing* a Connection to add inbound later?~~ | **Withdrawn (2026-12-10 r2–r5: Connections are egress only; replaced by `generateCredential` on E39/E42 for Endpoints).** |
+| D-Q-10 | ~~Should `generateWebhookSecret` also be offered when *editing* a Connection to add inbound later?~~ | **Withdrawn (2026-12-10 r2–r5: Connections are egress only; replaced by `generateCredential` on E39/E42 for Endpoints — itself withdrawn 2026-12-10 r6: no inline Credential creation, `00` §18.7, FR-047).** |
 | D-Q-11 | Admission webhook certificates: cert-manager dependency vs self-signed CA generated by chart. | *Revised:* the webhook is optional (`storage.configmap.validatingWebhook.enabled`, default false, D-Q-28); when enabled, self-signed by default, cert-manager optional. |
 | D-Q-12 | Browser-side tracing. | Off in MVP; API creates root spans. |
 | D-Q-13 | Sampling in MVP (ratio vs tail sampling). | Ratio 0.2 + always sample errors via collector tail sampling when moving beyond single collector. |
@@ -4352,7 +4467,7 @@ flowchart LR
 | D-Q-15 | AWS API Gateway timeouts vs streaming/long sync agent calls through the proxy (ASM-09); origin protection of EC2. | *Rescoped (2026-12-10; keys r2):* only the Endpoint host (`inbound.external.baseUrl`) is affected; route it via an ALB/NLB (or an API Gateway variant with longer timeout/streaming); origin-verify header for all paths. |
 | D-Q-16 | Audit stream separation in Loki: tenant header vs stream label. | Stream label `stream=audit` in one tenant (simplest); tenant split if retention differs. |
 | D-Q-17 | Which harness for MVP? | **Resolved (2026-12-10 r2, `00` §14.5, §15.5):** one kagent Harness `adc-kagent` for all Workers with this project's image (`runtime.kagent.harness`); no per-Worker profile or admin override. |
-| D-Q-18 | Model inference through agentgateway (AI backend) instead of kagent's direct injection. | **Withdrawn (2026-12-10 r2–r5: reversed in r3 — inference goes direct via kagent ModelConfig; Model effort offers only `default`, so no route is needed, `06` §3.2, GAP-01).** |
+| D-Q-18 | Model inference through agentgateway (AI backend) instead of kagent's direct injection. | **Withdrawn (2026-12-10 r2–r5: reversed in r3 — inference goes direct via kagent ModelConfig, `06` §3.2, GAP-01; r6: also withdrawn as a future option, `00` §18.2 — effort choices come from `models.available[]` and map to the ModelConfig).** |
 | D-Q-19 | Inbound Auth Proxy: build a small Go service or adopt an off-the-shelf proxy? | **Resolved (2026-12-10 r2, `00` §14.1):** built (`cmd/adc-inbound-proxy`, sub-chart `adc-inbound-proxy`). Open hardening: a dedicated namespace for Endpoint Credential Secrets so the proxy's Secret RBAC covers nothing else (§7.5). |
 | D-Q-20 | ~~Identity of internal callers (Q-31).~~ | **Withdrawn (2026-12-10 r2–r5: internal callers authenticate by Endpoint type like external ones; identity `endpoint:<e>`).** |
 | D-Q-21 | ~~External direct agent calls (Q-31): which authentication?~~ | **Withdrawn (2026-12-10 r2–r5: authentication by Endpoint type — `open`, `webhook`, `bearer-token` — on both sides, `00` §14.1).** |
@@ -4360,19 +4475,23 @@ flowchart LR
 | D-Q-23 | Reveal of Credential values: lifecycle of the temporary ExternalSecret/Secret `adc-reveal-<cred>`. | Created in `adc-secrets` on demand, deleted after read or on timeout (`secrets.reveal`); a periodic sweeper in adc-controller deletes leftovers older than 2× timeout. Mechanics to revisit (Q-29, GAP-29). |
 | D-Q-24 | Writing values of an *existing* entry: may a create overwrite properties already present? | No by default: create commits the reference only; property writes require `overwriteExisting: true` and an explicit confirmation by an editor of the Credential (`02` UI-20); a value without the flag → 409 `existingEntryOverwriteRequired` (§4.3.5); never delete the entry (V-23). |
 | D-Q-25 | ~~May internal and external agent base URLs have different paths?~~ | **Withdrawn (2026-12-10 r2–r5: the routing table carries `basePath` per side (`06` §6.5), so the base paths may differ).** |
-| D-Q-26 | Routing table format and reload in the proxy. | **Resolved (2026-12-10 r2):** ConfigMap `adc-inbound-routes`, key `routes.yaml`, format of `06` §6.5 (version, hash, sides, endpoints, routes); atomic swap on parse success, last good table kept on error; Endpoint `ProxyConfigLoaded` compares hashes. |
+| D-Q-26 | Routing table format and reload in the proxy. | **Resolved (2026-12-10 r2; revised r6):** ConfigMap `adc-inbound-routes`, key `routes.yaml`, format of `06` §6.5 (version, hash, sides with serving instance, `maxBodyBytes`, endpoints without modes, routes); shared by all proxy instances; atomic swap after a bounded Secret wait (A-06 accepted r6), last good table kept on error; Endpoint `ProxyConfigLoaded` compares hashes per instance. |
 | D-Q-27 | Gateway names: public edge `adc-edge` vs `06`'s `adc-ingress` behind the proxy. | `adc-edge` = public edge, `adc-ingress` = Gateway behind the proxy (Issue I-14). |
 | D-Q-28 | Optional validating webhook for ConfigMap storage enabled by default? | No (default false): VAP covers writer identity and envelope; JSON Schema is enforced by the console and the controller (`InvalidSpec`), see R-13. |
-| D-Q-29 | *(New r3.)* Order of the 401 and 404 checks for a failed authentication on a known Endpoint naming a non-subscribed Runtime Agent: `06` §6.4 authenticates first (401); `08` `ORDER_404_401` proposes 404. | **Resolved by design (proposed; final pass):** keep the `06` order (401): authentication needs only the Endpoint, so an unauthenticated caller learns nothing about subscriptions (T-24); a caller *with* valid credentials may learn subscriptions (acceptable). `08` `ORDER_404_401` set to `401`; `07` I-46, `08` I-23 closed; confirmation in `09` group A. Issue I-24. |
-| D-Q-30 | *(New r3.)* Webhook Endpoints: retrieval of the result of an async task (`GetTask`) and non-POST requests. | Not offered in MVP: task operations → 400 `modeNotAllowedForEndpointType`; non-POST (incl. agent card) → 405 (proposed). Revisit with `05` DM-Q-18 / `06` I-06-19 (Issue I-28). |
-| D-Q-31 | *(New r3.)* GAP-34: kagent serves only `POST /agents/{ns}/{name}` (plus card), so extra path segments after `/<e>/<a>` reach kagent verbatim and get its 404. | Pass-through as specified (FR-187); document in the Endpoint URL help (UI-22) that only the base Endpoint URL and the agent card are served by the MVP runtime; no proxy-side rejection (Issue I-25). |
-| D-Q-32 | *(New r3.)* GAP-35: async webhook acceptance when kagent does not return a task id promptly. | Wait up to `inbound.proxy.webhook.acceptTimeout` (5 s) for the task id; then answer 202 with a proxy-generated delivery id and keep the upstream call running; verify V-25. |
-| D-Q-33 | *(New r3.)* GAP-36: all callers of one Endpoint share the principal `endpoint:<e>` (task/session visibility). | Accept for MVP (one Credential per Endpoint ≈ one caller for `bearer-token`); document for `open` Endpoints; verify V-29; per-caller sub-identities later. |
-| D-Q-34 | *(New r2.)* DNS per side hostname. | external-dns with the Gateway API HTTPRoute source publishes the hostnames of `adc-ep-*` routes (`inbound.<side>.dns`); otherwise `NotManaged` and the platform creates one record per side (`06` GAP-33, V-26). |
-| D-Q-35 | *(New r2.)* Internal side default: internal Gateway + DNS vs base URL directly at the proxy Service. | Internal Gateway + DNS when the platform has one; else the proxy Service URL (DNSReady `NotManaged`) (`06` I-06-22). Dev default: proxy Service. |
-| D-Q-36 | *(New r2.)* Rotation of a `bearer-token` Endpoint without caller downtime. | Overlap via `previous` (proxy accepts both during the window); alternative: subscribe the Workers to a second Endpoint (`05` DM-Q-6, `02` Q-13). |
-| D-Q-37 | *(New r2.)* Abuse protection for `open` Endpoints (T-22). | UI warning for `open` + External (Q-36 f); optional per-source limit `inbound.proxy.openEndpointRateLimitPerMinute` (default off); edge rate limits; per-agent concurrency limits. Product owner decision whether `open` + External needs a second confirmation. |
-| D-Q-38 | *(New r2.)* Dedupe windows and auth-failure buckets are per proxy replica (no shared store). | Accept for MVP (2 replicas → a duplicate can be dispatched twice if deliveries hit different replicas); sticky routing by delivery id at the edge or a shared store later. |
+| D-Q-29 | *(New r3.)* Order of the 401 and 404 checks for a failed authentication on a known Endpoint naming a non-subscribed Runtime Agent. | **Resolved — accepted 2026-12-10 r6 (A-10 (b), `00` §18.10):** authentication (401) before the subscription check (404) (`02` FR-179); T-24. Issue I-24. |
+| D-Q-30 | *(New r3.)* Webhook Endpoints: retrieval of the result of an async task (`GetTask`) and non-POST requests. | **Resolved (2026-12-10 r6, `00` §18.4; A-03 accepted):** webhooks are input only — no result retrieval; A2A JSON-RPC bodies (incl. task operations) → `400 modeNotAllowedForEndpointType`, now produced by the generated agentgateway policy (§4.2.16). Non-POST status (`02` FR-179 `405` vs `06` §6.3 `404`): Issue I-32. |
+| D-Q-31 | *(New r3.)* GAP-34: extra path segments after `/<e>/<a>` reach kagent verbatim and get its 404. | **Withdrawn (2026-12-10 r6, `00` §18.3; A-01 as changed):** the proxy forwards the remainder and the query to agentgateway only; agentgateway rewrites to `POST /agents/<ns>/<a>` and drops them (`06` §6.3, GAP-34 resolved, V-24, V-30). No remainder or query is defined in the MVP. |
+| D-Q-32 | *(New r3.)* GAP-35: async webhook acceptance when kagent does not return a task id promptly. | **Superseded (2026-12-10 r6) by D-Q-39:** A-02 is accepted, but its accept timeout with a proxy-generated delivery id is not expressible in agentgateway, where the conversion now runs (`06` GAP-38). `open`/`bearer-token`: kagent's behaviour is passed through (A-02 accepted). Verify V-25. |
+| D-Q-33 | *(New r3.)* GAP-36: all callers of one Endpoint share the principal `endpoint:<e>` (task/session visibility). | **Resolved — accepted (2026-12-10 r6, `00` §18.5; A-04; FR-192):** shared identity is fine; to differentiate callers create several Endpoints; GAP-36 and V-29 closed. |
+| D-Q-34 | *(New r2.)* DNS per side hostname. | **Accepted (2026-12-10 r6, A-12):** external-dns with the Gateway API HTTPRoute source publishes the hostnames of `adc-ep-*` routes (`inbound.<side>.dns`); otherwise `NotManaged` and the platform creates one record per side. Mechanics still to verify (`06` GAP-33, V-26). |
+| D-Q-35 | *(New r2.)* Internal side default: internal Gateway + DNS vs base URL directly at the proxy Service. | **Accepted (2026-12-10 r6, A-13):** internal Gateway + DNS when the platform has one; else the serving proxy instance's Service URL (DNSReady `NotManaged`, `IngressReady=Unknown, ExternallyManaged`). Dev default: proxy Service. |
+| D-Q-36 | *(New r2.)* Rotation of a `bearer-token` Endpoint without caller downtime. | **Accepted (2026-12-10 r6, A-15):** overlap via `previous` (proxy accepts both during the window) for webhook secrets and bearer tokens; alternative (second Endpoint) remains possible. |
+| D-Q-37 | *(New r2.)* Abuse protection for `open` Endpoints (T-22). | **Accepted (2026-12-10 r6, A-11 (f)):** UI warning for `open` + External (no second confirmation); optional per-source limit `inbound.proxy.openEndpointRateLimitPerMinute` (default off); edge rate limits; per-agent concurrency limits. |
+| D-Q-38 | *(New r2.)* Auth-failure buckets (and, formerly, dedupe windows) are per proxy replica (no shared store). | Accept for MVP (proposed; `09` A-35). *Revised r6:* the dedupe part applies only to the fallback of D-Q-39; failure buckets per replica remain. |
+| D-Q-39 | *(New r6.)* Webhook conversion location and the A-02 / A-21 guarantees (`00` §18.3 "auth only" vs accepted A-02 accept timeout and A-21 duplicate delivery → original task id; `02` Q-43; `06` GAP-38, I-06-26). | **Proposal:** conversion, mode enforcement and the `202` in agentgateway (§4.2.16) as `06` §6.4; the MVP has **no** delivery-id dedupe and **no** accept timeout (a redelivery creates a new task; the `202` relies on kagent returning the accepted task, V-25). **Fallback** (chosen only if V-32 fails or the product owner requires dedupe / the accept timeout in the MVP): the r5 proxy-side classification, conversion, dedupe (`inbound.proxy.webhook.dedupeWindow`) and accept timeout (`inbound.proxy.webhook.acceptTimeout`) — extends the proxy beyond "auth only" and needs product-owner agreement. Issue I-34. |
+| D-Q-40 | *(New r6.)* Model list changes in a Helm upgrade (`02` Q-42, `05` DM-Q-22). | Model `Valid=False, ModelNotAvailable` / `EffortNotAvailable`, ModelConfig kept last-known-good until an admin edits the Model; the Model form resets an effort no longer offered to `default` (proposed). Alternative: block the Helm upgrade while Models use a removed entry (start-up check). |
+| D-Q-41 | *(New r6.)* Delivery of `models.available[]` and `defaults.<kind>` to the console and controller. | Chart renders both into the console configuration ConfigMap (`adc-config`, mounted in `adc-console` and `adc-controller`); read at start-up only (a Helm upgrade restarts the pods via a checksum annotation); no live reload (proposed). |
+| D-Q-42 | *(New r6.)* Agent card through Endpoints (`02` FR-189 vs `06` §6.6, I-06-23). | Not routed in the MVP (agentgateway rules are `POST`-only and drop extra path); C18 produces no card URLs (`AgentCardRouted=false`). Later: an agentgateway `GET` rule `/<e>/<a>/.well-known/agent-card.json` → kagent card path on `open`/`bearer-token` rules (V-19). Issue I-33. |
 
 ### 10.2 Risks
 
@@ -4391,23 +4510,27 @@ flowchart LR
 | R-11 | ~~06 GAP-01 / V-18: reasoning injection on the LLM route.~~ | — | — | **Withdrawn (2026-12-10 r2–r5: Model effort offers only `default`; no LLM route, no reasoning flag; further values depend on an upstream kagent change, `06` GAP-01).** |
 | R-12 | 06 GAP-27: stock harness images contain no `curl`. *Re-scoped r3:* resolved by this project's own harness image (`runtime.kagent.harness.image`, `06` V-28); the remaining risk is R-23. | — | — | **Resolved (2026-12-10 r3).** |
 | R-13 | 06 GAP-32: no server-side schema validation / status subresource with ConfigMap storage; a malformed object can reach `adc-objects` via a direct git commit. | Invalid objects reach the controller. | Medium | VAP (writer identity, envelope), console validation before commit, controller `InvalidSpec` condition and no runtime apply; optional webhook (D-Q-28). |
-| R-14 | The Inbound Auth Proxy is on the path of every call to every Endpoint. | Proxy outage = no calls on any Endpoint. | Medium | 2 replicas, PodDisruptionBudget, stateless (routing table from ConfigMap, last-good on parse error), readiness on table load. |
+| R-14 | The Inbound Auth Proxy is on the path of every call to every Endpoint, internal and external (`00` §18.3). | Proxy outage = no calls on any Endpoint (MVP: one instance for both sides). | Medium | 2 replicas per instance, PodDisruptionBudget, stateless (routing table from ConfigMap, last-good on parse error), readiness on table load; optional separate internal / external instances limit an outage to one side (`inbound.proxy.instances[]`, *r6*). |
 | R-15 | 06 GAP-29 / V-23: reveal creates a plaintext Kubernetes Secret copy; PushSecret partial-update semantics for existing entries unverified. | Exposure window; overwrite/deletion of shared provider entries. | Medium | Reveal copy in `adc-secrets` only, deleted after read/sweep (D-Q-23); `deletionPolicy` that never deletes existing entries; `overwriteExisting` guard (D-Q-24); mechanics revisit (Q-29). |
 | R-16 | Writing properties of an existing entry used by other systems (V-23). | Breaks other consumers of the entry. | Medium | Owner/admin confirmation, audit, D-Q-24; `secrets.existingEntries.allowWrite` can disable writes. |
 | R-17 | Changes to the Helm-managed default AgentTemplate change every Worker on the next reconcile. | Unexpected behaviour change across Workers. | Low | Template content hash in the generated AgentTemplate annotation; controller re-derives all Workers and surfaces `RuntimeTemplateChanged` events; change via Helm release only (reviewed). |
-| R-18 | *(New r3.)* 06 GAP-34: kagent serves only `POST /agents/{ns}/{name}`; callers that append task paths (`02` UC-22) get kagent's 404. | Callers expect REST-style task URLs that do not exist. | High | D-Q-31: document in UI-22; A2A task operations via JSON-RPC methods on the base Endpoint URL; Issue I-25. |
-| R-19 | *(New r3.)* 06 GAP-35 / V-25: kagent does not honour `returnImmediately` / the request form as assumed. | Webhook acceptance slow (sender timeouts, retries) or modes indistinguishable. | Medium | D-Q-32 accept-timeout fallback; webhook dedupe absorbs sender retries; V-25 early spike. |
-| R-20 | *(New r3.)* 06 GAP-36 / V-29: one principal per Endpoint lets callers of the same Endpoint see each other's tasks/sessions. | Information disclosure between callers. | Medium | D-Q-33; one Credential per Endpoint; `bearer-token` per caller group; webhook Endpoints refuse task operations (T-23). |
-| R-21 | *(New r2.)* `open` Endpoints on the external side invite abuse (cost, misuse of Connections) (T-22). | Inference cost, data exposure through the agent. | Medium | D-Q-37; admin-only Endpoint creation; UI warning; rate and concurrency limits; per-Endpoint telemetry and `ADCInboundAuthFailures` / request-rate dashboards. |
+| R-18 | ~~*(New r3.)* 06 GAP-34: kagent serves only `POST /agents/{ns}/{name}`; callers that append task paths get kagent's 404.~~ | — | — | **Withdrawn (2026-12-10 r6, `00` §18.3):** extra path and query go to agentgateway only and never reach kagent; task operations are A2A 1.0 JSON-RPC methods on the bare URL (GAP-34 resolved, D-Q-31 withdrawn). |
+| R-19 | *(New r3; revised r6.)* 06 GAP-35 / V-25: kagent does not honour `returnImmediately` / the request form as assumed. | Webhook acceptance slow (sender timeouts, retries → duplicate tasks without dedupe) or modes indistinguishable. | Medium | V-25 early spike; D-Q-39 fallback (proxy-side accept timeout and dedupe) if needed. |
+| R-20 | ~~*(New r3.)* 06 GAP-36 / V-29: one principal per Endpoint lets callers of the same Endpoint see each other's tasks/sessions.~~ | — | — | **Accepted (2026-12-10 r6, `00` §18.5; A-04):** not a risk to mitigate further in the MVP; callers that must be separated use separate Endpoints (FR-192, T-23). |
+| R-21 | *(New r2; revised r6.)* `open` Endpoints on the external side invite abuse (cost, misuse of Connections) (T-22); an installer may also lower `defaults.endpoint.permissions.adminEdit` so users can create them (`00` §18.6). | Inference cost, data exposure through the agent. | Medium | D-Q-37; shipped default keeps Endpoint creation admin-only; UI warning; rate and concurrency limits; per-Endpoint telemetry and `ADCInboundAuthFailures` / request-rate dashboards. |
 | R-22 | *(New r2.)* 06 GAP-33 / V-26 / V-27: side ingress and DNS mechanics (external-dns sources, API Gateway custom domains, tunnel hostnames, SSE buffering) are not covered by the research. | Endpoints `IngressReady`/`DNSReady` never true, or streaming broken at the edge. | Medium | One DNS record per side hostname (not per Endpoint), `NotManaged` mode, early spike; Endpoint conditions make failures visible (§6.4). |
 | R-23 | *(New r3.)* Own harness image must be rebuilt for every kagent release (06 V-28). | Agent pods fail or lack tools after a kagent upgrade. | Medium | CI builds the image per kagent version from the digest-pinned base; controller checks the Harness image at start-up; upgrade runbook pins kagent and image together. |
+| R-24 | *(New r6.)* 06 GAP-38 / V-32: the generated agentgateway webhook policy (conditional `directResponse` before the CEL body transformation, response transformation for the `a2a` backend, task-id JSON path) does not behave as designed. | Webhook deliveries refused, forwarded unconverted (kagent JSON-RPC error) or answered without `taskId`. | Medium | V-32 spike before go-live; T-28; fallback D-Q-39 (proxy-side conversion). |
+| R-25 | *(New r6.)* Helm `models.available[].efforts[]` lists a value a given OpenAI model rejects (model-specific support, `06` V-31), or a model/effort in use is removed by an upgrade. | Inference errors at runtime; Models `Valid=False`. | Low | Smoke test per listed model (V-31); start-up check against `EffortValues`; D-Q-40 status reporting. |
+| R-26 | *(New r6.)* 06 V-30: the `:path` transformation does not drop the query (or ordering with `URLRewrite` differs) on the `a2a` backend. | Query strings reach kagent (ignored by kagent, but contradicts `00` §18.3). | Low | V-30 e2e test; documented deviation as `06` V-30 fallback. |
 
 ---
 
 ## 11. Issues found in input documents
 
-Precedence applied: `00-inputs.md` > `02-spec.md` > `05-data-model.md` > `06-runtime-mapping.md` >
-`03-architecture-decisions.md`.
+Precedence applied: `00-inputs.md` (§18 > §17 > … > §13 > §1–§12) > `02-spec.md` >
+`05-data-model.md` > `06-runtime-mapping.md` > `03-architecture-decisions.md`; `research/` beats
+all on runtime behaviour.
 
 | ID | Issue | Documents | Resolution in this design | Status |
 |---|---|---|---|---|
@@ -4435,10 +4558,16 @@ Precedence applied: `00-inputs.md` > `02-spec.md` > `05-data-model.md` > `06-run
 | I-22 | ~~`02` UI-19 vs `05` reasoning condition.~~ | 02 UI-19 vs 05 §3.2 | **Withdrawn (2026-12-10 r2–r5: no reasoning flag and no reasoning-disabled condition; effort offers only `default`).** | WITHDRAWN |
 | I-23 | *(New r2–r5.)* `05` DM-INV-37 names the Helm key `endpoints.external.baseUrl`; `06` and this document use `inbound.external.baseUrl` (`endpoints.external.url` stays the console URL). | 05 DM-INV-37 vs 06 §6.1, 04 §9.1 | `inbound.external.baseUrl` adopted (04 owns Helm keys). | RESOLVED (final pass) — `05` DM-INV-37, §3.8, §5 use `inbound.<side>.baseUrl` (`07` I-54). |
 | I-24 | *(New r2–r5.)* `08` I-23 / `ORDER_404_401` proposes 404 for a failed authentication on a known Endpoint naming a non-subscribed Runtime Agent; `06` §6.4 authenticates before the subscription check (401). | 08 §2.4 vs 06 §6.4 | Keep 401 (D-Q-29, T-24): subscriptions are not disclosed to unauthenticated callers either way. | RESOLVED by design (proposed; final pass) — `08` `ORDER_404_401` = `401`. |
-| I-25 | *(New r2–r5.)* `02` UC-22 / FR-180 describe task retrieval by appending a task path to the Endpoint URL; kagent serves no such path (06 GAP-34, I-06-18). | 02 UC-22, FR-180 vs 06 GAP-34 | Verbatim pass-through kept; task operations via A2A JSON-RPC methods on the base URL; documented in UI-22 (D-Q-31, R-18). | OPEN — needs a `02` edit; recorded for the product owner in `09` group A. |
-| I-26 | *(New r2–r5.)* `02` Q-41 uses the A2A v0.3 method names (`message/send`, `message/stream`); kagent and `06` §6.4 use A2A v1 (`SendMessage`, `SendStreamingMessage`, `returnImmediately`). | 02 Q-41 vs 06 §6.4 | The ModeClassifier (§4.2.14) recognises both forms; the names of `06` are used here (and in `07`, `08`). | OPEN — needs a `02` edit; recorded for the product owner in `09` group A. |
+| I-25 | *(New r2–r5.)* `02` UC-22 / FR-180 describe task retrieval by appending a task path to the Endpoint URL; kagent serves no such path (06 GAP-34, I-06-18). | 02 UC-22, FR-180 vs 06 GAP-34 | *Resolved r6 (`00` §18.3):* extra path and query go to agentgateway only; task operations are A2A 1.0 JSON-RPC methods (`GetTask`, `CancelTask`) on the bare URL; `02` FR-187 / FR-189 now say so. | RESOLVED (2026-12-10 r6) |
+| I-26 | *(New r2–r5.)* `02` Q-41 used A2A v0.3 method names; kagent and `06` §6.4 use A2A 1.0. | 02 Q-41 vs 06 §6.4 | *Resolved r6 (`00` §18.9; `02` FR-189, `06` I-06-28):* A2A 1.0 names only (`SendMessage`, `SendStreamingMessage`, `GetTask`, `CancelTask`, `configuration.returnImmediately`, push-notification-config methods, `A2A-Version: 1.0`); this document no longer recognises the older names (the proxy parses no bodies at all). | RESOLVED (2026-12-10 r6) |
 | I-27 | *(New r2–r5.)* `06` I-06-20 proposed new Helm keys and listed the keys they replace. | 06 I-06-20 | Adopted in §9.1 (`inbound.*`, `runtime.kagent.harness`, `runtime.kagent.defaultTemplate`); 04 adds `inbound.<side>.ingress.create`, `inbound.proxy.{identityJwt, webhook, streaming, …}`, `inbound.ingressGateway`, `inbound.kagentBackend`; replaced keys listed as withdrawn. | RESOLVED — `06` I-06-20 closed. |
-| I-28 | *(New r2–r5.)* `02` FR-180 implies result retrieval for async calls on every Endpoint; `05` DM-Q-18 / `06` I-06-19 leave it open for webhook Endpoints. | 02 FR-180 vs 05 DM-Q-18, 06 I-06-19 | Not offered on webhook Endpoints in MVP (400 / 405, D-Q-30); available on `open` and `bearer-token` Endpoints via `GetTask`. | OPEN — product owner (`09` group A). |
+| I-28 | *(New r2–r5.)* `02` FR-180 implied result retrieval for async calls on every Endpoint; `05` DM-Q-18 / `06` I-06-19 left it open for webhook Endpoints. | 02 FR-180 vs 05 DM-Q-18, 06 I-06-19 | *Resolved r6 (`00` §18.4; A-03 accepted):* webhooks are input only — no result retrieval (D-Q-30); `open` and `bearer-token` Endpoints via `GetTask`. | RESOLVED (2026-12-10 r6) |
+| I-29 | *(New r6.)* `02` FR-088 step 1 still lets the proxy check "that the Endpoint type serves the requested mode (FR-186)", FR-179 lists mode/method (`400`/`405`) as check (5), and `02` Q-43 proposes keeping mode enforcement in the proxy; `00` §18.3 says the proxy does authentication only and `06` §6.4 moves mode enforcement and conversion to agentgateway. | 02 FR-088, FR-179, Q-43 vs 00 §18.3, 06 §6.4 | `00` §18.3 wins: mode enforcement and conversion are generated agentgateway policies (§3.17, §4.2.16); the caller-visible result (`400 modeNotAllowedForEndpointType`, order after authentication and subscription check) is unchanged. | OPEN — `02` FR-088 / FR-179 / Q-43 wording to be aligned by its owner (`09` A-10). |
+| I-30 | *(New r6.)* New Helm keys proposed by `05` (I-29, I-30: `defaults.<kind>.*`, `models.available[]`) and `06` (I-06-24: `inbound.proxy.instances[]`, `inbound.proxy.webhook.*` fallback-only). | 05 §2.2.1, §3.2.1; 06 §6.1, I-06-24 | Adopted in §9.1 with the shipped values and schema rules; replaced keys listed as withdrawn (r6). | RESOLVED — `06` I-06-24 and `05` I-29 / I-30 can be closed. |
+| I-31 | *(New r6.)* `09` A-14 and `02` UC-19 (former) let an Endpoint generate its Credential; `00` §18.7 withdraws inline Credential creation. | 09 A-14, 08 AC-CRED-06 vs 00 §18.7, FR-047 | E39/E42 `generateCredential`, its DTO, the two-file commit and §5.14's generation path withdrawn; Credentials are created with E4 and selected. A-14 is moot. | RESOLVED here; `07`/`08`/`09` to follow. |
+| I-32 | *(New r6.)* Non-POST requests on `webhook` Endpoints: `02` FR-179 (A-03 accepted) requires `405`; `06` §6.3 generates `POST`-only rules, so agentgateway answers `404` (and `06` §6.7 moved the former proxy `405` to agentgateway). | 02 FR-179 vs 06 §6.3, §6.4 | Proposal for `06`: on `webhook` rules match any method and add a conditional `directResponse` `405` for `request.method != "POST"` in `<a>-ep-<e>-webhook`; until adopted, agentgateway answers `404`. The proxy stays method-agnostic (auth only). | OPEN — `06` owner. |
+| I-33 | *(New r6.)* Agent card: `02` FR-189 says it is served at the Endpoint URL + `/.well-known/agent-card.json`; `06` §6.6 / I-06-23 do not route it in the MVP. | 02 FR-189 vs 06 §6.6 | Follows `06` for the generated objects (not routed, C18 produces no card URL, P3 → 404; D-Q-42); product-owner confirmation needed. | OPEN — `02` / product owner (`09`). |
+| I-34 | *(New r6.)* Accepted A-02 (webhook accept timeout with a proxy delivery id) and A-21 (duplicate delivery → `202` with the original task id), cited in `02` FR-180 / Q-12, cannot be met with the conversion in agentgateway (`06` GAP-38), which `00` §18.3 ("proxy: auth only") requires. | 02 FR-180, 09 A-02/A-21 vs 00 §18.3, 06 GAP-38 | MVP without dedupe and accept timeout; fallback D-Q-39 keeps the r5 proxy behaviour available. | OPEN — product owner (`09`). |
 
 ---
 
@@ -4456,7 +4585,7 @@ renames of this revision (CRD → console-object ConfigMap, SecretWriter → Cre
 | 07 I-8 | Async queue per FR-086. | WITHDRAWN (2026-12-10) |
 | 07 I-9 | Canonical YAML per `05` §8.1. | RESOLVED |
 | 07 I-10 | ~~Template IDs and Helm keys for Connection templates.~~ | WITHDRAWN (2026-12-10 r2–r5: Connection templates withdrawn, C12) |
-| 07 I-11 | Webhook message built by the Inbound Auth Proxy (P1) from the webhook Endpoint's `webhook.payload` (*revised r2:* no longer on the Connection). | RESOLVED (revised r2) |
+| 07 I-11 | Webhook message built by the Inbound Auth Proxy (P1) from the webhook Endpoint's `webhook.payload` (*revised r2:* no longer on the Connection; *revised r6:* built by the agentgateway webhook policy generated by C7, §4.2.16). | RESOLVED (revised r6) |
 | 07 I-13 | Admission enforces envelope/writer rules (VAP, `05` §2.5); optional webhook. | RESOLVED (revised) |
 | 07 I-14 | `flags` mirror of `spec.permissions`; conflicting write → 422. | RESOLVED |
 | 07 I-15 | Reasoning status conditions. *Revised r3:* effort offers only `default`; the reasoning-flag condition is withdrawn. | RESOLVED (revised r3) |
@@ -4464,14 +4593,14 @@ renames of this revision (CRD → console-object ConfigMap, SecretWriter → Cre
 | 07 I-17, I-18, I-19 | Typed errors `*CSRFError`, `*AuditWriteError`, `*UnauthenticatedError{loginFailed}`; `CredentialStore.Put` replay semantics. | RESOLVED |
 | 07 I-20 | Commit secret scan also checks hex and URL-encoded forms. | RESOLVED |
 | 07 I-21 | Webhook path. *Revised r2:* `<base-url>/<endpoint>/<worker>-<model>` per side, served by the proxy (P1). | RESOLVED (revised r2) |
-| 07 I-22 | Duplicate delivery → 202 with the original `taskId` (proxy dedupe per Endpoint); rate limit counts failures only. | RESOLVED (revised r2) |
+| 07 I-22 | Duplicate delivery → 202 with the original `taskId` (proxy dedupe per Endpoint); rate limit counts failures only. *Revised r6:* dedupe withdrawn from the MVP (agentgateway cannot express it, GAP-38; fallback D-Q-39, I-34); failure-only rate limit unchanged. | REVISED (2026-12-10 r6) |
 | 07 I-23 | Helm schema adopts `06` values (§9.1). | RESOLVED |
 | 07 I-26 | GAP IDs canonical in `06`; §12 maps former IDs. | RESOLVED |
 | 07 I-29 | `Deleting`/`Unknown` states (FR-134 / Q-16, `05` §2.4). | RESOLVED |
 | 08 I-6 | Sync timeout → `Error/SyncTimeout` (§6.1). | RESOLVED (proposed) |
 | 07 I-32 | `02` UI-20 added (overwrite confirmation for existing entries); D-Q-24 cites it. | RESOLVED |
 | 07 I-33 | E4 `existing` + value without `overwriteExisting` → 409 `existingEntryOverwriteRequired` (`*OverwriteRequiredError`, §4.1, §4.3.3, §4.3.5); nothing committed or written. | RESOLVED |
-| 07 I-34 | Proxy error model for P1–P5 (§4.3.5). *Revised r2–r5:* processing order 404 → 413 → 401 → 404 → 400/405, 400 `modeNotAllowedForEndpointType`; the former external-auth-not-configured 401 is withdrawn; 202 body `{taskId, traceId}`. | RESOLVED (revised r2) |
+| 07 I-34 | Proxy error model for P1–P5 (§4.3.5). *Revised r2–r5:* processing order 404 → 413 → 401 → 404 → 400/405, 400 `modeNotAllowedForEndpointType`; the former external-auth-not-configured 401 is withdrawn; 202 body `{taskId, traceId}`. *Revised r6:* the proxy order is 404 → 413 → 401 → 404; `400` and `202 {taskId}` come from agentgateway; `405` see I-32. | REVISED (2026-12-10 r6) |
 | 07 I-35 | Status-write failure: runtime apply continues, status degraded (§4.2.5 `PutStatus`, §6.4 row "Status namespace"). | RESOLVED |
 | 07 I-36 | `GetStatus` absent → `(nil, nil)` (§4.2.5, `05` §10.1). | RESOLVED |
 | 07 I-37 | Reveal objects in `adc-secrets` (I-13). | RESOLVED |
@@ -4482,20 +4611,27 @@ renames of this revision (CRD → console-object ConfigMap, SecretWriter → Cre
 
 ## 12. Gaps and assumptions register
 
-Runtime gaps are numbered **only** in `06-runtime-mapping.md` §10 (canonical GAP-01…GAP-36) and
-its verification items §12 (V-1…V-29); spikes are `07` §6 (SP-xx). This document refers to them as
-"06 GAP-xx" / "06 V-xx". Gaps this design depends on (2026-12-10 r2–r5): GAP-01 (Model effort:
-only `default` in MVP, further values need an upstream kagent change), GAP-06 (HMAC and bearer
-tokens → proxy), GAP-07 (per-agent egress authz), GAP-10 (no invocation mode; concurrency as an
-agentgateway limit), GAP-11 (push callbacks — not a console concern), GAP-17 (inference egress,
+Runtime gaps are numbered **only** in `06-runtime-mapping.md` §10 (canonical GAP-01…GAP-38) and
+its verification items §12 (V-1…V-32); spikes are `07` §6 (SP-xx). This document refers to them as
+"06 GAP-xx" / "06 V-xx". Gaps this design depends on (2026-12-10 r2–r6): GAP-01 (Anthropic effort:
+only `default` until the upstream kagent change; *r6:* effort choices per model from
+`models.available[]`), GAP-06 (HMAC and bearer tokens → proxy, authentication only), GAP-07
+(per-agent egress authz), GAP-10 (no invocation mode; concurrency as an agentgateway limit),
+GAP-11 (push callbacks — not a console concern), GAP-15 (no status for AgentgatewayPolicy — the
+generated webhook / rewrite policies are verified by tests, not status), GAP-17 (inference egress,
 direct), GAP-18 (identity via proxy, `endpoint:<e>`), GAP-20 (rotation), GAP-26 (prompt
 propagation), GAP-28 (default template), GAP-29 (existing entries / reveal, R-15), GAP-30 (inbound
 A2A through ingress + proxy, V-19), GAP-31 (kro/Crossplane backends, later), GAP-32 (no
-server-side schema, R-13), GAP-33 (side ingress and DNS, R-22, V-26, V-27), GAP-34 (kagent serves
-only its fixed A2A paths, R-18, V-24), GAP-35 (mode from the request form, R-19, V-25), GAP-36 (one
-principal per Endpoint, R-20, V-29). Resolved: GAP-27 (own harness image, V-28). Withdrawn:
-GAP-02, GAP-05, GAP-08, GAP-16, GAP-22. Withdrawn verification items: V-8, V-16, V-17, V-18
-(LLM route withdrawn); V-14 resolved.
+server-side schema, R-13), GAP-33 (side ingress and DNS, R-22, V-26, V-27), GAP-35 (mode from the
+request form, R-19, V-25), **GAP-37** (*new r6:* effort only for providers with a kagent effort
+field — OpenAI `reasoningEffort`; `Capabilities.EffortValues`, R-25, V-31), **GAP-38** (*new r6:*
+webhook → A2A conversion in agentgateway, no dedupe / accept timeout; §4.2.16, D-Q-39, R-24,
+V-32). Verification items added r6: V-30 (`:path` transformation drops the query, R-26), V-31
+(OpenAI effort per listed model), V-32 (webhook policy end to end). Resolved / closed: GAP-27 (own
+harness image, V-28); **GAP-34 resolved r6** (extra path and query consumed by agentgateway, V-24
+re-scoped); **GAP-36 closed r6** (shared identity accepted, V-29 closed). Withdrawn: GAP-02,
+GAP-05, GAP-08, GAP-16, GAP-22. Withdrawn verification items: V-8, V-16, V-17, V-18 (LLM route
+withdrawn; r6: not re-openable); V-14 resolved.
 
 Former IDs of this document map as follows:
 
@@ -4519,7 +4655,7 @@ Assumptions about external systems not covered by the research:
 
 | ID | Statement | Needed for | Verification |
 |---|---|---|---|
-| ASM-01 | *Rescoped (2026-12-10; r3):* the Inbound Auth Proxy forwards A2A JSON-RPC/SSE and the path/query verbatim (no A2A client SDK needed; only webhook bodies are converted); agentgateway's `a2a` backend passes the identity header and rewrites the agent card with the side's host and the `/<e>/<a>` prefix. | C17 | 06 V-19, V-24, GAP-30. |
+| ASM-01 | *Rescoped (2026-12-10; r3; r6):* the Inbound Auth Proxy forwards every body (A2A JSON-RPC, SSE, webhook payloads) and the path/query verbatim without parsing (no A2A client SDK, no conversion in the proxy); agentgateway's `a2a` backend passes the identity header and the generated policies rewrite the path (and drop the query) and convert webhook bodies. | C17, §4.2.16 | 06 V-19, V-24, V-30, V-32, GAP-30, GAP-38. |
 | ASM-02 | ArgoCD `Application.status` exposes `sync.revision`, `sync.status`, `health.status`, `operationState.phase/message`, per-resource `resources[].status`. | Lifecycle states | ArgoCD docs. |
 | ASM-03 | ArgoCD honours annotation `argocd.argoproj.io/refresh` for on-demand refresh. | FR-133 | ArgoCD docs. |
 | ASM-04 | *Revised:* ESO `PushSecret` can update selected properties of an existing entry with a deletion policy that never deletes it, and can delete console-managed entries (`deletionPolicy: Delete`). | FR-045, `00` §13.8 | 06 V-23, GAP-29. |
