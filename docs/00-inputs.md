@@ -294,3 +294,49 @@ Example Models: `haiku-low` / `haiku-high` (Claude Haiku), `fable` (Claude Fable
    sync / sync-streaming through the A2A request form; a mode the Endpoint type does not
    serve returns `400` (`modeNotAllowedForEndpointType`). Assumes the kagent controller
    honours the A2A request form — to be verified.
+
+## 18. Decisions of 2026-12-10, round 6 (supersede anything above that conflicts)
+
+1. **Reasoning effort is a list, populated from the runtime's capabilities.** The Helm
+   values file lists the **available models** and, for each, the **available effort
+   choices**. When configuring a console Model, the effort dropdown shows the choices for
+   the selected model. Choices reflect what kagent ModelConfig supports per provider (e.g.
+   OpenAI `reasoningEffort`); a model with no effort support offers only `default`. Effort
+   is kept even though Claude does not support it today. (Supersedes §15.4's "only
+   `default`".)
+2. **Inference calls are not routed through agentgateway.** kagent / agent-substrate
+   already handle outgoing model calls; nothing is added on top of kagent ModelConfig.
+   (Withdraws the per-Model agentgateway LLM route, including as a "future option".)
+3. **Inbound request path.** Every call to a Worker, **internal and external**, goes:
+   caller → **Inbound Auth Proxy** (auth only; later replaced by an API gateway) →
+   **agentgateway** (processes the full URL path and query string and performs any further
+   actions) → **kagent controller** (agentgateway rewrites the request into a correct
+   kagent A2A POST; the Endpoint is not a kagent concept and is removed in the rewrite).
+   * The proxy passes the remainder of the path after the Runtime Agent id and the full
+     query string **verbatim to agentgateway**. agentgateway does **not** pass them to
+     kagent. For MVP there are no extra path elements or query strings, but the proxy must
+     support passing them (post-MVP use by agentgateway). (Clarifies §15.3.)
+   * The values file can configure **two proxies, internal and external** (internal uses
+     a different DNS zone). MVP deploys **one** proxy. More flexible Endpoint
+     configuration comes after MVP.
+4. **Webhooks are input-only and asynchronous.** No result retrieval through a webhook
+   Endpoint. Sync or streaming communication requires an Endpoint type that supports it.
+   A Worker may send responses by its own logic; that is Worker-specific and out of scope.
+5. **Open Endpoints sharing one identity is fine.** To differentiate callers, create
+   multiple Endpoints (same level of identification as the other Endpoint types).
+6. **Per-kind defaults in Helm values.** The values file specifies defaults for each
+   resource kind (incl. permission flags adminEdit / adminConnect / adminRelate), with
+   sensible defaults shipped in the chart so installers change only what they care about.
+   **adminEdit = true for Model, Connection, GitRepository, Credential, Endpoint is a
+   configurable default, not hard-coded.** "Only admin can create kinds whose default is
+   adminEdit" follows the configured default, so an installer can let users create e.g.
+   Endpoints or Credentials. **Endpoint is handled like any other adminEdit-default kind —
+   no special cases.** (Supersedes §3's fixed list.)
+7. **No inline Credential creation in MVP** (e.g., no "generate Credential" while
+   creating an Endpoint or Model). Credentials are created as Credentials.
+8. **Limits:** Prompt text max **64 KiB**; inbound payload max **1 MiB**.
+9. **A2A 1.0 everywhere.** No mixing of A2A versions or method names.
+10. **Proposed defaults in the open-questions register (A-01…A-13) are accepted** except
+    where changed above.
+11. **Glossary contains definitions only.** Requirements, design and decisions belong in
+    the spec / design docs, not in the glossary.
