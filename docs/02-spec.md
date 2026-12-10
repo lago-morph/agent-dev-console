@@ -1762,7 +1762,7 @@ Notes:
 | NFR-041 | Save → commit pushed | p95 ≤ 5 s |
 | NFR-042 | Commit → Synced (with ArgoCD refresh request) | p95 ≤ 60 s |
 | NFR-043 | Withdrawn (2026-12-10: the console does not stream invocations). Streaming overhead of the Inbound Auth Proxy path (built by this project, FR-185) is a proxy design target. | — |
-| NFR-044 | `webhook` Endpoint request → `202` response (Inbound Auth Proxy, call dispatched to the addressed Runtime Agent) | p95 ≤ 2 s |
+| NFR-044 | `webhook` Endpoint request → `202` response (through the Inbound Auth Proxy and agentgateway, call dispatched to the addressed Runtime Agent; *r6:* without the accept timeout this depends on kagent returning the accepted task promptly, `06` V-25 — Q-45) | p95 ≤ 2 s |
 | NFR-045 | Rendered-prompt preview update | ≤ 300 ms after keystroke |
 
 ### 7.6 Auditability
@@ -1864,7 +1864,9 @@ decided in round 2 (`00-inputs.md` §14) **RESOLVED 2026-12-10 r2**, those decid
 **RESOLVED 2026-12-10 r4**, in round 5 (`00-inputs.md` §17) **RESOLVED 2026-12-10 r5** and in
 round 6 (`00-inputs.md` §18) **RESOLVED 2026-12-10 r6**. Proposed defaults accepted in round 6
 (inputs §18.10, `09-open-questions.md` group A) are marked **ACCEPTED 2026-12-10 r6 (A-nn)**; all
-entries are kept for traceability.
+entries are kept for traceability. Inputs §18.10 names **A-01…A-13** only; marks citing A-15…A-32
+record the proposed default that this document implements and are pending product-owner
+confirmation (`09` A-47).
 
 | ID | Topic | Proposal / question |
 |---|---|---|

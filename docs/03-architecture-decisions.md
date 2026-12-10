@@ -16,7 +16,7 @@ changed. Their status remains **Proposed**. ADRs marked **Rewritten (2026-12-10)
 replaced to apply the product-owner decisions in `00-inputs.md` §13. Notes marked
 **Revised 2026-12-10 r2–r5** apply the later rounds `00` §14–§17 (Endpoint kind, no Connector
 catalog, thin GitRepository, single harness with this project's own image, effort `default`
-only, no fan-out, per-request invocation mode), which supersede anything above that conflicts.
+only (superseded r6), no fan-out, per-request invocation mode), which supersede anything above that conflicts.
 Notes marked **Revised 2026-12-10 r6** apply `00` §18 (effort choices per model from Helm;
 agentgateway LLM route withdrawn entirely; inbound path proxy (auth only) → agentgateway
 (rewrite) → kagent; webhooks input-only; shared Endpoint identity accepted; per-kind defaults
@@ -306,7 +306,7 @@ no invocation history.
   `SubscribeToTask`, `GetExtendedAgentCard`, `Create/Get/List/DeleteTaskPushNotificationConfig(s)`,
   `configuration.returnImmediately`, `configuration.taskPushNotificationConfig`, header
   `A2A-Version: 1.0` (`/tmp/kagent/docs/architecture/a2a-transports.md:33-38, 58-64`,
-  `/tmp/kagent/docs/architecture/a2a-push-notifications.md:8-33` @ 573be104). No v0.3 names.
+  `/tmp/kagent/docs/architecture/a2a-push-notifications.md:8-33` @ 573be104). No pre-1.0 names.
 * **Invocation mode is chosen per request by the caller** through the A2A 1.0 request form
   (`00` §16.3, §17): `SendMessage` → **sync**; `SendMessage` with
   `configuration.returnImmediately: true` → **async** (task id now; result via `GetTask` on

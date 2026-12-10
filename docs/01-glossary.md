@@ -18,7 +18,7 @@ third-party products and are described only as far as the console needs them.
 | **adminConnect** | Permission flag that reserves attaching the resource to another object (e.g., a Model to a Worker) to admins. See `02-spec.md` FR-015. |
 | **adminEdit** | Permission flag that reserves editing and deleting the resource to admins; on a Credential it also hides the value from users. See `02-spec.md` FR-014, FR-016. |
 | **adminRelate** | Permission flag of a containing object that reserves changes to its contained lists to admins. See `02-spec.md` FR-017. |
-| **agentgateway** *(external)* | An open-source gateway for agent traffic, provided by the platform. The console uses it for egress control and, behind the Inbound Auth Proxy, to process inbound calls (path, query, mode, webhook conversion) and rewrite them into runtime A2A requests. |
+| **agentgateway** *(external)* | An open-source gateway for agent traffic, provided by the platform; it carries Runtime Agents' egress and the inbound calls passed on by the Inbound Auth Proxy. See `06-runtime-mapping.md` §2, §6. |
 | **Alertmanager** *(external)* | The Prometheus alert-routing component. |
 | **ArgoCD** *(external)* | A GitOps continuous-delivery controller that syncs a git repository's manifests into a Kubernetes cluster. |
 | **ArgoCD sync** | ArgoCD applying the GitOps repo's current commit to the cluster, and the resulting sync state. |
@@ -44,12 +44,12 @@ third-party products and are described only as far as the console needs them.
 | **Harness** | The agent execution environment (container image and agent loop) in which a Runtime Agent runs. |
 | **Helm values file** | The configuration file of the console's Helm release, holding all non-secret installation settings. |
 | **IdP subject** | The stable identifier of an authenticated person issued by the identity provider. |
-| **Inbound Auth Proxy** | The component, built by this project, that authenticates calls arriving at Endpoints (authentication only) before they are passed on to agentgateway. |
+| **Inbound Auth Proxy** | The component that authenticates calls arriving at Endpoints before they are passed on to agentgateway. See `02-spec.md` FR-088, FR-185. |
 | **Ingress** | Inbound network traffic into the platform, and the configuration that admits it. |
 | **Inline text** | A literal text item in a Worker's Prompt chain, used instead of a Prompt reference. |
 | **Invocation** (incl. invocation mode) | One call to a Runtime Agent by a caller outside the console, and its result. The **invocation mode** is how the result is delivered: **sync** (one complete response), **async** (a task now, the result later) or **sync-streaming** (the answer streamed incrementally). |
 | **kagent** *(external)* | A Kubernetes-native agent runtime; the MVP runtime. |
-| **Kind defaults** | The permission flags (and other settings) a new object of a kind starts with, configured per kind in the Helm values. See `02-spec.md` FR-145. |
+| **Kind defaults** | The permission flags (and other settings) a new object of a kind starts with. See `02-spec.md` FR-011, FR-145. |
 | **Loki** *(external)* | A log aggregation system. |
 | **Model** | Console object naming an inference model with its settings (reasoning effort, token limit) and inference Credential, for use by Workers. |
 | **Observability signals** | The logs, metrics and traces emitted by the console, the Inbound Auth Proxy, Runtime Agents and agentgateway. |
