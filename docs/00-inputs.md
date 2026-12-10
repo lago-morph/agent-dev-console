@@ -287,3 +287,10 @@ Example Models: `haiku-low` / `haiku-high` (Claude Haiku), `fable` (Claude Fable
    produces two Runtime Agent ids: `review-alpha` and `review-beta`.
 3. **The Worker has no invocation-mode setting.** Async / sync / sync-streaming are chosen
    per request, constrained only by the Endpoint type (§15.2). (Resolves Q-40.)
+
+## 17. Decisions of 2026-12-10, round 5
+
+1. **Per-request mode selection (Q-41) accepted as proposed:** the caller selects async /
+   sync / sync-streaming through the A2A request form; a mode the Endpoint type does not
+   serve returns `400` (`modeNotAllowedForEndpointType`). Assumes the kagent controller
+   honours the A2A request form — to be verified.
