@@ -19,13 +19,17 @@ Conventions:
 
 ### 1.1 Purpose
 
-The developer console is a web UI plus API for creating and operating AI agents on an
-agent runtime platform. Users work exclusively with console-owned objects (Worker, Model,
+The developer console is a web UI plus API for creating and configuring AI agents on an
+agent runtime platform. It is **purely for setup** (inputs §13.6): it does not invoke agents
+and keeps no invocation history. Users work exclusively with console-owned objects (Worker, Model,
 Connection, GitRepository, Prompt, Credential). A Runtime Adapter translates these objects
 into the runtime's objects, so the console is **runtime neutral**. The initial and
 MVP-only runtime is **kagent** on Kubernetes, supplemented by an **agentgateway** instance
 for egress capabilities (path-level filtering, several Connections to the same origin
-with different Credentials per path, credential injection) and inbound traffic.
+with different Credentials per path, credential injection) and inbound routing. Callers reach
+agents through an **inbound auth proxy** that handles authentication (including webhook
+verification) and forwards to agentgateway, which routes to the Runtime Agent; the console
+displays each Runtime Agent's endpoint URLs (inputs §13.7).
 
 ### 1.2 Scope
 
@@ -34,28 +38,39 @@ In scope:
 * Console UI and API for CRUD of Worker, Model, Connection, GitRepository, Prompt, Credential.
 * Two-role security model (admin, user) and three per-resource permission flags.
 * Connector catalog of pre-made Connection templates (§9 of inputs).
-* Worker fan-out into one Runtime Agent per selected Model; invocation in sync, async and
-  sync-streaming modes; inbound triggering via webhooks on Connections.
-* Persistence exclusively in the GitOps repo (synced by ArgoCD), the Helm values file, and
-  secret/ESO.
-* Built-in, correlated observability (logs → Loki, metrics → Thanos, traces → Tempo).
+* Worker fan-out into one Runtime Agent per selected Model; display of each Runtime Agent's
+  internal and external endpoint URL `<base-url>/<worker-name>-<model-name>` (base URLs from the
+  Helm values); invocation mode (sync, async, sync-streaming) as Worker configuration honored by
+  the runtime / inbound auth proxy.
+* Configuration of inbound webhooks on Connections (Webhook ID, shared-secret Credential, URL to
+  config on the other end); the webhook requests themselves are received and verified by the
+  inbound auth proxy, not by the console.
+* Worker harness selection: the multi-provider kagent harness by default; Claude or Codex harness
+  only for Workers that need provider-specific features (inputs §13.1).
+* Persistence exclusively in the GitOps repo (synced by ArgoCD; console objects as ConfigMaps
+  behind a modular Storage Backend, inputs §13.11), the Helm values file, and secret/ESO.
+* Built-in, correlated observability (logs → Loki, metrics → Thanos, traces → Tempo); the console
+  links to the telemetry backends filtered by Worker / Runtime Agent.
 * Helm-based installation and configuration.
 
 Out of scope (provided by the platform, not built here): kagent, agentgateway, the
 Kubernetes cluster, ArgoCD, ESO, the secret provider, the identity provider, and the
-telemetry backends.
+telemetry backends. Who builds and operates the inbound auth proxy is open (proposed: the
+console project ships it as a separate deployable, not part of the console UI/API; Q-30).
 
 ### 1.3 Goals
 
-* G-1 A developer can go from nothing to an invocable agent using only console objects, without
-  knowing runtime internals.
+* G-1 A developer can go from nothing to a deployed agent with a known endpoint URL using only
+  console objects, without knowing runtime internals.
 * G-2 Admins keep control of costly or sensitive resources (Models, Connections, Credentials)
   via permission flags, while developers self-serve Workers and Prompts.
 * G-3 Every change is declarative, versioned in git with the acting user's identity, and applied
   by ArgoCD.
 * G-4 Secrets never reach git and are never shown to someone not permitted to see them.
 * G-5 Agents have least-privilege, deny-by-default egress.
-* G-6 Every invocation is traceable end to end (console → Runtime Agent → gateway → external system).
+* G-6 Every agent call is traceable end to end (inbound auth proxy → agentgateway → Runtime Agent →
+  egress gateway → external system), and the console links each Worker / Runtime Agent to its
+  telemetry.
 * G-7 The object model and UI contain nothing runtime specific, so another runtime can be added
   by writing a new Runtime Adapter.
 
@@ -67,6 +82,12 @@ telemetry backends.
 * Multiple runtimes in the MVP (neutrality is a design constraint, not an MVP deliverable).
 * Storing secrets anywhere other than secret/ESO; a console-owned database.
 * Enforcing the CI/CD read-only vs. trigger distinction (explicitly not enforced for now).
+* Invoking agents from the console (no invocation/chat panel, no invocation REST API) and keeping
+  invocation history (inputs §13.6).
+* Editing MCP tools or Skills in the console. MCP tools and Skills MAY be preset in the default
+  AgentTemplate by the admin/platform (inputs §13.2); console-managed MCP servers and Skills remain
+  "not yet".
+* Enforcing git branch names for `rw-branch` GitRepositories (inputs §13.9).
 
 ### 1.5 MVP vs later
 
@@ -74,12 +95,16 @@ telemetry backends.
 |---|---|---|
 | Worker/Model/Connection/GitRepository/Prompt/Credential CRUD | Yes | — |
 | Roles admin/user, flags adminEdit/adminConnect/adminRelate | Yes | Finer RBAC (not planned) |
-| Invocation modes sync, async, sync-streaming | Yes | — |
-| Inbound webhook with console-generated shared secret | Yes | — |
+| Invocation modes sync, async, sync-streaming (Worker configuration honored by runtime / inbound auth proxy) | Yes | — |
+| Console-side invocation (chat panel, invocation API) and invocation history | No (withdrawn 2026-12-10) | Not planned |
+| Display of internal/external Runtime Agent endpoint URLs | Yes | — |
+| Inbound webhook with console-generated shared secret (verified by the inbound auth proxy) | Yes | — |
 | Internal inbound auth: Keycloak/OIDC JWT; no-auth with hard-coded identity | No | Yes |
 | Outbound calls as API calls through Connections | Yes | — |
-| MCP servers (per supported pre-made Connection) | No | Gradual migration from API calls to MCP |
-| Skills (from S3/OCI, zip file) | No | Yes |
+| MCP servers (per supported pre-made Connection) | Only preset in the default AgentTemplate, not console-editable | Gradual migration from API calls to console-managed MCP |
+| Skills (from S3/OCI, zip file) | Only preset in the default AgentTemplate, not console-editable | Console-managed Skills |
+| Harness: kagent multi-provider default; Claude/Codex harness per Worker (admin-selectable override, proposed) | Yes | — |
+| Console object storage as ConfigMaps (kind in an annotation) behind a Storage Backend interface | Yes | CRDs or kro / Crossplane compositions |
 | GitRepository via clone instructions in the system prompt | Yes | — |
 | kagent workspaces for GitRepositories | No | When multi-repo workspaces are released (kagent 1.2) |
 | CSI volumes | No | When available |
@@ -93,9 +118,9 @@ telemetry backends.
 | Persona | Role | Goals | Typical actions |
 |---|---|---|---|
 | **Platform admin** | admin | Install and operate the console; control cost and access; manage secrets and external access. | Helm install; create Credentials, Models, Connections, GitRepositories; set permission flags; rotate Credentials; review audit/telemetry. |
-| **Developer** | user | Build and iterate on agents quickly. | Create Prompts and Workers; select Models/Connections/GitRepositories; invoke Runtime Agents; read traces/logs; manage user-managed Credentials. |
-| **Product owner (PO)** | user | Define agent behaviour and reuse good prompts; try agents. | Write and refine Prompts; invoke Runtime Agents; review results. |
-| **External system** | (none; authenticated by shared secret) | Trigger a Worker on events. | Send webhook requests to a Connection's webhook endpoint. |
+| **Developer** | user | Build and iterate on agents quickly. | Create Prompts and Workers; select Models/Connections/GitRepositories; copy Runtime Agent endpoint URLs and call agents outside the console (through the inbound auth proxy); follow telemetry links; manage user-managed Credentials. |
+| **Product owner (PO)** | user | Define agent behaviour and reuse good prompts; try agents. | Write and refine Prompts; try Runtime Agents via their endpoint URLs with external clients; review results in telemetry. |
+| **External system** | (none in the console; authenticated by the inbound auth proxy via shared secret) | Trigger a Worker on events. | Send webhook requests to a Connection's webhook endpoint (served by the inbound auth proxy). |
 
 admin ⊇ user: an admin can do everything a user can.
 
@@ -119,7 +144,8 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 * **Main flow:**
   1. Admin writes a Helm values file (§4.13): target cluster API endpoint and credential reference,
      GitOps repo URL and git credential ExternalSecret, cloud credential ExternalSecret, internal
-     and external endpoint URLs (including path), default Webhook ID, ingress settings, IdP
+     and external agent endpoint base URLs (including path; inputs §13.7), default Webhook ID,
+     ingress settings, IdP
      settings and admin group mapping (proposed), telemetry endpoints.
   2. Admin runs `helm install`.
   3. The console starts, validates configuration, verifies access to the cluster, the GitOps repo
@@ -144,13 +170,15 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 * **Main flow:**
   1. Admin opens Credentials → New.
   2. Enters name, description, type (proposed: `api-key`, `bearer-token`, `basic-auth`,
-     `webhook-shared-secret`, `generic`), and the value source: either enter a value (console
-     writes it to secret/ESO) or reference an existing secret/ESO entry (proposed, Q-6).
+     `webhook-shared-secret`, `generic`), and the value source: either enter a new value (console
+     writes it to secret/ESO) or reference an existing secret/ESO entry, whose value the console can
+     then read (and, if permitted, overwrite) (decided, inputs §13.8; Q-6 resolved).
   3. Permission checkboxes default to adminEdit set (kind default), adminConnect and adminRelate
      unset; admin may change them.
   4. Admin saves.
-  5. The console stores the value in secret/ESO and commits only the reference (the Credential
-     manifest, which names the secret/ESO store and key; ADR-005) to the GitOps repo.
+  5. The console stores the value in secret/ESO (via ESO: PushSecret for writes, ExternalSecret for
+     reads; detailed mechanics open, Q-29) and commits only the reference (the Credential
+     object, which names the secret/ESO store and key; ADR-005) to the GitOps repo.
 * **Alternate / error flows:**
   * 2a. Name invalid or already used → inline validation error.
   * 5a. Writing to secret/ESO fails → nothing is committed; error shown; no partial state.
@@ -167,7 +195,8 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 * **Main flow:**
   1. Admin opens Models → New.
   2. Enters name (e.g., `fable`), inference endpoint URL, model id (e.g., `claude-fable-5-2`),
-     reasoning level, token limit, and selects the inference Credential.
+     reasoning level (applied as Claude adaptive thinking + `output_config.effort`, FR-054), token
+     limit, and selects the inference Credential.
   3. Checkbox adminEdit is pre-set (kind default); admin additionally ticks **Admin connect**.
   4. Admin saves; the console validates and commits.
 * **Alternate / error flows:**
@@ -193,9 +222,11 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
      and chooses the Webhook ID mode (per-Worker name, or the Helm default Webhook ID).
   4. On save, the console generates a random shared secret, stores it in secret/ESO as a new
      Credential (type `webhook-shared-secret`, adminEdit set (proposed; Q-26)), and links it to the Connection.
-  5. The console displays the resulting webhook URL(s) and offers the admin a one-time reveal of
-     the shared secret (and later reveals, since admin may always see values) to configure the
-     external system.
+  5. The console displays the resulting webhook URL(s) (served by the inbound auth proxy) and
+     offers the admin a one-time reveal of the shared secret (and later reveals, since admin may
+     always see values) to configure the external system. The console makes the webhook
+     configuration available to the inbound auth proxy (FR-100); it does not itself receive or
+     verify webhook requests.
 * **Alternate / error flows:**
   * 2a. A path rule is malformed or overlaps another rule with a different Credential binding in
     an ambiguous way → validation error naming the rules.
@@ -213,7 +244,10 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
      r/o git, r/w git on own branch).
   2. Enters name, remote URL (MVP target: GitHub), default branch, access mode, and binds the
      Credential. Egress rules are derived from the variant.
-  3. Saves.
+  3. For access mode `rw-branch`, the console shows a reminder that the admin is responsible for
+     restricting pushes: configure branch protection rules in the repository and/or scope the
+     token (inputs §13.9). The console does not enforce branch names (FR-113).
+  4. Saves.
 * **Alternate / error flows:**
   * 2a. Remote URL does not match the provider origin → validation error.
   * 2b. r/w mode chosen with a Credential that lacks push rights → detected only at runtime;
@@ -245,7 +279,10 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
   4. Selects GitRepositories; adminConnect ones are greyed out.
   5. Selects Models, e.g., `haiku-low` and `haiku-high`; `fable` is greyed out. The form lists
      the Runtime Agents that will be created: `<name>-haiku-low`, `<name>-haiku-high`.
-  6. Chooses invocation mode (sync, async, sync-streaming).
+  6. Chooses invocation mode (sync, async, sync-streaming) — runtime configuration honored by the
+     runtime / inbound auth proxy; the console itself does not invoke. An admin may additionally
+     override the harness (default: kagent multi-provider harness; Claude or Codex harness for
+     provider-specific features) (proposed; FR-077, Q-32).
   7. Saves.
 * **Alternate / error flows:**
   * 5a. A derived Runtime Agent name exceeds 63 characters or collides with an existing Runtime
@@ -255,7 +292,7 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
   * 7b. A referenced resource was deleted concurrently → save rejected.
   * 7c. No Models → UC-8.
 * **Postconditions:** **[GitOps]**; one Runtime Agent per Model is deployed; Worker status shows
-  per-Runtime-Agent readiness.
+  per-Runtime-Agent readiness and each Runtime Agent's internal and external endpoint URL (UC-18).
 
 ### UC-8 User saves a Worker with no Models
 
@@ -266,55 +303,43 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
      agents." with Save anyway / Cancel.
   3. User confirms; the Worker is saved.
 * **Alternate flow:** 2a. User cancels → returns to the form.
-* **Postconditions:** **[GitOps]**; Worker exists with zero Runtime Agents; invocation panel and
-  webhook endpoints for it are disabled with the same explanation; existing Runtime Agents (when
-  Models were removed by an edit) are removed.
+* **Postconditions:** **[GitOps]**; Worker exists with zero Runtime Agents; no endpoint URLs are
+  shown (the Worker page repeats the explanation) and its webhook endpoints answer `404` at the
+  inbound auth proxy; existing Runtime Agents (when Models were removed by an edit) are removed.
 
-### UC-9 User invokes a Runtime Agent (sync / async / sync-streaming)
+### UC-9 User invokes a Runtime Agent — Withdrawn
 
-* **Actor:** user.
-* **Preconditions:** Worker has at least one Runtime Agent in `Ready` state.
-* **Main flow:**
-  1. User opens the Worker → Invoke panel and selects a Runtime Agent (one per Model).
-  2. Enters a message and sends.
-  3. By the Worker's invocation mode:
-     * **sync:** the panel shows a spinner; the complete answer is displayed when it arrives.
-     * **sync-streaming:** "thinking"/progress events and answer tokens are rendered
-       incrementally; the user can cancel (proposed).
-     * **async:** the console returns an invocation ID immediately; the panel shows status
-       (`Submitted` → `Running` → `Succeeded`/`Failed`) and the result when done.
-  4. The panel shows the trace ID with links to the trace, logs and metrics (UC-15).
-* **Alternate / error flows:**
-  * 1a. Runtime Agent not ready → invoke disabled with the status reason.
-  * 3a. Timeout (proposed default 300 s for sync, configurable) → error with trace link.
-  * 3b. Runtime Agent error / egress denied → error message and trace link; the denied
-    destination is visible in the trace/logs.
-  * 3c. Streaming connection dropped → panel offers to view the result asynchronously if the
-    runtime continues the task (proposed).
-* **Postconditions:** invocation audited (who, which Runtime Agent, when, outcome); telemetry
-  emitted. Invocation results are not stored in git (proposed, Q-17).
+Withdrawn (2026-12-10: the console is purely for setup and does not invoke agents or keep
+invocation history, inputs §13.6). Callers invoke Runtime Agents outside the console at the
+endpoint URLs shown by the console (UC-18), through the inbound auth proxy → agentgateway →
+Runtime Agent. Replaced by UC-18 (endpoint URLs) and UC-15 (telemetry links).
 
 ### UC-10 External system triggers a Worker via webhook
+
+The console's part of this use case is configuration only (UC-4, UC-7); the request is handled
+entirely by the inbound auth proxy, agentgateway and the runtime.
 
 * **Actor:** external system (e.g., GitHub).
 * **Preconditions:** a Connection with inbound webhook is selected on the Worker; the Worker has
   at least one Runtime Agent; the external system is configured with the webhook URL and the
-  shared secret.
+  shared secret; the inbound auth proxy has loaded the webhook configuration (FR-100).
 * **Main flow:**
   1. External system sends `POST <external-endpoint>/webhooks/<connection>/<webhook-id>`
-     (URL format proposed) with a signature/secret derived from the shared secret.
-  2. Ingress (cloud API gateway → agentgateway) routes the request to the webhook processor.
-  3. The processor resolves the target Worker from the Webhook ID, verifies the shared secret,
-     and starts an **async** invocation on the Worker's inbound Runtime Agent (proposed: the first
-     Model in the Worker's Models list), passing the payload as the input message.
-  4. Responds `202 Accepted` with an invocation ID.
+     (URL format proposed; Q-11) with a signature/secret derived from the shared secret.
+  2. Ingress (cloud API gateway) routes the request to the **inbound auth proxy**.
+  3. The inbound auth proxy resolves the target Worker from the Webhook ID, verifies the shared
+     secret, and forwards the request to agentgateway, which routes it to the Worker's inbound
+     Runtime Agent (proposed: the first Model in the Worker's Models list) as an **async** call,
+     with the payload as the input message.
+  4. Responds `202 Accepted` with the runtime's task ID (proposed).
 * **Alternate / error flows:**
-  * 3a. Unknown Webhook ID / Worker has no Runtime Agents → `404` (no information leakage; note
-    that 404 vs 401 still reveals which Webhook IDs exist, Q-25).
-  * 3b. Secret verification fails → `401`; counted in metrics; audited.
+  * 3a. Unknown Webhook ID / Worker has no Runtime Agents → `404`. That 404 vs 401 reveals which
+    Webhook IDs exist is accepted (decided, inputs §13.10; Q-25 resolved).
+  * 3b. Secret verification fails → `401`; counted in the proxy's metrics and logged.
   * 3c. Payload exceeds size limit (proposed 1 MiB) → `413`.
   * 3d. Runtime Agent unavailable → `503`; external system may retry.
-* **Postconditions:** invocation traced and audited with identity "webhook:<connection>".
+* **Postconditions:** the call is traced and logged by the inbound auth proxy, agentgateway and
+  the Runtime Agent with identity "webhook:<connection>"; nothing is recorded by the console.
 
 ### UC-11 Admin toggles permission flags
 
@@ -338,9 +363,11 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
     returns `403` with a machine-readable reason `adminEdit`.
   * b. **adminConnect:** in the Worker form, Model `fable` is greyed out and not selectable. A
     direct API save that references it returns `403` reason `adminConnect`.
-  * c. **adminRelate:** a Worker contains a Prompt with adminRelate set; the chain item shows a
-    lock icon; remove/edit controls for it are disabled. An API save that removes it returns
-    `403` reason `adminRelate`.
+  * c. **adminRelate:** a Worker has adminRelate set (adminEdit unset); its Prompt chain and its
+    Model, Connection and GitRepository lists show a lock icon and add/remove/reorder controls are
+    disabled, while other fields (e.g., description) stay editable. An API save that changes any
+    of those lists returns `403` reason `adminRelate`. (adminRelate on a contained Prompt has no
+    effect on the Worker's chain, FR-017.)
   * d. **Admin-only kind:** user opens Models/Connections/GitRepositories/Credentials → no "New"
     button; API create returns `403` reason `adminOnlyKind`.
   * e. **Flags:** user's checkboxes are greyed out; an API request changing flags returns `403`
@@ -360,11 +387,12 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
      derived objects (not stored in git, ADR-001); the Runtime Adapter removes them after sync.
 * **Alternate / error flows:**
   * 1a. Worker adminEdit set → Delete not available to users.
-  * 1b. Worker has associations protected by adminRelate → deletion by a user is denied, because
-    it would remove protected associations (proposed, Q-2).
-  * 2a. In-flight invocations → they may be terminated by the runtime; the dialog warns.
+  * 1b. Worker has adminRelate set → deletion by a user is denied, because it would remove the
+    contained lists the flag protects (proposed, FR-021, Q-28).
+  * 2a. In-flight agent tasks → they may be terminated by the runtime; the dialog warns.
 * **Postconditions:** **[GitOps]**; Runtime Agents removed after sync; referenced Prompts/Models/
-  Connections/GitRepositories unaffected; webhook URLs for the Worker return `404`.
+  Connections/GitRepositories unaffected; endpoint URLs and webhook URLs for the Worker return
+  `404` at the inbound auth proxy.
 
 ### UC-14 Credential rotation
 
@@ -372,33 +400,35 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 * **Main flow:**
   1. Actor opens the Credential → Rotate. For a console-managed value, enters a new value or (for
      webhook shared secrets) clicks Regenerate.
-  2. The console writes the new value to secret/ESO. Git changes only if the reference changes
-     (e.g., version annotation to trigger refresh, proposed).
+  2. The console writes the new value to secret/ESO (ESO PushSecret; mechanics Q-29). Git changes
+     only if the reference changes (e.g., version annotation to trigger refresh, proposed).
   3. ESO refreshes the Kubernetes Secret; consumers (gateway credential injection, Model inference
-     auth, webhook processor) pick up the new value; Runtime Agents are restarted if the runtime
-     requires it (proposed).
+     auth, inbound auth proxy webhook verification) pick up the new value; Runtime Agents are
+     restarted if the runtime requires it (proposed).
   4. For webhook secrets, the console shows the new value once and reminds the actor to update
      the external system (using the "URL to config on the other end" link).
 * **Alternate / error flows:**
-  * 1a. Credential references an externally managed entry → rotation happens in the provider; the
-    console offers "Force refresh" only.
+  * 1a. Credential references a pre-existing provider entry → the console may write the new value
+    to that entry (inputs §13.8; mechanics Q-29) or the rotation happens in the provider and the
+    console offers "Force refresh".
   * 3a. Refresh fails → Credential status `Error`; dependents show a warning.
   * 4a. External system still uses the old webhook secret → requests fail with `401` until updated
     (proposed: optional overlap window during which both secrets are accepted, Q-13).
 * **Postconditions:** audit entry "credential rotated" (no value logged); dependents use the new value.
 
-### UC-15 View logs, traces and metrics for a Worker invocation
+### UC-15 Open telemetry for a Worker or Runtime Agent
 
 * **Actor:** user.
 * **Main flow:**
-  1. From an invocation (UC-9/UC-10) or the Worker's activity list, user clicks "Trace", "Logs" or
-     "Metrics".
-  2. The console opens the configured telemetry UI (proposed: URL templates in Helm values) with
-     the trace ID, Worker, Runtime Agent and time range prefilled.
-  3. The trace shows spans for console API → Runtime Agent → model call(s) → gateway egress →
-     external system responses (status codes, allowed/denied).
-* **Alternate flows:** 2a. Telemetry UI not configured → the console shows the trace ID and LogQL/
-  PromQL snippets to copy.
+  1. On a Worker or one of its Runtime Agents, user clicks "Traces", "Logs" or "Metrics".
+  2. The console opens the configured telemetry backend UI (proposed: URL templates in Helm values)
+     filtered by Worker or Runtime Agent and a default time range. The console does not list or
+     store individual invocations.
+  3. In the telemetry backend the user finds the calls of interest; a trace shows spans for
+     inbound auth proxy → agentgateway → Runtime Agent → model call(s) → egress gateway → external
+     system responses (status codes, allowed/denied).
+* **Alternate flows:** 2a. Telemetry UI not configured → the console shows LogQL/TraceQL/PromQL
+  snippets filtered by Worker / Runtime Agent to copy.
 * **Postconditions:** none.
 
 ### UC-16 User-managed Credential (flags unset)
@@ -410,8 +440,9 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
      user binds it, step 4).
   3. User can now reveal, edit and rotate the Credential's value, rename its description, and
      delete it (if unreferenced).
-  4. User may bind/unbind it on user-editable Models/Connections because the binding is not
-     protected by adminRelate.
+  4. User may bind/unbind it on user-editable Models/Connections whose adminRelate is unset (the
+     containing Model/Connection owns the binding, FR-017), provided the Credential is not
+     adminConnect (for binding).
 * **Alternate flows:** 3a. Admin later sets adminEdit → the user loses edit and value visibility
   immediately.
 * **Postconditions:** **[GitOps]** for metadata changes; value changes only in secret/ESO.
@@ -427,6 +458,26 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 * **Alternate flows:** 1a. Prompt adminEdit set → read-only for the user.
 * **Postconditions:** **[GitOps]**; affected Workers' status transitions through `Syncing` to `Ready`.
 
+### UC-18 User views a Runtime Agent's endpoint URLs
+
+* **Actor:** user.
+* **Preconditions:** Worker has at least one Model; internal and external base URLs are configured
+  in the Helm values (FR-141).
+* **Main flow:**
+  1. User opens the Worker; for each Runtime Agent the console shows its readiness and its
+     **internal** and **external** endpoint URL `<base-url>/<worker-name>-<model-name>` (e.g., base
+     `https://api.example.com/agent`, Worker `review`, Model `haiku-low` →
+     `https://api.example.com/agent/review-haiku-low`), with a copy button.
+  2. The console also shows the Worker's invocation mode, so callers know whether to expect a
+     sync, async or streamed response.
+  3. The user calls the agent from an external client or system; the call goes through the
+     inbound auth proxy (which authenticates the caller) → agentgateway → Runtime Agent.
+* **Alternate flows:**
+  * 1a. Worker has no Models → no URLs; explanation as in UC-8.
+  * 1b. A base URL is not configured → that URL is omitted with a hint for the admin.
+  * 1c. Runtime Agent not `Ready` → URL shown with the status reason.
+* **Postconditions:** none (read-only).
+
 ---
 
 ## 4. Functional requirements
@@ -434,8 +485,9 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 ### 4.1 Identity and roles
 
 * **FR-001** The console MUST authenticate every UI and API request via the identity provider
-  (proposed: OIDC; Q-7). Unauthenticated requests are rejected, except the webhook endpoints
-  (authenticated by shared secret) and health endpoints.
+  (proposed: OIDC; Q-7). Unauthenticated requests are rejected, except health endpoints. Agent
+  endpoints and webhook endpoints are not served by the console; they are authenticated by the
+  inbound auth proxy (FR-088, FR-098).
 * **FR-002** Every authenticated person has role **user**. A person is additionally **admin** if
   the IdP asserts membership of the admin group configured in the Helm values (proposed; Q-7).
 * **FR-003** admin ⊇ user: every action permitted to a user is permitted to an admin.
@@ -467,32 +519,36 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 * **FR-016 Credential value visibility.** If a Credential has adminEdit set, only an admin may see
   its value. If adminEdit is unset, any user may reveal the value (proposed: via an explicit,
   audited "Reveal" action; values are never included in list/get responses; Q-5).
-* **FR-017 adminRelate — rule.** An association A→B is **protected** if adminRelate is set on
-  **either** A or B. A protected association is visible to users, but only an admin may edit or
-  remove it.
-  *Justification:* (1) An admin sets adminRelate on a resource to lock how *that* resource is
-  wired, whichever side the association is stored on — e.g., a mandatory safety Prompt must stay in
-  every Worker chain it is in (flag on the target), or a curated production Worker must keep its
-  composition (flag on the source). Requiring both sides would make the flag ineffective in both
-  examples because users' Workers and Prompts default to unset. (2) "Either side" is the
-  fail-safe (deny-by-default) interpretation: when two flags disagree, the more restrictive wins.
-  (3) It is symmetric and simple to explain and to evaluate.
-* **FR-018 adminRelate — scope.** adminRelate restricts editing/removing *existing* associations.
-  It does not by itself prevent a user from adding a new association (that is governed by
-  adminConnect on the target and adminEdit on the source); once saved, such a new association is
-  itself protected if either side has adminRelate (proposed; Q-2).
-* **FR-019 Composite checks.** Because associations are stored on the source object (e.g., the
-  Worker stores its Prompt chain), a user change to associations requires **all** of: source
-  adminEdit unset (FR-014); for each added association, target adminConnect unset (FR-015); for
-  each edited/removed association, the association is not protected (FR-017).
-* **FR-020 Editing a protected association** includes: removing it; replacing the target; changing
-  association attributes (e.g., the Credential binding's path rule; a Prompt chain item's position
-  relative to other protected items). For Prompt chains, a user MAY insert, move or remove
-  unprotected items anywhere, provided protected items remain present and in the same relative
-  order (proposed; Q-2).
-* **FR-021 Deleting a resource** that has protected associations (as source) is an edit of those
-  associations and is therefore admin-only (proposed; Q-2). Deleting a resource that is the target
-  of any association is governed by FR-031.
+* **FR-017 adminRelate — rule (decided, inputs §13.5; Q-2 resolved).** Associations are
+  **contains** relations, not peer relations: the **containing object** owns the association and
+  its adminRelate flag governs it. The containment relations are:
+  * a **Worker** contains its Prompt chain (Prompt references and inline text), its Model list, its
+    Connection list (incl. inbound/outbound marks) and its GitRepository list;
+  * a **Connection** contains its Credential bindings (including the webhook shared-secret
+    Credential);
+  * a **Model** contains its inference Credential reference;
+  * a **GitRepository** contains its Credential (binding).
+
+  If adminRelate is set on the containing object, users can see its contained lists but only an
+  admin may change them. The contained object's flags do **not** govern the association
+  (adminRelate on a Prompt, Model, Connection, GitRepository or Credential says nothing about the
+  Workers or bindings that contain it); its adminConnect still governs whether a user may *add* it
+  (FR-015).
+* **FR-018 adminRelate — scope.** adminRelate on a containing object restricts **every** change to
+  its contained lists: adding, removing, replacing and reordering items and changing association
+  attributes. Other fields of the object remain governed by adminEdit only. adminRelate on an
+  object that contains nothing (Prompt, Credential) has no effect in the MVP (proposed; Q-28).
+* **FR-019 Composite checks.** A user change to a containing object's associations requires
+  **all** of: containing object adminEdit unset (FR-014); containing object adminRelate unset
+  (FR-017); for each added contained object, its adminConnect unset (FR-015).
+* **FR-020 Changing a contained list** includes: adding an item; removing it; replacing the target;
+  reordering (e.g., Prompt chain order); changing association attributes (e.g., the Credential
+  binding's path rule or injection method; a Connection's inbound/outbound mark on a Worker). The
+  earlier per-item rule ("protected chain items keep their relative order") is withdrawn
+  (2026-12-10: protection is per containing object, inputs §13.5).
+* **FR-021 Deleting a containing object** that has adminRelate set removes its contained lists and
+  is therefore admin-only (proposed; Q-28). Deleting an object that is contained by another object
+  is governed by FR-031.
 * **FR-022 "Edit is edit."** Edits are not restricted to additions; any field may be changed by
   anyone permitted to edit.
 * **FR-023** Every denial returns `403` with a machine-readable reason (`adminEdit`,
@@ -520,10 +576,11 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 ### 4.4 Credential
 
 * **FR-040 Fields:** name, description, type (proposed set: `api-key`, `bearer-token`, `basic-auth`,
-  `webhook-shared-secret`, `generic`), value source (console-managed value | reference to existing
-  secret/ESO entry; proposed, Q-6), flags, status (resolved / error, last refreshed).
+  `webhook-shared-secret`, `generic`), value source (new value written by the console | reference to
+  an existing secret/ESO entry; both supported, decided, inputs §13.8; Q-6 resolved), flags, status
+  (resolved / error, last refreshed).
 * **FR-041** The value is stored only in secret/ESO. Git holds only a reference (the Credential
-  manifest naming the secret/ESO store and key; ADR-005). The value never appears in git, logs, traces, metrics, audit entries,
+  object naming the secret/ESO store and key; ADR-005). The value never appears in git, logs, traces, metrics, audit entries,
   error messages or API list/get responses.
 * **FR-042** Value write is write-only for anyone who cannot see it (a user cannot overwrite an
   adminEdit Credential anyway, since that is an edit).
@@ -533,18 +590,30 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
   anyone permitted to edit it; dependants pick up the new value without editing them (UC-14).
 * **FR-045** Credential deletion is blocked while referenced (FR-031); deleting a console-managed
   Credential also deletes the value from secret/ESO (proposed).
+* **FR-046 Read and write of values (decided, inputs §13.8).** The console both **reads and
+  writes** Credential values, including entries that already exist in the secret provider: an
+  admin may reference an existing entry and/or write a new value. The mechanism is ESO —
+  **PushSecret** for writes, **ExternalSecret** for reads. Detailed mechanics (e.g., how the
+  console reads an existing entry's value for reveal, ownership and deletion policy of pre-existing
+  entries, required provider permissions) are to be revisited (Q-29).
 
 ### 4.5 Model
 
 * **FR-050 Fields:** name; inference endpoint URL; model id (e.g., `claude-haiku-5-5`,
   `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-2`); reasoning level (proposed
-  enumeration: `none`, `low`, `medium`, `high`; Q-19); token limit (positive integer, max output
-  tokens); inference Credential (reference); flags.
+  enumeration: `none`, `low`, `medium`, `high`, plus `max` if supported by the model — to be
+  verified; Q-33); token limit (positive integer, max output tokens); inference Credential
+  (reference); flags.
 * **FR-051** Models are created by admins; the set of Models is not fixed by the product. Example
   set: `haiku-low`, `haiku-high` (attachable by users), `fable` (adminConnect).
 * **FR-052** Editing a Model re-deploys every Runtime Agent derived from it.
 * **FR-053** A Runtime Agent's egress to its Model's inference endpoint is implicitly allowed and the
   inference Credential is injected by the runtime/gateway, not exposed to the agent (proposed).
+* **FR-054 Reasoning is applied (decided, inputs §13.3).** For Claude models the Model's reasoning
+  level MUST take effect: the Runtime Agent's Anthropic API calls enable **adaptive thinking** and
+  set `output_config.effort` to the Model's level (`low` / `medium` / `high`; `max` proposed,
+  verify; `none` = adaptive thinking not enabled and no effort set, proposed; Q-33). How the request
+  field is set through kagent is a design/spike item, not a reason to drop the feature.
 
 ### 4.6 Prompt and prompt chaining
 
@@ -572,41 +641,68 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 * **FR-070 Fields:** name; system prompt chain; Connections (each marked used for outbound and/or
   inbound where the Connection offers it); GitRepositories; Models (zero or more, unordered for
   deployment, ordered for inbound default, proposed); invocation mode (`sync` | `async` |
-  `sync-streaming`); optional maximum concurrent invocations per Runtime Agent (proposed; Q-10);
-  flags. The Worker also carries defaults for runtime agent templates/harnesses, which the Runtime
-  Adapter maps; they are not exposed in the MVP UI (proposed).
+  `sync-streaming`; runtime configuration honored by the runtime / inbound auth proxy, FR-089);
+  optional maximum concurrent calls per Runtime Agent (proposed; Q-10); harness override (admin
+  only, proposed; FR-077); flags. The Worker also carries defaults for runtime agent
+  templates (the default AgentTemplate, FR-079), which the Runtime Adapter maps; they are not
+  editable in the MVP UI.
 * **FR-071 Fan-out.** For each selected Model the console deploys exactly one Runtime Agent named
   `<worker-name>-<model-name>`, configured with the Worker's rendered system prompt, Connections,
-  GitRepositories and invocation settings, and that Model.
+  GitRepositories, invocation mode and harness, and that Model.
 * **FR-072 Collision check.** Because names may contain dashes, two pairs could produce the same
   Runtime Agent name (Worker `a-b` + Model `c` vs Worker `a` + Model `b-c`). The console MUST reject
   a Worker save that would create a duplicate Runtime Agent name (proposed; Q-1). (Creating a Model
   cannot collide, because a new Model has no Worker associations yet.)
 * **FR-073 Zero Models.** A Worker with no Models can be saved after a warning (UC-8); it has no
-  Runtime Agents, its invocation panel is disabled and its webhooks return `404`.
+  Runtime Agents, no endpoint URLs are shown and its webhooks return `404` at the inbound auth proxy.
 * **FR-074 Diffing.** Adding a Model creates its Runtime Agent; removing a Model deletes its Runtime
   Agent; any other change updates all Runtime Agents of the Worker. The change is one GitOps commit
   of the Worker manifest; Runtime Agents are derived in-cluster and never committed (ADR-001).
 * **FR-075 Status.** Worker status aggregates: GitOps sync state and per-Runtime-Agent readiness
   (`Pending`, `Ready`, `Error` with reason).
 * **FR-076 Delete.** Deleting a Worker deletes all its Runtime Agents and inbound routes.
+* **FR-077 Harness (decided default, inputs §13.1).** Runtime Agents use the multi-provider
+  **kagent harness** by default. The Claude or Codex harness is used only for Workers that need
+  features specific to Claude or Codex. Selection is an admin-only harness override on the Worker
+  (proposed; Q-32); users see the effective harness read-only.
+* **FR-078 Endpoint URLs.** For each Runtime Agent the console displays its internal and external
+  endpoint URL (FR-087).
+* **FR-079 Default AgentTemplate (inputs §13.2).** MCP tools and Skills MAY be preset in the default
+  AgentTemplate, configured by the admin/platform (Helm values or platform manifests, proposed).
+  They are shown read-only (proposed) and are **not editable in the console**; console-managed MCP
+  servers and Skills remain "not yet".
 
-### 4.8 Invocation
+### 4.8 Invocation (outside the console) and endpoints
 
-* **FR-080** A user may invoke any `Ready` Runtime Agent, including those of adminEdit Workers
-  (invocation is not an edit) (proposed; Q-4).
-* **FR-081 sync:** single request/response; configurable timeout (proposed default 300 s).
-* **FR-082 sync-streaming:** server-sent stream of events: `thinking`/progress, partial answer,
-  tool/egress call summaries (proposed), final answer, error; client may cancel (proposed).
-* **FR-083 async:** request returns an invocation ID; status and result retrievable by ID; the
-  console lists recent invocations of a Worker (sourced from the runtime via the Runtime Adapter,
-  proposed; Q-17).
-* **FR-084** The Worker's invocation mode determines the mode used by the console UI. API callers
-  MAY request `async` for any Worker (proposed; Q-10). Webhook invocations are always async.
-* **FR-085** Every invocation carries a trace context; the console returns the trace ID to the
-  caller.
-* **FR-086** If a maximum concurrency is configured and reached, new sync invocations are rejected
-  with `429` and async invocations are queued (proposed; Q-10).
+The console is purely for setup (inputs §13.6): it does not invoke Runtime Agents and keeps no
+invocation history. FR-080 to FR-086 are withdrawn accordingly.
+
+* **FR-080** Withdrawn (2026-12-10: the console does not invoke agents; who may call an agent is
+  decided by the inbound auth proxy, Q-31). Q-4 resolved.
+* **FR-081** Withdrawn (2026-12-10: sync request/response is served by the runtime via the inbound
+  auth proxy, not the console; FR-089).
+* **FR-082** Withdrawn (2026-12-10: sync-streaming is served by the runtime via the inbound auth
+  proxy, not the console; FR-089).
+* **FR-083** Withdrawn (2026-12-10: no console invocation history; async results are retrieved from
+  the runtime through the inbound auth proxy). Q-17 resolved.
+* **FR-084** Withdrawn (2026-12-10: there is no console invocation UI; the Worker's invocation mode
+  is honored by the runtime / proxy, FR-089).
+* **FR-085** Withdrawn (2026-12-10: trace context originates at the inbound auth proxy, FR-151).
+* **FR-086** Withdrawn (2026-12-10: concurrency limits are enforced by the runtime / inbound auth
+  proxy, not the console; Q-10).
+* **FR-087 Endpoint URL (decided, inputs §13.7).** A base URL is configured in the Helm values
+  separately for **internal** and **external** callers (FR-141). The endpoint of a Runtime Agent is
+  `<base-url>/<worker-name>-<model-name>`. Example: base `https://api.example.com/agent`, Worker
+  `review`, Model `haiku-low` → `https://api.example.com/agent/review-haiku-low`. The console
+  displays both URLs per Runtime Agent (UC-18, UI-17).
+* **FR-088 Call path (decided, inputs §13.6).** Callers reach Runtime Agents through the
+  **inbound auth proxy**, which handles authentication and forwards to **agentgateway**, which
+  routes to the Runtime Agent. How the proxy authenticates internal vs external callers is open
+  (Q-31); in the MVP only webhook shared-secret auth is decided (inputs §5, §12).
+* **FR-089 Invocation mode honored.** The Worker's invocation mode (`sync`, `async`,
+  `sync-streaming`) is runtime configuration: the Runtime Adapter configures the runtime and
+  inbound routing so that calls to the Runtime Agent behave in that mode (proposed: the
+  runtime/proxy MAY still accept async calls for any mode). Webhook calls are always async.
 
 ### 4.9 Connection (egress and inbound)
 
@@ -628,52 +724,67 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 * **FR-094 Credential injection.** Credentials bound to rules are injected by the egress path; the
   Runtime Agent never receives the secret value.
 * **FR-095 Inbound webhook.** MVP inbound authentication is **shared secret only**. The shared
-  secret is a console-generated Credential.
+  secret is a console-generated Credential. The webhook configuration (Webhook ID, shared-secret
+  Credential, URL to config on the other end) is part of the Connection and is set up in the
+  console; webhook requests are received and verified by the **inbound auth proxy**, not by the
+  console UI/API (FR-104).
 * **FR-096 Webhook ID.** Either the Worker name (one endpoint per Worker that selects the Connection
   for inbound) or the default Webhook ID from the Helm values. When the Helm default is used, at
   most one Worker may select that Connection for inbound (validation) (proposed; Q-11).
-* **FR-097 Webhook URL** (proposed): `<external-endpoint-url>/webhooks/<connection-name>/<webhook-id>`;
-  shown on the Connection and on each Worker that uses it.
-* **FR-098 Verification** (proposed; Q-12): the processor accepts either an HMAC-SHA256 signature of
-  the raw body (header configurable per Connector, e.g., GitHub-compatible) or the secret in a
-  configured header; comparison is constant-time; optional timestamp-based replay window.
-* **FR-099 Dispatch.** A verified webhook starts an async invocation of the Worker's inbound
-  Runtime Agent (proposed: first Model listed; Q-11) with the payload and selected headers as input
-  (proposed). The response is `202` with the invocation ID.
-* **FR-100 Reload.** Webhook processing components reload their configuration when it changes
-  (triggered by GitOps changes or secret/ESO refresh) without restart.
+* **FR-097 Webhook URL** (proposed): `<external-endpoint-url>/webhooks/<connection-name>/<webhook-id>`,
+  served by the inbound auth proxy; shown on the Connection and on each Worker that uses it.
+* **FR-098 Verification** (proposed; Q-12): the **inbound auth proxy** accepts either an HMAC-SHA256
+  signature of the raw body (header configurable per Connector, e.g., GitHub-compatible) or the
+  secret in a configured header; comparison is constant-time; optional timestamp-based replay
+  window. Unknown Webhook ID → `404`, bad signature on a known ID → `401` (decided, inputs §13.10;
+  Q-25 resolved).
+* **FR-099 Dispatch.** The inbound auth proxy forwards a verified webhook through agentgateway as an
+  async call to the Worker's inbound Runtime Agent (proposed: first Model listed; Q-11) with the
+  payload and selected headers as input (proposed). The response is `202` with the runtime's task ID
+  (proposed).
+* **FR-100 Reload.** The inbound auth proxy reloads its webhook configuration (Webhook IDs, target
+  Runtime Agents, shared secrets) when it changes (triggered by GitOps changes or secret/ESO
+  refresh) without restart. The console's responsibility is to publish that configuration (via its
+  stored objects and secret/ESO); the exact hand-over format is a design item.
 * **FR-101** Changing a Connection updates all Runtime Agents of Workers that use it.
 * **FR-102 Agent-visible addresses** (proposed; Q-23). The console tells each Runtime Agent, in a
   system-generated read-only section of its rendered system prompt, the agent-visible base URL of
   every attached Connection/GitRepository origin, the allowed paths/methods, and how to call them
   (the Runtime Adapter defines the address scheme). Without it agents cannot use Connections while
   MCP is not in the MVP.
-* **FR-103 Agent capabilities** (proposed; Q-24). Runtime Agents MUST have an HTTP-request
-  capability and a git (shell) capability that the model can drive, provided by the runtime
-  harness; these are required for "API calls through Connections" and for FR-112. Whether the
-  MVP runtime provides them out of the box is a technical verification (`06` GAP-27).
+* **FR-103 Agent capabilities** (decided, inputs §13.4; Q-24 resolved). Runtime Agents MUST be
+  able to make HTTP requests and run git; these are required for "API calls through Connections"
+  and for FR-112. Assumption: the harness image provides `curl` and `git` (and a shell the model can
+  drive). Fallbacks, in order: (a) the agent's preparation step that runs before the golden
+  image/snapshot is created installs them; (b) a layer is added to the kagent harness image.
+  Confirming the assumption remains a technical verification (`06` GAP-27).
+* **FR-104 No console-side inbound handling.** The console UI/API does not receive, verify or
+  dispatch webhook or agent requests; it only configures them (FR-090, FR-095–FR-097) and displays
+  the resulting URLs.
 
 ### 4.10 GitRepository
 
 * **FR-110** A GitRepository is a Connection specialisation: it has all Connection fields plus
   remote URL, default branch, and **access mode**: `ro-api` (read-only provider API), `ro-git`
-  (read-only clone/fetch), `rw-branch` (clone/fetch plus push and branch-create restricted to
-  `kagent/<worker-name>/...`). Egress rules are derived from the access mode and are not edited
-  by hand (proposed).
+  (read-only clone/fetch), `rw-branch` (clone/fetch plus push and branch-create; by convention on
+  branches `kagent/<worker-name>/...`, FR-113). Egress rules are derived from the access mode and
+  are not edited by hand (proposed).
 * **FR-111** GitRepositories are selected on Workers separately from Connections; adminConnect and
-  adminRelate apply as for Connections.
+  adminRelate apply as for Connections (the Worker contains its GitRepository list; the
+  GitRepository contains its Credential; FR-017).
 * **FR-112 MVP behaviour.** For each `ro-git` or `rw-branch` GitRepository on a Worker, the console
   appends system-prompt instructions telling the Runtime Agent to obtain an up-to-date clone of the
   remote (clone if absent, otherwise fetch/reset to the default branch) before working, through the
   egress path with injected Credentials. This is slow but works. An `ro-api` GitRepository gives no
   git access, so it gets API-usage instructions only (its endpoints appear in the FR-102 section)
   (proposed; Q-23).
-* **FR-113 rw-branch.** Instructions tell the agent to create and push only branches under
-  `kagent/<worker-name>/` (proposed suffix `<model-name>/<topic>` to separate Runtime Agents; Q-14).
-  Enforcement beyond instructions is required where technically possible (proposed; Q-14). Branch
-  names travel inside the git push body, which the egress path cannot inspect (`06` GAP-08), so in
-  the MVP enforcement is provider-side (branch protection / rulesets and a least-privilege token)
-  configured by the admin as part of setting up the Git provider Connector.
+* **FR-113 rw-branch (decided, inputs §13.9; Q-14 resolved).** The branch naming
+  `kagent/<worker-name>/...` is a **convention** communicated to the agent in its generated
+  instructions (proposed convention detail: suffix `<model-name>/<topic>` so Runtime Agents of the
+  same Worker don't collide). The console does **not** enforce branch names. When an admin
+  configures a `rw-branch` GitRepository, the console reminds them to set branch protection rules
+  in the repository and/or scope the token (UC-5, UI-18); enforcement is the admin's
+  responsibility.
 * **FR-114 Future behaviour.** When multi-repo workspaces are available (kagent 1.2), the Runtime
   Adapter maps GitRepositories to workspaces and stops appending clone instructions; the
   GitRepository object model does not change.
@@ -688,7 +799,7 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 
 | Connector | Variant(s) | MVP target | Parameters (proposed) | Credential slots (proposed) | Notes |
 |---|---|---|---|---|---|
-| Git provider | `ro-api`; `ro-git`; `rw-branch` (own branch `kagent/<worker-name>/...` with branch-create) | GitHub | owner, repository, default branch | token | Produces a **GitRepository**. |
+| Git provider | `ro-api`; `ro-git`; `rw-branch` (own branch `kagent/<worker-name>/...` by convention, with branch-create) | GitHub | owner, repository, default branch | token | Produces a **GitRepository**. For `rw-branch`, branch protection / token scope is the admin's responsibility (FR-113). |
 | CI/CD | read-only; read-only + submit/trigger pipeline | GitHub Actions | owner, repository | token | Read vs. trigger distinction **not enforced** for now. |
 | Kubernetes cluster | read-only, no secrets | EKS | API endpoint, cluster name, namespaces | cluster read token | Secrets must be excluded from allowed paths. |
 | Issues | read-only | GitHub Issues | owner, repository | token | |
@@ -703,7 +814,10 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 
 * **FR-130** Every console object is persisted as one of: (1) a Kubernetes manifest in the GitOps
   repo, synced by ArgoCD; (2) an entry in the Helm values file; (3) a secret in secret/ESO. The
-  console has no other persistent store.
+  console has no other persistent store. In the MVP, console objects (Worker, Model, Connection,
+  GitRepository, Prompt, Credential reference) are stored as **ConfigMaps**, with the console kind
+  carried in an annotation (decided, inputs §13.11 / ADR-001; annotation key and layout are defined
+  in the design documents).
 * **FR-131** Each successful mutation produces exactly one commit (multi-object changes such as
   Worker fan-out are one commit). The commit message includes the action, object kind/name and the
   acting user's IdP subject (proposed format:
@@ -717,12 +831,20 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
   `Syncing` (ArgoCD OutOfSync/Progressing) → `Synced` → `Ready` (runtime reconciled) or `Degraded`/
   `Error` with reason; additionally `Deleting` (deletion committed, runtime cleanup in progress) and
   `Unknown` (cluster state cannot be read) (proposed state names; Q-16). The commit SHA and ArgoCD
-  sync revision are shown.
+  sync revision are shown. Status is a functional requirement on what the console reports; it is
+  computed by the console from git, ArgoCD and runtime state and is not part of the stored object.
+  (ConfigMaps have no status subresource; where and how status is derived or cached is defined in
+  the design documents.)
 * **FR-135** The console reads current object state from the GitOps repo (source of truth) and
   live status from the cluster (proposed). Out-of-band changes to the repo are picked up on refresh.
 * **FR-136** Repository layout is defined in the architecture documents. Per ADR-001 the GitOps repo
   holds **only console objects**; Runtime-Adapter output (runtime objects) is derived in-cluster and
   never committed. Layout: `05-data-model.md` §8.
+* **FR-137 Storage Backend (decided, inputs §13.11).** All persistence of console objects goes
+  through a modular **Storage Backend** interface. The MVP implementation stores ConfigMaps (kind in
+  an annotation). The interface MUST allow switching later to CRDs, or to kro / Crossplane
+  compositions that produce the kagent and agentgateway objects, without changing the console
+  object model, API or UI (NFR-010).
 
 ### 4.13 Helm configuration
 
@@ -730,39 +852,45 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
   secrets are created separately via secret/ESO and referenced by name.
 * **FR-141** Values MUST include: target cluster API endpoint and credential reference (k8s Secret
   or ExternalSecret); cloud credentials (ExternalSecret); GitOps repo URL and git credentials
-  (ExternalSecret); internal and external endpoint URLs including path; default Webhook ID;
-  ingress settings.
+  (ExternalSecret); internal and external agent endpoint base URLs including path (FR-087); default
+  Webhook ID; ingress settings.
 * **FR-142** Values SHOULD include (proposed): IdP issuer/client id and client-secret reference;
   admin group name; secret/ESO store reference for console-managed Credentials; OTLP endpoint and
   resource attributes; telemetry UI link templates; runtime adapter selection (`kagent`) and
-  target namespace; enabled Connector catalog entries; limits (prompt size, timeouts).
+  target namespace; default harness and default AgentTemplate presets (MCP tools, Skills; FR-077,
+  FR-079); enabled Connector catalog entries; limits (prompt size, timeouts).
 * **FR-143 Ingress profiles.** Dev: Cloudflare tunnel → kind cluster on a home machine. MVP: cloud
   API gateway (AWS API Gateway) → agentgateway on an EC2 instance running kind.
 * **FR-144** The console validates values on startup and reports misconfiguration by name (UC-1).
 
 ### 4.14 Observability
 
-* **FR-150** The console, Runtime Agents and agentgateway emit correlated telemetry: logs → Loki,
-  metrics → Thanos (Prometheus remote write), traces → Tempo. Dev uses a single OpenTelemetry
-  Collector.
-* **FR-151** W3C trace context is propagated from the console (or webhook processor) through the
-  Runtime Agent and the egress gateway to external systems.
+* **FR-150** The console, the inbound auth proxy, Runtime Agents and agentgateway emit correlated
+  telemetry: logs → Loki, metrics → Thanos (Prometheus remote write), traces → Tempo. Dev uses a
+  single OpenTelemetry Collector.
+* **FR-151** W3C trace context is propagated from the inbound auth proxy (agent calls and webhooks)
+  through agentgateway, the Runtime Agent and the egress gateway to external systems. Console API
+  requests have their own traces.
 * **FR-152** Logs are structured and include trace ID, span ID, Worker, Runtime Agent, Model,
-  Connection (for egress), invocation ID and (for console actions) IdP subject (proposed field set).
-* **FR-153 Metrics** (proposed minimum): invocations by Worker/Runtime Agent/mode/outcome; latency
-  histograms; tokens in/out per Model; egress requests by Connection/outcome (allowed/denied);
-  webhook requests by Connection/outcome; API denials by reason; GitOps commit-to-sync latency.
-* **FR-154** The UI links each invocation and Worker to its traces, logs and metrics (UC-15).
+  Connection (for egress), runtime task ID (for agent calls) and (for console actions) IdP subject
+  (proposed field set).
+* **FR-153 Metrics** (proposed minimum): agent calls by Worker/Runtime Agent/mode/outcome and
+  latency histograms (emitted by the inbound auth proxy / runtime); tokens in/out per Model;
+  egress requests by Connection/outcome (allowed/denied); webhook requests by Connection/outcome
+  (inbound auth proxy); console API denials by reason; GitOps commit-to-sync latency.
+* **FR-154** The UI links each Worker and Runtime Agent to the telemetry backends (traces, logs,
+  metrics) filtered by Worker / Runtime Agent (UC-15). The console does not list individual
+  invocations.
 * **FR-155** Telemetry MUST NOT contain secret values; prompt and response content logging is
   configurable (proposed default: off in logs, on in traces truncated to 4 KiB; Q-21).
 
 ### 4.15 Audit
 
-* **FR-160** Audit entries are written for: every create/update/delete; flag changes; Credential
-  value reveals, writes, rotations; invocations (console and webhook); authorization denials;
-  login (proposed).
-* **FR-161** Audit entries contain timestamp, actor (IdP subject or `webhook:<connection>`), action,
-  object kind/name, outcome, trace ID, commit SHA where applicable — never secret values.
+* **FR-160** Console audit entries are written for: every create/update/delete; flag changes;
+  Credential value reveals, writes, rotations; authorization denials; login (proposed). Agent calls
+  and webhook requests are not console actions; they are logged by the inbound auth proxy (Q-31).
+* **FR-161** Audit entries contain timestamp, actor (IdP subject), action, object kind/name,
+  outcome, trace ID, commit SHA where applicable — never secret values.
 * **FR-162** Audit entries are emitted as structured logs to Loki with a dedicated stream label
   (proposed; Q-18); GitOps commit history is the authoritative change audit.
 
@@ -780,64 +908,71 @@ is unconditional.
 | Worker | create | — (kind: all unset) | Y | Y | — |
 | Worker | read | — | Y | Y | Y |
 | Worker | update | adminEdit | Y | Y | N |
-| Worker | delete | adminEdit (+ adminRelate, FR-021) | Y | Y | N |
+| Worker | delete | adminEdit | Y | Y | N |
+| Worker | delete with adminRelate set | adminRelate (proposed, FR-021) | Y | — | N |
 | Worker | connect (attach Worker elsewhere) | adminConnect | — (no effect in MVP) | — | — |
-| Worker | relate-edit (its associations) | adminRelate (either side) | Y | Y | N |
-| Worker | invoke Runtime Agent | — (proposed) | Y | Y | Y |
+| Worker | relate-edit (change its Prompt chain, Model list, Connection list, GitRepository list) | adminRelate on the Worker (containing object) | Y | Y | N |
+| Worker | invoke Runtime Agent | Withdrawn (2026-12-10: the console does not invoke agents) | — | — | — |
+| Worker | view endpoint URLs | — | Y | Y | Y |
+| Worker | set harness override | — (admin only, proposed; FR-077) | Y | N | N |
 | Worker | change flags | — | Y | N | N |
 | Prompt | create | — (kind: all unset) | Y | Y | — |
 | Prompt | read | — | Y | Y | Y |
 | Prompt | update | adminEdit | Y | Y | N |
 | Prompt | delete (if unreferenced) | adminEdit | Y | Y | N |
-| Prompt | connect (add to a Worker chain) | adminConnect | Y | Y | N |
-| Prompt | relate-edit (remove/move in a chain) | adminRelate (either side) | Y | Y | N |
+| Prompt | connect (add to a Worker chain) | adminConnect on the Prompt (+ Worker relate-edit) | Y | Y | N |
+| Prompt | relate-edit | — (a Prompt contains nothing; its place in a chain is governed by the containing Worker's adminRelate) | — | — | — |
 | Prompt | change flags | — | Y | N | N |
 | Model | create | admin-only kind | Y | N | N |
 | Model | read | — | Y | Y | Y |
 | Model | update | adminEdit (default set) | Y | Y | N |
 | Model | delete (if unreferenced) | adminEdit | Y | Y | N |
-| Model | connect (attach to a Worker) | adminConnect | Y | Y | N |
-| Model | relate-edit (remove from a Worker; change its Credential) | adminRelate (either side) | Y | Y | N |
+| Model | connect (attach to a Worker) | adminConnect on the Model (+ Worker relate-edit) | Y | Y | N |
+| Model | relate-edit (change its inference Credential reference) | adminRelate on the Model (containing object) | Y | Y | N |
 | Model | change flags | — | Y | N | N |
 | Connection | create | admin-only kind | Y | N | N |
 | Connection | read | — | Y | Y | Y |
 | Connection | update (incl. rules, webhook) | adminEdit (default set) | Y | Y | N |
 | Connection | delete (if unreferenced) | adminEdit | Y | Y | N |
-| Connection | connect (attach to a Worker) | adminConnect | Y | Y | N |
-| Connection | relate-edit (remove from a Worker; change Credential bindings) | adminRelate (either side) | Y | Y | N |
+| Connection | connect (attach to a Worker) | adminConnect on the Connection (+ Worker relate-edit) | Y | Y | N |
+| Connection | relate-edit (change its Credential bindings, incl. webhook secret) | adminRelate on the Connection (containing object) | Y | Y | N |
 | Connection | change flags | — | Y | N | N |
 | GitRepository | create | admin-only kind | Y | N | N |
 | GitRepository | read | — | Y | Y | Y |
 | GitRepository | update | adminEdit (default set) | Y | Y | N |
 | GitRepository | delete (if unreferenced) | adminEdit | Y | Y | N |
-| GitRepository | connect (attach to a Worker) | adminConnect | Y | Y | N |
-| GitRepository | relate-edit | adminRelate (either side) | Y | Y | N |
+| GitRepository | connect (attach to a Worker) | adminConnect on the GitRepository (+ Worker relate-edit) | Y | Y | N |
+| GitRepository | relate-edit (change its Credential) | adminRelate on the GitRepository (containing object) | Y | Y | N |
 | GitRepository | change flags | — | Y | N | N |
 | Credential | create | admin-only kind | Y | N | N |
 | Credential | read metadata | — | Y | Y | Y |
 | Credential | view secret value | adminEdit (default set) | Y | Y (audited reveal, proposed) | N |
 | Credential | update / rotate value | adminEdit | Y | Y | N |
 | Credential | delete (if unreferenced) | adminEdit | Y | Y | N |
-| Credential | connect (bind to Model/Connection/GitRepository) | adminConnect (proposed) | Y | Y | N |
-| Credential | relate-edit (unbind/rebind) | adminRelate (either side) | Y | Y | N |
+| Credential | connect (bind to Model/Connection/GitRepository) | adminConnect on the Credential (proposed) (+ container relate-edit) | Y | Y | N |
+| Credential | relate-edit | — (a Credential contains nothing; unbind/rebind is governed by the containing Model/Connection/GitRepository's adminRelate) | — | — | — |
 | Credential | change flags | — | Y | N | N |
 
 Notes:
 
 1. For Model, Connection, GitRepository and Credential, "user (flag unset)" for update/delete only
    occurs when an admin has explicitly cleared adminEdit (e.g., UC-16).
-2. "connect" by a user also requires the source (Worker, or the Model/Connection binding a
-   Credential) to be editable by the user (adminEdit unset).
-3. "relate-edit" is denied to a user if adminRelate is set on **either** endpoint (FR-017), and also
-   requires the source to be editable.
+2. "connect" by a user also requires the containing object (Worker, or the Model/Connection/
+   GitRepository binding a Credential) to be editable by the user (adminEdit unset) and its
+   adminRelate unset (FR-019).
+3. "relate-edit" (any change to a contained list: add, remove, replace, reorder, change attributes)
+   is governed only by adminRelate on the **containing** object (FR-017, inputs §13.5), and also
+   requires the containing object to be editable (adminEdit unset). Flags of the contained object
+   never block removing it; its adminConnect blocks adding it.
 
 ---
 
 ## 6. UI requirements (feature level)
 
 * **UI-1 Navigation.** Sections: Workers, Prompts, Models, Connections, GitRepositories,
-  Credentials, Connector catalog (admin), Activity/Invocations. Header shows the signed-in identity
-  and role badge (admin/user).
+  Credentials, Connector catalog (admin). (The former "Activity/Invocations" section is withdrawn,
+  2026-12-10: no console invocation history.) Header shows the signed-in identity and role badge
+  (admin/user).
 * **UI-2 Lists.** Each kind has a searchable, sortable list with name, description, flag icons
   (lock for adminEdit, plug-with-shield for adminConnect, chain-lock for adminRelate — proposed),
   status/sync indicator, last change (who/when, from git), and "used by" count for referenceable
@@ -850,25 +985,27 @@ Notes:
 * **UI-5 Pickers.** Pickers for Models, Connections, GitRepositories, Prompts and Credentials list
   all resources; adminConnect items are greyed out and unselectable for users with a tooltip.
   Already-attached adminConnect items remain shown and selected.
-* **UI-6 Protected associations.** Associations protected by adminRelate show a lock and have
-  remove/reorder/edit controls disabled for users, with an explanation naming which side carries
-  the flag.
+* **UI-6 Protected associations.** When the containing object has adminRelate set, its contained
+  lists (Worker: Prompt chain, Models, Connections, GitRepositories; Model/Connection/GitRepository:
+  Credential bindings) show a lock and have add/remove/reorder/edit controls disabled for users,
+  with the explanation "This object's relations can only be changed by an admin".
 * **UI-7 Worker form.** Name field with live validation and derived Runtime Agent names; prompt
   chain editor (add Prompt / add inline text / drag-to-reorder / remove); live rendered preview
   (FR-065); Connections picker with inbound/outbound indicators; GitRepositories picker with access
-  mode; Models multi-select; invocation-mode selector; webhook URL display for inbound Connections.
+  mode; Models multi-select; invocation-mode selector (runtime configuration); harness display
+  (override editable by admins only, proposed); read-only view of default AgentTemplate presets
+  (MCP tools, Skills; proposed); endpoint URLs per Runtime Agent (UI-17); webhook URL display for
+  inbound Connections.
 * **UI-8 Warnings.** Saving a Worker without Models shows the warning in UC-8. Other warnings
   (proposed): duplicate Prompt in chain; ambiguous overlapping Connection rules; editing a Prompt or
   Model used by many Workers ("affects N Runtime Agents").
 * **UI-9 Status / sync indicators.** Per object: state badge (Committed, Syncing, Synced, Ready,
   Degraded, Error), commit SHA link, last sync time, error message. Per Worker: a row per Runtime
   Agent with readiness.
-* **UI-10 Invocation / chat panel.** Select Runtime Agent; message input; mode-specific rendering
-  (sync spinner, streaming tokens with collapsible "thinking", async status list); cancel for
-  streaming (proposed); per-message trace ID and telemetry links; disabled with reason when not
-  ready or no Models.
-* **UI-11 Telemetry links.** "Trace", "Logs", "Metrics" links on invocations, Workers and Runtime
-  Agents, opening the configured telemetry UI with filters pre-applied.
+* **UI-10** Withdrawn (2026-12-10: no invocation / chat panel; the console is purely for setup,
+  inputs §13.6). Replaced by UI-17.
+* **UI-11 Telemetry links.** "Traces", "Logs", "Metrics" links on Workers and Runtime Agents,
+  opening the configured telemetry backend UI filtered by Worker / Runtime Agent.
 * **UI-12 Credentials.** Values are masked; "Reveal" is shown only when permitted and is audited;
   "Rotate/Regenerate" for editors; webhook secrets show the one-time display after generation.
 * **UI-13 Connector catalog.** Gallery of templates with variants and MVP target; "Create
@@ -879,6 +1016,14 @@ Notes:
   if blocked, which objects reference the resource.
 * **UI-16 Accessibility** (proposed): keyboard-navigable forms, WCAG 2.1 AA contrast; greyed-out
   controls are also marked with `aria-disabled` and a text reason.
+* **UI-17 Endpoint URLs.** The Worker page lists, per Runtime Agent, the internal and external
+  endpoint URL `<base-url>/<worker-name>-<model-name>` with copy buttons, readiness and the Worker's
+  invocation mode (UC-18). No URLs when the Worker has no Models.
+* **UI-18 rw-branch reminder.** The GitRepository form shows, for access mode `rw-branch`, a
+  reminder to configure branch protection rules in the repository and/or scope the token; the
+  console does not enforce branch names (FR-113).
+* **UI-19 Model reasoning.** The Model form offers the reasoning level enumeration (FR-050) with a
+  hint that it maps to adaptive thinking + effort (FR-054); no "not applied" indicator.
 
 ---
 
@@ -893,9 +1038,10 @@ Notes:
   server-side enforcement only.
 * **NFR-003** Egress is deny-by-default and least-privilege: per-path/method rules, per-path
   Credentials, Credentials injected outside the Runtime Agent.
-* **NFR-004** All console and webhook endpoints are served over TLS via the configured ingress.
-* **NFR-005** Webhook secret verification is constant-time; failures are rate-limited per source
-  (proposed: 10/min) and audited.
+* **NFR-004** All console endpoints, and the agent and webhook endpoints of the inbound auth proxy,
+  are served over TLS via the configured ingress.
+* **NFR-005** Webhook secret verification (performed by the inbound auth proxy) is constant-time;
+  failures are rate-limited per source (proposed: 10/min) and logged.
 * **NFR-006** The console's own credentials (cluster, git, cloud) are least-privilege and supplied
   via secret/ESO.
 * **NFR-007** Authorization decisions are centralised in one policy module and covered by tests for
@@ -907,21 +1053,21 @@ Notes:
 * **NFR-010** The console object model, API and UI contain no runtime-specific types or fields.
 * **NFR-011** All runtime-specific translation and status mapping is confined to the Runtime Adapter
   behind a documented interface (create/update/delete Runtime Agents, egress/inbound routes,
-  invocation, status).
+  status). Persistence specifics are likewise confined to the Storage Backend (FR-137).
 * **NFR-012** Adding another runtime requires a new adapter only, not changes to console objects.
 
 ### 7.3 Observability
 
-* **NFR-020** Telemetry is present from the first MVP build; every request and invocation produces a
-  trace with correlated logs (FR-150–FR-155).
+* **NFR-020** Telemetry is present from the first MVP build; every console request, and every agent
+  call through the inbound auth proxy, produces a trace with correlated logs (FR-150–FR-155).
 * **NFR-021** The console exposes health (liveness/readiness) and its own metrics.
 
 ### 7.4 Availability (MVP)
 
 * **NFR-030** MVP target (proposed): single-replica console, best-effort 99% monthly availability;
   restart recovers all state from the GitOps repo and secret/ESO (stateless console).
-* **NFR-031** Console downtime does not stop deployed Runtime Agents; webhook processing availability
-  depends on the ingress/agentgateway path, not on the console UI (proposed).
+* **NFR-031** Console downtime does not stop deployed Runtime Agents; agent calls and webhook
+  processing depend on the ingress / inbound auth proxy / agentgateway path, not on the console.
 
 ### 7.5 Performance (proposed targets)
 
@@ -930,14 +1076,15 @@ Notes:
 | NFR-040 | List page load with ≤ 500 objects | p95 ≤ 2 s |
 | NFR-041 | Save → commit pushed | p95 ≤ 5 s |
 | NFR-042 | Commit → Synced (with ArgoCD refresh request) | p95 ≤ 60 s |
-| NFR-043 | Streaming overhead (model endpoint first token → first event in the browser, minus a no-console baseline) | p95 ≤ 500 ms |
-| NFR-044 | Webhook request → `202` response | p95 ≤ 2 s |
+| NFR-043 | Withdrawn (2026-12-10: the console does not stream invocations). Streaming overhead of the inbound auth proxy path is a proxy target (Q-30). | — |
+| NFR-044 | Webhook request → `202` response (inbound auth proxy) | p95 ≤ 2 s |
 | NFR-045 | Rendered-prompt preview update | ≤ 300 ms after keystroke |
 
 ### 7.6 Auditability
 
 * **NFR-050** Every state change is attributable to an IdP subject via git commit messages and audit
-  entries; every invocation and denial is attributable to a person or a Connection's webhook.
+  entries; every console denial is attributable to a person. Agent calls are attributed by the
+  inbound auth proxy (to a caller identity or a Connection's webhook) in its telemetry (Q-31).
 * **NFR-051** Audit retention follows the Loki retention configuration (proposed minimum 90 days;
   Q-18); git history is retained indefinitely.
 
@@ -961,7 +1108,9 @@ Notes:
 | Deleting | Deletion committed; runtime objects being removed. |
 | Unknown | Cluster/runtime state cannot currently be read. |
 
-State names are proposed (Q-16).
+State names are proposed (Q-16). The states describe what the console reports; they are derived
+by the console from git, ArgoCD and runtime state rather than stored on the console object
+(ConfigMap storage has no status subresource; mechanics in the design documents, FR-134).
 
 ---
 
@@ -973,47 +1122,66 @@ State names are proposed (Q-16).
 | §2 Terminology | Glossary; §4 |
 | §3 Security model | §4.1, §4.2, §5, UI-3–UI-6, UC-11, UC-12, UC-16 |
 | §4 Worker configuration | §4.7, §4.8, UC-7, UC-8 |
-| §5 Inbound webhook | FR-095–FR-100, UC-10 |
+| §5 Inbound webhook | FR-095–FR-100, FR-104, UC-10 |
 | §6 Storage rule | §4.12 |
 | §7 Helm | §4.13, UC-1 |
 | §8 Observability | §4.14, UC-15 |
 | §9 Connector catalog | §4.11 |
 | §10 Models | §4.5, Q-19 |
 | §11 Git repositories | §4.10 |
-| §12 Not in MVP | §1.5 |
+| §12 Not in MVP | §1.4, §1.5 |
+| §13.1 Harness | FR-077, Q-32 |
+| §13.2 MCP tools / Skills in default AgentTemplate | §1.4, §1.5, FR-079 |
+| §13.3 Reasoning effort | FR-050, FR-054, UI-19, Q-19, Q-33 |
+| §13.4 Agent tools | FR-103, Q-24 |
+| §13.5 Contains relations | FR-017–FR-021, §5, UC-12, UC-13, UC-16, UI-6, Q-2, Q-28 |
+| §13.6 Console purely for setup | §1.1, §1.4, UC-9 (withdrawn), UC-10, UC-15, FR-080–FR-089, UI-10 (withdrawn), Q-4, Q-17, Q-30, Q-31 |
+| §13.7 Endpoint URLs | FR-087, FR-141, UC-18, UI-17 |
+| §13.8 Credentials read/write | UC-2, UC-14, FR-040, FR-046, Q-6, Q-29 |
+| §13.9 Branch rules | UC-5, FR-113, UI-18, Q-14 |
+| §13.10 Webhook 404 vs 401 | UC-10, FR-098, Q-25 |
+| §13.11 Storage | FR-130, FR-134, FR-137, §8 |
 
 ---
 
 ## 10. Assumptions and Open Questions
 
-Each entry records proposed details from this document that need confirmation.
+Each entry records proposed details from this document that need confirmation. Entries decided by
+the product owner on 2026-12-10 (`00-inputs.md` §13) are marked **RESOLVED 2026-12-10** and kept
+for traceability.
 
 | ID | Topic | Proposal / question |
 |---|---|---|
 | Q-1 | Names | Max length Worker 40, Model 22, others 63 so `<worker>-<model>` ≤ 63; names immutable; reject saves that create duplicate Runtime Agent names (e.g., `a-b`+`c` vs `a`+`b-c`). Confirm split. |
-| Q-2 | adminRelate details | Either-endpoint rule (FR-017, decided here as proposal); adminRelate does not block *adding* associations; protected chain items keep relative order; deleting a Worker with protected associations is admin-only. |
+| Q-2 | adminRelate details | **RESOLVED 2026-12-10** (inputs §13.5): associations are "contains" relations; the containing object owns adminRelate (Worker contains Prompt chain, Model/Connection/GitRepository lists; Connection contains its Credential bindings; Model its Credential ref; GitRepository its Credential). Contained objects' flags do not govern the association; their adminConnect governs adding. The earlier either-endpoint rule and relative-order rule are withdrawn (FR-017–FR-020). Residual details: Q-28. |
 | Q-3 | adminConnect generalisation | adminConnect on Credential governs binding it to Models/Connections/GitRepositories; on Worker it has no MVP effect. |
-| Q-4 | Invocation rights | Users may invoke Runtime Agents of adminEdit Workers; no flag gates invocation. Is an "admin invoke" restriction needed? |
+| Q-4 | Invocation rights | **RESOLVED 2026-12-10** (inputs §13.6): the console does not invoke agents (FR-080 withdrawn). Who may call an agent is decided by the inbound auth proxy (Q-31). |
 | Q-5 | Credential reveal | Non-adminEdit Credential values are revealable by users through an explicit, audited action; never in list/get responses. |
-| Q-6 | Credential value source | Console writes values to a configured secret/ESO store (needs write access) or references an existing entry. Which modes are required for MVP? |
+| Q-6 | Credential value source | **RESOLVED 2026-12-10** (inputs §13.8): the console both reads and writes values, including pre-existing provider entries (reference existing and/or write new), via ESO (PushSecret for writes, ExternalSecret for reads) (FR-040, FR-046). Mechanics: Q-29. |
 | Q-7 | Console authentication | OIDC login via the IdP; admin role from a group claim configured in Helm values. (§12 "internal inbound auth" is read as agent-inbound auth, not console login.) |
 | Q-8 | Deletion | Referenced resources cannot be deleted (no cascade); deleting a console-managed Credential deletes its secret/ESO value. |
 | Q-9 | Prompt chain | No nested Prompts (no cycles); `"\n\n"` separator; system-generated GitRepository section appended; size limits 64 KiB/Prompt, 256 KiB rendered; reference latest version (no pinning). |
-| Q-10 | Invocation mode | One mode per Worker drives UI; API may always request async; optional max concurrency per Runtime Agent: sync → 429, async → queued in memory (lost on console restart, since FR-130 allows no store). Alternative: 429 for async too (`04` D-Q-06). |
-| Q-11 | Webhook routing | URL `/webhooks/<connection>/<webhook-id>`; per-Worker ID by default; Helm default ID usable by only one Worker per Connection; target Runtime Agent = first listed Model. |
-| Q-12 | Webhook verification | HMAC-SHA256 body signature or secret header, constant-time compare, optional replay window; payload passed as input message; 1 MiB limit. |
-| Q-13 | Credential rotation | Propagation via ESO refresh (+ Runtime Agent restart if required); optional overlap window accepting old and new webhook secrets. |
-| Q-14 | rw-branch | Branch naming `kagent/<worker-name>/<model-name>/<topic>` to separate Runtime Agents; enforcement via egress rules and/or provider-side branch protection. |
+| Q-10 | Invocation mode | Re-scoped 2026-12-10 (console does not invoke, inputs §13.6): invocation mode is Worker runtime configuration honored by the runtime / inbound auth proxy (FR-089). Open: may callers request async for any mode (proposed: yes); optional max concurrency per Runtime Agent — enforced by the proxy/runtime with sync → 429, async → queued or 429 (proposed; design item for the proxy). |
+| Q-11 | Webhook routing | URL `/webhooks/<connection>/<webhook-id>` served by the inbound auth proxy; per-Worker ID by default; Helm default ID usable by only one Worker per Connection; target Runtime Agent = first listed Model. Relation to the agent endpoint URL `<base-url>/<worker-name>-<model-name>` (same base URL or separate path) to be confirmed. |
+| Q-12 | Webhook verification | Performed by the inbound auth proxy (not the console): HMAC-SHA256 body signature or secret header, constant-time compare, optional replay window; payload passed as input message; 1 MiB limit. |
+| Q-13 | Credential rotation | Propagation via ESO refresh (+ Runtime Agent restart if required; inbound auth proxy reloads webhook secrets); optional overlap window accepting old and new webhook secrets. |
+| Q-14 | rw-branch | **RESOLVED 2026-12-10** (inputs §13.9): the console does not enforce branch names; for `rw-branch` GitRepositories it reminds the admin to configure branch protection in the repo and/or scope the token; enforcement is the admin's responsibility. `kagent/<worker-name>/...` is a convention in the agent's generated instructions (proposed convention detail: suffix `<model-name>/` so Runtime Agents of the same Worker don't collide) (FR-113). |
 | Q-15 | GitOps layout | Repo layout and commit message format (`05` §8); single target cluster/namespace in MVP. *Closed in part:* Runtime-Adapter output is **not** committed (ADR-001, FR-136). |
 | Q-16 | Status & concurrency | State names (Committed/Syncing/Synced/Ready/Degraded/Error, plus Deleting/Unknown); optimistic concurrency with 409 on stale version. |
-| Q-17 | Invocation history | Console persists no invocation results (storage rule); history/async results come from the runtime via the adapter and from telemetry. Retention? |
+| Q-17 | Invocation history | **RESOLVED 2026-12-10** (inputs §13.6): no invocation history in the console (FR-083 withdrawn). Users follow telemetry links filtered by Worker / Runtime Agent (UC-15); retention is the telemetry backends'. |
 | Q-18 | Audit storage | Audit as structured logs to Loki (dedicated stream) plus git history; minimum retention 90 days. |
-| Q-19 | Models | Mapping of the notes' two medium-tier models to `sonnet-medium` (Claude Sonnet) and `opus-medium` (Claude Opus) (from inputs §10, assumption to confirm; old names in the glossary's historical table); reasoning level enumeration `none/low/medium/high`; inference egress implicitly allowed with injected Credential. |
+| Q-19 | Models | *Reasoning part* **RESOLVED 2026-12-10** (inputs §13.3): reasoning level is applied as Claude adaptive thinking + `output_config.effort` (FR-054); "stored but not applied" is withdrawn; how kagent sets the field is a design/spike item. *Still open:* mapping of the notes' two medium-tier models to `sonnet-medium` (Claude Sonnet) and `opus-medium` (Claude Opus) (inputs §10 assumption); enumeration details in Q-33; inference egress implicitly allowed with injected Credential. |
 | Q-20 | NFR targets | Performance targets in §7.5 and single-replica 99% availability for MVP. |
 | Q-21 | Telemetry content & links | Prompt/response content off in logs, truncated in traces; telemetry UI deep links via URL templates in Helm values. |
 | Q-22 | Connector details | Parameters/credential slots in §4.11; Observability connector as one multi-origin Connection; ES per-index r/w naming; SonarQube/Nexus read-only; template upgrades do not alter instances. Per Connector, which restrictions are enforced by egress rules vs by the credential's own scope (AWS SigV4, EKS short-lived tokens, SonarQube query scoping, ES multi-index endpoints, GHCR redirects; `08` I-10). |
 | Q-23 | Generated prompt sections | FR-102 Connection-usage section and FR-112 per-access-mode GitRepository instructions (clone for `ro-git`/`rw-branch`, API usage for `ro-api`). |
-| Q-24 | Agent capabilities | FR-103: Runtime Agents need HTTP-request and git/shell tools from the runtime harness (MCP not in MVP). |
-| Q-25 | Webhook ID enumeration | UC-10 answers `404` for unknown Webhook IDs and `401` for bad signatures on known ones, which reveals which IDs (= Worker names) exist. Accept, or return a uniform status? |
-| Q-26 | Webhook secret flags | The generated webhook-secret Credential is adminEdit (UC-4), so users cannot rotate it even on a user-managed Connection. Inherit flags from the Connection instead? |
+| Q-24 | Agent capabilities | **RESOLVED 2026-12-10** (inputs §13.4): assume the harness image has `curl` and `git`; fallbacks (a) install in the preparation step before the golden image/snapshot, (b) add a layer to the kagent harness image (FR-103). Verification remains (`06` GAP-27). |
+| Q-25 | Webhook ID enumeration | **RESOLVED 2026-12-10** (inputs §13.10): accepted as proposed — the inbound auth proxy answers `404` for unknown Webhook IDs and `401` for bad signatures on known ones (UC-10, FR-098). |
+| Q-26 | Webhook secret flags | The generated webhook-secret Credential is adminEdit (UC-4), so users cannot rotate it even on a user-managed Connection. Inherit flags from the Connection instead? (Under inputs §13.5 its binding is governed by the Connection's adminRelate.) |
 | Q-27 | Overlapping Connections | FR-093 rejects Workers whose Connections overlap on one origin with different Credentials. With per-Connection addressing (`06` §2.3) no runtime ambiguity exists; keep rejection or relax to a warning? |
+| Q-28 | Contains-relation details | (proposed) Deleting a containing object (e.g., a Worker) with adminRelate set is admin-only (FR-021); adminRelate on objects that contain nothing (Prompt, Credential) has no effect in the MVP (FR-018); inputs §3's example "Credential with adminRelate unset so a developer can manage it" therefore relies on the containing Model/Connection/GitRepository's adminRelate. Confirm. |
+| Q-29 | ESO mechanics for Credentials | How the console reads values of pre-existing provider entries (ExternalSecret materialising a Secret the console may read vs direct provider access), writes via PushSecret (to new and to pre-existing entries), ownership/deletion policy for pre-existing entries, required provider permissions, and refresh latency. To be revisited (inputs §13.8). |
+| Q-30 | Inbound auth proxy ownership | Who builds and operates the inbound auth proxy (inputs §13.6)? Proposed: the console project ships it as a separate deployable (own Helm chart/sub-chart), not part of the console UI/API, configured from console objects and secret/ESO. Also: its performance targets (streaming overhead, formerly NFR-043). |
+| Q-31 | Proxy authentication of callers | How the inbound auth proxy authenticates internal vs external callers (internal base URL vs external base URL). MVP decided only for webhooks (shared secret, inputs §5); Keycloak/OIDC JWT and no-auth with hard-coded identity are "not yet" (inputs §12). Proposed for MVP: on the external base URL only webhook routes (shared secret) are accepted and direct agent endpoint calls are rejected until an external auth method is decided; the internal base URL is reachable only from inside the platform network (network policy) with the caller identity passed in a header. Also: which caller identity it forwards to the runtime and logs. |
+| Q-32 | Harness selection | Default kagent multi-provider harness (inputs §13.1). Proposed: admin-only per-Worker harness override (`kagent` default, `claude`, `codex`); how the choice interacts with the Model (e.g., Claude harness only with Claude Models) and whether a Worker may mix harnesses per Model. |
+| Q-33 | Reasoning enumeration | Proposed console values `none`, `low`, `medium`, `high` mapped to `output_config.effort` with adaptive thinking enabled (`none` = thinking not enabled). Whether to add `max` (believed to exist for some Claude models — verify against the current Anthropic API) and how non-Claude providers (kagent harness is multi-provider) interpret the level. |
