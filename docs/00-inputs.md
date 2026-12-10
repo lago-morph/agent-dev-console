@@ -278,3 +278,12 @@ Example Models: `haiku-low` / `haiku-high` (Claude Haiku), `fable` (Claude Fable
    needed. (Supersedes §13.3 / §14.6 effort values.)
 5. **Harness image:** we build and use our own harness image (layered on the kagent Go ADK
    harness image, adding the tools agents need, e.g. `curl`, `jq`). Set in Helm values.
+
+## 16. Decisions of 2026-12-10, round 4
+
+1. **Model names are free-form and chosen by the admin; never generated.** They need not
+   describe the provider or effort (e.g. `alpha`, `beta` for arbitrary capability tiers).
+2. **Worker → Models is a list.** Worker `review` with Models `alpha` and `beta` selected
+   produces two Runtime Agent ids: `review-alpha` and `review-beta`.
+3. **The Worker has no invocation-mode setting.** Async / sync / sync-streaming are chosen
+   per request, constrained only by the Endpoint type (§15.2). (Resolves Q-40.)
