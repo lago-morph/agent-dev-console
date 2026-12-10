@@ -7,10 +7,20 @@ every kind defined here: `06-runtime-mapping.md`. Components that read and write
 `04-detailed-design.md`.
 
 This document defines the console's **own**, runtime-neutral object model (NFR-010): six
-Kubernetes custom resource kinds in API group `console.adc.dev/v1alpha1` (ADR-001), one
-non-CRD template type (Connector), the association types between them, their invariants, the
-GitOps repository layout and the versioning strategy. Nothing in this document names a kagent
-or agentgateway field; those appear only in `06-runtime-mapping.md`.
+console kinds (schema version `v1alpha1`), one template type that is not a console object
+(Connector), the "contains" relations between them, their invariants, the storage envelope,
+the GitOps repository layout and the versioning strategy. Nothing in this document names a
+kagent or agentgateway field; those appear only in `06-runtime-mapping.md`.
+
+**Storage (ADR-001, rewritten 2026-12-10, `00` §13.11).** Each console object is stored as a
+**ConfigMap** in the GitOps repo (envelope in §2.0); the console kind is carried in an
+annotation and the spec is typed YAML in data key `spec.yaml`. The Go types in §3 are the
+**logical schema**: they define the JSON Schema the console validates against, and the same
+types serve any later storage backend (CRD, kro, Crossplane; §10.1). Kubebuilder markers on the
+types express schema constraints (and would generate the CRD for the `crd` backend); for the
+MVP `configmap` backend they are compiled into the per-kind JSON Schema. `+kubebuilder:object:root`,
+`+kubebuilder:subresource:status`, `printcolumn` and `shortName` markers only matter for the
+`crd` backend.
 
 "(proposed)" marks a detail not decided by the inputs. Every proposed detail is listed in §11
 with an ID (DM-Q-n).
@@ -21,47 +31,55 @@ with an ID (DM-Q-n).
 
 ### 1.1 Kinds
 
-| Kind | Stored as | Scope | Short name | Created by | Default flags (FR-011) |
-|---|---|---|---|---|---|
-| `Worker` | CRD manifest in GitOps repo | Namespaced (`adc-objects`) | `wk` | user, admin | all unset |
-| `Prompt` | CRD manifest in GitOps repo | Namespaced | `pr` | user, admin | all unset |
-| `Model` | CRD manifest in GitOps repo | Namespaced | `mdl` | admin only (FR-012) | adminEdit |
-| `Connection` | CRD manifest in GitOps repo | Namespaced | `conn` | admin only | adminEdit |
-| `GitRepository` | CRD manifest in GitOps repo | Namespaced | `gitrepo` | admin only | adminEdit |
-| `Credential` | CRD manifest in GitOps repo (reference only); value in secret/ESO | Namespaced | `cred` | admin only | adminEdit |
-| Connector | **Built-in catalog data** in the console image, extensible via Helm values (§3.7) | — | — | product / admin (Helm) | — |
-| Runtime Agent | **Not stored.** Derived from (Worker, Model); appears only in `Worker.status` | — | — | — | — |
+| Kind | Stored as (MVP `configmap` backend) | ConfigMap name | Created by | Default flags (FR-011) |
+|---|---|---|---|---|
+| `Worker` | ConfigMap manifest in GitOps repo | `worker.<name>` | user, admin | all unset |
+| `Prompt` | ConfigMap manifest in GitOps repo | `prompt.<name>` | user, admin | all unset |
+| `Model` | ConfigMap manifest in GitOps repo | `model.<name>` | admin only (FR-012) | adminEdit |
+| `Connection` | ConfigMap manifest in GitOps repo | `connection.<name>` | admin only | adminEdit |
+| `GitRepository` | ConfigMap manifest in GitOps repo | `gitrepository.<name>` | admin only | adminEdit |
+| `Credential` | ConfigMap manifest in GitOps repo (reference only); value in secret/ESO | `credential.<name>` | admin only | adminEdit |
+| Connector | **Built-in catalog data** in the console image, extensible via Helm values (§3.7) | — | product / admin (Helm) | — |
+| Runtime Agent | **Not stored.** Derived from (Worker, Model); appears only in the Worker's status | — | — | — |
+| (status of any kind) | Status ConfigMap in `adc-status`, written by the controller, **never in git** (§2.4) | same as the object | controller | — |
 
-All console CRDs live in one namespace, `adc-objects` (Helm value, proposed), which ArgoCD
-syncs from the GitOps repo (`04-detailed-design.md` X3). Names are unique per kind (FR-030)
-because there is exactly one namespace.
+All console-object ConfigMaps live in one namespace, `adc-objects` (Helm `namespaces.objects`,
+proposed), which ArgoCD syncs from the GitOps repo (`04-detailed-design.md` X3). Status
+ConfigMaps live in `adc-status` (Helm `namespaces.status`, proposed), which ArgoCD does not
+manage. Names are unique per kind (FR-030); the `<kind>.` prefix makes ConfigMap names unique
+across kinds in the one namespace.
 
-*Why namespaced in a single namespace rather than cluster-scoped:* RBAC can be granted per
-namespace (the console, controller and ArgoCD need write access only there), ArgoCD
-Applications target a namespace naturally, and a later multi-tenant design (per-team
-namespaces) does not require a scope change, which is not allowed on an existing CRD.
+*Why a single namespace:* RBAC can be granted per namespace (only ArgoCD writes object
+ConfigMaps; only the controller writes status ConfigMaps), ArgoCD Applications target a
+namespace naturally, and a later multi-tenant design (per-team namespaces) can add namespaces
+without changing the envelope.
 
 ### 1.2 ER diagram
 
+Every relation between console objects is a **"contains" relation** (`00` §13.5): the
+containing object (left side) owns the list or reference in its own spec, and **its**
+`adminRelate` flag governs changes to it. The contained object's flags do not govern the
+relation, except that its `adminConnect` governs *adding* it (§1.3, §6).
+
 ```mermaid
 erDiagram
-    WORKER ||--o{ PROMPT_CHAIN_ITEM : "spec.systemPrompt[] (ordered)"
+    WORKER ||--o{ PROMPT_CHAIN_ITEM : "contains spec.systemPrompt[] (ordered)"
     PROMPT_CHAIN_ITEM }o--o| PROMPT : "promptRef (or inline text)"
-    WORKER ||--o{ WORKER_MODEL_REF : "spec.modelRefs[] (ordered)"
+    WORKER ||--o{ WORKER_MODEL_REF : "contains spec.modelRefs[] (ordered)"
     WORKER_MODEL_REF }o--|| MODEL : "name"
-    WORKER ||--o{ WORKER_CONNECTION_REF : "spec.connectionRefs[]"
+    WORKER ||--o{ WORKER_CONNECTION_REF : "contains spec.connectionRefs[]"
     WORKER_CONNECTION_REF }o--|| CONNECTION : "name (+ outbound/inbound use)"
-    WORKER ||--o{ WORKER_GITREPOSITORY_REF : "spec.gitRepositoryRefs[]"
+    WORKER ||--o{ WORKER_GITREPOSITORY_REF : "contains spec.gitRepositoryRefs[]"
     WORKER_GITREPOSITORY_REF }o--|| GITREPOSITORY : "name"
     WORKER ||--o{ RUNTIME_AGENT : "derived: one per Model (status only)"
     RUNTIME_AGENT }o--|| MODEL : "<worker>-<model>"
-    MODEL }o--|| CREDENTIAL : "spec.credentialRef (inference key)"
+    MODEL }o--|| CREDENTIAL : "contains spec.credentialRef (inference key)"
     CONNECTION ||--o{ EGRESS_ORIGIN : "spec.egress.origins[]"
     EGRESS_ORIGIN ||--o{ EGRESS_RULE : "rules[]"
-    EGRESS_RULE }o--o| CREDENTIAL : "credentialBinding (per rule)"
+    EGRESS_RULE }o--o| CREDENTIAL : "contains credentialBinding (per rule)"
     CONNECTION ||--o| INBOUND_WEBHOOK : "spec.inbound"
-    INBOUND_WEBHOOK }o--|| CREDENTIAL : "sharedSecretRef (webhook-shared-secret)"
-    GITREPOSITORY }o--|| CREDENTIAL : "spec.credentialRef (git token)"
+    INBOUND_WEBHOOK }o--|| CREDENTIAL : "contains sharedSecretRef (webhook-shared-secret)"
+    GITREPOSITORY }o--|| CREDENTIAL : "contains spec.credentialRef (git token)"
     GITREPOSITORY ||--o| INBOUND_WEBHOOK : "spec.inbound (optional, same type)"
     GITREPOSITORY ||--o{ EGRESS_RULE : "derived from accessMode (+ extraRules)"
     CONNECTOR ||--o{ CONNECTION : "spec.connectorRef (template provenance)"
@@ -69,11 +87,11 @@ erDiagram
 
     WORKER {
         string name PK "<=40 chars"
-        enum invocationMode "sync|async|sync-streaming"
-        string harnessProfile "pinned from Helm default"
+        enum invocationMode "sync|async|sync-streaming (runtime config)"
+        string harnessProfile "Helm default; admin-only override"
         bool adminEdit
         bool adminConnect
-        bool adminRelate
+        bool adminRelate "governs its contained lists"
     }
     PROMPT {
         string name PK "<=63"
@@ -83,7 +101,7 @@ erDiagram
         string name PK "<=22 chars"
         enum provider "anthropic"
         string modelId
-        enum reasoningLevel "none|low|medium|high"
+        enum reasoningEffort "low|medium|high (absent = off)"
         int maxTokens
     }
     CONNECTION {
@@ -99,7 +117,8 @@ erDiagram
     CREDENTIAL {
         string name PK "<=63"
         enum type "api-key|bearer-token|basic-auth|webhook-shared-secret|generic"
-        string remoteKey "reference only, never the value"
+        enum sourceType "managed|existing"
+        string remoteRef "reference only, never the value"
     }
     CONNECTOR {
         string id PK "e.g. git-provider/github"
@@ -108,27 +127,76 @@ erDiagram
     }
 ```
 
-### 1.3 Association types
+### 1.3 Contains relations (association types)
 
-Associations are always **stored on the source object** (FR-019). The table is the
-authoritative list of association types; permission checks (§9) are defined per row.
+Associations are **"contains" relations** (`00` §13.5): they are always **stored on, and owned
+by, the containing object** (FR-019). The table is the authoritative list; permission checks
+(§6, DM-INV-11/12) are defined per row. "Governed by" names the flag that controls *changing
+or removing* an existing entry; *adding* an entry additionally requires the contained
+object's `adminConnect` to permit it.
 
-| ID | Association (source → target) | Stored in | Attributes of the association | Cardinality |
-|---|---|---|---|---|
-| AS-1 | Worker → Prompt (chain entry) | `Worker.spec.systemPrompt[].promptRef` | position in chain | 0..n entries, same Prompt may repeat (FR-064) |
-| AS-2 | Worker → inline text (chain entry) | `Worker.spec.systemPrompt[].text` | position | 0..n; not an association to another object (inline text belongs to the Worker) |
-| AS-3 | Worker → Model | `Worker.spec.modelRefs[]` | order (first = default inbound target, Q-11) | 0..n, unique |
-| AS-4 | Worker → Connection | `Worker.spec.connectionRefs[]` | `outbound`, `inbound` use flags; inbound target Model | 0..n, unique |
-| AS-5 | Worker → GitRepository | `Worker.spec.gitRepositoryRefs[]` | — | 0..n, unique |
-| AS-6 | Model → Credential | `Model.spec.credentialRef` | — | exactly 1 |
-| AS-7 | Connection → Credential (egress binding) | `Connection.spec.egress.origins[].rules[].credentialBinding` | injection (header/query, name, format, encoding) | 0..1 per rule |
-| AS-8 | Connection → Credential (webhook shared secret) | `Connection.spec.inbound.sharedSecretRef` | — | 1 if inbound set |
-| AS-9 | GitRepository → Credential | `GitRepository.spec.credentialRef` (+ `extraRules[].credentialBinding`, `inbound.sharedSecretRef`) | injection (derived from provider) | 1 (+0..n) |
-| AS-10 | Connection/GitRepository → Connector | `spec.connectorRef` | template id, variant, version, parameters | 0..1; **not** a permission-relevant association (Connector is not a resource with flags) |
+| ID | Relation (container contains → contained) | Stored in | Attributes of the relation | Cardinality | Change/remove governed by |
+|---|---|---|---|---|---|
+| AS-1 | Worker contains Prompt (chain entry) | `Worker.spec.systemPrompt[].promptRef` | position in chain | 0..n entries, same Prompt may repeat (FR-064) | Worker `adminRelate` |
+| AS-2 | Worker contains inline text (chain entry) | `Worker.spec.systemPrompt[].text` | position | 0..n; not a relation to another object (inline text belongs to the Worker) | Worker `adminEdit` (text); Worker `adminRelate` (position relative to AS-1 entries, §6) |
+| AS-3 | Worker contains Model | `Worker.spec.modelRefs[]` | order (first = default inbound target, Q-11) | 0..n, unique | Worker `adminRelate` |
+| AS-4 | Worker contains Connection | `Worker.spec.connectionRefs[]` | `outbound`, `inbound` use flags; inbound target Model | 0..n, unique | Worker `adminRelate` |
+| AS-5 | Worker contains GitRepository | `Worker.spec.gitRepositoryRefs[]` | — | 0..n, unique | Worker `adminRelate` |
+| AS-6 | Model contains Credential | `Model.spec.credentialRef` | — | exactly 1 | Model `adminRelate` |
+| AS-7 | Connection contains Credential (egress binding) | `Connection.spec.egress.origins[].rules[].credentialBinding` | injection (header/query, name, format, encoding) | 0..1 per rule | Connection `adminRelate` |
+| AS-8 | Connection contains Credential (webhook shared secret) | `Connection.spec.inbound.sharedSecretRef` | — | 1 if inbound set | Connection `adminRelate` |
+| AS-9 | GitRepository contains Credential | `GitRepository.spec.credentialRef` (+ `extraRules[].credentialBinding`, `inbound.sharedSecretRef`) | injection (derived from provider) | 1 (+0..n) | GitRepository `adminRelate` |
+| AS-10 | Connection/GitRepository → Connector | `spec.connectorRef` | template id, variant, version, parameters | 0..1; **not** a permission-relevant relation (Connector is not a resource with flags) | — |
+
+Consequence: `adminRelate` has an effect only on kinds that contain something (Worker, Model,
+Connection, GitRepository). On Prompt and Credential, which contain nothing, it is stored but
+has no effect; the UI shows the checkbox disabled with a hint (proposed, DM-Q-12).
 
 ---
 
 ## 2. Common conventions
+
+### 2.0 Storage envelope (ConfigMap, MVP `configmap` backend)
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: <kind-lowercase>.<object-name>        # e.g. worker.triage
+  namespace: adc-objects                      # Helm namespaces.objects
+  labels:
+    console.adc.dev/managed: "true"           # selector for informers, VAP and backups
+    console.adc.dev/kind: <kind-lowercase>    # worker|prompt|model|connection|gitrepository|credential
+    console.adc.dev/name: <object-name>       # the console name (DNS label)
+  annotations:
+    console.adc.dev/kind: <Kind>              # Worker|Prompt|Model|Connection|GitRepository|Credential (00 §13.11)
+    console.adc.dev/schema-version: v1alpha1  # version of the kind's JSON Schema
+    argocd.argoproj.io/sync-wave: "<n>"       # per kind, §8.1
+    console.adc.dev/created-by: ...           # audit annotations, §2.1
+data:
+  spec.yaml: |                                # the only data key: the kind's spec as typed YAML
+    description: ...
+    permissions: {...}
+    ...
+```
+
+| Envelope item | Rule | Enforced by |
+|---|---|---|
+| ConfigMap name | `<kind-lowercase>.<object-name>`; the part after the first `.` equals label `console.adc.dev/name` | console API; VAP (§2.5); controller (`Valid=False, EnvelopeInvalid`) |
+| Annotation `console.adc.dev/kind` | One of the six kinds; immutable; agrees with label `console.adc.dev/kind` and the name prefix | same |
+| Annotation `console.adc.dev/schema-version` | A version the running console supports for that kind (§10) | same |
+| Label `console.adc.dev/managed: "true"` | Required on every ConfigMap in `adc-objects`; ConfigMaps without it are rejected by the VAP | VAP |
+| `data` | Exactly one key, `spec.yaml`; no `binaryData` | console API; VAP |
+| `spec.yaml` content | Valid against the JSON Schema for (kind, schema-version) generated from the Go type `<Kind>Spec` in §3 | console API (authoritative); controller; optional validating webhook (§2.5) |
+
+*Why the kind is an annotation and also a label:* the annotation is the authoritative carrier
+required by `00` §13.11; the label duplicates it (lowercase) because only labels can be used
+in list/watch selectors. Both must agree.
+
+*Why `spec.yaml` as one typed YAML document* rather than one data key per field: it keeps the
+logical object identical across backends (the same YAML becomes `.spec` of a CR in the `crd`
+backend, §10.3), allows nested structures (rules, chains) and lets one JSON Schema validate the
+whole spec. Canonical serialisation rules (§8.1) keep git diffs minimal.
 
 ### 2.1 Common metadata
 
@@ -136,7 +204,7 @@ Every console object carries:
 
 | Item | Location | Written by | Notes |
 |---|---|---|---|
-| `metadata.name` | metadata | creator | DNS label, immutable (FR-030, FR-032; DM-INV-01..04). |
+| object name | label `console.adc.dev/name` (and ConfigMap name suffix) | creator | DNS label, immutable (FR-030, FR-032; DM-INV-01..04). |
 | `metadata.namespace` | metadata | console | Always `adc-objects` (Helm value). |
 | `metadata.labels` | metadata | user/admin | Free labels (FR-033, proposed). Keys under `console.adc.dev/` are reserved for the console. |
 | `console.adc.dev/created-by` | annotation | console API | IdP subject of the creator. |
@@ -144,9 +212,9 @@ Every console object carries:
 | `console.adc.dev/last-modified-by` | annotation | console API | IdP subject of the last modifier. |
 | `console.adc.dev/last-modified-at` | annotation | console API | RFC 3339 UTC. |
 | `console.adc.dev/change-id` | annotation | console API | UUIDv7 generated per console mutation; identical in the commit trailer (§8.3). Lets the controller and the API correlate "this cluster object reflects that commit" without knowing the commit SHA inside the file (§2.4). |
-| `spec.description` | spec | editor | Optional, ≤ 1024 chars (FR-033). |
-| `spec.permissions` | spec | **admin only** | The three permission flags (§2.2). |
-| `.status` | status subresource | console controller only | §2.4. Never in git. |
+| `spec.description` | `spec.yaml` | editor | Optional, ≤ 1024 chars (FR-033). |
+| `spec.permissions` | `spec.yaml` | **admin only** | The three permission flags (§2.2). |
+| status | status ConfigMap `adc-status/<kind>.<name>`, key `status.yaml` | console controller only | §2.4. Never in git. |
 
 The audit annotations are a fast read path for the UI ("last change: who/when"). They are
 written by the console API only; **git history (commit trailers, §8.3) is authoritative**
@@ -172,12 +240,16 @@ type Permissions struct {
 
 Per-kind defaults are set on the field in each kind (Go markers), e.g. for Model:
 `// +kubebuilder:default={adminEdit: true, adminConnect: false, adminRelate: false}`.
+With the `configmap` backend there is no server-side defaulting: the console applies the
+JSON Schema defaults when it reads or writes `spec.yaml`, and always writes the flags
+explicitly on create.
 
-**Decision: spec, not annotations.** Justification:
+**Decision: inside `spec.yaml`, not annotations.** Justification:
 
-1. **Schema, defaults and validation.** A typed `spec.permissions` gets OpenAPI typing (a
-   string annotation `"ture"` would silently mean "unset"), and per-kind CRD defaulting
-   implements FR-011 even for manifests written out-of-band.
+1. **Schema, defaults and validation.** A typed `spec.permissions` gets JSON Schema typing (a
+   string annotation `"ture"` would silently mean "unset"), and per-kind schema defaults
+   implement FR-011 even for manifests written out-of-band (applied by the console and
+   controller on read).
 2. **They are part of the desired state.** Flags are configuration that an admin "saves";
    they must appear in the git diff of the commit that changed them (UC-11 step 3) and be
    restored by ArgoCD self-heal. Annotations are conventionally metadata about an object,
@@ -193,8 +265,8 @@ Per-kind defaults are set on the field in each kind (Go markers), e.g. for Model
 |---|---|---|
 | L1 Console API (PolicyEngine, `04` C3) | Primary control. Any request by a user whose `spec.permissions` differs from the stored value (after defaulting) is rejected with `403 flagsAdminOnly` (FR-010, FR-023). | — |
 | L2 GitOps repo protection | Branch protection: only the console's git identity may push to the console path; required status check "console-actor" (optional CI job) rejects commits whose trailers lack `Console-Actor`/`Console-Role: admin` when `spec.permissions` changed (proposed, DM-Q-1). | Depends on the git server; configured by the platform admin. |
-| L3 Admission (ValidatingAdmissionPolicy, CEL) | Only the ArgoCD application-controller ServiceAccount, the console controller ServiceAccount (status, finalizers) and a break-glass group may create/update/delete `console.adc.dev` objects (§2.5). Blocks `kubectl edit` bypassing git. | **Cannot** check the human user's role: the applier is ArgoCD, which carries no end-user identity. User-level authorization of flags is therefore impossible at admission; it is enforced at L1 (and L2). |
-| L4 CRD CEL transition rule | None for flags (CEL cannot see the requester). | — |
+| L3 Admission (ValidatingAdmissionPolicy, CEL) | Only the ArgoCD application-controller ServiceAccount, the console controller ServiceAccount (finalizers only) and a break-glass group may create/update/delete ConfigMaps in `adc-objects` (§2.5). Blocks `kubectl edit` bypassing git. | **Cannot** check the human user's role: the applier is ArgoCD, which carries no end-user identity. User-level authorization of flags is therefore impossible at admission; it is enforced at L1 (and L2). |
+| L4 Schema (JSON Schema) | None for flags (the schema cannot see the requester). | — |
 
 ### 2.3 Common spec envelope
 
