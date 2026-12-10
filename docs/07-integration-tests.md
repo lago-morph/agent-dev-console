@@ -27,8 +27,9 @@ call-path tests are **re-homed** to the new **Inbound Auth Proxy** suite IT-PROX
 `ObjectCodec`, `StatusStore` — and `ArgoStatusReader` (new suites IT-SB, IT-CODEC, IT-SS,
 IT-ARGO), and a backend-swap suite (IT-SWAP) proves storage modularity with a test-only `crd`
 backend. New contract suites cover the Endpoint URL Resolver (IT-EP, C18) and the proxy plug-ins
-(IT-RT, IT-CAUTH, IT-IDF). The SecretWriter suite (IT-SW) now tests the **CredentialStore** (reads
-and writes, incl. existing provider entries). New golden tests cover the ConfigMap envelope, the
+(IT-RT, IT-CAUTH, IT-IDF). The Credential Store suite (IT-SW; the suite ID is kept for ID stability although C5 was
+renamed from "SecretWriter" to **CredentialStore**) tests reads
+and writes, incl. existing provider entries. New golden tests cover the ConfigMap envelope, the
 per-Model LLM route (adaptive thinking + `output_config.effort` behind
 `runtime.kagent.reasoning.enabled`), the inbound A2A routes and the proxy routing table, and the
 default-AgentTemplate merge; a new suite IT-LLM exercises the LLM route with real traffic. The
@@ -145,7 +146,7 @@ Rules:
 |---|---|---|---|
 | **T1 in-process with fakes** | Go test process hosting the component(s) under test; neighbours as fakes: **`git-http`** (bare repo served by `git http-backend` via `httptest`, with fault hooks: reject push, stall, drop connection after receive-pack, inject concurrent commit), **`mock-oidc`** (in-process OIDC provider: discovery, JWKS with rotating keys, configurable claims/groups, outage switch), **`fake-a2a`** (A2A 1.0 JSON-RPC + SSE server standing in for `adc-ingress` → kagent behind the proxy: records method, path, headers incl. identity JWT, body; scripted responses: complete, stream n events, delay, fail, busy-session, refuse connection), **`memstore`** (in-memory `StorageBackend` + `StatusStore` passing the IT-SB/IT-SS contract suites), **`fake-argo`** (`ArgoStatusReader` from fixtures), **`fake-informers`** for the proxy (routing-table ConfigMap and webhook Secrets fed from fixtures), controller-runtime **fake client** only for pure wiring tests, `tracetest.SpanRecorder` + `sdkmetric.ManualReader` + slog capture handler for telemetry, fake clock | < 1 s per package | Contract tests of C3, C4 (ObjectStore, GitOpsWriter, ObjectCodec), C12, C13, C14, C17 (WebhookVerifier, RouteTable, CallerAuthenticator, IdentityForwarder), C18; API pipeline with PolicyEngine; proxy request handling |
 | **T2 envtest** | `sigs.k8s.io/controller-runtime/pkg/envtest` kube-apiserver + etcd (Kubernetes ≥ 1.30 so ValidatingAdmissionPolicy is GA; version pinned to the platform's for V-20). **No console CRDs** (ConfigMap storage): namespaces `adc-system`, `adc-objects`, `adc-status`, `adc-secrets`, `adc-runtime`, `adc-egress`; Helm-rendered ValidatingAdmissionPolicy `adc-console-objects` + binding (05 §2.5) and, in the `webhook-on` variant, the optional validating webhook served from the test process (`envtest.WebhookInstallOptions`). Installed foreign CRDs: kagent `api.kagent.dev/v1alpha3` (Agent, AgentTemplate, ModelConfig, EgressPolicy, Harness), agentgateway `agentgateway.dev/v1alpha1` (AgentgatewayBackend, AgentgatewayPolicy) + Gateway API v1 (Gateway, HTTPRoute), ESO `external-secrets.io/v1` (ExternalSecret, ClusterSecretStore, SecretStore, PushSecret), ArgoCD `argoproj.io/v1alpha1` Application. **No foreign controllers**: status of foreign objects is written by the test from fixtures (`test/fixtures/runtime-status/**`). Helm-rendered static objects (Gateways `adc-egress` with listeners `http`/`llm`, `adc-ingress`, `adc-edge`; `AgentgatewayBackend adc-kagent-a2a`; Harness profiles; default AgentTemplates) applied from `helm template`. Impersonation users/SAs for RBAC and writer-identity tests. **Variant `crdfake`:** additionally installs the test-only console CRDs `test/crds/console-crdfake/` (never shipped) for IT-SWAP | ~ 8 s per suite (shared per package) | C4 StorageBackend/StatusStore/ArgoStatusReader, C5 CredentialStore, C6 controller core, C7 Runtime Adapter golden tests, C8 admission, RBAC (SubjectAccessReview against Helm-rendered Roles), storage swap |
-| **T3 kind** | kind (single node, Kubernetes version pinned to the platform's) with a **NetworkPolicy-enforcing CNI** (Calico; ASM-14) and **real**: kagent (version under test, `adc-runtime` watched, `trusted-proxy` mode), agentgateway with three Gateways — **`adc-edge`** (public edge, routes to `adc-console` and `adc-inbound:8081`), **`adc-ingress`** (behind the proxy, `AgentgatewayBackend adc-kagent-a2a`) and **`adc-egress`** (listeners `http` 8080 and `llm` 8081) — ESO with two stores — a **Kubernetes-backed ClusterSecretStore** (`adc-store`, "k8s Secret never saved to git") and a **PushSecret-capable fake provider** store (`ext-fake`, standing in for a remote provider with pre-existing entries; A7-2) — ArgoCD (Application `adc-objects`, automated prune/selfHeal, AppProject restricted to ConfigMaps in `adc-objects`), **Gitea** as local git server (HTTP, branch protection, push webhooks; a bare repo over `git http-backend` is the fallback), OpenTelemetry Collector (config of 04 §8.6 plus a **file exporter** for all signals used for assertions and canary scans; Tempo/Loki/Prometheus single-binary optional), **Dex** (or `mock-oidc` as a Pod) as IdP with users `alice` (group `adc-admins`), `bob`, `carol`; **toxiproxy** in front of git, IdP, the Kubernetes API (console side), `adc-ingress` (proxy side), kagent A2A, `stub-llm` (LLM-route side) and the OTLP endpoint for fault injection. Stubs from 08 §3.3 reused unchanged: **`echo-origin`**, **`stub-llm`** (+ the thinking-block extension of §4, I-41), **`hook-sender`**, **`a2a-caller`**, **`stub-mcp`**, **`adc-test-skill`**. The console Helm chart (incl. sub-chart `adc-inbound-proxy`) installed with `test/fixtures/helm/values-kind.yaml` | ~ 7 min cluster + platform (cached images, `kind load`); console install ~ 60 s | Real traffic: agentgateway egress and LLM routes, the inbound path (`adc-edge` → proxy → `adc-ingress` → kagent A2A), ESO materialisation/PushSecret/reveal, ArgoCD sync of ConfigMaps, trace continuity, fault injection, spikes |
+| **T3 kind** | kind (single node, Kubernetes version pinned to the platform's) with a **NetworkPolicy-enforcing CNI** (Calico; ASM-14) and **real**: kagent (version under test, `adc-runtime` watched, `trusted-proxy` mode), agentgateway with three Gateways — **`adc-edge`** (public edge, routes to `adc-console` and `adc-inbound:8081`), **`adc-ingress`** (behind the proxy, `AgentgatewayBackend adc-kagent-a2a`) and **`adc-egress`** (listeners `http` 8080 and `llm` 8081) — ESO with two stores — a **Kubernetes-backed ClusterSecretStore** (`adc-store`, "k8s Secret never saved to git") and a **PushSecret-capable fake provider** store (`ext-fake`, standing in for a remote provider with pre-existing entries; A7-2) — ArgoCD (Application `adc-objects`, automated prune/selfHeal, AppProject restricted to ConfigMaps in `adc-objects`), **Gitea** as local git server (HTTP, branch protection, push webhooks; a bare repo over `git http-backend` is the fallback), OpenTelemetry Collector (config of 04 §8.6 plus a **file exporter** for all signals used for assertions and canary scans; Tempo/Loki/Prometheus single-binary optional), **Dex** (or `mock-oidc` as a Pod) as IdP with users `alice` (group `adc-admins`), `bob`, `carol`; **toxiproxy** in front of git, IdP, the Kubernetes API (console side), `adc-ingress` (proxy side), kagent A2A, `stub-llm` (LLM-route side) and the OTLP endpoint for fault injection. Stubs from 08 §3.3 reused unchanged: **`echo-origin`**, **`stub-llm`** (+ the thinking-block mode `#mode:thinking-strict` of 08 §3.3, I-40), **`hook-sender`**, **`a2a-caller`**, **`stub-mcp`**, **`adc-test-skill`**. The console Helm chart (incl. sub-chart `adc-inbound-proxy`) installed with `test/fixtures/helm/values-kind.yaml` | ~ 7 min cluster + platform (cached images, `kind load`); console install ~ 60 s | Real traffic: agentgateway egress and LLM routes, the inbound path (`adc-edge` → proxy → `adc-ingress` → kagent A2A), ESO materialisation/PushSecret/reveal, ArgoCD sync of ConfigMaps, trace continuity, fault injection, spikes |
 
 Differences from the 08 system environment: Gitea instead of GitHub; Dex/mock-oidc instead of
 the real IdP; `stub-llm` only (real Anthropic only in spike SP-22); no AWS API Gateway/Cloudflare
@@ -392,16 +393,17 @@ written as the ArgoCD SA (impersonation) unless stated.
 | ID | Purpose | Tier | Setup / steps | Expected | Traces-to |
 |---|---|---|---|---|---|
 | IT-ARGO-01 | Application mapping (← IT-CR-03) | T2 | apply fixtures `test/fixtures/argocd/app-{synced,outofsync,running,failed,degraded,unknown}.yaml` | `ArgoAppState` (`SyncRevision`, `SyncStatus`, `Health`, `OperationPhase/Message`, `ReconciledAt`); `Resources` keyed by console ref, mapping ConfigMap `<kind>.<name>` → `ObjectRef{Kind,Name}` | ArgoApplication; ASM-02 (SP-14) |
-| IT-ARGO-02 | RequestRefresh (← IT-CR-04) | T2 | call twice; then impersonate `adc-console` SA attempting a spec patch on the Application | annotation `argocd.argoproj.io/refresh: normal` set (idempotent); spec patch denied (annotation-only rule, I-44) | RequestRefresh; ASM-03; §7.5 |
+| IT-ARGO-02 | RequestRefresh (← IT-CR-04) | T2 | call twice; then impersonate `adc-console` SA attempting a spec patch on the Application | annotation `argocd.argoproj.io/refresh: normal` set (idempotent); spec patch denied (05 §2.5 `adc-console-argo-refresh`, I-44) | RequestRefresh; ASM-03; §7.5 |
 | IT-ARGO-03 | RequestRefresh without RBAC (← IT-CR-05) | T2 | remove `patch applications` from the Role | `*UnavailableError{kubernetes}`; caller (API) still returns 2xx for the mutation | RequestRefresh errors; FR-133 |
 | IT-ARGO-04 | Not synced | T2 | informer blocked | `HasSynced=false`; `ArgoApplication` `ok=false`; lifecycle `Unknown` (IT-OS-17) | HasSynced |
 | IT-ARGO-05 | Foreign resources ignored | T2 | Application status lists a non-console resource and a ConfigMap without the envelope naming | ignored in `Resources`; no error | ArgoApplication |
 
-### 2.6 CredentialStore (C5, 04 §4.2.6; formerly SecretWriter) — IT-SW
+### 2.6 CredentialStore (C5, 04 §4.2.6) — IT-SW
 
 *Revised 2026-12-10 (`00` §13.8):* the store reads **and** writes values of `managed` and
 `existing` entries via ESO (PushSecret for writes, short-lived ExternalSecret for reveal); the
-"external mode → `*ExternallyManagedError`" contract is withdrawn. Suite ID kept (`IT-SW`).
+"external mode → `*ExternallyManagedError`" contract is withdrawn. Suite ID kept (`IT-SW`, from the
+component's former name "SecretWriter"; renamed CredentialStore, 04 D-Q-22).
 Setup: T2 envtest, namespace `adc-secrets`, ESO CRDs installed (**no ESO controller**: the test
 plays ESO — it sets PushSecret/ExternalSecret `Ready` and writes reveal Secrets from fixtures),
 Credential fixtures `test/fixtures/console/credentials/*.yaml`; store variants `k8s` (chart's
@@ -705,7 +707,7 @@ level).
 | IT-API-23 | E38 runtime profiles read-only (new) | T1 | GET as `bob` and `alice`; `PUT`/`POST`/`DELETE` on the same path | 200 with `default`, profile list and per-profile `TemplateSummary` (MCP tools, Skills, plugins, data-source count) from `RuntimeAdapter.DefaultTemplates`; write verbs 405 | E38; FR-079; AC-WORKER-17 (cause) |
 | IT-API-24 | Withdrawn routes absent (new) | T1 | requests to E20–E24, E31, E32 paths (`/api/v1/workers/{w}/invocations…`, `/webhooks/{c}/{id}`, `/internal/a2a/push/{t}`) on the console listener; fetch `/api/openapi.json` | 404 for every path (no 405, no redirect); none of these paths or the `Invocation*` schemas appear in OpenAPI; no invocation, A2A or receiver package linked into the console binary (`go list -deps` check) | `00` §13.6; ADR-006; AC-INVOKE-12 (cause) |
 | IT-API-25 | E2 config (new) | T1 | GET `/api/v1/config` with Helm endpoint bases, reasoning flag, harness default, Grafana links | body has `endpoints.{internalBaseUrl, externalBaseUrl, webhookBaseUrl}`, `reasoningEnabled`, `harness.default`, trace link templates; no secret, no runtime kind name | E2; FR-078, FR-054 |
-| IT-API-26 | Overwrite guard for existing entries (new) | T1 | E4 Credential `source: existing` with a value and without `overwriteExisting`; with `overwriteExisting: true`; E13 with `overwriteExisting` absent (update path) | create without flag → 422 `overwriteExistingRequired` and **no** `CredentialStore.Put`; with flag → `Put` + commit; E13 needs no flag (explicit value update) | E4, E13; D-Q-24; I-33 |
+| IT-API-26 | Overwrite guard for existing entries (new) | T1 | E4 Credential `source: existing` with a value and without `overwriteExisting`; with `overwriteExisting: true`; E13 with `overwriteExisting` absent (update path) | create without flag → 409 `existingEntryOverwriteRequired` (04 §4.3.5), **no** commit and **no** `CredentialStore.Put`; with flag → `Put` + commit; E13 needs no flag (explicit value update) | E4, E13; D-Q-24; I-33 |
 | IT-API-27 | Pinned version read-only (new) | T1 | E13/E15 on `pinned-token`; E16 | 409 `valueReadOnly`; reveal allowed | DM-INV-32 |
 | IT-API-28 | Existing entries cannot be generated (new) | T1 | E14 generate on `anthropic-inference` (existing); on managed `webhook-shared-secret` | 422 (DM-INV-29); 200 with one-time value | E14; FR-043 |
 | IT-API-29 | Credential source change (new) | T1 | E6 changes `source.type` `managed` → `existing` and back; changes `remoteRef.key` of an existing entry | allowed for admin only where `adminEdit` set (normal update rule); after `managed → existing` no deletion of the former managed provider entry until the Credential is deleted (CredentialStore not called on update); `remoteRef` change bumps nothing in the store | E6; 05 §3.1; DM-INV-24 |
@@ -719,8 +721,8 @@ Harness: T1 (`git-http`) for content assertions; T3 (Gitea + ArgoCD) where marke
 | IT-GIT-01 | One commit per change, path layout (*Revised 2026-12-10*) | T1 | create one object of each kind through the API | 6 commits; each touches exactly `console/<kind-plural>/<name>.yaml`; each file is a ConfigMap envelope (IT-CODEC-01 golden shape: `metadata` name `<kind>.<name>`, labels, annotations, single `data.spec.yaml`) | FR-131; 05 §2.0, §8.1; AC-GITOPS-10 (cause) |
 | IT-GIT-02 | Worker fan-out is one file (*Revised 2026-12-10*) | T1 | create Worker with 3 Models | one commit, one file; tree scan: every file under `console/` is `kind: ConfigMap` with label `console.adc.dev/managed: "true"`; no runtime kind and no `console.adc.dev/*` CRD kind anywhere | FR-071, FR-131; ADR-001; AC-NEUT-01 (component cause) |
 | IT-GIT-03 | Multi-object mutation | T1 | Connection + generated webhook Credential | one commit with 2 files; subject lists both refs (05 §8.3) | 05 §8.3 |
-| IT-GIT-04 | Rotation commit (*Revised 2026-12-10*) | T1 | E15 rotate (managed and existing) | one commit (verb `update`, trailer `Console-Action: writeValue`; I-43); diff limited to `valueVersion` inside `spec.yaml` and `value-written-at|by` annotations + change-id | UC-14 step 2; E13–E16 |
-| IT-GIT-05 | Flag commit | T1 | E11 | verb `set-flags`; body `flags: adminConnect false -> true`; `Console-Action: flags` | UC-11 step 3 |
+| IT-GIT-04 | Rotation commit (*Revised 2026-12-10*) | T1 | E15 rotate (managed and existing) | one commit (verb `rotate`, trailer `Console-Action: rotate`; E13/E14 → verb and trailer `write-value`; 05 §8.3, I-43); diff limited to `valueVersion` inside `spec.yaml` and `value-written-at|by` annotations + change-id | UC-14 step 2; E13–E16 |
+| IT-GIT-05 | Flag commit | T1 | E11 | verb `set-flags`; body `flags: adminConnect false -> true`; `Console-Action: set-flags` (05 §8.3) | UC-11 step 3 |
 | IT-GIT-06 | User identity trailer | T1 | same change by `bob` and `alice` | subject `… by sub-bob`; trailers `Console-Actor`, `Console-Role`, `Console-Change-Id` (= manifest annotation), `Console-Trace-Id` (= response `X-Trace-Id`); author/committer bot | FR-004, FR-131; NFR-050 |
 | IT-GIT-07 | No secret material — full-history scan | T1 + T3 | run all IT-API, IT-PM, IT-ESO flows with canaries | canary scan of every blob in every commit and every commit message (raw, base64, base64url, hex, URL-encoded): zero matches | FR-041, FR-132; NFR-001 |
 | IT-GIT-08 | Secret scan blocks commit | T1 | test-only hook places the just-generated webhook secret into the Connection `description` | 500 `secretLeakBlocked`; no commit; compensation deletes the generated value; alert metric +1 | FR-132; 04 §8.5 `ADCSecretScanBlocked` |
@@ -735,11 +737,15 @@ Harness: T1 (`git-http`) for content assertions; T3 (Gitea + ArgoCD) where marke
 
 ### 3.3 CredentialStore ↔ ESO materialisation — IT-ESO
 
-*Revised 2026-12-10:* the SecretWriter is now the CredentialStore (04 C5); existing provider
+*Revised 2026-12-10:* the component under test is the CredentialStore (04 C5); existing provider
 entries are written via PushSecret and read via short-lived reveal ExternalSecrets.
 Harness: T3 (real ESO with the chart's Kubernetes-backed ClusterSecretStore `adc-store` and the
 `ext-fake` store — a second Kubernetes-backed store acting as an external provider that supports
-PushSecret, I-41; ESO `refreshInterval` for fixtures `30s`).
+PushSecret with per-property writes, I-41; ESO `refreshInterval` for fixtures `30s`). **ESO store
+requirement** (also 08 §3.1): every store used for `existing` entries must support PushSecret with
+per-property writes that leave other properties intact, a policy that never deletes pre-existing
+entries, and single-property ExternalSecret reads; ESO's `fake` provider does not, hence `ext-fake`
+is Kubernetes-backed (A7-2).
 
 | ID | Purpose | Tier | Setup / steps | Expected | Traces-to |
 |---|---|---|---|---|---|
@@ -879,7 +885,7 @@ outcome. Requests are made by impersonating: `argocd-application-controller` SA,
 | IT-ADM-12 | Envelope rules in the VAP (new) | T2 | ConfigMaps missing `console.adc.dev/managed`, with `binaryData`, two data keys, data key ≠ `spec.yaml`, kind annotation ∉ six kinds, label/annotation kind mismatch | denied each with the envelope message | DM-INV-30; 05 §2.5 |
 | IT-ADM-13 | Kind immutability (new) | T2 | ArgoCD SA updates `console.adc.dev/kind` of an existing ConfigMap | denied | DM-INV-30 |
 | IT-ADM-14 | Unlabelled ConfigMaps in `adc-objects` (new) | T2 | `mallory` creates an unlabelled ConfigMap `foo` in `adc-objects`; ArgoCD SA does the same | both denied (VAP matches every ConfigMap in the namespace, not only labelled ones) | 05 §2.5; T-07 |
-| IT-ADM-15 | `adc-status` and `adc-secrets` protection (new) | T2 | ArgoCD SA, `mallory`, `adc-console` write ConfigMaps in `adc-status`; `adc-console` creates a Secret in `adc-secrets` not named `adc-push-*`/`adc-reveal-*` | all `adc-status` writes denied except `adc-controller`; Secret name restriction per 04 §7.5 (I-44: VAP not specified in 05 §2.5 — row parameterised) | 04 §7.5; NFR-006 |
+| IT-ADM-15 | `adc-status` and `adc-secrets` protection (new) | T2 | ArgoCD SA, `mallory`, `adc-console` write ConfigMaps in `adc-status`; `adc-console` creates a Secret in `adc-secrets` not named `adc-push-*`/`adc-reveal-*` | all `adc-status` writes denied except `adc-controller`; Secret name restriction per 04 §7.5 / 05 §2.5 guard policies `adc-console-secrets`, `adc-status-writer` (I-44) | 04 §7.5; NFR-006 |
 | IT-ADM-16 | ArgoCD and finalizers (new) | T3 | real ArgoCD syncs an object ConfigMap that carries controller finalizers; prune of a deleted object | sync not OutOfSync because of finalizers (ignoreDifferences per V-21); prune waits for finalizer removal; no VAP denial during ArgoCD apply (SSA field ownership) | V-20/V-21; SP-26; AC-GITOPS-11 (cause) |
 
 ### 3.7 Runtime Adapter ↔ agentgateway egress with real traffic — IT-EGW
@@ -1125,7 +1131,7 @@ produced by running the real PolicyEngine over 08 fixtures at build time
 | IT-UI-17 | Harness profile and default template read-only (new) | Worker form as `bob` and `alice`; E38 fixture | `bob`: profile shown read-only with "Only an admin can change the harness"; `alice`: select with confirmation dialog (Agent recreate); default-template MCP tools/Skills listed read-only for both | FR-077, FR-079; UI-7; AC-WORKER-16/18 (cause) |
 | IT-UI-18 | rw-branch reminder (new) | GitRepository form with `rw-branch` | non-blocking reminder that branch rules are not enforced by the platform and must be configured at the provider | FR-113; `00` §13.9; AC-GITREPO-11 (cause) |
 | IT-UI-19 | Reasoning hint (new) | Model form with `reasoningEnabled=false` in E2 and a Model with `ReasoningDisabledByPlatform` | effort select visible with hint "reasoning is disabled by the platform"; status badge `Degraded` with explanation | FR-054; I-22 (04); AC-MODEL-11/13 (cause) |
-| IT-UI-20 | Credential source and overwrite guard (new) | Credential create form: `managed` vs `existing`; existing + value | existing shows store/key/properties fields; entering a value for existing requires the explicit "overwrite existing entry" checkbox (sends `overwriteExisting: true`); pinned version shows value read-only | D-Q-24; DM-INV-32; I-32 |
+| IT-UI-20 | Credential source and overwrite guard (new) | Credential create form: `managed` vs `existing`; existing + value | existing shows store/key/properties fields; entering a value for existing requires the explicit "overwrite existing entry" checkbox (sends `overwriteExisting: true`); pinned version shows value read-only | 02 UI-20; D-Q-24; DM-INV-32; I-32 |
 | IT-UI-21 | No invocation UI (new) | crawl every route and menu as admin and user | no invocation panel, chat box, run button or invocation history; no request to withdrawn endpoints (MSW unhandled-request assertion) | `00` §13.6; AC-INVOKE-12 (cause) |
 
 ---
@@ -1319,7 +1325,7 @@ V-1…23 lists.
 ### 7.1 Interface method → IT IDs
 
 *Revised 2026-12-10:* rebuilt for 04 §4.2 as revised. Withdrawn interfaces (ClusterReader,
-SecretWriter.Read, RuntimeAdapter.RuntimeRef, RuntimeClient, InvocationService) are listed once
+the former write-only interface's `Read`, RuntimeAdapter.RuntimeRef, RuntimeClient, InvocationService) are listed once
 at the end with their withdrawn IT IDs.
 
 | Interface.method (04 §4.2) | IT IDs |
@@ -1387,7 +1393,7 @@ at the end with their withdrawn IT IDs.
 | (non-interface) Telemetry C15 | IT-TEL-01, 03…06, 08…17 |
 | (non-interface) UI C1 | IT-UI-01…12, 14…21 |
 | *Withdrawn:* ClusterReader.* | IT-CR-01…05 (re-homed: IT-SB-01/02, IT-ARGO-01/02/03) |
-| *Withdrawn:* SecretWriter.Read (→ CredentialStore.Reveal), `*ExternallyManagedError` | IT-SW-01 |
+| *Withdrawn:* former `Read` of the write-only interface (→ CredentialStore.Reveal), `*ExternallyManagedError` | IT-SW-01 |
 | *Withdrawn:* RuntimeAdapter.RuntimeRef | IT-RA-13 |
 | *Withdrawn:* RuntimeClient.* | IT-RC-01…16 |
 | *Withdrawn:* InvocationService.* | IT-INV-01…14; IT-A2A-01…15; IT-TEL-02/07; IT-UI-13 |
@@ -1463,7 +1469,9 @@ for many of them (column "Traces-to" of §2–§5).
 
 Issues I-1…I-31 were resolved in the earlier consistency pass; their resolutions stand except
 where marked *Withdrawn* or *Moved* below. Issues I-32…I-45 are raised by this revision against
-the 2026-12-10 documents; tests that depend on them are parameterised or assert the proposed
+the 2026-12-10 documents; I-32…I-41, I-43 and I-44 were resolved by document edits in the final
+pass (2026-12-10), I-42 and I-45 remain open product decisions (`09` group A). Tests that depend on
+open items are parameterised or assert the proposed
 behaviour stated here. Remaining runtime uncertainties are spikes (§6); product-owner decisions
 are in `09-open-questions.md`.
 
@@ -1500,20 +1508,20 @@ are in `09-open-questions.md`.
 | I-29 | `Deleting`/`Unknown` added to FR-134, 02 §8, 05 §2.4 (proposed, Q-16). | RESOLVED |
 | I-30 | Gateway tokens and per-Model gateway keys written by the CredentialStore library linked into `adc-controller` (`WriteSystemValue`); RBAC in 04 §7.5. | RESOLVED (revised 2026-12-10) |
 | I-31 | `adc-controller` may manage adapter-labelled ExternalSecrets in `adc-system` (04 §7.5). | RESOLVED |
-| I-32 | 04 D-Q-24 cites UI requirement "UI-20" for the overwrite-existing confirmation; 02 has no UI-20. IT-UI-20 asserts the 04 behaviour and cites D-Q-24. | OPEN (02) |
-| I-33 | E4 for an `existing` Credential with a value but without `overwriteExisting` has no specified status/code in 04 §4.3.5. IT-API-26 asserts no provider write and proposes 422 `overwriteExistingRequired`. | OPEN (04) |
-| I-34 | The proxy's 401 for external agent calls uses code `externalAgentAuthNotConfigured`, but the P1/P2 problem body is restricted to `type,title,status,traceId` and the code is not in the 04 §4.3.3 enum; webhook 202 body field name (`taskId`) not fixed in 04 §4.4. IT-CAUTH-03/IT-PROXY-21 assert the `type` URI only; IT-PROXY-01 accepts `taskId`. | OPEN (04) |
-| I-35 | Behaviour when status writes fail (status namespace unavailable) is not specified; IT-FI-23 assumes runtime apply continues and only status is degraded. | OPEN (04 §6.4) |
-| I-36 | `StatusStore.GetStatus` representation of "absent" is not defined (05 §10.1); IT-SS-05 assumes `(nil, nil)`. | OPEN (05) |
-| I-37 | Namespace of reveal ExternalSecrets (`adc-secrets` assumed) is listed as open in 04 I-13; IT-SW-12 and IT-ESO-10 assume `adc-secrets`. | OPEN (04 I-13) |
-| I-38 | Component C5 is named "Credential Store" in 04 but "SecretWriter" survives in parts of 03/05 (04 I-16); suite ID IT-SW kept. | OPEN (03/05) |
-| I-39 | Routing-table ConfigMap key `routes.yaml` is "proposed" (04 I-17); goldens use it. | OPEN (04 I-17) |
-| I-40 | 08 `stub-llm` has no thinking-block mode; IT-LLM-03/07 need `#mode:thinking-strict` (signature round-trip check). Proposed as an 08 §3.3 stub extension. | OPEN (08) |
-| I-41 | T3 needs an ESO store that supports PushSecret and per-property writes to emulate an external provider (`ext-fake`); ESO's fake provider does not support PushSecret property semantics fully. A second Kubernetes-backed store is assumed (A7-2). | OPEN (test infra; SP-24) |
-| I-42 | E38 and the Worker form expose harness/default-template details (MCP tools, Skills) whose names may be runtime-specific; NFR-010 neutrality scope for E38 is not stated. IT-UI-15 exempts the E38 detail. | OPEN (02/04) |
-| I-43 | `Mutation.Verb` has no `rotate`/`writeValue`; commit verb for value writes is ambiguous between 04 §4.2.4 and 05 §8.3. IT-GIT-04 asserts `update` + `Console-Action: writeValue`. | OPEN (04/05) |
-| I-44 | 04 §7.5 relies on admission policies (annotation-only patch of the ArgoCD Application by `adc-console`; name restrictions for `adc-console` Secrets in `adc-secrets`) that 05 §2.5 does not specify. IT-ARGO-02 and IT-ADM-15 are parameterised. | OPEN (04/05) |
-| I-45 | Q-31 (caller authentication on the internal listener; external scheme) is open; IT-CAUTH-01/03 and IT-PROXY-21/36 test the proposed defaults (header identity, external deny-all). | OPEN (Q-31) |
+| I-32 | 04 D-Q-24 cited UI requirement "UI-20", which 02 lacked. | RESOLVED — 02 UI-20 added (overwrite confirmation for existing entries); IT-UI-20 cites it. |
+| I-33 | E4 for an `existing` Credential with a value but without `overwriteExisting` has no specified status/code in 04 §4.3.5. | RESOLVED — 409 `existingEntryOverwriteRequired` (04 §4.1 `*OverwriteRequiredError`, §4.3.3, §4.3.5); IT-API-26 updated. |
+| I-34 | The proxy's 401 for external agent calls uses code `externalAgentAuthNotConfigured`, but the P1/P2 problem body is restricted to `type,title,status,traceId` and the code is not in the 04 §4.3.3 enum; webhook 202 body field name (`taskId`) not fixed in 04 §4.4. | RESOLVED — 04 §4.3.5 "Proxy error model": problems identified by `type` URI `…/problems/proxy/<name>` (incl. `externalAgentAuthNotConfigured`), 202 body `{taskId, traceId}`. |
+| I-35 | Behaviour when status writes fail (status namespace unavailable) is not specified. | RESOLVED — 04 §6.4 row "Status namespace" and §4.2.5 `PutStatus`: runtime apply continues, status degraded, metric + warning. |
+| I-36 | `StatusStore.GetStatus` representation of "absent" is not defined (05 §10.1). | RESOLVED — `(nil, nil)` (04 §4.2.5, 05 §10.1 comment). |
+| I-37 | Namespace of reveal ExternalSecrets (`adc-secrets` assumed) is listed as open in 04 I-13. | RESOLVED — `adc-secrets` (04 I-13 closed; 06 §1.1, §3.1.1). |
+| I-38 | Component C5 was named "Credential Store" in 04 but by its former name in parts of 03/05 (04 I-16). | RESOLVED — `CredentialStore` in all documents (this plan included); suite ID IT-SW kept for ID stability. |
+| I-39 | Routing-table ConfigMap key `routes.yaml` is "proposed" (04 I-17). | RESOLVED (proposed format) — `routes.yaml` kept as proposed (04 I-17, D-Q-26). |
+| I-40 | 08 `stub-llm` has no thinking-block mode; IT-LLM-03/07 need `#mode:thinking-strict` (signature round-trip check). | RESOLVED — 08 §3.3 `stub-llm` thinking-block mode `#mode:thinking-strict`. |
+| I-41 | T3 needs an ESO store that supports PushSecret and per-property writes to emulate an external provider (`ext-fake`); ESO's fake provider does not support PushSecret property semantics fully. | RESOLVED — store requirement stated in §3.3 (IT-ESO) and 08 §3.1; `ext-fake` = second Kubernetes-backed store (A7-2); provider behaviour still verified by SP-24. |
+| I-42 | E38 and the Worker form expose harness/default-template details (MCP tools, Skills) whose names may be runtime-specific; NFR-010 neutrality scope for E38 is not stated. IT-UI-15 exempts the E38 detail. | OPEN — product decision (09 group A). |
+| I-43 | `Mutation.Verb` has no `rotate`/`writeValue`; commit verb for value writes is ambiguous between 04 §4.2.4 and 05 §8.3. | RESOLVED — verbs `write-value` (E13/E14) and `rotate` (E15) in 05 §8.3 and 04 `Mutation.Verb`; IT-GIT-04 updated. |
+| I-44 | 04 §7.5 relies on admission policies (annotation-only patch of the ArgoCD Application by `adc-console`; name restrictions for `adc-console` Secrets in `adc-secrets`) that 05 §2.5 does not specify. | RESOLVED — 05 §2.5 "Additional guard policies" (`adc-console-secrets`, `adc-controller-secrets`, `adc-controller-system`, `adc-console-argo-refresh`, `adc-status-writer`). |
+| I-45 | Q-31 (caller authentication on the internal listener; external scheme) is open; IT-CAUTH-01/03 and IT-PROXY-21/36 test the proposed defaults (header identity, external deny-all). | OPEN — product decision (Q-31; 09 group A). |
 
 ---
 
