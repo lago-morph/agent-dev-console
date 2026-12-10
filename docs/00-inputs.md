@@ -79,7 +79,7 @@ Webhook is **not** a separate object; it is part of Connection.
 * **Models**: a list (zero or more). One runtime agent is deployed per selected Model,
   named `<worker-name>-<model-name>`. If no Model is selected the user can still save
   but is told no runnable agents will be available.
-* **Concurrency / invocation mode** (runtime configuration only — the console does not invoke agents, see §13.6): `sync`, `async`, `sync-streaming` (streamed
+* **Concurrency / invocation mode**: `sync`, `async`, `sync-streaming` (streamed
   "thinking").
 * Model settings live on Model: model id, reasoning level, token limit.
 * MVP CRUD: create, read, edit, delete.
@@ -165,43 +165,3 @@ Current model ids: `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`,
 * Internal inbound auth: Keycloak/OIDC JWT; no-auth with hard-coded identity
 * CSI volumes (when available)
 * kagent workspaces (until multi-repo)
-
-## 13. Decisions of 2026-12-10 (supersede anything above that conflicts)
-
-1. **Harness.** Workers use the multi-provider **kagent harness** by default. The Claude
-   and Codex harnesses are only for agents that need features specific to Claude or
-   Codex.
-2. **MCP tools and Skills** may be included in the **default AgentTemplate** (admin /
-   platform configured). They are **not editable in the console**. Console-managed MCP
-   servers and Skills remain "not yet".
-3. **Reasoning effort for Claude** is steerable: enable adaptive thinking and set
-   `output_config.effort` in the Anthropic API call. Model `reasoning` maps to this.
-   (How the request field is set through kagent is a design/spike item, not a reason to
-   drop the feature.)
-4. **Agent tools.** Assume the harness image has `curl` and `git`. Fallbacks, in order:
-   (a) the agent's preparation step that runs before the golden image/snapshot is created
-   installs them; (b) we add a layer to the kagent harness image.
-5. **Associations are "contains" relations, not peers.** The containing object owns the
-   relationship flag (`adminRelate`). Example: a Worker contains its Prompt chain,
-   Model list, Connection list and GitRepository list; the Worker's `adminRelate` governs
-   whether users may change those lists. The contained object's flags do not govern the
-   association (its `adminConnect` still governs whether a user may *add* it).
-6. **The console is purely for setup.** It does not invoke agents and keeps no
-   invocation history. Calls into agents go through a **proxy that handles auth**, which
-   then forwards to **agentgateway**, which routes to the runtime agent.
-7. **Agent endpoint URLs.** A base URL is configured separately for **internal** and
-   **external** callers. The agent endpoint is `<base-url>/<worker-name>-<model-name>`.
-   Example: base `https://api.example.com/agent`, Worker `review`, Model `haiku-low` →
-   `https://api.example.com/agent/review-haiku-low`. The console displays these URLs.
-8. **Credentials.** The console both **reads and writes** credential values, including
-   credentials that already exist in the secret provider. Mechanism: ESO (PushSecret for
-   writes, ExternalSecret for reads). Detailed mechanics to be revisited.
-9. **Branch rules for read-write GitRepositories (was Q-14).** When an admin configures a
-   GitRepository, the console reminds them to set branch protection rules in the repo
-   and/or scope the token. Enforcement is the admin's responsibility; the console does
-   not enforce branch names.
-10. **Webhook 404 vs 401 (was Q-25):** accepted as proposed.
-11. **Storage of console objects (ADR-001).** Start with **ConfigMaps**, with the console
-    kind carried in an annotation. The storage interface must be modular so it can be
-    switched later to CRDs, or to kro / Crossplane compositions that produce the kagent
-    and agentgateway objects.
