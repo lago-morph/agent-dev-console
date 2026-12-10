@@ -124,7 +124,8 @@ reason of FR-023. "No commit" means the GitOps repo HEAD is unchanged.
 * **Webhook delivery** — `hook-sender` (§3.3) sends a `POST` signed per §2.4 to a Runtime Agent's
   Endpoint URL on a `webhook` Endpoint.
 * **Effective system prompt** — the system prompt text received by the stub model
-  (`stub-llm`, §3.3) in an inference request from a Runtime Agent (through the Model's LLM route).
+  (`stub-llm`, §3.3) in an inference request from a Runtime Agent (sent directly by the kagent runtime per the Model's
+  ModelConfig; the per-Model LLM route is withdrawn, `06` §3.2).
   It is the black-box observation point for prompt chaining, Connection-usage and GitRepository
   instructions.
 * **Egress probe `<METHOD> <target>`** — an agent call to a Runtime Agent backed by a stub Model
@@ -163,14 +164,14 @@ reason of FR-023. "No commit" means the GitOps repo HEAD is unchanged.
 | `DNS_RECORD` (records expected for an enabled side) | the record(s) the Helm DNS configuration prescribes for that side; default: an address/alias record for the side's base-URL host in that side's zone, plus Endpoint-specific records only if the design defines them | FR-176, Q-36 (i), §9 I-24 |
 | Endpoint create defaults | `internal` set, `external` unset; adminEdit set, adminConnect and adminRelate unset; admin-only creation | FR-011, FR-012, FR-174, Q-36 (a, b) |
 | Rejections at the Inbound Auth Proxy | unknown Endpoint, unknown Runtime Agent, non-subscribed Worker → `404` (decided); disabled Endpoint → `404` (proposed); failed authentication on a known Endpoint → `401` (decided); mode not served by the type → `400` reason `modeNotAllowedForEndpointType` (decided r5); payload over limit → `413` (proposed); Runtime Agent unavailable → `503`; rate-limited → `429` | FR-179, FR-186, Q-25, Q-36 (e), Q-41 |
-| `ORDER_404_401` (failed authentication on a known Endpoint that names a non-subscribed Runtime Agent) | `404` (subscriptions not disclosed) | FR-179 ("ordering is a proxy design item"), §9 I-23 |
-| A2A request form → mode | `message/send` blocking → sync; `message/send` non-blocking (return immediately) → async with task ID, result via `tasks/get` through the same Endpoint; `message/stream` → sync-streaming; plain webhook `POST` → async | Q-41 (resolved r5; assumes the kagent controller honours the form, §9 I-26) |
+| `ORDER_404_401` (failed authentication on a known Endpoint that names a non-subscribed Runtime Agent) | `401` (proposed, by design: the proxy authenticates before the subscription check, so an unauthenticated caller learns nothing about subscriptions; `06` §6.4, `04` D-Q-29) | FR-179 ("ordering is a proxy design item"), §9 I-23 |
+| A2A request form → mode (A2A 1.0 method names as served by kagent, `06` §6.4/§7; `02` Q-41 uses the older names `message/send`, `message/stream`) | `SendMessage` → sync; `SendMessage` with `configuration.returnImmediately: true` → async with task ID, result via JSON-RPC `GetTask` on the same Endpoint URL (no appended task path, `06` GAP-34); `SendStreamingMessage` → sync-streaming; plain webhook `POST` → async | Q-41 (resolved r5; assumes the kagent controller honours the form, §9 I-26, `06` V-25) |
 | Webhook signature | `X-Hub-Signature-256: sha256=<hex HMAC-SHA256 of the raw body>` (GitHub-compatible) | FR-172, Q-12 (proposed) |
 | Webhook accepted response | `202` with the runtime task ID in the body (body format proposed) | FR-180, UC-10 step 4 |
 | Endpoint payload limit | 1 MiB | UC-10 3c, FR-179, Q-12 |
 | Authentication-failure rate limit (Inbound Auth Proxy) | 10 / min / source; `open` Endpoints: per-source limit of the fixture values (proposed) | NFR-005 |
 | Harness image (fixture) | `registry.adc.test/adc-harness@sha256:<digest>` — this project's image, layered on the kagent Go ADK image, adding at least `curl` and `jq` | FR-077, FR-103, inputs §15.5 |
-| Recording harness image (install variant P) | `registry.adc.test/adc-harness-recorder@sha256:<digest>` (§3.3 `agent-recorder`) | FR-187, §9 I-25 |
+| Recording A2A backend (install variant R) | `registry.adc.test/adc-agent-recorder@sha256:<digest>` (§3.3 `agent-recorder`), addressed through Helm `runtime.kagent.a2aHost`/`a2aPort` | FR-187, §9 I-25, `07` §1.2 |
 | ConfigMap envelope keys | annotation `console.adc.dev/kind`, labels `console.adc.dev/{managed,kind,name}`, name `<kind>.<name>`, data key `spec.yaml`, namespaces `adc-objects` / `adc-status` | FR-130, `05` §2.0, §2.4 |
 | Shared-secret / token entropy | ≥ 256 bits | FR-043 |
 | Delete-blocked status code | 409 | FR-031, FR-183 (proposed) |
@@ -191,7 +192,7 @@ release (FR-185; Q-30 resolved), into a test cluster that already provides:
 |---|---|
 | Kubernetes cluster (kind for CI; EC2-hosted kind behind AWS API Gateway for the MVP-profile manual run) | Hosts everything below |
 | kagent (version recorded in the test report; research baselines `research/kagent.md` and `research/kagent-harness.md`, API `v1alpha3`) | Runtime for Runtime Agents |
-| agentgateway (research baseline v1.8.1) | Egress path, per-Model LLM routes, inbound routing from the Inbound Auth Proxy to Runtime Agents |
+| agentgateway (research baseline v1.8.1) | Egress path, inbound routing from the Inbound Auth Proxy to Runtime Agents (per-Model LLM routes withdrawn 2026-12-10 r3: inference goes directly from kagent, `06` §3.2) |
 | Ingress implementations for the internal and external sides (ingress classes `adc-internal`, `adc-external`, §2.4) | Expose Endpoints on the side(s) enabled by their flags |
 | ArgoCD | Syncs the GitOps repo |
 | ESO + one secret/ESO store backed by a provider that supports ESO `PushSecret` (not the Kubernetes provider) | Holds all secret values; console writes go through `PushSecret`. **Store requirement** (`07` I-41): the store must support `PushSecret` with **per-property** writes to an entry (`remoteRef.property`) without deleting other properties, an update/deletion policy that never deletes pre-existing entries, and `ExternalSecret` reads of single properties; it must hold a pre-created entry (with an unrelated extra property) for the `existing`-entry criteria. Component tests stand this in with a second Kubernetes-backed store (`07` A7-2). |
@@ -230,8 +231,9 @@ configured to trust) answering on three hostnames: `echo-a.test`, `echo-b.test`,
   (`GET /_records?since=<ts>&host=<h>`) and `DELETE /_records`.
 
 **`stub-llm`** — a deterministic model endpoint compatible with the inference API used by Models
-(Anthropic Messages API, incl. streaming SSE). Runtime Agents reach it through the per-Model
-agentgateway LLM route (`06` §3.2); the stub Models' endpoint is `stub-llm` (§4.3).
+(Anthropic Messages API, incl. streaming SSE). Runtime Agents reach it directly as the Model
+endpoint of their kagent ModelConfig (`anthropic.baseUrl`, `06` §3.2; the per-Model LLM route is
+withdrawn); the stub Models' endpoint is `stub-llm` (§4.3).
 
 * Rejects requests whose API key is not the canary of Credential `stub-inference` (401);
   records every request: headers, the **raw JSON body**, and parsed system prompt, messages incl.
@@ -253,8 +255,8 @@ agentgateway LLM route (`06` §3.2); the stub Models' endpoint is `stub-llm` (§
   it since effort is `default` only (2026-12-10 r3).
 * Exposes recorded requests to the harness (`GET /_records`).
 
-**`a2a-caller`** — the test harness's agent client (A2A JSON-RPC: `message/send` blocking and
-non-blocking, `message/stream`, `tasks/get`, agent card). It runs (a) in a test pod inside the
+**`a2a-caller`** — the test harness's agent client (A2A 1.0 JSON-RPC: `SendMessage` with and
+without `configuration.returnImmediately`, `SendStreamingMessage`, `GetTask`, agent card). It runs (a) in a test pod inside the
 platform network for the internal base URL and (b) outside the cluster for the external base URL;
 it sends a fresh W3C `traceparent` per call, authenticates per Endpoint type (no credential for
 `open`; `Authorization: Bearer <token>` for `bearer-token`), can append arbitrary path segments and
@@ -266,7 +268,7 @@ console API.
 `X-GitHub-Event`, `X-GitHub-Delivery: <uuid>` and the signature of §2.4 to an Endpoint URL; modes
 `valid`, `wrong-secret`, `tampered-body`, `missing-signature`, `oversize` (> payload limit),
 `burst` (N failures/min), and `a2a-sync` / `a2a-stream` (a validly signed body that is an A2A
-`message/send` blocking request / `message/stream` request); records response status, body and
+`SendMessage` request without `returnImmediately` / a `SendStreamingMessage` request); records response status, body and
 latency.
 
 **`stub-mcp`** — a minimal remote MCP server (streamable HTTP) exposing one tool
@@ -278,12 +280,17 @@ in the default AgentTemplate (inputs §13.2).
 configured in the fixture Helm values as the DNS provider for Endpoints (§2.4). The harness can
 list the zone records (`GET /_zones/<zone>/records`) and resolve names against it.
 
-**`agent-recorder`** (install variant P only) — the **recording stub agent**: the harness image of
-§2.4 extended by a front that records the raw request target (method, raw path incl.
-percent-encoding, raw query string, selected headers) of every request arriving at the Runtime
-Agent's A2A listener, passes the request on unchanged, and exposes the records to the harness
-(`GET /_records` on a side port). It is set as the single harness image in the Helm values of
-variant P, so every Runtime Agent of that install records what it receives (§9 I-25).
+**`agent-recorder`** (install variant R only) — the **recording A2A backend**: a stub that
+records the raw request target (method, raw path incl. percent-encoding, raw query string,
+selected headers) of every request it receives, answers like a minimal A2A server (agent card,
+`SendMessage`), and exposes the records to the harness (`GET /_records` on a side port). In
+variant R the Helm values `runtime.kagent.a2aHost`/`a2aPort` point agentgateway's A2A backend
+`adc-kagent-a2a` at it instead of the kagent A2A listener, so it sees each request exactly as
+agentgateway forwards it (`/agents/adc-runtime/<runtime-agent-id><rest>?<query>`, `06` §6.3). This
+is the last hop at which a remainder after `/<endpoint-name>/<runtime-agent-id>` is observable:
+kagent's A2A router answers `404` for any remainder before an agent sees it (`06` GAP-34;
+`07` §1.2 variant R, IT-PROXY-46/47; §9 I-25). *(Replaces the former variant P, a recording
+harness image, which could not observe remainders.)*
 
 **Real models**: Anthropic API reachable from the egress path; the Anthropic API key exists in
 secret/ESO before the run (never in fixtures in git).
@@ -325,8 +332,8 @@ image (§2.4, digest-pinned) —, **default AgentTemplate presets** (`stub-mcp` 
 (payload limit, rate limits). There is no Webhook default, no reasoning switch and no list of
 selectable harnesses (withdrawn 2026-12-10 r2/r3).
 
-Install variants: **X** — no external base URL (AC-INVOKE-23); **P** — harness image replaced by
-the recording image (`agent-recorder`, AC-ENDPOINT-15); **A/B** — target-cluster credential as
+Install variants: **X** — no external base URL (AC-INVOKE-23); **R** — agentgateway's A2A backend
+pointed at the recording stub `agent-recorder` (AC-ENDPOINT-15; former variant P withdrawn); **A/B** — target-cluster credential as
 Secret / ExternalSecret (AC-INST-09).
 
 ### 4.2 Credentials
@@ -1013,7 +1020,7 @@ no inbound mark on Connections).*
 - **When** `alice` rotates `stub-inference` and the harness switches `stub-llm` to accept only the
   new value
 - **Then** within `T_rotate` agent calls to `at-beta-stub-a` succeed again and `stub-llm` records
-  the new key (injected by the Model's LLM route).
+  the new key (injected by the kagent runtime from the Model's ModelConfig, `06` §3.2).
 
 #### AC-CRED-09 Regenerate an Endpoint shared secret or token
 *Trace:* UC-14 (steps 1, 3, 4, 4a), FR-044, FR-181 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -1164,12 +1171,12 @@ AC-CRED-16…AC-CRED-19.)
 #### AC-MODEL-05 Reasoning level is applied or reported as not applied
 Withdrawn (2026-12-10: reasoning must be applied as adaptive thinking + `output_config.effort`,
 inputs §13.3 / FR-054; "stored but not applied" is no longer acceptable. Replaced by AC-MODEL-10
-and AC-MODEL-11.)
+and AC-MODEL-11, themselves withdrawn r3; effort is `default` only, covered by AC-MODEL-13/14.)
 
 #### AC-MODEL-06 The inference Credential is never exposed to the Runtime Agent
 *Trace:* FR-053, FR-094, NFR-003 · *Priority:* MVP-must · *Verify:* automated e2e + inspection
 - **Given** `at-beta-stub-a` is Ready and `stub-llm` authenticates requests with the
-  `stub-inference` canary (injected on the Model's LLM route)
+  `stub-inference` canary (injected by the kagent runtime from the ModelConfig, `06` §3.2)
 - **When** the harness (a) inspects the Runtime Agent pod spec, environment, mounted volumes and
   in-pod files (`kubectl exec … env; grep -r` over mounted paths) for the canary, and (b) scans
   all requests recorded by `stub-llm` (messages and tool results)
@@ -1224,7 +1231,7 @@ accept; tool use on the harness is covered by AC-GITREPO-13 and AC-EGRESS-01.)
 *New 2026-12-10 r3 (replaces AC-MODEL-10/11).*
 - **Given** Ready Runtime Agents `at-alpha-stub-a` and `at-alpha-stub-b` (effort `default`)
 - **When** each is called with `#script:answer ok`, with `#script:http GET echo-a-items /items/1`
-  (multi-turn tool loop) and with `#script:stream 5 100` (`message/stream`); then `alice` changes
+  (multi-turn tool loop) and with `#script:stream 5 100` (`SendStreamingMessage`); then `alice` changes
   `stub-a`'s token limit to 900 and the calls are repeated after `T_sync` + `T_ready`
 - **Then** no raw request body recorded by `stub-llm` contains a `thinking` member or an
   `output_config.effort` member (any other `output_config` member the runtime sends, e.g.
@@ -1917,7 +1924,7 @@ Withdrawn (2026-12-10: the console relays no streams.)
 from the A2A request form).*
 - **Given** `at-alpha` with Ready Runtime Agents `at-alpha-stub-a`, `at-alpha-stub-b`, subscribed
   to `ep-bearer`
-- **When** `a2a-caller` (not the console) sends a blocking `message/send` with
+- **When** `a2a-caller` (not the console) sends a `SendMessage` (no `returnImmediately`) with
   `#script:answer SYNC-OK` to the internal Endpoint URL of `at-alpha-stub-b` on `ep-bearer` shown by
   the console, with `Authorization: Bearer <ep-bearer-token>`
 - **Then** the response contains the complete answer `SYNC-OK`; `stub-llm` records the request
@@ -1930,10 +1937,10 @@ from the A2A request form).*
 *Trace:* FR-088, FR-180, FR-186, FR-187, UC-22 (step 3), Q-41, inputs §13.6, inputs §17 · *Priority:* MVP-must · *Verify:* automated e2e
 *New 2026-12-10 (replaces AC-INVOKE-05/06); revised r2–r5 (mode per request).*
 - **Given** `at-beta` subscribed to `ep-bearer`
-- **When** `a2a-caller` sends a non-blocking `message/send` with `#script:delay 30` then
-  `#script:answer ASYNC-OK` to `at-beta-stub-a`'s Endpoint URL, polls `tasks/get` through the same
+- **When** `a2a-caller` sends a `SendMessage` with `returnImmediately: true` with `#script:delay 30` then
+  `#script:answer ASYNC-OK` to `at-beta-stub-a`'s Endpoint URL, polls `GetTask` through the same
   Endpoint URL with the same token, polls once without the token, and repeats with `#script:fail`
-- **Then** a task ID is returned in under 2 s; the task progresses to completed and `tasks/get`
+- **Then** a task ID is returned in under 2 s; the task progresses to completed and `GetTask`
   returns `ASYNC-OK`; the poll without the token returns 401; the `#script:fail` task ends in a
   failed state with a reason; all requests pass the Inbound Auth Proxy and agentgateway (traces).
 
@@ -1941,7 +1948,7 @@ from the A2A request form).*
 *Trace:* FR-088, FR-180, FR-186, UC-22 (step 3), Q-41, inputs §17, `06` GAP-30 · *Priority:* MVP-must · *Verify:* automated e2e
 *New 2026-12-10 (replaces AC-INVOKE-03); revised r2–r5 (mode per request).*
 - **Given** `at-beta` subscribed to `ep-bearer`
-- **When** `a2a-caller` sends `message/stream` with `#script:stream 10 500` to `at-beta-stub-a`'s
+- **When** `a2a-caller` sends `SendStreamingMessage` with `#script:stream 10 500` to `at-beta-stub-a`'s
   Endpoint URL with the token
 - **Then** an SSE stream is received whose events arrive spread over ≥ 4 s (not buffered into one
   burst by the Inbound Auth Proxy or agentgateway) and which ends with a final event carrying the
@@ -2209,8 +2216,8 @@ Withdrawn (2026-12-10 r2: no catalog of Connection templates, inputs §14.2.)
 - **When** `a2a-caller` makes an agent call with `#script:http GET echo-a-items /items/7`, sending
   `traceparent` with trace id `T`
 - **Then** Tempo returns trace `T` containing spans from the Inbound Auth Proxy, agentgateway
-  (inbound route), the Runtime Agent (kagent runtime), the model call (LLM route) and agentgateway
-  (egress), all in one trace tree; `echo-origin` and `stub-llm` each recorded a `traceparent` whose
+  (inbound route), the Runtime Agent (kagent runtime, incl. its model client span to `stub-llm`; no LLM route) and
+  agentgateway (egress), all in one trace tree; `echo-origin` and `stub-llm` each recorded a `traceparent` whose
   trace id is `T`; Loki returns log lines with trace id `T` from the proxy, the Runtime Agent and
   agentgateway; Thanos shows the agent-call counter for `ep-bearer`/`at-beta`/`at-beta-stub-a`/
   `sync` incremented.
@@ -2468,12 +2475,12 @@ overhead of the Inbound Auth Proxy path, built by this project, is a proxy desig
 #### AC-NFR-10 Runtime Agents and agent calls survive console downtime
 *Trace:* NFR-031 · *Priority:* MVP-must · *Verify:* automated e2e
 *Revised 2026-12-10 (calls go through the proxy, not the console); r4 (mode per request).*
-- **Given** an async agent call (non-blocking `message/send`) to `at-beta-stub-a` with
+- **Given** an async agent call (`SendMessage` with `returnImmediately: true`) to `at-beta-stub-a` with
   `#script:delay 60` was submitted by `a2a-caller`
 - **When** the console's UI/API workload is scaled to zero for 90 s, during which `a2a-caller`
   makes a sync agent call to `at-beta-stub-a` with an egress probe, and the workload is restored
 - **Then** all Runtime Agents stay `Ready` in the cluster throughout; the sync call and its egress
-  succeed while the console is down; the async task's result is retrievable with `tasks/get`.
+  succeed while the console is down; the async task's result is retrievable with `GetTask`.
 
 #### AC-NFR-11 Webhooks during console UI/API downtime
 *Trace:* NFR-031 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -2705,10 +2712,10 @@ path, FR-182). Status codes are those returned by the proxy (§2.4). Examples fo
 #### AC-ENDPOINT-13 Open: no authentication required
 *Trace:* UC-23, FR-172, FR-180, FR-186 · *Priority:* MVP-must · *Verify:* automated e2e
 - **Given** `at-beta` subscribed to `ep-open`
-- **When** `a2a-caller` sends, without any credential, a blocking `message/send`
-  (`#script:answer OPEN-OK`), a non-blocking `message/send` followed by `tasks/get`, and a
-  `message/stream` (`#script:stream 5 300`) to `at-beta-stub-a`'s Endpoint URL on `ep-open`; and
-  one blocking call carrying an arbitrary `Authorization` header
+- **When** `a2a-caller` sends, without any credential, a `SendMessage` (no `returnImmediately`)
+  (`#script:answer OPEN-OK`), a `SendMessage` with `returnImmediately: true` followed by `GetTask`, and a
+  `SendStreamingMessage` (`#script:stream 5 300`) to `at-beta-stub-a`'s Endpoint URL on `ep-open`; and
+  one sync call carrying an arbitrary `Authorization` header
 - **Then** all are served: the sync call returns `OPEN-OK`, the async call returns a task ID and
   later the result, the stream delivers incremental events; the call with an arbitrary header is
   served the same way; the proxy logs identity `endpoint:ep-open` with no caller identity.
@@ -2718,32 +2725,38 @@ path, FR-182). Status codes are those returned by the proxy (§2.4). Examples fo
 - **Given** `at-beta` subscribed to `ep-open` and `ep-bearer`, and `at-hook` subscribed to
   `ep-hook`
 - **When** for each Endpoint each mode is requested through the A2A request form (§2.4) with valid
-  authentication: blocking `message/send` (sync), non-blocking `message/send` (async) and
-  `message/stream` (sync-streaming); for `ep-hook` via `hook-sender` modes `valid` (plain POST),
+  authentication: `SendMessage` (sync), `SendMessage` with `returnImmediately: true` (async) and
+  `SendStreamingMessage` (sync-streaming); for `ep-hook` via `hook-sender` modes `valid` (plain POST),
   `a2a-sync` and `a2a-stream`
 - **Then** `ep-open` and `ep-bearer` serve all three modes as requested (complete answer / task ID
-  then result via `tasks/get` / SSE stream); `ep-hook` serves the plain POST and a non-blocking
+  then result via `GetTask` / SSE stream); `ep-hook` serves the plain POST and a `returnImmediately`
   request as async (`202` with task ID) and rejects the sync and sync-streaming requests with
   `400` reason `modeNotAllowedForEndpointType` and no run; the requested mode is visible in the
   proxy's metrics. (Depends on the kagent controller honouring the A2A request form, §9 I-26.)
 
 #### AC-ENDPOINT-15 Path segments and query string pass through verbatim
 *Trace:* FR-187, FR-175, UC-10 (step 3), UC-22 (step 2), UC-23 (step 2), inputs §15.3 · *Priority:* MVP-must · *Verify:* automated e2e
-- **Given** install variant P (recording harness image `agent-recorder`, §3.3); Worker `review`
-  (Models `alpha`, `beta`) subscribed to `ep-open` and `ep-bearer`
+*Revised 2026-12-10 r2–r5 final pass (`07` I-47): observed at agentgateway's A2A backend (variant
+R), because kagent answers `404` for remainders before any agent sees them (`06` GAP-34).*
+- **Given** install variant R (`agent-recorder` as agentgateway's A2A backend, §3.3); Worker
+  `review` (Models `alpha`, `beta`) subscribed to `ep-open` and `ep-bearer`
 - **When** `a2a-caller` sends, byte for byte, (a) `GET <base>/ep-open/review-alpha/tasks/42?x=1&y=2`;
   (b) `GET <base>/ep-bearer/review-alpha/a%2Fb/%7Euser/x;y?q=a%20b&q=c&empty=&Z=1` with the token;
   (c) `POST <base>/ep-open/review-beta/deep/path/` with a JSON body; (d)
   `GET <base>/ep-open/review-alpha/.well-known/agent-card.json?v=1`; and in the standard install
-  (e) `tasks/get` for an async task through `ep-bearer`
-- **Then** `agent-recorder` of `review-alpha` records for (a) path `/tasks/42` and query
-  `x=1&y=2`, for (b) raw path `/a%2Fb/%7Euser/x;y` and raw query `q=a%20b&q=c&empty=&Z=1` (not
-  decoded, re-encoded, reordered, de-duplicated, filtered or stripped), for (d) the agent-card
-  path and query `v=1` (and the agent card is returned); `agent-recorder` of `review-beta` records
-  (c) with path `/deep/path/` (MVP-should clause: trailing slash passed as received, proposed design
-  item); `review-alpha` records nothing for (c) and `review-beta` nothing for (a)/(b)/(d); (e)
-  returns the task through the runtime's own sub-path or method. (Secondary evidence: the Runtime
-  Agent's server span attributes for path and query in Tempo, §9 I-25.)
+  (e) the same requests (a)–(d) plus `POST <base>/ep-open/review-beta/` (trailing slash only) and
+  (f) `GetTask` (JSON-RPC on the bare Endpoint URL) for an async task through `ep-bearer`
+- **Then** in variant R `agent-recorder` records for (a) path
+  `/agents/adc-runtime/review-alpha/tasks/42` and query `x=1&y=2`, for (b) raw path
+  `/agents/adc-runtime/review-alpha/a%2Fb/%7Euser/x;y` and raw query `q=a%20b&q=c&empty=&Z=1` (not
+  decoded, re-encoded, reordered, de-duplicated, filtered or stripped), for (c)
+  `/agents/adc-runtime/review-beta/deep/path/` (MVP-should clause: trailing slash passed as
+  received, proposed design item), for (d) the agent-card path and query `v=1`; each request is
+  recorded once, under the addressed Runtime Agent only. In the standard install (e): the Inbound
+  Auth Proxy does not block (a)–(c), and kagent answers them `404` (documented runtime limitation
+  `06` GAP-34; the Endpoint URL help, UI-22, states that only the bare Endpoint URL and the agent
+  card are served by the MVP runtime); (d) and the trailing-slash `POST` are served; (f) returns
+  the task. (Secondary evidence: proxy access logs carry the raw path and query.)
 
 #### AC-ENDPOINT-16 One Endpoint per token or shared secret
 *Trace:* FR-173, FR-177, UC-19 (1c), UC-14 (4a), Q-36, inputs §14.1 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -2766,7 +2779,8 @@ path, FR-182). Status codes are those returned by the proxy (§2.4). Examples fo
   and `<base>/ep-bearer/at-nosub-stub-a`
 - **Then** the two known Endpoints with subscribed Runtime Agents return `401`; the unknown and the
   disabled Endpoint return `404` (disabled: proposed, Q-36 (e)); the non-subscribed Runtime Agent
-  on a known Endpoint returns `ORDER_404_401` (§2.4); none starts a run.
+  on a known Endpoint returns `ORDER_404_401` (§2.4: `401`, proposed by design — authentication
+  precedes the subscription check, `06` §6.4); none starts a run.
 
 #### AC-ENDPOINT-18 Endpoint form
 *Trace:* UI-21, FR-170, FR-171, FR-174, FR-186, UC-19 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -2855,7 +2869,7 @@ path, FR-182). Status codes are those returned by the proxy (§2.4). Examples fo
 *Trace:* UC-10 (3c), FR-179, Q-12 · *Priority:* MVP-should · *Verify:* automated e2e
 - **Given** `at-hook` on `ep-hook` and `at-beta` on `ep-open`
 - **When** a validly signed 1 MiB + 1 byte delivery and an unauthenticated 1 MiB + 1 byte
-  `message/send` are sent
+  `SendMessage` are sent
 - **Then** both return `413`; no run.
 
 #### AC-ENDPOINT-27 Runtime Agent unavailable → 503
@@ -3282,14 +3296,14 @@ acceptance scope (§1, informational note). Inputs-specific checks referenced di
 | I-19 | Reasoning behind a Helm flag, status condition, thinking-block loss in tool loops. | FR-054, FR-055, UI-19 | Align and verify. | SUPERSEDED 2026-12-10 r3 — no Helm reasoning switch, no condition, no thinking requested (inputs §15.4; FR-055 withdrawn); AC-MODEL-11/12 withdrawn. |
 | I-20 | A harness-selection denial reason was missing from FR-023. | FR-023, FR-077 | Add the reason. | SUPERSEDED 2026-12-10 r2 — one harness for all Workers, no per-Worker selection (inputs §14.5); the reason is gone from FR-023; AC-WORKER-16 withdrawn. |
 | I-21 | adminRelate on Prompt and Credential has no effect, yet inputs §3 describes a Credential "with adminEdit and adminRelate unset so a developer can manage it". | FR-018, Q-28, inputs §3 | Confirm Q-28. | RESOLVED 2026-12-10 / r2 — inputs §13.5, §14.6; AC-PERM-30 asserts it (incl. the disabled checkbox). |
-| I-22 | Inline text in a Worker chain: content vs composition. | FR-017, FR-018, `05` §1.3 | Align `05` with `02`. | RESOLVED 2026-12-10 — content by the Worker's adminEdit, composition by its adminRelate; AC-PERM-15 asserts both. `04` §4.2.2 step 3 still to align. |
-| I-23 | FR-179 leaves the ordering of the `404` (non-subscribed) and `401` (failed authentication) checks to the proxy design, so the answer for failed authentication on a known Endpoint naming a non-subscribed Runtime Agent is unspecified; `401` there would let a caller without credentials distinguish subscribed from non-subscribed Runtime Agents. | FR-179, inputs §15.1, Q-25 | Decide: `404` (resolve the subscription before authenticating; proposed §2.4 `ORDER_404_401`) or `401`. | OPEN (new r3). AC-ENDPOINT-17 uses the parameter. |
+| I-22 | Inline text in a Worker chain: content vs composition. | FR-017, FR-018, `05` §1.3 | Align `05` with `02`. | RESOLVED 2026-12-10 — content by the Worker's adminEdit, composition by its adminRelate; AC-PERM-15 asserts both; `04` §4.2.2 step 3 aligned. |
+| I-23 | FR-179 leaves the ordering of the `404` (non-subscribed) and `401` (failed authentication) checks to the proxy design, so the answer for failed authentication on a known Endpoint naming a non-subscribed Runtime Agent is unspecified; `401` there would let a caller without credentials distinguish subscribed from non-subscribed Runtime Agents. | FR-179, inputs §15.1, Q-25 | Decide: `404` (resolve the subscription before authenticating; proposed §2.4 `ORDER_404_401`) or `401`. | RESOLVED by design (proposed) — `401`: the proxy authenticates before the subscription check (`06` §6.4, `04` D-Q-29, `07` I-46), so a caller without valid credentials cannot distinguish subscribed from non-subscribed Runtime Agents; a caller with valid credentials can (accepted). `ORDER_404_401` = `401` (§2.4); confirmation tracked in `09` group A. |
 | I-24 | FR-176 says the console "updates the corresponding DNS zones" per Endpoint flag, but the Endpoint name is a path segment of `<base-url>/<endpoint-name>/…`, so the host is the same for every Endpoint on a side; it is unclear which DNS records (if any) are Endpoint-specific and what a black-box test should observe. | FR-174, FR-176, Q-36 (i) | Specify the records per side and per Endpoint (or state that DNS is per base URL and only ingress routes are per Endpoint). | OPEN (new r2). AC-ENDPOINT-06/07 use `DNS_RECORD` (§2.4). |
-| I-25 | FR-187 (verbatim pass-through) has no defined black-box observation point: the Runtime Agent is a kagent agent, not a test stub. | FR-187, UC-22, UC-23 | Accept the recording harness image of install variant P (§3.3 `agent-recorder`) as evidence, or require the Runtime Agent's server spans to carry raw path and query. Also decide trailing-slash normalisation (FR-187 design item). | OPEN (new r3). AC-ENDPOINT-15 uses variant P. |
-| I-26 | Q-41 (resolved r5) assumes the kagent controller honours the A2A request form (`message/send` blocking/non-blocking, `message/stream`) for mode selection — to be verified; AC-ENDPOINT-14 and AC-INVOKE-15…17 depend on it. | FR-186, Q-41, inputs §17 | Verify in a spike (`07` §6) before the acceptance run. | OPEN (new r5). |
-| I-27 | `02` still marks the status code for a disallowed mode as "proposed, Q-41" in FR-179, FR-186, UC-10 (3e), UC-22 and UC-23, although Q-41 is RESOLVED r5 (`400 modeNotAllowedForEndpointType`). | FR-179, FR-186, UC-10, UC-22, UC-23 | Update `02` to the decided value. | OPEN (new r5, doc consistency). §2.4 already uses the decided value. |
-| I-28 | It is unspecified whether follow-up requests that are not a new message (A2A `tasks/get`, agent card) are allowed on a `webhook` Endpoint (async only, HMAC-signed), i.e. how a webhook caller could retrieve an async result, and whether such requests count as a "mode" for FR-186. | FR-180, FR-186, FR-187, UC-10 | State that results of webhook-triggered tasks are not retrievable through the `webhook` Endpoint (only through telemetry), or define the allowed request forms. | OPEN (new r3). No AC asserts either behaviour. |
-| I-29 | FR-187 governs path and query only; whether the Inbound Auth Proxy strips the caller's `Authorization` header and the webhook signature before forwarding to the Runtime Agent is unspecified (a forwarded token could reach agent logs or the model context). | FR-172, FR-187, NFR-001 | Require stripping of authentication material before forwarding. | OPEN (new r2). AC-NFR-01 would flag a leaked token in logs/telemetry; `agent-recorder` (variant P) can observe forwarded headers. |
+| I-25 | FR-187 (verbatim pass-through) has no defined black-box observation point: the Runtime Agent is a kagent agent, not a test stub, and kagent answers `404` for any remainder after the Runtime Agent id before an agent sees it (`06` GAP-34). | FR-187, UC-22, UC-23 | Observe at the last hop before kagent; decide trailing-slash normalisation (FR-187 design item). | RESOLVED (r2–r5 final pass, `07` I-47) — install variant R: `agent-recorder` as agentgateway's A2A backend (§3.3, `07` §1.2); kagent's `404` for remainders is a documented runtime limitation (AC-ENDPOINT-15 (e)); what extra path segments are for is a product-owner item (`09` group A). Trailing slash: passed as received (proposed). |
+| I-26 | Q-41 (resolved r5) assumes the kagent controller honours the A2A request form (A2A 1.0 `SendMessage` with or without `configuration.returnImmediately`, `SendStreamingMessage`; older names in `02` Q-41: `message/send`, `message/stream`) for mode selection — to be verified; AC-ENDPOINT-14 and AC-INVOKE-15…17 depend on it. | FR-186, Q-41, inputs §17 | Verify in a spike (`07` §6) before the acceptance run. | OPEN (new r5) — spike `07` SP-32 (`06` V-25, GAP-35); `09` group B. |
+| I-27 | `02` still marks the status code for a disallowed mode as "proposed, Q-41" in FR-179, FR-186, UC-10 (3e), UC-22 and UC-23, although Q-41 is RESOLVED r5 (`400 modeNotAllowedForEndpointType`). | FR-179, FR-186, UC-10, UC-22, UC-23 | Update `02` to the decided value. | OPEN (new r5, doc consistency) — needs a `02` edit; recorded for the product owner in `09` group A. §2.4 already uses the decided value. |
+| I-28 | It is unspecified whether follow-up requests that are not a new message (A2A `GetTask`, agent card) are allowed on a `webhook` Endpoint (async only, HMAC-signed), i.e. how a webhook caller could retrieve an async result, and whether such requests count as a "mode" for FR-186. | FR-180, FR-186, FR-187, UC-10 | State that results of webhook-triggered tasks are not retrievable through the `webhook` Endpoint (only through telemetry), or define the allowed request forms. | OPEN (new r3) — proposed in `04` D-Q-30 / `06` §6.4: task operations on a `webhook` Endpoint → `400 modeNotAllowedForEndpointType`, non-POST → `405`; results only via telemetry or an additional `bearer-token` Endpoint; product-owner decision in `09` group A. No AC asserts either behaviour. |
+| I-29 | FR-187 governs path and query only; whether the Inbound Auth Proxy strips the caller's `Authorization` header and the webhook signature before forwarding to the Runtime Agent is unspecified (a forwarded token could reach agent logs or the model context). | FR-172, FR-187, NFR-001 | Require stripping of authentication material before forwarding. | PROPOSED by design — `06` §6.4 step 7 strips `Authorization`, the webhook signature header, `Cookie` and client identity headers; whether this applies on every Endpoint type and whether `includeHeaders` may copy them is `07` I-51 (`09` group A). AC-NFR-01 would flag a leaked token in logs/telemetry; `agent-recorder` (variant R) observes forwarded headers. |
 
 ---
 
@@ -3318,10 +3332,10 @@ release candidate (chart version and image digests, incl. the harness image, rec
 6. **Endpoints**: every MVP-must AC-ENDPOINT AC passes for each type — creation of `open`,
    `webhook` and `bearer-token` Endpoints, ingress/DNS per flag and disabling, subscription
    required (`404`), no fan-out, HMAC and bearer-token authentication (`401`), modes per type
-   (`400 modeNotAllowedForEndpointType`), verbatim pass-through (install variant P), one Endpoint
+   (`400 modeNotAllowedForEndpointType`), verbatim pass-through up to the runtime (install variant R), one Endpoint
    per token, reload without restart, handling by the Inbound Auth Proxy with the console down.
 7. **End-to-end correlation**: AC-OBS-01 passes, showing one trace across Inbound Auth Proxy →
-   agentgateway → Runtime Agent (kagent) → LLM route / egress → `echo-origin` for a single agent
+   agentgateway → Runtime Agent (kagent; direct model call) → egress → `echo-origin` for a single agent
    call.
 8. **Runtime neutrality and storage**: AC-NEUT-01, AC-NEUT-02 and AC-GITOPS-10…12 pass (git holds
    only console ConfigMaps; status only in the status namespace).
@@ -3337,7 +3351,7 @@ release candidate (chart version and image digests, incl. the harness image, rec
     no withdrawn spec item is traced by an active AC.
 13. **Open questions**: every Q-n that an MVP-must AC depends on as a test parameter (§2.4) is
     confirmed, or the AC/parameter has been updated to the product owner's answer; the open issues
-    of §9 (I-9, I-14, I-23…I-29) are decided (`09-open-questions.md`); the verification items the
+    of §9 (I-9, I-14, I-24, I-26…I-29) are decided (`09-open-questions.md`); the verification items the
     MVP-must ACs depend on have passed: the A2A request form honoured by the kagent controller
     (I-26), A2A through the Inbound Auth Proxy and agentgateway (`06` GAP-30 / V-19), ESO read/write
     of existing entries (`06` GAP-29 / V-23), and the own harness image with `curl` and `jq` as the
@@ -3355,13 +3369,13 @@ release candidate (chart version and image digests, incl. the harness image, rec
 | A-4 | The egress path can be configured to trust the test CA of `echo-origin`. |
 | A-5 | The test environment collects Runtime Agent and Inbound Auth Proxy stdout logs into Loki (kagent logs are not exported over OTLP, `research/kagent.md` §7). |
 | A-6 | The console API returns the trace ID of each request (response header or body); the Inbound Auth Proxy accepts and propagates a caller-supplied W3C `traceparent` (FR-151). |
-| A-7 | `stub-llm` is reachable as a Model inference endpoint through the per-Model LLM route like real Models (FR-053, `06` §3.2), and the route can be configured to trust its test CA. |
+| A-7 | `stub-llm` is reachable as a Model inference endpoint directly from the kagent runtime like real Models (FR-053, `06` §3.2; the per-Model LLM route is withdrawn), and the runtime can be configured to trust its test CA. |
 | A-8 | The harness may inject faults: scale ArgoCD, console and proxy workloads, block network paths with NetworkPolicies, revoke credentials, make `stub-dns` reject writes, and delete runtime objects and status ConfigMaps. |
 | A-9 | Runtime Agents are observable as cluster objects named `<worker-name>-<model-name>` (inputs §15.3, §16.2), so the one-per-Model fan-out can be verified without naming internal components. |
 | A-10 | The test harness acts as a caller of Endpoint URLs with the values of Endpoint Credentials revealed by `alice` at fixture time (no other caller credential exists, Q-31 superseded). |
 | A-11 | The test secret/ESO store is backed by a provider that supports ESO `PushSecret` and pre-created entries (inputs §13.8; `06` GAP-29). |
 | A-12 | The platform's default AgentTemplate can be configured through the fixture Helm values to include the `stub-mcp` tool and the `adc-test-skill` Skill (inputs §13.2; `06` §3.6.1). |
 | A-13 | Withdrawn (2026-12-10 r3: there is no Helm reasoning switch, inputs §15.4). |
-| A-14 | Because the harness image is set in the Helm values (FR-077), an install variant may set a recording image derived from this project's harness image (`agent-recorder`, variant P) without changing console behaviour, so verbatim pass-through can be observed at the Runtime Agent (§9 I-25). |
+| A-14 | Because agentgateway's A2A backend host is a Helm value (`runtime.kagent.a2aHost`/`a2aPort`), an install variant may point it at a recording stub (`agent-recorder`, variant R) without changing console behaviour, so verbatim pass-through can be observed at the last hop before the runtime (§9 I-25; former variant P — a recording harness image — withdrawn because kagent answers remainders with `404` before an agent sees them, `06` GAP-34). |
 | A-15 | The Helm DNS configuration can point at a test DNS provider (`stub-dns`) whose zone contents the harness can read, and the ingress configuration at ingress classes available in the test cluster (FR-141, FR-176). |
 | A-16 | The kagent controller selects sync, async or sync-streaming from the A2A request form (Q-41; §9 I-26). |

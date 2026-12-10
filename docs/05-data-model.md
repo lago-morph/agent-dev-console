@@ -1678,8 +1678,8 @@ Withdrawn (2026-12-10 r2: there is no catalog of Connection templates; the Conne
 only object, and the `02` §4.11 table is a to-do list of Connections an admin creates with the
 console, `00` §14.2). Withdrawn with it: `ConnectorTemplate`, `ConnectorVariant`,
 `ConnectorParameter`, `CredentialSlot`, `ConnectorRef`, the image-embedded `catalog/*.yaml`
-and the Helm keys `catalog.enabled` / `catalog.extraTemplatesConfigMap` (`04` C12 is to be
-withdrawn by the later pass), AS-10, and template versioning (§10.4).
+and the Helm keys `catalog.enabled` / `catalog.extraTemplatesConfigMap` (`04` C12 is
+withdrawn), AS-10, and template versioning (§10.4).
 
 ### 3.8 Endpoint (new 2026-12-10 r2)
 
@@ -1747,7 +1747,7 @@ type EndpointSpec struct {
     CredentialRef *LocalObjectRef `json:"credentialRef,omitempty"`
 
     // Side flags (FR-174). internal: exposed under the internal base URL; external: exposed
-    // under the external base URL (only allowed when Helm endpoints.external.baseUrl is set,
+    // under the external base URL (only allowed when Helm inbound.external.baseUrl is set,
     // DM-INV-37). Neither = disabled. Defaults on create: internal only (proposed, Q-36 b).
     // +kubebuilder:default=true
     Internal bool `json:"internal"`
@@ -1859,7 +1859,8 @@ type EndpointSubscriberStatus struct {
 Kind-specific conditions: `Enabled` (True `Enabled` / False `Disabled` — **informational**:
 a disabled Endpoint is `Ready`, and the UI shows a "Disabled" badge; proposed, DM-Q-19),
 `IngressReady` (True `Accepted` / False `RouteRejected`, `ExternalBaseUrlNotConfigured`;
-Unknown `NotApplicable` when disabled), `DNSReady` (True `Ready` / False `DNSPending`,
+Unknown `NotApplicable` when disabled; Unknown `ExternallyManaged` when no enabled side has a
+chart-managed ingress — proposed, `06` §8), `DNSReady` (True `Ready` / False `DNSPending`,
 `DNSError`; True `NotManaged` when the Helm side configuration manages no DNS),
 `ProxyConfigLoaded` (True `Loaded` / False `ProxyNotReady`, `ProxyConfigStale`), plus
 `ReferencesResolved` for the Credential (False `ReferenceNotFound`; and `Valid=False,
@@ -1980,7 +1981,7 @@ responses or runtime objects. Storing them would create a second source of truth
 | Rendered system prompt (+ hash, size) | Worker chain, Prompt texts, Connection/GitRepository status | Preview API, `Worker.status.renderedPromptHash` |
 | Agent-facing egress base URLs | Connection/GitRepository names, origin names, Helm egress base URL | `status.egressEndpoints`, generated prompt section |
 | Agent-facing clone URL of a GitRepository | `url`, matching egress origin, Helm egress base URL | `GitRepository.status.gatewayCloneUrl`, clone section |
-| **Endpoint URLs** `<base-url>/<endpoint-name>/<runtime-agent-id>` (internal and/or external) (*revised 2026-12-10 r2/r3*, `00` §14.1, §15.1) | Worker `endpointRefs` × Runtime Agent ids × Endpoint side flags × Helm `endpoints.internal.baseUrl` / `endpoints.external.baseUrl` | `Worker.status.runtimeAgents[].endpointUrls`, `Endpoint.status.subscribers`, Worker and Endpoint pages |
+| **Endpoint URLs** `<base-url>/<endpoint-name>/<runtime-agent-id>` (internal and/or external) (*revised 2026-12-10 r2/r3*, `00` §14.1, §15.1) | Worker `endpointRefs` × Runtime Agent ids × Endpoint side flags × Helm `inbound.internal.baseUrl` / `inbound.external.baseUrl` | `Worker.status.runtimeAgents[].endpointUrls`, `Endpoint.status.subscribers`, Worker and Endpoint pages |
 | Served invocation modes | `Endpoint.spec.type` (FR-186) | `Endpoint.status.modes`, `endpointUrls[].modes` |
 | Endpoint enabled / per-side base URLs | `Endpoint.spec.internal/external`, Helm base URLs | `Endpoint.status.enabled`, `.sides` |
 | Inbound Auth Proxy routing table | Endpoints × subscribing Workers' Runtime Agents (`06` §6.5) | runtime ConfigMap only |
@@ -2056,7 +2057,7 @@ reported as condition (git may be edited out-of-band).
 | DM-INV-34 | *(New 2026-12-10 r2.)* **Endpoint Credential type matches Endpoint type:** `webhook` → Credential `type: webhook-shared-secret`; `bearer-token` → Credential `type: bearer-token`. Changing an Endpoint's `type` requires a matching `credentialRef` in the same save. | FR-043, FR-172 | API (422), CTRL (`Valid=False, CredentialTypeMismatch`) |
 | DM-INV-35 | *(New 2026-12-10 r2, proposed.)* **One Endpoint per Credential:** a Credential is referenced by at most one Endpoint (and an Endpoint Credential is not also used as a Model key or egress binding). | FR-173, Q-36 d, UC-19 1c | API (422 `CredentialAlreadyUsedByEndpoint`), CTRL |
 | DM-INV-36 | *(New 2026-12-10 r3.)* **Modes follow the Endpoint type; no stored mode:** neither Endpoint nor Worker has an invocation-mode field; served modes are derived: `open`/`bearer-token` → async, sync, sync-streaming; **`webhook` → async only**. Manifests carrying a mode field are `InvalidSpec`. (Runtime enforcement per request: `06` §6.4, `400 modeNotAllowedForEndpointType`.) | FR-186, `00` §15.2, §16.3, §17 | SCH (no such field), CTRL |
-| DM-INV-37 | *(New 2026-12-10 r2, proposed.)* **External side needs an external base URL:** `external: true` is rejected when Helm `endpoints.external.baseUrl` is empty; the internal base URL is mandatory at install (FR-141, FR-144). | FR-174, FR-141 | API (422 `ExternalBaseUrlNotConfigured`), CTRL (`IngressReady=False`) |
+| DM-INV-37 | *(New 2026-12-10 r2, proposed.)* **External side needs an external base URL:** `external: true` is rejected when Helm `inbound.external.baseUrl` is empty (`04` §9.1 owns the key); the internal base URL is mandatory at install (FR-141, FR-144). | FR-174, FR-141 | API (422 `ExternalBaseUrlNotConfigured`), CTRL (`IngressReady=False`) |
 | DM-INV-38 | *(New 2026-12-10 r2.)* **Subscription referential integrity:** each `Worker.spec.endpointRefs[]` entry is unique and names an existing Endpoint not being deleted (DM-INV-06); an Endpoint with subscribers cannot be deleted (DM-INV-22); subscribing to a **disabled** Endpoint is allowed (UC-21 2c). Every proxy routing-table entry and inbound route rule corresponds to exactly one (Endpoint ∈ `endpointRefs`, Runtime Agent of that Worker) pair; nothing else is routed (no fan-out, `00` §15.1). | FR-177, FR-178, FR-183 | SCH (listMapKey), API, CTRL (desired-set diff, `06` §1.4) |
 | DM-INV-39 | *(New 2026-12-10 r2, proposed.)* **Reserved Endpoint names:** names that collide with paths of the Inbound Auth Proxy (`healthz`, `livez`, `readyz`, `metrics`) are rejected. | FR-171, Q-36 c | SCH (CEL), API |
 
@@ -2409,8 +2410,8 @@ Issues from the 2026-12-10 decisions, rounds 2–5 (`00` §14–§17):
 
 | ID | Issue | Status |
 |---|---|---|
-| I-21 | **Endpoint kind** (`00` §14.1): inbound configuration moves out of Connection. Affects §1 (kinds, ER, AS-8/AS-11/AS-12), §3.3 (`inbound` withdrawn), §3.6 (`endpointRefs`), new §3.8, §5, §7 (DM-INV-06/11/12/22/33…39), §8 (layout, sync wave), VAP kind list. | RESOLVED here. `04`/`07`/`08` to be aligned by the later pass. |
-| I-22 | **No Connector catalog** (`00` §14.2): `connectorRef`, the catalog data type and Helm catalog keys withdrawn. | RESOLVED — §3.3, §3.4, §3.7, AS-10, §10.4; `04` C12/E-catalog endpoints to be withdrawn by the later pass. |
+| I-21 | **Endpoint kind** (`00` §14.1): inbound configuration moves out of Connection. Affects §1 (kinds, ER, AS-8/AS-11/AS-12), §3.3 (`inbound` withdrawn), §3.6 (`endpointRefs`), new §3.8, §5, §7 (DM-INV-06/11/12/22/33…39), §8 (layout, sync wave), VAP kind list. | RESOLVED here; `04`/`07`/`08` aligned. |
+| I-22 | **No Connector catalog** (`00` §14.2): `connectorRef`, the catalog data type and Helm catalog keys withdrawn. | RESOLVED — §3.3, §3.4, §3.7, AS-10, §10.4; `04` C12 and E25–E27 withdrawn. |
 | I-23 | **GitRepository thin shell** (`00` §14.3): access modes, derived rules, `extraRules`, top-level `credentialRef`, `provider`, `defaultBranch`, branch prefix withdrawn; egress edited as for a Connection. | RESOLVED — §3.4, AS-9, DM-INV-14/19, DM-Q-7/DM-Q-20. |
 | I-24 | **Single harness, own image** (`00` §14.5, §15.5): `Worker.spec.runtime` and DM-INV-27 withdrawn. | RESOLVED — §3.6, §6, DM-INV-27, DM-Q-9; image set in Helm (`06` §3.6, §5.2.1). |
 | I-25 | **Effort `default` only** (`00` §15.4): `Model.reasoning` replaced by required `effort` (enum `default`); `ReasoningDisabledByPlatform`/`ParameterNotSupportedByHarness` withdrawn. | RESOLVED — §3.2, DM-Q-13. |

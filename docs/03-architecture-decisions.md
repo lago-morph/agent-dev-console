@@ -193,11 +193,13 @@ via A2A" is replaced by the **Inbound Auth Proxy**. *Revised 2026-12-10 r2–r5 
 * **Inbound Auth Proxy** (built by this project for the MVP, separate deployable; replaced
   after the MVP by plugging into another API gateway, `00` §14.4) responsibilities:
   1. resolve `<endpoint-name>/<runtime-agent-id>` from the path; answer **404** — identical in
-     every case — for an unknown Endpoint, a disabled Endpoint or a side not enabled on it, an
-     unknown Runtime Agent, or a Runtime Agent whose Worker does not subscribe to the Endpoint;
+     every case — for an unknown Endpoint, a disabled Endpoint or a side not enabled on it;
   2. authenticate per type: nothing for `open`; HMAC signature over the raw body with the
      shared secret for `webhook`; `Authorization: Bearer` compared with the token for
-     `bearer-token`; constant-time; failure on a known Endpoint → **401**;
+     `bearer-token`; constant-time; failure on a known Endpoint → **401**; only then answer
+     **404** (same body as in step 1) for an unknown Runtime Agent or a Runtime Agent whose
+     Worker does not subscribe to the Endpoint — authentication first, so an unauthenticated
+     caller learns nothing about subscriptions (`06` §6.4, `04` D-Q-29; proposed);
   3. enforce the mode the type serves, selected by the caller's A2A request form
      (`SendStreamingMessage` → sync-streaming; `SendMessage` → sync; `SendMessage` with
      `configuration.returnImmediately: true` → async); a disallowed mode → **400**
