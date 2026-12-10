@@ -55,7 +55,9 @@ Webhook is **not** a separate object; it is part of Connection.
      while a `fable` Model is adminConnect and only admin can attach it.
   3. **adminRelate** — if set on a resource, an *existing* association between it and
      another resource (e.g., a Prompt attached to a Worker) can be seen by users but
-     only edited/removed by admin.
+     only edited/removed by admin. **Superseded by §13.5:** associations are "contains"
+     relations and the flag is owned by the *containing* object (in the example, the
+     Worker's adminRelate governs its Prompt chain).
 * Resource kinds that are **adminEdit by default**: Model, Connection (incl.
   GitRepository), Credential. Resources of kinds that default to adminEdit **can only
   be created by admin**. Other kinds (Worker, Prompt) default to all flags unset.
