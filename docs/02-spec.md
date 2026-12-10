@@ -46,9 +46,9 @@ In scope:
   Credential.
 * Two-role security model (admin, user) and three per-resource permission flags.
 * Deployment of one Runtime Agent per Model selected on a Worker, with id
-  `<worker-name>-<model-name>-<effort>` (inputs §15.3); display of each Runtime Agent's Endpoint
-  URLs `<base-url>/<endpoint-name>/<runtime-agent-id>` for every subscribed Endpoint and each
-  enabled side (internal / external; base URLs from the Helm values; FR-175); invocation modes
+  `<worker-name>-<model-name>` (inputs §15.3); display of each Runtime Agent's Endpoint URLs
+  `<base-url>/<endpoint-name>/<runtime-agent-id>` for every subscribed Endpoint and each enabled
+  side (internal / external; base URLs from the Helm values; FR-175); invocation modes
   (async, sync, sync-streaming) served per Endpoint type — `open` and `bearer-token`: all three;
   `webhook`: async only (inputs §15.2; FR-186).
 * Endpoints (inbound only; types `open`, `webhook`, `bearer-token`; flags `internal`/`external`)
@@ -216,15 +216,14 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 * **Preconditions:** an inference Credential exists.
 * **Main flow:**
   1. Admin opens Models → New.
-  2. Enters name (e.g., `fable`; Model names do not encode the effort, inputs §15.3/§15.4),
-     inference endpoint URL, model id (e.g., `claude-fable-5-2`), reasoning **effort** from a
+  2. Enters name (e.g., `fable` or `sonnet-default`), inference endpoint URL, model id (e.g., `claude-fable-5-2`), reasoning **effort** from a
      dropdown — currently the only value is `default` (no thinking/effort parameters are sent;
      provider default; FR-050, FR-054) —, token limit, and selects the inference Credential.
   3. Checkbox adminEdit is pre-set (kind default); admin additionally ticks **Admin connect**.
   4. Admin saves; the console validates and commits.
 * **Alternate / error flows:**
   * 2a. Name longer than the Model name limit (FR-030) → error explaining that the Runtime Agent
-    id `<worker-name>-<model-name>-<effort>` must fit a 63-character DNS label.
+    id `<worker-name>-<model-name>` must fit a 63-character DNS label.
   * 2b. Selected Credential is adminConnect → allowed (admin).
   * 4a. Endpoint unreachable → saved anyway; status shows a warning from an optional
     connectivity probe (proposed).
@@ -296,9 +295,9 @@ Connector variants, access modes or branch conventions.
   3. Selects Connections (outbound) and subscribes the Worker to Endpoints (inbound, UC-21);
      adminConnect Connections and Endpoints are greyed out.
   4. Selects GitRepositories; adminConnect ones are greyed out.
-  5. Selects Models, e.g., `haiku` and `sonnet` (each with effort `default`); `fable` is greyed
-     out. The form lists the Runtime Agents that will be created, by id
-     `<worker-name>-<model-name>-<effort>`: `<name>-haiku-default`, `<name>-sonnet-default`.
+  5. Selects Models, e.g., `haiku-default` and `sonnet-default`; `fable` is greyed out. The form
+     lists the Runtime Agents that will be created, by id `<worker-name>-<model-name>`:
+     `<name>-haiku-default`, `<name>-sonnet-default`.
   6. *(Revised 2026-12-10 r3.)* The former choice of invocation mode is withdrawn (proposed;
      FR-089, Q-40): callers choose the mode per request within what each Endpoint type allows
      (FR-186). The harness is the single platform harness from the Helm values and is shown
@@ -306,7 +305,7 @@ Connector variants, access modes or branch conventions.
   7. Saves.
 * **Alternate / error flows:**
   * 5a. A derived Runtime Agent id exceeds 63 characters or collides with an existing Runtime
-    Agent id (e.g., across different worker/model/effort splits) → validation error (FR-030,
+    Agent id (e.g., across different worker/model name splits) → validation error (FR-030,
     FR-072).
   * 7a. A selected resource became adminConnect between loading and saving → save rejected with
     a message naming the resource.
@@ -361,7 +360,9 @@ Inbound Auth Proxy, agentgateway and the runtime.
   3. The Inbound Auth Proxy resolves the Endpoint and the Runtime Agent from the path, checks that
      the Runtime Agent's Worker subscribes to the Endpoint (FR-178), verifies the HMAC signature
      with the Endpoint's Credential, and forwards the call through agentgateway to that one Runtime
-     Agent as an **async** call (FR-180, FR-186) with the payload as the input message.
+     Agent as an **async** call (FR-180, FR-186) with the payload as the input message; any path
+     segments after the Runtime Agent id and the query string are passed through verbatim
+     (FR-187).
   4. Responds `202 Accepted` with the runtime task ID (response body format proposed).
 * **Alternate / error flows:**
   * 3a. Unknown or disabled Endpoint, unknown Runtime Agent, or a Runtime Agent whose Worker does
@@ -393,7 +394,7 @@ Inbound Auth Proxy, agentgateway and the runtime.
 
 * **Actor:** user.
 * **Main flow (per case):**
-  * a. **adminEdit:** user opens Model `haiku` → form is read-only; Save/Delete hidden or
+  * a. **adminEdit:** user opens Model `haiku-default` → form is read-only; Save/Delete hidden or
     disabled with tooltip "Only an admin can edit this resource". A direct API update/delete
     returns `403` with a machine-readable reason `adminEdit`.
   * b. **adminConnect:** in the Worker form, Model `fable` is greyed out and not selectable. A
@@ -501,8 +502,8 @@ Inbound Auth Proxy, agentgateway and the runtime.
 ### UC-18 User views a Runtime Agent's Endpoint URLs
 
 *Revised 2026-12-10 r2:* URL form `<base-url>/<endpoint-name>/<runtime-agent-id>` (inputs §14.1).
-*Revised 2026-12-10 r3:* Runtime Agent id `<worker-name>-<model-name>-<effort>`; modes per
-Endpoint type (inputs §15.2, §15.3).
+*Revised 2026-12-10 r3:* one Runtime Agent per URL, modes per Endpoint type, verbatim
+pass-through of trailing path and query (inputs §15.1–§15.3).
 
 * **Actor:** user.
 * **Preconditions:** Worker has at least one Model and subscribes to at least one Endpoint; the
@@ -512,8 +513,10 @@ Endpoint type (inputs §15.2, §15.3).
   1. User opens the Worker; for each Runtime Agent and each subscribed Endpoint the console shows
      the Endpoint's name, type and enabled sides, the Runtime Agent's readiness, and its
      **internal** and/or **external** Endpoint URL (one per flag set on the Endpoint), e.g. base
-     `https://api.example.com`, Endpoint `github`, Worker `review`, Model `sonnet`, effort
-     `default` → `https://api.example.com/github/review-sonnet-default`, with a copy button.
+     `https://api.example.com`, Endpoint `github`, Worker `review`, Model `sonnet-default` →
+     `https://api.example.com/github/review-sonnet-default`, with a copy button. Callers may
+     append further path segments and a query string, which reach the Runtime Agent verbatim
+     (FR-187).
   2. The console also shows, per Endpoint, the invocation modes its type allows (`open`,
      `bearer-token`: async, sync, sync-streaming; `webhook`: async only; FR-186), so callers know
      which modes they may request.
@@ -621,10 +624,12 @@ request (inputs §15.1, §15.2).
      proposed, Q-41).
   2. The Inbound Auth Proxy resolves the Endpoint and the Runtime Agent, checks the subscription
      (FR-178), verifies the token against the Endpoint's Credential (constant-time) and forwards
-     to agentgateway → that one Runtime Agent.
+     to agentgateway → that one Runtime Agent, passing any path segments after the Runtime Agent
+     id and the full query string verbatim (FR-187).
   3. Depending on the requested mode:
      * **async:** the caller immediately receives a runtime task ID and later retrieves the result
-       from the runtime through the Inbound Auth Proxy (same Endpoint and token);
+       from the runtime through the Inbound Auth Proxy (same Endpoint and token; the runtime's
+       task path is appended after the Runtime Agent id, FR-187);
      * **sync:** the caller receives the complete answer in one response;
      * **sync-streaming:** the caller receives the answer incrementally (streamed
        progress/"thinking" events) until completion.
@@ -652,7 +657,8 @@ fan-out; `open` Endpoints serve async, sync and sync-streaming, chosen by the ca
      the open Endpoint, without credentials, requesting async, sync or sync-streaming (Q-41).
   2. The Inbound Auth Proxy resolves the Endpoint and the Runtime Agent, checks the subscription
      (FR-178), accepts the call without authentication and forwards it through agentgateway to
-     that one Runtime Agent.
+     that one Runtime Agent, passing trailing path segments and the query string verbatim
+     (FR-187).
   3. Depending on the requested mode: **async** — task ID now, result retrieved later through the
      Inbound Auth Proxy; **sync** — complete answer in one response; **sync-streaming** —
      incremental answer with streamed progress/"thinking" events (FR-180, FR-186).
@@ -761,12 +767,10 @@ fan-out; `open` Endpoints serve async, sync and sync-streaming, chosen by the ca
 ### 4.3 Common object rules
 
 * **FR-030 Names.** Every object has a `name` matching `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`, unique per
-  kind. Maximum lengths (proposed; Q-1; recomputed 2026-12-10 r3 for the Runtime Agent id
-  `<worker-name>-<model-name>-<effort>`, inputs §15.3): **Worker 36, Model 18**, all other kinds
-  63. Effort values are limited to at most **7 characters** (`default` is 7; planned future values
-  such as `low`, `medium`, `high` are shorter), so `-<effort>` takes at most 8 characters and every
-  Runtime Agent id fits a 63-character DNS label (36 + 1 + 18 + 8 = 63). Endpoint names follow the
-  same rules; see FR-171 for the Endpoint URL path.
+  kind. Maximum lengths (proposed; Q-1): Worker 40, Model 22, all other kinds 63. This guarantees
+  that every Runtime Agent id `<worker-name>-<model-name>` fits a 63-character DNS label
+  (40 + 1 + 22 = 63). The Model's effort is **not** part of the id (inputs §15.3). Endpoint names
+  follow the same rules; see FR-171 for the Endpoint URL path.
 * **FR-031 Deletion when referenced.** A Prompt, Model, Connection, GitRepository, Endpoint or
   Credential that
   is referenced by any other object MUST NOT be deleted; the console lists the referencing objects
@@ -813,19 +817,21 @@ fan-out; `open` Endpoints serve async, sync and sync-streaming, chosen by the ca
   `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-2`); **effort** (reasoning effort;
   required; chosen from a dropdown; currently the only allowed value is **`default`** — decided,
   inputs §15.4; Q-33 resolved r3; further values such as `low`, `medium`, `high` are added when
-  the kagent harness supports effort upstream; every value ≤ 7 characters, FR-030); token limit
-  (positive integer, max output tokens); inference Credential (reference); flags. The effort is
-  part of the Runtime Agent id (FR-071). (Revised 2026-12-10 r3: supersedes the `low`/`medium`/
-  `high`/absent values of inputs §14.6.)
-* **FR-051** Models are created by admins; the set of Models is not fixed by the product. Model
-  names do not encode the effort, which is a separate field (inputs §15.3, §15.4; revised
-  2026-12-10 r3 — the effort-suffixed examples of inputs §10/§14.6 such as `haiku-low` are
-  superseded). Example set, all with effort `default`: `haiku` (Claude Haiku, attachable by
-  users), `sonnet` (Claude Sonnet), `opus` (Claude Opus), `fable` (Claude Fable, adminConnect).
+  the kagent harness supports effort upstream); token limit (positive integer, max output
+  tokens); inference Credential (reference); flags. The effort is set on the Model create/edit
+  form and is **not** part of the Runtime Agent id (inputs §15.3). (Revised 2026-12-10 r3:
+  supersedes the `low`/`medium`/`high`/absent values of inputs §14.6.)
+* **FR-051** Models are created by admins; the set of Models is not fixed by the product. Example
+  set (revised 2026-12-10 r3, inputs §15.3/§15.4: since `default` is the only effort value, the
+  earlier examples with other efforts, inputs §10/§14.6, are replaced by `-default` names), all
+  with effort `default`: `haiku-default` (Claude Haiku, attachable by users), `sonnet-default`
+  (Claude Sonnet), `opus-default` (Claude Opus), `fable` (Claude Fable, adminConnect). A Model
+  name may mention its effort by convention, but the console neither derives nor enforces it
+  (proposed; Q-19).
 * **FR-052** Editing a Model re-deploys every Runtime Agent derived from it. Changing a Model's
-  effort (once more values than `default` exist) changes the id, and so the Endpoint URLs, of every
-  Runtime Agent derived from it; the console warns and lists the affected URLs, and the save is
-  subject to the collision check of FR-072 (proposed).
+  effort does not change Runtime Agent ids or Endpoint URLs (inputs §15.3); where the Model name
+  mentions an effort, the admin creates a new Model instead (names are immutable, FR-032)
+  (proposed).
 * **FR-053** A Runtime Agent's egress to its Model's inference endpoint is implicitly allowed and the
   inference Credential is injected by the runtime/gateway, not exposed to the agent (proposed).
 * **FR-054 Reasoning effort applied (revised 2026-12-10 r3, inputs §15.4; supersedes §13.3,
@@ -875,19 +881,16 @@ fan-out; `open` Endpoints serve async, sync and sync-streaming, chosen by the ca
   templates (the default AgentTemplate, FR-079), which the Runtime Adapter maps; they are not
   editable in the MVP UI.
 * **FR-071 One Runtime Agent per Model (revised 2026-12-10 r3, inputs §15.3).** For each selected
-  Model the console deploys exactly one Runtime Agent whose **id** is
-  `<worker-name>-<model-name>-<effort>` (the Model's effort, FR-050; e.g., Worker `review`, Model
-  `sonnet`, effort `default` → `review-sonnet-default`), configured with the Worker's rendered
+  Model the console deploys exactly one Runtime Agent whose **id** is `<worker-name>-<model-name>`
+  (e.g., Worker `review`, Model `sonnet-default` → `review-sonnet-default`; the Model's effort is
+  not part of the id), configured with the Worker's rendered
   system prompt, Connections, GitRepositories, the platform harness (FR-077) and that Model, and
   made reachable through the Worker's subscribed Endpoints (FR-175). Each Runtime Agent serves the
   invocation modes allowed by the Endpoint type through which it is called (FR-186).
-* **FR-072 Collision check (revised 2026-12-10 r3).** Because Worker and Model names may contain
-  dashes, different (Worker, Model, effort) triples can produce the same Runtime Agent id across
-  different splits — e.g., Worker `a-b` + Model `c` vs Worker `a` + Model `b-c` (both
-  `a-b-c-default`), or Worker `a` + Model `b-default` vs Worker `a-b` + Model `default` (both
-  `a-b-default-default`). The console MUST reject a Worker save, and a Model save that changes the
-  effort, that would create a Runtime Agent id equal to an existing one (proposed; Q-1). (Creating a
-  Model cannot collide, because a new Model has no Worker associations yet.)
+* **FR-072 Collision check.** Because names may contain dashes, two pairs could produce the same
+  Runtime Agent id (Worker `a-b` + Model `c` vs Worker `a` + Model `b-c`). The console MUST reject
+  a Worker save that would create a duplicate Runtime Agent id (proposed; Q-1). (Creating a Model
+  cannot collide, because a new Model has no Worker associations yet.)
 * **FR-073 Zero Models.** A Worker with no Models can be saved after a warning (UC-8); it has no
   Runtime Agents and no Endpoint URLs are shown; its Endpoint subscriptions are kept, and calls
   addressed to it return `404` at the Inbound Auth Proxy (FR-179).
@@ -931,8 +934,7 @@ invocation history. FR-080 to FR-086 are withdrawn accordingly.
   proxy, not the console; Q-10).
 * **FR-087** Withdrawn (2026-12-10 r2: the URL form `<base-url>/<worker-name>-<model-name>` of
   inputs §13.7 is replaced by the Endpoint URL `<base-url>/<endpoint-name>/<runtime-agent-id>`,
-  inputs §14.1, with the Runtime Agent id `<worker-name>-<model-name>-<effort>` of inputs §15.3;
-  see FR-175).
+  inputs §14.1, §15.1, with the Runtime Agent id `<worker-name>-<model-name>`; see FR-175).
 * **FR-088 Call path (decided, inputs §13.6, §14.1, §14.4).** Callers reach Runtime Agents only
   through an **Endpoint**: the **Inbound Auth Proxy** (built by this project for the MVP, FR-185)
   authenticates the call according to the Endpoint's type (FR-172), checks that the addressed
@@ -1176,9 +1178,9 @@ path selects exactly one Endpoint and one Runtime Agent; there is no fan-out (Q-
 * **FR-171 Name.** Endpoint names follow FR-030 (DNS-label rules: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`,
   unique among Endpoints, immutable). Maximum length 63 (proposed; Q-36). The name is one path
   segment of the Endpoint URL; together with the Runtime Agent id segment
-  `<worker-name>-<model-name>-<effort>` (≤ 63, FR-030) the path `<endpoint-name>/<runtime-agent-id>`
-  is at most 127 characters and
-  always a valid URL path. Where the Runtime Adapter needs a single derived Kubernetes name from
+  `<worker-name>-<model-name>` (≤ 63, FR-030) the path prefix `<endpoint-name>/<runtime-agent-id>`
+  is at most 127 characters and always a valid URL path (any further segments are the caller's,
+  FR-187). Where the Runtime Adapter needs a single derived Kubernetes name from
   both (e.g., for a route), it shortens it deterministically (e.g., hash suffix; design item).
   Names that collide with paths reserved by the Inbound Auth Proxy (e.g., health endpoints) are
   rejected (proposed; Q-36).
@@ -1206,11 +1208,12 @@ path selects exactly one Endpoint and one Runtime Agent; there is no fan-out (Q-
   create: `internal` set, `external` unset (proposed; Q-36).
 * **FR-175 Endpoint URL (decided, inputs §14.1, §15.1, §15.3).** The URL of a Runtime Agent through
   an Endpoint is `<base-url>/<endpoint-name>/<runtime-agent-id>`, with the Runtime Agent id
-  `<worker-name>-<model-name>-<effort>` (FR-071), where `<base-url>` is the internal or external
-  base URL from the Helm values (FR-141), for each side enabled on the Endpoint. Example: base
-  `https://api.example.com`, Endpoint `github`, Worker `review`, Model `sonnet`, effort `default` →
+  `<worker-name>-<model-name>` (FR-071), where `<base-url>` is the internal or external base URL
+  from the Helm values (FR-141), for each side enabled on the Endpoint. Example: base
+  `https://api.example.com`, Endpoint `github`, Worker `review`, Model `sonnet-default` →
   `https://api.example.com/github/review-sonnet-default`. The path selects exactly one Endpoint and
-  one Runtime Agent; `<base-url>/<endpoint-name>` alone is **not** an agent address (no fan-out,
+  one Runtime Agent; further path segments and the query string are passed through verbatim
+  (FR-187); `<base-url>/<endpoint-name>` alone is **not** an agent address (no fan-out,
   inputs §15.1). The console displays these URLs on the Worker (per Runtime Agent and subscribed
   Endpoint) and on the Endpoint (per subscribed Runtime Agent) (UC-18, UI-17, UI-22).
 * **FR-176 Ingress and DNS (decided, inputs §14.1; mechanics later).** From each Endpoint's flags the
@@ -1270,6 +1273,15 @@ path selects exactly one Endpoint and one Runtime Agent; there is no fan-out (Q-
   a disallowed mode: Q-41); there is no Worker-level invocation mode (FR-089, proposed withdrawn;
   Q-40). The console shows the modes each Endpoint serves on the Endpoint form and detail page and
   next to each Endpoint URL (UI-17, UI-21, UI-22).
+* **FR-187 Verbatim pass-through (new 2026-12-10 r3, inputs §15.3).** The Inbound Auth Proxy and
+  agentgateway use only `<endpoint-name>/<runtime-agent-id>` for routing and authentication, and
+  pass **every path segment after the Runtime Agent id** and the **full query string** to the
+  Runtime Agent **verbatim** (not decoded, re-encoded, reordered, filtered or stripped). Example:
+  `https://api.example.com/github/review-sonnet-default/tasks/42?x=1&y=2` reaches Runtime Agent
+  `review-sonnet-default` with path `/tasks/42` and query `x=1&y=2`. This lets callers use the
+  runtime's own sub-paths (e.g., A2A agent card or task retrieval for async results). The
+  Runtime Adapter MUST configure routes so that this holds; whether a trailing slash or an empty
+  remainder is normalised is a design item (proposed: passed as received).
 
 ---
 
@@ -1393,7 +1405,7 @@ Notes:
   chain editor (add Prompt / add inline text / drag-to-reorder / remove); live rendered preview
   (FR-065); Connections picker (outbound); GitRepositories picker; Endpoints picker (subscriptions,
   showing each Endpoint's type, served invocation modes and enabled sides; disabled Endpoints
-  marked); Models multi-select with derived Runtime Agent ids `<worker-name>-<model-name>-<effort>`;
+  marked); Models multi-select with derived Runtime Agent ids `<worker-name>-<model-name>`;
   (the invocation-mode selector is (proposed) withdrawn — mode is chosen per request, constrained
   by Endpoint type, 2026-12-10 r3; FR-089, Q-40); read-only display of the platform harness
   (FR-077; no override, 2026-12-10 r2); read-only view of default AgentTemplate presets (MCP tools,
@@ -1421,7 +1433,7 @@ Notes:
   controls are also marked with `aria-disabled` and a text reason.
 * **UI-17 Endpoint URLs.** The Worker page lists, per Runtime Agent and subscribed Endpoint, the
   Endpoint URL `<base-url>/<endpoint-name>/<runtime-agent-id>` (Runtime Agent id
-  `<worker-name>-<model-name>-<effort>`, e.g. `https://api.example.com/github/review-sonnet-default`)
+  `<worker-name>-<model-name>`, e.g. `https://api.example.com/github/review-sonnet-default`)
   for each side (`internal` / `external`) enabled on the Endpoint (FR-175), with copy buttons,
   Endpoint type, readiness and the invocation modes the Endpoint type serves (FR-186; UC-18). No
   URLs when the Worker has no Models or no
@@ -1432,8 +1444,8 @@ Notes:
 * **UI-19 Model effort (revised 2026-12-10 r3, inputs §15.4).** The Model form shows the
   **effort** as a dropdown (FR-050). Currently its only entry is `default`, with a hint that no
   thinking/effort parameters are sent and the provider default applies (FR-054); further values
-  appear when the kagent harness supports them upstream. The form also shows that the effort is
-  part of the Runtime Agent id (FR-071). The former platform-switch notice on the Model detail page
+  appear when the kagent harness supports them upstream. The effort is not part of the Runtime
+  Agent id (FR-071). The former platform-switch notice on the Model detail page
   (status condition for "reasoning disabled by the platform") is withdrawn (2026-12-10 r3: no Helm
   reasoning switch, FR-055 withdrawn).
 * **UI-20 Overwrite confirmation for existing entries** (proposed, new 2026-12-10; `04` D-Q-24).
@@ -1582,9 +1594,9 @@ by the console from git, ArgoCD and runtime state rather than stored on the cons
 | §14.5 Harness (no override) | FR-023, FR-070, FR-077, §5, UC-7, UI-7, Q-32 |
 | §14.6 Accepted recommendations | FR-018, FR-021, FR-050, FR-051, FR-055, Q-19, Q-28, Q-29, Q-31, Q-33 (effort values and Helm reasoning flag superseded by §15.4) |
 | §14.7 Terminology | Glossary (single Invocation entry; old note terms removed) |
-| §15.1 No fan-out; one Endpoint + one Runtime Agent per path; `404` for non-subscribed | §1.1, §1.2, §1.5, FR-073, FR-088, FR-099, FR-175, FR-178, FR-179, FR-180, FR-181, FR-182, FR-151, NFR-044, UC-8, UC-10, UC-13, UC-20–UC-23, Q-34, Q-35 |
+| §15.1 No fan-out; one Endpoint + one Runtime Agent per path; `404` for non-subscribed | §1.1, §1.2, §1.5, FR-073, FR-187, FR-088, FR-099, FR-175, FR-178, FR-179, FR-180, FR-181, FR-182, FR-151, NFR-044, UC-8, UC-10, UC-13, UC-20–UC-23, Q-34, Q-35 |
 | §15.2 Invocation modes per Endpoint type | §1.2, §1.5, §2, FR-070, FR-071, FR-089 ((proposed) withdrawn), FR-172, FR-180, FR-186, UC-7, UC-10, UC-18, UC-19, UC-22, UC-23, UI-7, UI-17, UI-21, UI-22, Q-10, Q-35, Q-40, Q-41 |
-| §15.3 Runtime Agent id `<worker-name>-<model-name>-<effort>` | §1.2, FR-030, FR-051, FR-052, FR-071, FR-072, FR-087, FR-171, FR-175, UC-3, UC-7, UC-10, UC-18, UC-22, UC-23, UI-7, UI-17, UI-22, Q-1 |
+| §15.3 Runtime Agent id `<worker-name>-<model-name>` (effort not part of it); verbatim pass-through of trailing path segments and query string | §1.2, FR-030, FR-050, FR-051, FR-052, FR-071, FR-087, FR-171, FR-175, FR-187, UC-3, UC-7, UC-10, UC-18, UC-22, UC-23, UI-7, UI-17, UI-19, UI-22, Q-1, Q-19 |
 | §15.4 Reasoning effort dropdown (`default` only) | §1.5, FR-050, FR-051, FR-054, FR-055 (withdrawn), FR-141, UC-1, UC-3, UI-19, Q-19, Q-33, Q-37 |
 | §15.5 Own harness image | §1.2, §1.5, FR-077, FR-103, FR-141, FR-142, UC-1, Q-23, Q-24, Q-38, Q-39 |
 
@@ -1599,7 +1611,7 @@ decided in round 2 (`00-inputs.md` §14) **RESOLVED 2026-12-10 r2**, those decid
 
 | ID | Topic | Proposal / question |
 |---|---|---|
-| Q-1 | Names | *Recomputed 2026-12-10 r3 for the Runtime Agent id `<worker-name>-<model-name>-<effort>` (inputs §15.3):* max length Worker 36, Model 18, effort values ≤ 7 characters (`default` = 7), others (incl. Endpoint) 63, so the id is ≤ 36 + 1 + 18 + 8 = 63 (one DNS label); names immutable; reject Worker saves (and Model effort changes) that create duplicate Runtime Agent ids across worker/model/effort splits (e.g., `a-b`+`c` vs `a`+`b-c`; `a`+`b-default` vs `a-b`+`default`) (FR-030, FR-072). Confirm split (e.g., Worker 36 / Model 18 vs Worker 32 / Model 22). Endpoint name details: Q-36. |
+| Q-1 | Names | Max length Worker 40, Model 22, others (incl. Endpoint) 63 so the Runtime Agent id `<worker-name>-<model-name>` ≤ 63 (unchanged r3: the effort is not part of the id, inputs §15.3); names immutable; reject saves that create duplicate Runtime Agent ids (e.g., `a-b`+`c` vs `a`+`b-c`). Confirm split. Endpoint name details: Q-36. |
 | Q-2 | adminRelate details | **RESOLVED 2026-12-10** (inputs §13.5): associations are "contains" relations; the containing object owns adminRelate (Worker contains Prompt chain, Model/Connection/GitRepository lists and — r2 — its Endpoint subscription list; Connection contains its Credential bindings; Model its Credential ref; GitRepository its Credential bindings; Endpoint its Credential ref). Contained objects' flags do not govern the association; their adminConnect governs adding. The earlier peer-relation rule and relative-order rule are withdrawn (FR-017–FR-020). Residual details: Q-28 (resolved r2). |
 | Q-3 | adminConnect generalisation | adminConnect on Credential governs binding it to Models/Connections/GitRepositories/Endpoints; on Worker it has no MVP effect. |
 | Q-4 | Invocation rights | **RESOLVED 2026-12-10** (inputs §13.6): the console does not invoke agents (FR-080 withdrawn). Who may call an agent is decided by the Inbound Auth Proxy according to the Endpoint type (r2, FR-172). |
@@ -1609,7 +1621,7 @@ decided in round 2 (`00-inputs.md` §14) **RESOLVED 2026-12-10 r2**, those decid
 | Q-8 | Deletion | Referenced resources cannot be deleted (no cascade); deleting a console-managed Credential deletes its secret/ESO value. |
 | Q-9 | Prompt chain | No nested Prompts (no cycles); `"\n\n"` separator; system-generated GitRepository section appended; size limits 64 KiB/Prompt, 256 KiB rendered; reference latest version (no pinning). |
 | Q-10 | Invocation mode | Re-scoped 2026-12-10 (console does not invoke, inputs §13.6). *Mode part* **RESOLVED 2026-12-10 r3** (inputs §15.2): modes are served per Endpoint type (`open`, `bearer-token`: async, sync, sync-streaming; `webhook`: async only) and chosen by the caller per request (FR-186); the Worker-level setting is (proposed) withdrawn (FR-089, Q-40). *Still proposed:* optional max concurrency per Runtime Agent — enforced by the proxy/runtime with sync/sync-streaming → 429, async → queued or 429 (design item for the proxy). |
-| Q-11 | Webhook routing | **RESOLVED 2026-12-10 r2** (inputs §14.1): superseded by Endpoints — no Webhook ID, no `/webhooks/...` URL and no Helm default ID; the URL is the Endpoint URL `<base-url>/<endpoint-name>/<runtime-agent-id>` (FR-175; id `<worker-name>-<model-name>-<effort>` since r3). The residual question of which Runtime Agent receives a message moved to Q-34 (resolved r3: the one named in the path). |
+| Q-11 | Webhook routing | **RESOLVED 2026-12-10 r2** (inputs §14.1): superseded by Endpoints — no Webhook ID, no `/webhooks/...` URL and no Helm default ID; the URL is the Endpoint URL `<base-url>/<endpoint-name>/<runtime-agent-id>` (FR-175; id `<worker-name>-<model-name>`). The residual question of which Runtime Agent receives a message moved to Q-34 (resolved r3: the one named in the path). |
 | Q-12 | Webhook verification | Re-scoped 2026-12-10 r2: applies to `webhook` Endpoints, whose HMAC verification is decided (inputs §14.1). Still proposed: HMAC-SHA256 over the raw body, GitHub-compatible signature header (configurable per Endpoint?), constant-time compare, optional replay window; payload passed as input message; 1 MiB limit (FR-172, FR-179). |
 | Q-13 | Credential rotation | Propagation via ESO refresh (+ Runtime Agent restart if required; the Inbound Auth Proxy reloads Endpoint secrets/tokens, FR-181); optional overlap window accepting old and new values — or, since there is one Endpoint per token/secret (inputs §14.1), rotation by temporarily subscribing to a second Endpoint. Which approach? |
 | Q-14 | Branch rules | **RESOLVED 2026-12-10** (inputs §13.9) and **RESOLVED 2026-12-10 r2** (inputs §14.2): the console does not prescribe, assign or enforce branch names, and Workers do not get their own branches; when an admin configures a GitRepository that can write, it reminds them to configure branch rules in the repo and/or scope the token (FR-113). |
@@ -1617,7 +1629,7 @@ decided in round 2 (`00-inputs.md` §14) **RESOLVED 2026-12-10 r2**, those decid
 | Q-16 | Status & concurrency | State names (Committed/Syncing/Synced/Ready/Degraded/Error, plus Deleting/Unknown); optimistic concurrency with 409 on stale version. |
 | Q-17 | Invocation history | **RESOLVED 2026-12-10** (inputs §13.6): no invocation history in the console (FR-083 withdrawn). Users follow telemetry links filtered by Worker / Runtime Agent (UC-15); retention is the telemetry backends'. |
 | Q-18 | Audit storage | Audit as structured logs to Loki (dedicated stream) plus git history; minimum retention 90 days. |
-| Q-19 | Models | *Reasoning part* **RESOLVED 2026-12-10 r3** (inputs §15.4, superseding §13.3): effort is a dropdown on the Model, currently only `default` (no thinking/effort parameters sent) (FR-050, FR-054). *Naming* **RESOLVED 2026-12-10 r3** (inputs §15.3/§15.4, superseding the r2 examples): Model names do not encode the effort — examples `haiku`, `sonnet`, `opus`, `fable` (FR-051). *Still proposed:* inference egress implicitly allowed with injected Credential (FR-053). |
+| Q-19 | Models | *Reasoning part* **RESOLVED 2026-12-10 r3** (inputs §15.4, superseding §13.3): effort is a field of the Model chosen from a dropdown on the create/edit form, currently only `default` (no thinking/effort parameters sent) (FR-050, FR-054). *Naming* revised r3 (inputs §15.3): the Runtime Agent id stays `<worker-name>-<model-name>`; examples now `haiku-default`, `sonnet-default`, `opus-default`, `fable` (FR-051). *Still proposed:* mentioning the effort in a Model name is a convention only, neither derived nor enforced by the console (FR-051); inference egress implicitly allowed with injected Credential (FR-053). |
 | Q-20 | NFR targets | Performance targets in §7.5 and single-replica 99% availability for MVP. |
 | Q-21 | Telemetry content & links | Prompt/response content off in logs, truncated in traces; telemetry UI deep links via URL templates in Helm values. |
 | Q-22 | Connection details | **RESOLVED 2026-12-10 r2** (inputs §14.2): no Connector catalog, templates, parameters or credential slots. Informational residue for whoever creates the to-do-list Connections (§4.11): which restrictions are enforced by egress rules vs by the credential's own scope (AWS SigV4, EKS short-lived tokens, SonarQube query scoping, ES multi-index endpoints, GHCR redirects; `08` I-10). |
@@ -1631,8 +1643,8 @@ decided in round 2 (`00-inputs.md` §14) **RESOLVED 2026-12-10 r2**, those decid
 | Q-30 | Inbound Auth Proxy ownership | **RESOLVED 2026-12-10 r2** (inputs §14.4): built by this project for the MVP as a separate deployable; replaced after the MVP by plugging into another API gateway (FR-185). Residual design item: its performance targets (streaming overhead, formerly NFR-043). |
 | Q-31 | Proxy authentication of callers | **RESOLVED 2026-12-10 r2** (inputs §14.6): superseded by the Endpoint types `open`, `webhook`, `bearer-token` and the `internal`/`external` flags (FR-172, FR-174). Keycloak/OIDC JWT remains "not yet" (inputs §12). |
 | Q-32 | Harness selection | **RESOLVED 2026-12-10 r2** (inputs §14.5): no harness override in the MVP; one harness for all Workers, set in the Helm values (FR-077). The admin-only override and its denial reason are withdrawn (FR-023). |
-| Q-33 | Reasoning enumeration | **RESOLVED 2026-12-10 r3** (inputs §15.4, superseding the r2 resolution `low`/`medium`/`high`/absent): the effort is a required dropdown whose only value for now is `default` (no thinking/effort parameters sent; provider default) (FR-050, FR-054). Future values (e.g., `low`, `medium`, `high`; ≤ 7 characters, FR-030) are added once the kagent harness supports them upstream; their mapping per provider is specified then. |
-| Q-34 | Endpoint addressing and fan-out | **RESOLVED 2026-12-10 r3** (inputs §15.1): no fan-out. The path `<base-url>/<endpoint-name>/<runtime-agent-id>` selects exactly one Endpoint and one Runtime Agent (id `<worker-name>-<model-name>-<effort>`); `<base-url>/<endpoint-name>` alone is not an agent address. A Worker must subscribe to the Endpoint; otherwise `404`, identical to an unknown Endpoint or Runtime Agent (and, proposed, a disabled Endpoint), so subscriptions are not disclosed. An external webhook sender is configured with one Runtime Agent's URL per hook (FR-175, FR-178, FR-179; UC-10, UC-22, UC-23). |
+| Q-33 | Reasoning enumeration | **RESOLVED 2026-12-10 r3** (inputs §15.4, superseding the r2 resolution `low`/`medium`/`high`/absent): the effort is a required Model field chosen from a dropdown whose only value for now is `default` (no thinking/effort parameters sent; provider default) (FR-050, FR-054). Future values (e.g., `low`, `medium`, `high`) are added once the kagent harness supports them upstream; their mapping per provider is specified then. |
+| Q-34 | Endpoint addressing and fan-out | **RESOLVED 2026-12-10 r3** (inputs §15.1, §15.3): no fan-out. The path `<base-url>/<endpoint-name>/<runtime-agent-id>` selects exactly one Endpoint and one Runtime Agent (id `<worker-name>-<model-name>`); `<base-url>/<endpoint-name>` alone is not an agent address; further path segments and the query string are passed to the Runtime Agent verbatim (FR-187). A Worker must subscribe to the Endpoint; otherwise `404`, identical to an unknown Endpoint or Runtime Agent (and, proposed, a disabled Endpoint), so subscriptions are not disclosed. An external webhook sender is configured with one Runtime Agent's URL per hook (FR-175, FR-178, FR-179; UC-10, UC-22, UC-23). |
 | Q-35 | Responses when duplicated | **RESOLVED 2026-12-10 r3** (inputs §15.1, §15.2): nothing is duplicated, so the caller always gets the one addressed Runtime Agent's response; modes are per Endpoint type (`open`, `bearer-token`: async, sync, sync-streaming; `webhook`: async only) (FR-180, FR-186). Residual: whether a Worker-level mode setting survives (Q-40) and how the mode is requested (Q-41). |
 | Q-36 | Endpoint details (**new r2, proposed**) | (a) Kind defaults like Connection: adminEdit set, admin-only creation (FR-011, FR-012); (b) default flags on create: `internal` only; (c) name max 63, reserved proxy paths rejected (FR-171); (d) one Credential per Endpoint enforced (FR-173); (e) disabled/unknown Endpoint → `404`; (f) warning for `open` + `external`; (g) is the external-system configuration URL (former webhook field) still relevant (FR-170)? (h) deletion blocked while Workers subscribe (FR-183); (i) ingress/DNS mechanics and whether DNS entries are per Endpoint or per base URL (FR-176). |
 | Q-37 | Reasoning enablement path | **RESOLVED / re-scoped 2026-12-10 r3** (inputs §15.4): no Helm reasoning switch and no gateway-injection route; the only effort value is `default`, which sends no thinking/effort parameters (FR-054; FR-055 withdrawn). Getting effort support (and thinking-block replay) into the kagent harness **upstream** is work owned by the product owner; further effort values are added when it lands. Background (kagent harness research 2026-12-10): kagent's Anthropic provider has no thinking/effort field, the Go ADK never sets them and drops thinking blocks without replaying them; smallest upstream fix: fields in `AnthropicConfig` → translator → `applyAnthropicConfig`, plus preserving/replaying thinking blocks with signatures. |
