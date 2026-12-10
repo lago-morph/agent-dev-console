@@ -1,7 +1,7 @@
 # 06 — Runtime Mapping: console kinds → kagent + agentgateway + ESO
 
 Status: draft for review. Console kinds and field names: `05-data-model.md`. Components
-(controller core C6, Runtime Adapter C7, SecretWriter C5; the former Webhook Receiver C11 is
+(controller core C6, Runtime Adapter C7, Credential Store C5 — `CredentialStore`, formerly "SecretWriter"; the former Webhook Receiver C11 is
 now part of the **Inbound Auth Proxy**, and the former RuntimeClient C10 is withdrawn because
 the console does not invoke agents): `04-detailed-design.md` (to be aligned by the later pass).
 Decisions followed: ADR-001…ADR-008 (`03-architecture-decisions.md`), including the
@@ -37,8 +37,8 @@ Where the console needs something these runtimes lack, it is called out as a **G
 |---|---|---|
 | `adc-objects` (`namespaces.objects`) | Console-object ConfigMaps only (`05` §2.0; synced by ArgoCD) | Single source of truth, `05` §1.1. |
 | `adc-status` (`namespaces.status`) | Status ConfigMaps written by the controller (`05` §2.4); not managed by ArgoCD | ConfigMaps have no status subresource (ADR-001). |
-| `adc-system` (`namespaces.system`) | Console, controller, **Inbound Auth Proxy** (separate Deployment, ADR-004); ingress `Gateway` (Helm), static `AgentgatewayBackend` for kagent A2A, generated per-Runtime-Agent inbound `HTTPRoute`s (§6); ExternalSecrets for webhook shared secrets; reveal Secrets (§3.1.1) | Console and inbound-path components. |
-| `adc-secrets` (`namespaces.secrets`) | Canonical Credential Secrets and gateway-token/gateway-key Secrets written by the SecretWriter (`04` C5), PushSecrets | Source for every ESO materialisation below (Kubernetes-backed store `secrets.storeRef`). |
+| `adc-system` (`namespaces.system`) | Console, controller, **Inbound Auth Proxy** (separate Deployment, ADR-004); public edge `Gateway adc-edge` (in front of the proxy) and ingress `Gateway adc-ingress` (behind the proxy) (Helm, `04` D-Q-27), static `AgentgatewayBackend` for kagent A2A, generated per-Runtime-Agent inbound `HTTPRoute`s (§6); ExternalSecrets for webhook shared secrets | Console and inbound-path components. |
+| `adc-secrets` (`namespaces.secrets`) | Canonical Credential Secrets and gateway-token/gateway-key Secrets written by the Credential Store (`04` C5), PushSecrets, short-lived reveal ExternalSecrets/Secrets `adc-reveal-<cred>` (§3.1.1, `04` D-Q-23) | Source for every ESO materialisation below (Kubernetes-backed store `secrets.storeRef`). |
 | `adc-runtime` (`namespaces.runtime`) | kagent `Agent`, `AgentTemplate` (generated + Helm default templates), `ModelConfig`, `EgressPolicy`, prompt ConfigMaps, `Harness` profiles, gateway-token and per-Model gateway-key Secrets (via ESO) | kagent references are **same-namespace only** ([K] §2 `template.ref`, `egressPolicyRefs`; §3 `apiKeySecret`; §5 data sources). Must be in kagent's `global.watchNamespaces` ([K] §8) — platform prerequisite. |
 | `adc-egress` (`namespaces.egress`) | agentgateway egress `Gateway` (Helm-rendered), `HTTPRoute`s, `AgentgatewayBackend`s, `AgentgatewayPolicy`s for Connections **and per-Model LLM routes**, Connection and **inference** Credential Secrets, gateway-key Secrets (via ESO) | agentgateway Secret refs are local to the policy namespace ([A] §2 "LocalSecretKeyRef"). Separating it keeps external credentials (incl. the provider API key) out of the namespace where agents run. |
 
@@ -117,7 +117,7 @@ Cross-namespace `ownerReferences` are not allowed by Kubernetes (console objects
 4. **Same-namespace ownerReferences** where they help: ESO `creationPolicy: Owner` makes each
    materialised `Secret` owned by its `ExternalSecret` [ESO].
 5. Gateway-token entries in secret/ESO (`<prefix>gateway-tokens/<a>`) are deleted by the
-   adapter (SecretWriter) after the Runtime Agent is gone.
+   adapter (CredentialStore library) after the Runtime Agent is gone.
 
 ---
 
@@ -200,7 +200,7 @@ Consequences of B:
 ### 2.4 Per-agent authorization: gateway token per Runtime Agent
 
 1. **Generate.** When a Runtime Agent with egress is first needed, the adapter generates a
-   256-bit random token and writes it via the SecretWriter library (`04` C5, linked into
+   256-bit random token and writes it via the CredentialStore library (`04` C5, linked into
    `adc-controller`; ADR-005) to secret/ESO at
    `<secrets.remoteKeyPrefix>gateway-tokens/<a>`, property `token`. It is never in git or
    console status.
@@ -244,7 +244,7 @@ Consequences of B:
 | `spec.valueVersion` | annotation `force-sync` on the ExternalSecret [ESO] | `"<valueVersion>"` | Forces an immediate refresh on rotation (UC-14). |
 | binding `encoding: basic` | `spec.target.template.data` [ESO] | adds key `basic.<username>` = `b64enc(username ":" value)`; for basic-auth: key `basic` = `b64enc(username ":" password)` | agentgateway only prepends a prefix to a Secret value ([A] §2), so encoding is done by ESO templating. |
 | `type: webhook-shared-secret` + `rotation.overlapSeconds` | additional data key `previous` | copy property `previous` | The Inbound Auth Proxy accepts both during overlap (Q-13). |
-| `spec.type`, `generation`, flags, description | — | not mapped | Console-only. Generation runs in SecretWriter. |
+| `spec.type`, `generation`, flags, description | — | not mapped | Console-only. Generation runs in the Credential Store. |
 
 Status back-mapping: ExternalSecret `Ready` condition [ESO] → `Credential.status.materializations[]`
 and condition `SecretResolved`. (kagent `ModelConfig.status.secretHash` ([K] §3) now tracks the
@@ -254,9 +254,9 @@ per-Model gateway key, not the provider key.)
 
 | Operation | Objects (namespace `adc-secrets` unless noted) | Notes |
 |---|---|---|
-| Write (create / update / rotate / generate), `managed` and `existing` | SecretWriter writes Secret `adc-push-<cred>` (keys = console property names) and applies ESO `PushSecret adc-push-<cred>` [ESO] targeting `remoteRef.storeRef` / `remoteRef.key`, mapping each console key to the provider property named in `remoteRef.properties`; then bumps `valueVersion` (one commit, `05` §3.1). | For `existing` entries only the named properties are pushed; the PushSecret must not delete the remote entry when removed (ESO deletion/update policy fields: VERIFY V-1, GAP-29). Not used for a Kubernetes-backed store, where the SecretWriter writes the store Secret directly. |
+| Write (create / update / rotate / generate), `managed` and `existing` | CredentialStore writes Secret `adc-push-<cred>` (keys = console property names) and applies ESO `PushSecret adc-push-<cred>` [ESO] targeting `remoteRef.storeRef` / `remoteRef.key`, mapping each console key to the provider property named in `remoteRef.properties`; then bumps `valueVersion` (one commit, `05` §3.1). | For `existing` entries only the named properties are pushed; the PushSecret must not delete the remote entry when removed (ESO deletion/update policy fields: VERIFY V-1, GAP-29). Not used for a Kubernetes-backed store, where the CredentialStore writes the store Secret directly. |
 | Read (reveal) | ESO `ExternalSecret adc-reveal-<cred>` → Secret `adc-reveal-<cred>`; the console API reads it on an audited reveal request (DM-INV-09) | Created on demand and deleted after the reveal (proposed, DM-Q-16) to avoid a permanent plaintext copy; refresh via `force-sync`. |
-| Delete | `managed`: SecretWriter removes the provider entry (PushSecret deletion policy or provider API, GAP-29); `existing`: never deleted (DM-INV-24) | |
+| Delete | `managed`: CredentialStore removes the provider entry (PushSecret deletion policy or provider API, GAP-29); `existing`: never deleted (DM-INV-24) | |
 
 ### 3.2 Model → kagent ModelConfig + per-Model agentgateway LLM route
 
@@ -291,10 +291,10 @@ structured-output `format` that kagent may send), and injects the provider key
 | `spec.modelId` | `ModelConfig.spec.model`; `spec.ai.provider.anthropic.model` | copy | |
 | `spec.endpoint` | `AgentgatewayBackend adc-llm-<m>` provider host override (field VERIFY V-17); empty = provider default | — | No longer `anthropic.baseUrl`. |
 | (derived) | `ModelConfig.spec.anthropic.baseUrl` | `<runtime.egressGateway.llmBaseUrl>/m/<m>` (default `http://adc-egress.adc-egress.svc.cluster.local:8081`, a second listener `llm` on the egress Gateway, §2.2) | The SDK appends `/v1/messages` (VERIFY V-17: AI backend path handling with a route prefix). A separate listener gives the LLM routes their own origin, so kagent's model credential binding (`x-api-key`) and the EgressPolicy gateway-token binding (`X-ADC-Gateway-Token`, §4) never share an origin. kagent adds URL values of the model config (the base URL) to the agent's egress destinations itself ([K:go/core/internal/translator/adkconfig/builder.go:295-307]), so no EgressPolicy entry is needed for it (GAP-17). |
-| (derived) | `ModelConfig.spec.apiKeySecret`, `apiKeySecretKey` | `adc-llmkey-<m>`, `key` | Per-Model gateway key generated by the adapter (SecretWriter, `<prefix>gateway-keys/models/<m>`), materialised by ESO in adc-runtime and adc-egress. Injected by kagent as `x-api-key` (evidence above). |
+| (derived) | `ModelConfig.spec.apiKeySecret`, `apiKeySecretKey` | `adc-llmkey-<m>`, `key` | Per-Model gateway key generated by the adapter (CredentialStore library, `<prefix>gateway-keys/models/<m>`), materialised by ESO in adc-runtime and adc-egress. Injected by kagent as `x-api-key` (evidence above). |
 | (derived) | `AgentgatewayPolicy adc-llm-<m>`: `traffic.apiKeyAuthentication {secretRef: adc-llmkey-<m>, location: header x-api-key}` | — | Only holders of the gateway key may use the route (VERIFY V-16). |
 | `spec.credentialRef` | `AgentgatewayPolicy adc-llm-<m>`: `backend.auth.secretRef {name: adc-cred-<cred>, key: value}` (sent as `x-api-key` to Anthropic, [A] §6) | — | Provider key lives only in adc-egress (FR-053). Must replace the client's `x-api-key` (VERIFY V-16). |
-| `spec.reasoning.effort` | `AgentgatewayPolicy adc-llm-<m>`: `backend.ai.overrides: [{field: thinking, value: {type: adaptive}}]` and `backend.ai.transformations: [{field: output_config, expression: <merge>}]` | `<merge>` = `(has(llmRequest.output_config) ? llmRequest.output_config : {}).merge({"effort": "<effort>"})` (VERIFY V-18) | Absent → no thinking/effort fields. If Helm `runtime.kagent.reasoning.enabled: false` (default until GAP-01 is closed, proposed) the adapter omits both and reports `SettingsApplied=False, ReasoningDisabledByPlatform`. |
+| `spec.reasoning.effort` | `AgentgatewayPolicy adc-llm-<m>`: `backend.ai.overrides: [{field: thinking, value: {type: adaptive}}]` and `backend.ai.transformations: [{field: output_config, expression: <merge>}]` | `<merge>` = `(has(llmRequest.output_config) ? llmRequest.output_config : {}).merge({"effort": "<effort>"})` (VERIFY V-18) | Absent → no thinking/effort fields. If Helm `runtime.kagent.reasoning.enabled: false` (default until GAP-01 is closed, proposed) the adapter omits both and reports the informational condition `SettingsApplied=False, ReasoningDisabledByPlatform` (Model stays usable; shown on the Model detail page, `02` UI-19, `05` §3.2). |
 | `spec.maxTokens` | `ModelConfig.spec.anthropic.maxTokens` | copy | Must exceed thinking usage; with adaptive thinking the provider counts thinking tokens against it (product note; not verified here). Default kagent harness only (GAP-02). |
 | `spec.parameters.temperature` / `topP` / `topK` | `spec.anthropic.temperature` / `topP` / `topK` | copy (strings / int) | Anthropic may reject sampling parameters together with thinking; the console warns when both are set (proposed; VERIFY in SP for GAP-01). |
 | `spec.parameters.promptCaching` / `cacheTTL` | `spec.anthropic.promptCaching` / `cacheTTL` | copy | |
@@ -578,7 +578,8 @@ console only generates its configuration and displays the endpoint URLs.
 
 ```mermaid
 flowchart LR
-  C["Caller<br/>(A2A client / webhook sender)"] -- "external: API gateway / tunnel" --> P["Inbound Auth Proxy<br/>ns adc-system (separate deployable)"]
+  C["Caller<br/>(A2A client / webhook sender)"] -- "external: API gateway / tunnel" --> E["public edge Gateway adc-edge<br/>ns adc-system (04)"]
+  E --> P["Inbound Auth Proxy<br/>ns adc-system (separate deployable)"]
   CI["In-cluster caller"] -- "internal base URL" --> P
   P -- "authenticated; identity JWT for kagent trusted-proxy;<br/>webhook → A2A SendMessage" --> I["agentgateway ingress Gateway adc-ingress<br/>ns adc-system"]
   I -- "HTTPRoute <a>-inbound: <prefix>/<w>-<m> → /agents/adc-runtime/<w>-<m>" --> K["kagent controller A2A listener :8083<br/>POST /agents/{ns}/{name}"]
@@ -592,7 +593,7 @@ flowchart LR
 | `Gateway adc-ingress` | adc-system | `gatewayClassName: agentgateway`, listener `http` port 8080, routes from Same namespace; reachable only from the Inbound Auth Proxy (NetworkPolicy, platform) | [A] §1 |
 | `AgentgatewayBackend adc-kagent-a2a` | adc-system | `spec.a2a: {host: <kagent controller Service DNS>, port: 8083}` — A2A backend type; enables agent-card URL rewriting | [A] §5 (AGB line 136); [A:controller/api/v1alpha1/agentgateway/agentgateway_backend_types.go:136-146]; kagent listener [K] §6 |
 | Inbound Auth Proxy `Deployment` + `Service adc-inbound` | adc-system | separate image/Deployment (ADR-004, open I-06-12); Service is the target of both base URLs | — |
-| `HTTPRoute adc-webhooks` (on the edge, if the proxy is exposed via agentgateway) | adc-system | `<externalPath>/webhooks` → `adc-inbound`; optional `traffic.rateLimit` ([A] §8) per source (NFR-005) | [A] §8 |
+| `HTTPRoute adc-webhooks` (on the public edge Gateway `adc-edge`, `04` §9.1 / D-Q-27 — not on `adc-ingress`) | adc-system | `<externalPath>/webhooks` → `adc-inbound`; optional `traffic.rateLimit` ([A] §8) per source (NFR-005) | [A] §8 |
 
 The kagent controller Service sets no `appProtocol` ([K:helm/kagent/templates/controller-service.yaml:21-25]),
 so the A2A behaviour is selected with the explicit `a2a` backend rather than a Service
@@ -640,8 +641,8 @@ spec:
   `InboundRoutesAccepted` (§8).
 
 **Endpoint URLs shown by the console** (`00` §13.7), per Runtime Agent:
-`<endpoints.agents.internalBaseUrl>/<w>-<m>` and `<endpoints.agents.externalBaseUrl>/<w>-<m>`,
-e.g. `https://api.example.com/agent/review-haiku-low`. They are written to
+`<endpoints.agents.internalBaseUrl>/<w>-<m>` (internal base URL mandatory) and, if the optional external
+base URL is set (`02` FR-141), `<endpoints.agents.externalBaseUrl>/<w>-<m>`, e.g. `https://api.example.com/agent/review-haiku-low`. They are written to
 `Worker.status.runtimeAgents[].endpoints` once the route is accepted (`05` §3.6). The card URL
 is the endpoint URL + `/.well-known/agent-card.json`.
 
@@ -736,6 +737,7 @@ All console targets below are written into the object's **status ConfigMap** in 
 | `HTTPRoute.status.parents[].conditions` `Accepted`, `ResolvedRefs` [GW] | False | Connection/GitRepository `EgressRoutesAccepted=False, RouteRejected` |
 | `AgentgatewayPolicy` / `AgentgatewayBackend` status | — | Not used (not in research, GAP-15) |
 | ESO `ExternalSecret` `Ready` [ESO] | False | Credential `SecretResolved=False`; consumers get `ReferencesResolved=False, ReferenceNotReady` |
+| Helm `runtime.kagent.reasoning.enabled: false` (platform switch, §3.2) | Model with `spec.reasoning` set | Model `SettingsApplied=False, ReasoningDisabledByPlatform` (informational, `Degraded` but usable; displayed on the Model detail page, `02` UI-19) |
 | Inbound Auth Proxy readiness + routing-table generation acknowledged (its health endpoint reports the loaded table hash, proposed) | — | Connection `WebhookReady` |
 
 `Worker.status.phase`: `Ready` if all agents Ready; `Degraded` if some; `Error` if none or any
@@ -1692,12 +1694,12 @@ REST contract; 05 for console object fields and the storage envelope.
 
 | ID | Issue | Status |
 |---|---|---|
-| I-06-1 | Helm keys differed from `04` §9.1 (`runtime.egress.*`, `runtime.kagent.namespace` as runtime namespace, `a2aBaseUrl`, `webhooks.externalBaseUrl`) (`07` I-23). | RESOLVED — §1.1, §2, §7, §9 use `04` keys (`namespaces.*`, `runtime.egressGateway.{name,baseUrl,tokenHeader}`, `runtime.kagent.a2aBaseURL`, `endpoints.webhookExternalURL`); values (`adc-runtime`, port 8080, `X-ADC-Gateway-Token`, harness profile shape `{harness, family}`) kept and adopted by `04`. |
+| I-06-1 | Helm keys differed from `04` §9.1 (`runtime.egress.*`, `runtime.kagent.namespace` as runtime namespace, `a2aBaseUrl`, `webhooks.externalBaseUrl`) (`07` I-23). | RESOLVED — §1.1, §2, §7, §9 use `04` keys (`namespaces.*`, `runtime.egressGateway.{name,baseUrl,tokenHeader}`, `runtime.kagent.a2aHost`/`a2aPort` (*revised 2026-12-10:* `a2aBaseURL` withdrawn, `04` §9.1, I-06-17), `endpoints.webhookExternalURL`); values (`adc-runtime`, port 8080, `X-ADC-Gateway-Token`, harness profile shape `{harness, family}`) kept and adopted by `04`. |
 | I-06-2 | §7 said "invocation id = A2A task id" and state `Waiting` (`07` I-12). | RESOLVED — §7 uses the `04` signed `inv_…` id and state `InputRequired`. |
 | I-06-3 | §6 static webhook route matched `/webhooks` without the external path (`07` I-21). | RESOLVED — route matches `<externalPath>/webhooks`; receiver URL from `endpoints.webhookExternalURL`. |
 | I-06-4 | §3.5 generated `git.<c>` clone instructions for `ro-api` GitRepositories (`07` I-27, `08` I-5). | RESOLVED — `git.*` keys only for `ro-git`/`rw-branch`; FR-112 updated in `02` (proposed, Q-23). |
 | I-06-5 | GAP IDs collided with `04` GAP-01…13 (`07` I-26). | RESOLVED — renumbered to `GAP-01`…`GAP-18`; `04` items without a match added as GAP-19…GAP-25; GAP-26 (`07` I-25) and GAP-27 (`08` I-3) added. |
-| I-06-6 | Gateway-token writes "via SecretWriter" but the adapter runs in `adc-controller` without Secret write rights (`07` I-30). | RESOLVED — kept (06 authoritative); `04` links the SecretWriter library into `adc-controller` and grants RBAC in `adc-secrets`. |
+| I-06-6 | Gateway-token writes "via SecretWriter" but the adapter runs in `adc-controller` without Secret write rights (`07` I-30). | RESOLVED — kept (06 authoritative); `04` links the CredentialStore library (formerly SecretWriter) into `adc-controller` and grants RBAC in `adc-secrets`. |
 | I-06-7 | Webhook-secret ExternalSecret in `adc-system` lacked controller RBAC (`07` I-31). | RESOLVED in `04` §7.5. |
 | I-06-8 | Remote key `adc/credentials/<name>` cannot be a Kubernetes Secret name when the store is Kubernetes-backed (`04` I-12). | OPEN — store-specific key mapping must be verified with the installed ESO version (V-1, spike SP-15). |
 | I-06-9 | GAP-17/V-13 (Model origin with `egressPolicyRefs`), V-3 placeholder contract, V-4/V-5 key Secret layout, V-9 trusted-proxy header remain unverified. | OPEN — spikes SP-01, SP-02, SP-03, SP-05 (`07` §6). |
@@ -1714,3 +1716,4 @@ is updated by the later pass):
 | I-06-14 | **Inference through agentgateway** reverses the earlier ADR-003 scope (inference runtime-managed). Consequences: provider key moves to adc-egress; LLM routes become a dependency of every Runtime Agent; per-Model gateway keys added. | RESOLVED in design (§3.2); verification V-16…V-18; reasoning injection gated by Helm until GAP-01 is closed. |
 | I-06-15 | **Thinking-block round trip** in the kagent harness (GAP-01): if Anthropic rejects tool-loop turns without the previous thinking blocks, reasoning effort cannot be enabled for the default harness until kagent preserves thinking blocks (upstream change) — the Claude harness profile would be the only option. | OPEN — spike; product decision if the spike fails. |
 | I-06-16 | **`curl` not in stock harness images** (§5.2.1) although `00` §13.4 assumes it. | OPEN — fallback (b) image layer is ready to use; fallback (a) needs a kagent preparation hook (not found). |
+| I-06-17 | Residual inconsistencies after the 2026-12-10 pass (`04` I-13, I-14, I-15, I-16, I-22): reveal ExternalSecret/Secret namespace listed as `adc-system` in §1.1 but `adc-secrets` in §3.1.1; `runtime.kagent.a2aBaseURL` still named in I-06-1 next to `a2aHost`/`a2aPort`; component still called "SecretWriter"; public edge Gateway not named; reasoning-disabled condition not marked as informational. | RESOLVED — reveal objects only in `adc-secrets` (§1.1, §3.1.1, `04` D-Q-23); `a2aHost`/`a2aPort` only (`a2aBaseURL` withdrawn, `04` §9.1); component renamed **Credential Store** / `CredentialStore` (`04` C5); public edge Gateway `adc-edge` in front of the proxy, `adc-ingress` behind it (§6, §6.1, `04` D-Q-27); `ReasoningDisabledByPlatform` informational, shown on the Model detail page (§3.2, §8, `02` UI-19). |

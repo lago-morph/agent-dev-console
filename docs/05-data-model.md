@@ -138,7 +138,7 @@ object's `adminConnect` to permit it.
 | ID | Relation (container contains → contained) | Stored in | Attributes of the relation | Cardinality | Change/remove governed by |
 |---|---|---|---|---|---|
 | AS-1 | Worker contains Prompt (chain entry) | `Worker.spec.systemPrompt[].promptRef` | position in chain | 0..n entries, same Prompt may repeat (FR-064) | Worker `adminRelate` |
-| AS-2 | Worker contains inline text (chain entry) | `Worker.spec.systemPrompt[].text` | position | 0..n; not a relation to another object (inline text belongs to the Worker) | Worker `adminEdit` (text); Worker `adminRelate` (position relative to AS-1 entries, §6) |
+| AS-2 | Worker contains inline text (chain entry) | `Worker.spec.systemPrompt[].text` | position | 0..n; not a relation to another object (inline text is part of the Worker's spec, owned by the Worker) | Worker `adminEdit` (text content of an existing item); Worker `adminRelate` (chain composition: adding, removing or moving the item, §6) |
 | AS-3 | Worker contains Model | `Worker.spec.modelRefs[]` | order (first = default inbound target, Q-11) | 0..n, unique | Worker `adminRelate` |
 | AS-4 | Worker contains Connection | `Worker.spec.connectionRefs[]` | `outbound`, `inbound` use flags; inbound target Model | 0..n, unique | Worker `adminRelate` |
 | AS-5 | Worker contains GitRepository | `Worker.spec.gitRepositoryRefs[]` | — | 0..n, unique | Worker `adminRelate` |
@@ -148,9 +148,11 @@ object's `adminConnect` to permit it.
 | AS-9 | GitRepository contains Credential | `GitRepository.spec.credentialRef` (+ `extraRules[].credentialBinding`, `inbound.sharedSecretRef`) | injection (derived from provider) | 1 (+0..n) | GitRepository `adminRelate` |
 | AS-10 | Connection/GitRepository → Connector | `spec.connectorRef` | template id, variant, version, parameters | 0..1; **not** a permission-relevant relation (Connector is not a resource with flags) | — |
 
-Consequence: `adminRelate` has an effect only on kinds that contain something (Worker, Model,
-Connection, GitRepository). On Prompt and Credential, which contain nothing, it is stored but
-has no effect; the UI shows the checkbox disabled with a hint (proposed, DM-Q-12).
+Consequence (follows from `00` §13.5: the flag is owned by containers; FR-018): `adminRelate`
+has an effect only on kinds that contain something (Worker, Model, Connection, GitRepository).
+On Prompt and Credential, which contain nothing, it is stored but has no effect (`00` §3's
+Credential example is superseded accordingly, `00` §3 note); the UI shows the checkbox disabled
+with a hint (proposed, DM-Q-12).
 
 ---
 
@@ -493,7 +495,7 @@ ConfigMap as committed to git and, separately, the status ConfigMap content (nev
 
 A Credential is a **reference** to a secret value in secret/ESO plus metadata. The value is
 never a field of any console kind (FR-041, ADR-005). Values are written and read only through
-the console's SecretWriter (`04` C5). *Revised (2026-12-10, `00` §13.8):* the console reads and
+the console's Credential Store (`CredentialStore`, `04` C5; formerly "SecretWriter"). *Revised (2026-12-10, `00` §13.8):* the console reads and
 writes values of both **managed** entries (created by the console) and **existing** entries
 (pre-existing in the secret provider). Writes go through an ESO PushSecret, reads (reveal)
 through an ESO ExternalSecret into a console-namespace Secret (`06` §3.1.1). These mechanics
@@ -551,7 +553,7 @@ type CredentialSpec struct {
 // CredentialSource (revised 2026-12-10, 00 §13.8; replaces the earlier
 // mode: console-managed|external with a flat remoteKey).
 type CredentialSource struct {
-    // managed: the console created the entry at remoteRef.key (SecretWriter → PushSecret);
+    // managed: the console created the entry at remoteRef.key (CredentialStore → PushSecret);
     //   it reads, writes, rotates and deletes it (FR-045).
     // existing: the entry already existed in the secret provider (e.g. a provider-issued
     //   key). The console reads (reveal) and writes (update/rotate) its referenced
@@ -633,7 +635,7 @@ type RotationPolicy struct {
     // +kubebuilder:validation:Maximum=3650
     RotateAfterDays int32 `json:"rotateAfterDays,omitempty"`
     // webhook-shared-secret only: after regeneration the previous value stays valid for this
-    // long (Q-13, proposed). The SecretWriter keeps it in property "previous".
+    // long (Q-13, proposed). The CredentialStore keeps it in property "previous".
     // +kubebuilder:validation:Minimum=0
     // +kubebuilder:validation:Maximum=604800
     OverlapSeconds int32 `json:"overlapSeconds,omitempty"`
@@ -864,7 +866,11 @@ Which fields map to kagent / agentgateway (detail in `06` §3.2): `provider`, `m
 map to the per-Model agentgateway LLM route (the ModelConfig's base URL points at that route);
 **`reasoning.effort`** has no kagent field and is injected into the request body by the LLM
 route (`06` §3.2, GAP-01 — pending verification; until verified the platform may disable it
-and the Model reports `SettingsApplied=False, ReasoningDisabledByPlatform`).
+and the Model reports `SettingsApplied=False, ReasoningDisabledByPlatform`). This condition is
+**informational** (platform state, not a fault of the Model): the level stays stored and takes
+effect as soon as the platform enables `runtime.kagent.reasoning.enabled` (Helm, default `false`,
+`06` §3.2); the API returns it in status and the Model detail page displays it (`02` UI-19); Worker
+forms do not show it (`04` I-22).
 
 Example — object ConfigMap as committed to git:
 
@@ -1974,7 +1980,7 @@ object's `adminRelate` plays no role; its `adminConnect` still governs adding it
 | `spec.permissions` | DM-INV-10 |
 | adding an entry to `Worker.spec.systemPrompt` with `promptRef`, `modelRefs`, `connectionRefs`, `gitRepositoryRefs`; setting/changing `credentialRef`/`credentialBinding.credentialRef`/`sharedSecretRef` to a new Credential | DM-INV-11 (**contained** object's adminConnect) **and** DM-INV-12 (**container's** adminRelate: if set, no user change to the list at all) |
 | removing/replacing such an entry, reordering it, or changing its attributes (`outbound`, `inbound`, binding `in/name/format/encoding`) | DM-INV-12 (**container's** adminRelate) |
-| inline `text` items | belong to the Worker: DM-INV-08; if the Worker's adminRelate is set, inline items may be edited, added or removed only where the sequence of `promptRef` entries stays unchanged (proposed, DM-Q-14) |
+| inline `text` items | part of the Worker's spec (AS-2). *Revised 2026-12-10 (FR-017/FR-018, DM-Q-14 closed):* editing the text of an existing item in place → DM-INV-08 (Worker's adminEdit); adding, removing or moving an inline item (chain composition) → DM-INV-12 (Worker's adminRelate), like any chain entry |
 | `spec.runtime.harnessProfile` ≠ Helm default | DM-INV-27 (admin only) |
 
 ---
@@ -2001,7 +2007,7 @@ reported as condition (git may be edited out-of-band).
 | DM-INV-09 | **Credential value visibility:** value readable only by admin if adminEdit is set; otherwise by any user via audited reveal; never in list/get. | FR-016, Q-5 | API |
 | DM-INV-10 | **Flags admin-only:** a user request whose resulting `spec.permissions` (after kind defaulting) differs from the stored one is rejected. On create by a user, flags must equal kind defaults. | FR-010, FR-011 | API (`403 flagsAdminOnly`), L2 |
 | DM-INV-11 | **adminConnect on add:** adding a contained object (AS-1, AS-3, AS-4, AS-5, AS-6, AS-7, AS-8, AS-9) whose **contained object** has adminConnect set requires admin. Existing relations are unaffected when the flag is set later. Re-saving an object that already contains the relation is not an "add". | FR-015, Q-3, UC-7 7a, `00` §13.5 | API (`403 adminConnect`) |
-| DM-INV-12 | **adminRelate on the container** *(revised 2026-12-10, `00` §13.5)*: if the **containing** object has adminRelate set, only admin may add, remove, replace, reorder or change attributes of entries in its contained lists (AS-1, AS-3…AS-9). The contained object's adminRelate is irrelevant (the earlier "either endpoint" rule is withdrawn). Inline chain text: see §6 (DM-Q-14). | FR-017, FR-018, FR-020, Q-2, `00` §13.5 | API (`403 adminRelate`) |
+| DM-INV-12 | **adminRelate on the container** *(revised 2026-12-10, `00` §13.5)*: if the **containing** object has adminRelate set, only admin may add, remove, replace, reorder or change attributes of entries in its contained lists (AS-1, AS-3…AS-9). The contained object's adminRelate is irrelevant (the earlier "either endpoint" rule is withdrawn). Inline chain items count as chain entries for add/remove/move; editing their text in place is governed by adminEdit only (AS-2, §6). | FR-017, FR-018, FR-020, Q-2, `00` §13.5 | API (`403 adminRelate`) |
 | DM-INV-13 | **Composite user check:** a user change to a container's relations requires the container's adminEdit unset AND the container's adminRelate unset AND DM-INV-11 for each added contained object. | FR-019 | API |
 | DM-INV-14 | **Credential type compatibility:** Model → `api-key` or `bearer-token`; webhook `sharedSecretRef` → `webhook-shared-secret`; GitRepository → `bearer-token` or `basic-auth`; binding with `encoding: basic` → `basic-auth`, or token type with `basicUsername` set; binding `encoding: none` → not `basic-auth`; `tls.caBundleRef` → `generic`. | FR-040, FR-043 | API, CTRL (`Valid=False, CredentialTypeMismatch`) |
 | DM-INV-15 | **Use matches capability:** a Worker connectionRef with `outbound: true` requires the Connection to have `egress`; `inbound` requires `inbound`. | FR-070 | API, CTRL |
@@ -2013,15 +2019,15 @@ reported as condition (git may be edited out-of-band).
 | DM-INV-21 | **Runtime capability limits** (declared by the active Runtime Adapter, so the console stays neutral): kagent adapter declares max distinct Prompts per Worker chain = 18 − D (runtime limit 20 data sources minus one per-Worker generated source, minus one reserve, minus D data sources of the Worker's default AgentTemplate, `06` §3.6.1). Over the limit → save rejected with the adapter's message. | NFR-011; `06` §5 | API (via adapter capabilities), CTRL |
 | DM-INV-22 | **Deletion protection:** a Prompt, Model, Connection, GitRepository or Credential contained by any object cannot be deleted; the API lists the containers. Enforced also in-cluster by a finalizer `console.adc.dev/in-use` on the object ConfigMap that the controller removes only when `referenceCount == 0`, so an out-of-band git deletion leaves the ConfigMap `Terminating` (visible error) instead of breaking dependants (ArgoCD interaction: `06` V-21). | FR-031, Q-8 | API (`409`), CTRL (finalizer) |
 | DM-INV-23 | **Worker deletion:** allowed subject to DM-INV-08; if the Worker's adminRelate is set and it contains at least one object, user deletion is denied (deleting removes its contained lists). Deleting a Worker deletes all its Runtime Agents, agent endpoint routes, webhook endpoints and its status ConfigMap. | FR-021, FR-076, UC-13, `00` §13.5 | API, CTRL (finalizer `console.adc.dev/runtime-cleanup`) |
-| DM-INV-24 | **Managed Credential deletion** also deletes the secret/ESO entry (after the object is gone from the cluster). An `existing` entry is never deleted by the console; deleting the Credential only removes the reference and its materialisations. | FR-045, Q-8, `00` §13.8 | API + SecretWriter |
-| DM-INV-25 | **No secret values in git:** no console kind has a value field; additionally the API refuses a commit whose content matches any value known to the SecretWriter. | FR-041, FR-132 | API |
+| DM-INV-24 | **Managed Credential deletion** also deletes the secret/ESO entry (after the object is gone from the cluster). An `existing` entry is never deleted by the console; deleting the Credential only removes the reference and its materialisations. | FR-045, Q-8, `00` §13.8 | API + CredentialStore |
+| DM-INV-25 | **No secret values in git:** no console kind has a value field; additionally the API refuses a commit whose content matches any value known to the CredentialStore. | FR-041, FR-132 | API |
 | DM-INV-26 | **Optimistic concurrency:** updates carry the version the client loaded (git blob SHA of the manifest = ETag); mismatch → `409`. | FR-034, Q-16 | API |
 | DM-INV-27 | **Harness profile exists** in Helm values `runtime.<adapter>.harnessProfiles`; changing it requires confirmation ("Runtime Agents will be recreated"). *Revised 2026-12-10 (`00` §13.1):* only an **admin** may set or change a profile other than the Helm default (`workers.defaults.harnessProfile`, the kagent harness); a user may save a Worker whose existing profile was set by an admin, but not change it. | FR-070, ADR-008 | API (`403 harnessOverrideAdminOnly`), CTRL (`Valid=False, UnknownHarnessProfile`) |
 | DM-INV-28 | **Inbound target:** `inbound.targetModel`, if set, is in `modelRefs`; a Worker with zero Models has no webhook endpoints (`404`) and no agent endpoint URLs. | FR-073, FR-099 | SCH (CEL), API |
 | DM-INV-29 | **Webhook shared secrets are generated:** `webhook-shared-secret` Credentials have `source.type: managed` with generation `random`. | FR-043 | SCH (CEL), API |
 | DM-INV-30 | **Storage envelope** (§2.0): ConfigMap name `<kind>.<name>`; annotations `console.adc.dev/kind` and `console.adc.dev/schema-version` present and supported; label `console.adc.dev/managed: "true"` and matching kind/name labels; exactly one data key `spec.yaml`. Every ConfigMap in `adc-objects` must be a valid console object. | ADR-001, `00` §13.11 | VAP, API, CTRL (`Valid=False, EnvelopeInvalid` / `UnsupportedSchemaVersion`) |
 | DM-INV-31 | **No status in git or on the object ConfigMap:** `status.yaml` exists only in `adc-status`; the API refuses to commit a `status` key or a `status.yaml` data key. | ADR-001 | API, VAP (single data key) |
-| DM-INV-32 | **Existing Credential entries** (`source.type: existing`): `remoteRef.key` is entered by an admin; the console writes only the properties named in `remoteRef.properties`; a `remoteRef.version` pin makes the value read-only. | `00` §13.8 | API, SecretWriter |
+| DM-INV-32 | **Existing Credential entries** (`source.type: existing`): `remoteRef.key` is entered by an admin; the console writes only the properties named in `remoteRef.properties`; a `remoteRef.version` pin makes the value read-only. | `00` §13.8 | API, CredentialStore |
 
 ---
 
@@ -2305,7 +2311,7 @@ adoption behaviour is unverified (`06` GAP-31).
 | DM-Q-11 | ConfigMap envelope keys | Name `<kind>.<name>`; annotations `console.adc.dev/kind`, `console.adc.dev/schema-version`; labels `console.adc.dev/managed`, `console.adc.dev/kind`, `console.adc.dev/name`; data key `spec.yaml` (§2.0). Confirm key names (group placeholder `console.adc.dev`). |
 | DM-Q-12 | adminRelate on non-containers | On Prompt and Credential (which contain nothing) adminRelate has no effect after `00` §13.5. Proposal: keep the field for schema uniformity, show the checkbox disabled. Alternative: drop it from those kinds' schema. |
 | DM-Q-13 | Reasoning effort values | `reasoning.effort: low\|medium\|high`, absent = off (proposed, `00` §13.3). Should `max` (if offered by the provider) or an explicit `off` be exposed? |
-| DM-Q-14 | Inline text under a Worker's adminRelate | Proposal: users may still edit/add/remove inline text items as long as the sequence of `promptRef` entries is unchanged. Alternative: adminRelate freezes the whole chain. |
+| DM-Q-14 | Inline text under a Worker's adminRelate | **Closed 2026-12-10** (aligned with `02` FR-017/FR-018): inline text is part of the Worker's spec; its content is governed by the Worker's adminEdit, the chain composition (adding, removing, moving inline or `promptRef` items) by the Worker's adminRelate. The earlier proposal (inline items freely added/removed while the `promptRef` sequence is unchanged) is withdrawn. |
 | DM-Q-15 | Status location | Status ConfigMap per object in `adc-status` (§2.4, ADR-001) vs controller-written annotations on the object ConfigMap. Proposal adopted; confirm. |
 | DM-Q-16 | Credential reveal copy | ESO ExternalSecret materialises a readable copy in the console namespace for reveal (`00` §13.8); revisit (short refresh/delete-after-read vs permanent copy), `06` GAP-29. |
 
@@ -2348,3 +2354,4 @@ Issues from the 2026-12-10 product-owner decisions (`00` §13):
 | I-18 | **Webhook endpoints** were served by the console's Webhook Receiver; now by the Inbound Auth Proxy (ADR-004). Example URLs changed from the console host to the API host. | RESOLVED in §3.3/§3.6 examples; base URL key owned by `04`. |
 | I-19 | **Credential `source`** changed from `mode: console-managed\|external` + `remoteKey` to `type: managed\|existing` + `remoteRef` (`00` §13.8); "external = reference only, force refresh only" (UC-14 1a, Q-6) is superseded: the console now also writes existing entries. | RESOLVED here (§3.1, DM-INV-24/29/32); mechanics flagged to revisit (DM-Q-16, `06` GAP-29). `02` UC-14/Q-6 to be aligned by the concurrent pass. |
 
+| I-20 | Residual inconsistencies after the 2026-12-10 pass: component still called "SecretWriter" (`04` I-16); inline chain text governed differently from `02` FR-017/FR-018 (`08` I-22, DM-Q-14); `ReasoningDisabledByPlatform` shown although `02` UI-19 said "no not-applied indicator" (`04` I-22, `08` I-19); adminRelate on non-containers (`08` I-21). | RESOLVED — renamed **Credential Store** / `CredentialStore` (§3.1, DM-INV-24/25/32); inline text content → Worker adminEdit, chain composition → Worker adminRelate (AS-2, §6, DM-INV-12; DM-Q-14 closed); the condition is informational and displayed on the Model detail page (§3.2, `02` UI-19 revised); adminRelate has no effect on Prompt/Credential per `00` §13.5 (§1.3; DM-Q-12 remains for the UI/schema detail). |
