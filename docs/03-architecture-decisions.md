@@ -17,6 +17,11 @@ replaced to apply the product-owner decisions in `00-inputs.md` §13. Notes mark
 **Revised 2026-12-10 r2–r5** apply the later rounds `00` §14–§17 (Endpoint kind, no Connector
 catalog, thin GitRepository, single harness with this project's own image, effort `default`
 only, no fan-out, per-request invocation mode), which supersede anything above that conflicts.
+Notes marked **Revised 2026-12-10 r6** apply `00` §18 (effort choices per model from Helm;
+agentgateway LLM route withdrawn entirely; inbound path proxy (auth only) → agentgateway
+(rewrite) → kagent; webhooks input-only; shared Endpoint identity accepted; per-kind defaults
+in Helm; no inline Credential creation; limits; A2A 1.0 only; A-01…A-13 accepted except where
+§18 changes them), which supersede anything above that conflicts. ADR-011 is new in r6.
 
 ## ADR-001 Console objects are ConfigMaps in the GitOps repo, behind a modular StorageBackend
 
@@ -162,76 +167,96 @@ the glossary and ADR-004). *Revised (2026-12-10):* point (1) was reversed — in
 routed through a per-Model agentgateway LLM route to apply reasoning effort (`00` §13.3).
 *Revised 2026-12-10 r2–r5:* point (1) is **restored** — the per-Model LLM route is withdrawn
 (r3: the only effort value is `default`, which sends no thinking/effort parameters, `00`
-§15.4; ADR-008); inference is kagent ModelConfig + Credential via ESO again. The LLM-route
-design is retained only as a documented future option (`06` §3.2.1). GitRepository egress is
+§15.4; ADR-008); inference is kagent ModelConfig + Credential via ESO again. *Revised
+2026-12-10 r6 (`00` §18.2):* the LLM route is **withdrawn entirely** — it is no longer kept as
+a documented future option; nothing is added on top of kagent ModelConfig. GitRepository egress is
 no longer derived from access modes (withdrawn r2, `00` §14.3); its rules are edited like a
 Connection's.
 
-## ADR-004 Inbound calls: Endpoint → ingress (per flags) → Inbound Auth Proxy → agentgateway → kagent A2A
+## ADR-004 Inbound calls: Endpoint → ingress (per flags) → Inbound Auth Proxy (auth only) → agentgateway (rewrite) → kagent A2A
 
 *Rewritten (2026-12-10, `00` §13.6/§13.7):* the console-hosted "Webhook Receiver that invokes
 via A2A" is replaced by the **Inbound Auth Proxy**. *Revised 2026-12-10 r2–r5 (`00` §14.1,
 §14.4, §15.1–§15.3, §17):* inbound configuration moves from Connection to the new console kind
-**Endpoint**; the URL, routing and mode rules below replace the Webhook-ID scheme.
+**Endpoint**; the URL, routing and mode rules below replace the Webhook-ID scheme. *Revised
+2026-12-10 r6 (`00` §18.3–§18.5, §18.8, §18.9):* the proxy does **authentication only**;
+**agentgateway** processes the full path and query, enforces modes, converts webhooks and
+rewrites every request into kagent's A2A 1.0 `POST /agents/{ns}/{name}`; extra path/query are
+**not** passed to kagent; internal and external callers both go through a proxy; one or two
+proxy instances.
 
 * **Endpoint** (console kind, `05` §3.8): `type` `open` | `webhook` | `bearer-token`;
   `credentialRef` (required for `webhook` — a `webhook-shared-secret` Credential — and for
-  `bearer-token` — a `bearer-token` Credential; forbidden for `open`); flags `internal` and
-  `external` (neither = disabled, kept but not callable). Workers **subscribe** to Endpoints
-  (`Worker.spec.endpointRefs`). Connection is outbound only.
+  `bearer-token` — a `bearer-token` Credential; forbidden for `open`; always an existing
+  Credential, `00` §18.7); flags `internal` and `external` (neither = disabled, kept but not
+  callable). Workers **subscribe** to Endpoints (`Worker.spec.endpointRefs`). Connection is
+  outbound only.
 * **URL:** `<base-url>/<endpoint-name>/<runtime-agent-id>`, Runtime Agent id
   `<worker-name>-<model-name>`; internal and external base URLs from Helm values. Example: base
   `https://api.example.com`, Endpoint `github`, Worker `review`, Model `alpha` →
-  `https://api.example.com/github/review-alpha`. Every path segment after the Runtime Agent id
-  and the full query string are passed **verbatim** by the proxy and agentgateway (`00` §15.3).
-* **Path:** caller → **ingress for the side** (internal and/or external, only for sides whose
-  flag is set; ingress class/Gateway, hostnames and DNS zones from Helm values; dev: Cloudflare
-  tunnel, MVP: AWS API Gateway in front of the external ingress) → **Inbound Auth Proxy**
-  (listener per side) → **agentgateway ingress Gateway** `adc-ingress` → **kagent A2A endpoint**
-  `/agents/<namespace>/<runtime-agent>` of the one addressed Runtime Agent. **No fan-out**
-  (`00` §15.1). The console is not on this path.
+  `https://api.example.com/github/review-alpha`.
+* **Path (every call, internal and external, `00` §18.3):** caller → **ingress for the side**
+  (internal and/or external, only for sides whose flag is set; ingress class/Gateway,
+  hostnames and DNS zones from Helm values — the internal side uses its own DNS zone; dev:
+  Cloudflare tunnel, MVP: AWS API Gateway in front of the external ingress) → **Inbound Auth
+  Proxy** instance serving that side → **agentgateway ingress Gateway** `adc-ingress` →
+  **kagent A2A endpoint** `POST /agents/<namespace>/<runtime-agent>` of the one addressed
+  Runtime Agent. **No fan-out** (`00` §15.1). The console is not on this path.
+* **Proxy instances:** the Helm values can configure **two proxies, internal and external**
+  (`inbound.proxy.instances[]`, each serving exactly one side), or one serving both; the **MVP
+  deploys one** (`06` §6.1). More flexible Endpoint configuration comes after the MVP.
 * **Inbound Auth Proxy** (built by this project for the MVP, separate deployable; replaced
-  after the MVP by plugging into another API gateway, `00` §14.4) responsibilities:
+  after the MVP by plugging into another API gateway, `00` §14.4) — **authentication only**:
   1. resolve `<endpoint-name>/<runtime-agent-id>` from the path; answer **404** — identical in
      every case — for an unknown Endpoint, a disabled Endpoint or a side not enabled on it;
-  2. authenticate per type: nothing for `open`; HMAC signature over the raw body with the
+  2. reject bodies over **1 MiB** with `413` (`00` §18.8);
+  3. authenticate per type: nothing for `open`; HMAC signature over the raw body with the
      shared secret for `webhook`; `Authorization: Bearer` compared with the token for
      `bearer-token`; constant-time; failure on a known Endpoint → **401**; only then answer
      **404** (same body as in step 1) for an unknown Runtime Agent or a Runtime Agent whose
-     Worker does not subscribe to the Endpoint — authentication first, so an unauthenticated
-     caller learns nothing about subscriptions (`06` §6.4, `04` D-Q-29; proposed);
-  3. enforce the mode the type serves, selected by the caller's A2A request form
-     (`SendStreamingMessage` → sync-streaming; `SendMessage` → sync; `SendMessage` with
-     `configuration.returnImmediately: true` → async); a disallowed mode → **400**
-     `modeNotAllowedForEndpointType` (`00` §17); `webhook` serves async only: the proxy
-     **converts the webhook POST into an async A2A `SendMessage`**;
-  4. forward an identity kagent accepts (`trusted-proxy` mode, subject
-     `endpoint:<endpoint-name>`, `06` §6.4) and never pass caller credentials on;
-  5. forward to agentgateway with the trailing path and query string unchanged.
+     Worker does not subscribe to the Endpoint (authentication first; accepted 2026-12-10 r6);
+  4. strip caller credentials and identity headers on every type (A-05, accepted r6), forward
+     an identity kagent accepts (`trusted-proxy` mode, subject `endpoint:<endpoint-name>`,
+     `06` §6.4);
+  5. forward to agentgateway with the **remainder of the path and the full query string
+     verbatim** (the MVP uses none; the proxy must support them for later use by agentgateway).
+* **agentgateway** (per Runtime Agent one HTTPRoute `<a>-inbound` with one `POST` rule per
+  subscribed enabled Endpoint, `06` §6.3–§6.4):
+  1. rewrites every request to kagent `POST /agents/<ns>/<a>` and **drops** the extra path
+     (`URLRewrite ReplaceFullPath`) and the query (request transformation of `:path`); the
+     Endpoint is not a kagent concept and disappears in the rewrite;
+  2. for `webhook` Endpoints: refuses A2A JSON-RPC bodies with **400**
+     `modeNotAllowedForEndpointType` and **converts** every other body into an async A2A 1.0
+     `SendMessage` (`configuration.returnImmediately: true`), answering `202 {"taskId"}`
+     (CEL body transformation; design intent, verification `06` GAP-38, V-32; proxy-side
+     conversion is the documented fallback, `06` I-06-26);
+  3. adds per-route rate/concurrency limits and defence in depth (only subscribed pairs are
+     routed).
 * agentgateway has no HMAC verification (research/agentgateway.md §5) and kagent has no
-  inbound trigger endpoint (research/kagent.md §6), which is why a proxy is needed in front.
+  inbound trigger endpoint (research/kagent.md §6), which is why authentication sits in a
+  proxy in front.
 * **Generated configuration** (`06` §6): per enabled side of each Endpoint an ingress route
-  (+ DNS entry per Helm configuration; DNS mechanics such as external-dns annotations are
-  proposed, `06` GAP-33); one proxy routing-table entry per (Endpoint, Runtime Agent)
-  subscription in ConfigMap `adc-inbound-routes`; one agentgateway HTTPRoute per Runtime Agent
-  with one rule per subscribed Endpoint; ExternalSecrets for Endpoint Credentials in the proxy
-  namespace. The proxy reloads its configuration when it changes.
-* agentgateway in front of kagent adds per-route rate/concurrency limits, defence in depth
-  (only subscribed pairs are routed) and A2A agent-card URL rewriting (`06` §6).
-* *Verified (2026-12-10 r3):* agentgateway's `ReplacePrefixMatch` keeps the remainder of the
-  path and the query string as received, and path normalisation is opt-in
-  (`/tmp/agentgateway/crates/agentgateway/src/http/filters.rs:481-528`,
-  `/tmp/agentgateway/crates/agentgateway/src/http/route.rs:40-48`,
-  `/tmp/agentgateway/controller/api/v1alpha1/agentgateway/agentgateway_policy_types.go:857-878`).
-  kagent's A2A router serves only `POST /agents/{ns}/{name}[/]` and the agent card, so other
-  trailing paths reach kagent verbatim but are answered 404 by kagent
-  (`/tmp/kagent/go/core/internal/a2agateway/http.go:19,34-36` @ 573be104; `06` GAP-34).
+  (+ DNS entry per Helm configuration; external-dns as accepted with A-12, mechanics `06`
+  GAP-33); one proxy routing-table entry per (Endpoint, Runtime Agent) subscription in
+  ConfigMap `adc-inbound-routes`; per Runtime Agent one agentgateway HTTPRoute with one rule per
+  subscribed Endpoint plus the rewrite policy and, for webhook Endpoints, the webhook policy;
+  ExternalSecrets for Endpoint Credentials in the proxy namespace (kept while the Endpoint is
+  disabled, A-07 accepted r6). The proxy reloads its configuration when it changes.
+* *Verified (code):* `ReplaceFullPath` replaces the whole path and keeps the query
+  (`/tmp/agentgateway/crates/agentgateway/src/http/filters.rs:482-498`); setting `:path` in a
+  request transformation replaces path and query
+  (`/tmp/agentgateway/crates/agentgateway/src/http/mod.rs:220-226, 365-369`); kagent's A2A
+  router serves `POST /agents/{ns}/{name}[/]` (`/tmp/kagent/go/core/internal/a2agateway/http.go:19,34-36`
+  @ 573be104). End to end: `06` V-24, V-30.
 
 *Revised 2026-12-10 r2–r5:* Webhook ID → Worker mapping, the webhook path
 `…/webhooks/<connection>/<id>`, the `header-token` webhook scheme and the "deployable: open
 question" are withdrawn (the proxy is decided as built by this project, `00` §14.4); the
 Endpoint kind, per-side ingress/DNS, subscription-based single-target routing, per-type
-authentication and per-request mode enforcement are added.
+authentication and per-request mode enforcement are added. *Revised 2026-12-10 r6:* verbatim
+pass-through of extra path/query **to kagent** (r3, `ReplacePrefixMatch`) is withdrawn —
+`06` GAP-34 is resolved (rewrite by design); mode enforcement and webhook conversion move from
+the proxy to agentgateway; the agent card is not routed in the MVP (`06` I-06-23).
 
 ## ADR-005 Credentials: values only in secret/ESO; git holds references only
 
@@ -241,7 +266,9 @@ authentication and per-request mode enforcement are added.
   including entries that **already exist** in the secret provider (`source.type: existing`),
   not only entries it created (`source.type: managed`). Mechanism, through the **Credential Store**
   (`CredentialStore` interface, `04` C5; formerly "SecretWriter"):
-  * **Write** (create, update, rotate, generate an Endpoint shared secret or bearer token): the
+  * **Write** (create, update, rotate, generate a Credential's value — e.g. a webhook shared
+    secret or bearer token, chosen when the **Credential** is created; no inline Credential
+    creation from other kinds' forms, `00` §18.7): the
     Credential Store writes the value into a Kubernetes Secret in the console's secrets
     namespace and an ESO **PushSecret** pushes it to the provider entry `remoteRef`. For
     `existing` entries the push updates only the referenced properties; the console never
@@ -260,7 +287,9 @@ authentication and per-request mode enforcement are added.
 *Revised:* gateway-token storage added (`06` §2.4 is authoritative for it). *Rewritten
 (2026-12-10):* read/write of existing entries via PushSecret/ExternalSecret. *Revised
 2026-12-10 r2–r5:* webhook shared secrets and bearer tokens belong to Endpoints (not
-Connections); per-Model gateway keys are withdrawn with the LLM route (ADR-008).
+Connections); per-Model gateway keys are withdrawn with the LLM route (ADR-008). *Revised
+2026-12-10 r6 (`00` §18.7):* Credentials are created only as Credentials; the "generate
+Credential while creating an Endpoint/Model" flow is withdrawn.
 
 ## ADR-006 The console is setup-only; callers choose the invocation mode per request
 
@@ -269,15 +298,27 @@ a RuntimeClient interface": sync/streaming/async invocation by the console, push
 the console, console-minted JWT) is **withdrawn**. The console does not invoke agents and keeps
 no invocation history.
 
-* **Inbound path:** ADR-004 (Endpoint → ingress → Inbound Auth Proxy → agentgateway → kagent
-  A2A JSON-RPC endpoint `POST /agents/<namespace>/<agent>` on the kagent controller API
-  listener, research/kagent.md §6).
-* **Invocation mode is chosen per request by the caller** through the A2A request form
+* **Inbound path:** ADR-004 (Endpoint → ingress → Inbound Auth Proxy (auth only) →
+  agentgateway (rewrite) → kagent A2A JSON-RPC endpoint `POST /agents/<namespace>/<agent>` on
+  the kagent controller API listener, research/kagent.md §6).
+* **A2A 1.0 only** (`00` §18.9): method and field names are those kagent serves —
+  `SendMessage`, `SendStreamingMessage`, `GetTask`, `ListTasks`, `CancelTask`,
+  `SubscribeToTask`, `GetExtendedAgentCard`, `Create/Get/List/DeleteTaskPushNotificationConfig(s)`,
+  `configuration.returnImmediately`, `configuration.taskPushNotificationConfig`, header
+  `A2A-Version: 1.0` (`/tmp/kagent/docs/architecture/a2a-transports.md:33-38, 58-64`,
+  `/tmp/kagent/docs/architecture/a2a-push-notifications.md:8-33` @ 573be104). No v0.3 names.
+* **Invocation mode is chosen per request by the caller** through the A2A 1.0 request form
   (`00` §16.3, §17): `SendMessage` → **sync**; `SendMessage` with
   `configuration.returnImmediately: true` → **async** (task id now; result via `GetTask` on
   the same Endpoint, or a caller-supplied push URL); `SendStreamingMessage` → **sync-streaming**
   (research/kagent.md §6). The Endpoint type constrains it: `open` and `bearer-token` serve all
-  three, `webhook` async only (`00` §15.2); otherwise `400 modeNotAllowedForEndpointType`.
+  three, `webhook` async input only (`00` §15.2, §18.4); otherwise `400
+  modeNotAllowedForEndpointType`.
+* **Webhooks are input-only and asynchronous** (`00` §18.4): a `webhook` Endpoint accepts a
+  delivery (converted by agentgateway into an async `SendMessage`) and answers `202`; it
+  offers **no result retrieval** — no `GetTask`, no streaming, no task operations. Sync or
+  streaming communication and result retrieval require an `open` or `bearer-token` Endpoint.
+  A Worker may send responses by its own logic (Worker-specific, out of scope).
   **There is no Worker-level invocation-mode setting.** That the kagent controller honours the
   request form (in particular `returnImmediately`) is a verification item (`06` V-25, GAP-35).
 * **What the console does:** it generates the inbound configuration (ADR-004) and **displays
@@ -292,6 +333,9 @@ no invocation history.
   agentgateway (NetworkPolicy; platform), and the proxy/gateway must strip any client-supplied
   identity header. Exact header/claims: `06` GAP-18, V-9. kagent Sessions are owned by the
   creating principal, so async results must be fetched through the same Endpoint.
+  **All callers of one Endpoint share its identity** (`endpoint:<name>`; for `open` Endpoints
+  everyone): **accepted** (`00` §18.5; A-04 accepted 2026-12-10 r6) — to differentiate callers,
+  create several Endpoints. `06` GAP-36 is closed.
 * **Async results** are delivered by kagent push notifications to a URL the *caller* supplies
   (`taskPushNotificationConfig.url`), or polled with `GetTask`; the console is not a callback
   target. Callers inside the cluster need kagent `config.push.allowHttp`/`allowPrivateNetworks`
@@ -300,7 +344,9 @@ no invocation history.
 *Revised 2026-12-10 r2–r5:* the Worker-level `invocationMode` (formerly "runtime configuration
 and caller documentation") is withdrawn (`00` §16.3); the URL form `<base-url>/<worker>-<model>`
 is replaced by the Endpoint URL (`00` §14.1, §15.1); modes are constrained by Endpoint type
-and selected per request (`00` §15.2, §17).
+and selected per request (`00` §15.2, §17). *Revised 2026-12-10 r6 (`00` §18.3–§18.5,
+§18.9):* A2A 1.0 names only; webhooks input-only (no result retrieval through them); shared
+Endpoint identity accepted; mode enforcement for webhooks happens in agentgateway (ADR-004).
 
 ## ADR-007 Prompts → kagent prompt-library ConfigMaps
 
@@ -356,26 +402,31 @@ per-Runtime-Agent branch-convention variant is withdrawn (`00` §14.2).
   `promptTemplate` (console data sources appended after the default's). All other fields
   (`tools`, `skills`, `plugins`, `outputSchema*`) come from the default template verbatim.
   Merge rule detail in `06` §3.6.1.
-* *Revised 2026-12-10 r2–r5 (`00` §15.4):* **Reasoning effort.** The Model has a required
-  field `effort`, chosen from a dropdown; its only value is **`default`**, which sends **no**
-  thinking/effort parameters (provider default). The Model maps to a kagent **ModelConfig**
-  (provider, model id, max tokens, sampling/caching parameters, `anthropic.baseUrl` from the
-  Model endpoint) whose `apiKeySecret` is the Model's inference Credential materialised by ESO
-  in the runtime namespace (`06` §3.2). Findings that keep further effort values out of the
-  MVP (research/kagent-harness.md Q2, Q5, kagent @ 573be104): `AnthropicConfig` has no
-  thinking/effort field; the Go ADK request builder never sets `thinking` or
-  `output_config.effort`; the Anthropic client drops `thinking` blocks and never replays them,
-  which tool-use turns with thinking enabled require. Further values (e.g. `low`, `medium`,
-  `high`) are added when **upstream kagent** supports them — work planned by the product
-  owner; the smallest change is one kagent PR: fields in `AnthropicConfig` → proto
-  `ADKAnthropic` → translator → `applyAnthropicConfig`, **plus thinking-block preservation and
-  replay with signatures** (research/kagent-harness.md Q2 "Smallest change"). The
-  per-Model agentgateway LLM route that injected `thinking`/`output_config.effort`, the Helm
-  flag `runtime.kagent.reasoning.enabled` and the condition `ReasoningDisabledByPlatform` are
-  **withdrawn**. The LLM-route design is retained only as a documented **future option** for
-  effort if upstream kagent support does not land (`06` §3.2.1); note that research shows it
-  alone does not solve the thinking-block loss (research/kagent-harness.md Q2 "A proxy
-  workaround is not viable").
+* *Revised 2026-12-10 r6 (`00` §18.1, §18.2; replaces the r2–r5 "`default` only" rule):*
+  **Reasoning effort.** The Model has a required field `effort`. The Helm values list the
+  **available models** (`models.available[]`: `provider`, `modelId`, `displayName`,
+  `efforts[]`); the Model form's effort dropdown shows `default` plus the choices listed for
+  the selected model, and the console validates `effort` against that list (`05` §3.2.1,
+  DM-INV-41). `default` is always allowed and sends **no** effort field (provider default).
+  Other values map to the kagent **ModelConfig** effort field where the provider has one; the
+  adapter declares the mappable values per provider (capability `effortValues`) and the Helm
+  list is validated against it. Verified in kagent @ 573be104 (`06` §3.2 table): only
+  **OpenAI** has a typed field, `spec.openAI.reasoningEffort` (`none|minimal|low|medium|high|xhigh`,
+  `/tmp/kagent/go/api/v1alpha3/modelconfig_types.go:267-269, 292-296`, sent as
+  `reasoning_effort` / `reasoning.effort`); Anthropic, Anthropic Vertex AI, Azure OpenAI,
+  Gemini, Gemini Vertex AI, Ollama, Mistral, SAP AI Core and Foundry have none; Bedrock has
+  only raw `additionalModelRequestFields` (not offered, `06` GAP-37). The console provider enum
+  therefore gains `openai`. Effort is kept for Claude although it maps to nothing today; the
+  Anthropic values arrive with the **upstream kagent PR** planned by the product owner
+  (fields in `AnthropicConfig` → proto `ADKAnthropic` → translator → `applyAnthropicConfig`,
+  **plus thinking-block preservation and replay with signatures**; research/kagent-harness.md
+  Q2, Q5). The Model maps to a kagent **ModelConfig** (provider, model id, max tokens,
+  sampling/caching parameters, base URL from the Model endpoint) whose `apiKeySecret` is the
+  Model's inference Credential materialised by ESO in the runtime namespace (`06` §3.2) —
+  **nothing else**: the per-Model agentgateway LLM route that injected
+  `thinking`/`output_config.effort`, the Helm flag `runtime.kagent.reasoning.enabled` and the
+  condition `ReasoningDisabledByPlatform` are withdrawn, and the LLM route is **no longer a
+  documented future option** (`00` §18.2).
 
 *Revised:* separate AgentTemplate per Runtime Agent; default Harness name and Claude-harness
 restriction added; status naming aligned with `05`/`06`. *Revised (2026-12-10):* harness
@@ -384,7 +435,8 @@ default/override, default AgentTemplate merge, reasoning via agentgateway LLM ro
 and harness profiles withdrawn; the Claude-harness `maxTokens` restriction, `06` GAP-02, no
 longer applies); effort `default` only; LLM route, Helm reasoning flag and
 `ReasoningDisabledByPlatform` withdrawn; Model mapping reverted to ModelConfig + Credential
-via ESO.
+via ESO. *Revised 2026-12-10 r6:* effort choices per model from Helm `models.available[]`,
+mapped per provider (OpenAI native); LLM route future option withdrawn.
 
 ## ADR-009 Observability
 
@@ -410,3 +462,29 @@ labels added.
 
 * Console authenticates users via OIDC (IdP configured in Helm). Role = admin if the
   user is in the configured admin group claim, else user. Group names configurable.
+
+## ADR-011 Per-kind defaults are installation configuration (Helm values)
+
+*New 2026-12-10 r6 (`00` §18.6; supersedes the fixed list of `00` §3).*
+
+* The Helm values specify defaults for **each console kind** under `defaults.<kind>` (key =
+  lowercase kind: `worker`, `prompt`, `model`, `connection`, `gitrepository`, `credential`,
+  `endpoint`), including the permission flags `defaults.<kind>.permissions.{adminEdit,
+  adminConnect, adminRelate}` and other create-time defaults (e.g. `defaults.endpoint.internal`
+  / `.external`, `defaults.model.effort`, `defaults.credential.rotation`,
+  `defaults.endpoint.webhook`). Full proposal: `05` §2.2.1; `04` §9.1 owns the schema.
+* **Shipped chart defaults:** `adminEdit: true` for Model, Connection, GitRepository,
+  Credential and Endpoint; `false` for Worker and Prompt; `adminConnect` and `adminRelate`
+  `false` everywhere. These are defaults, **not hard-coded rules**.
+* **Admin-only creation is derived:** a kind can be created only by admin iff its configured
+  `adminEdit` default is `true` (`05` DM-INV-07). An installer can let users create e.g.
+  Endpoints or Credentials by changing the default. **Endpoint has no special case.**
+* The console API (PolicyEngine) applies and enforces the configured defaults on create
+  (users must create with them, DM-INV-10) and writes all flags explicitly, so changing the
+  defaults later never changes existing objects; the controller reads the same configuration
+  for out-of-band manifests (`05` DM-Q-23). The ValidatingAdmissionPolicy does not read them
+  (envelope and writer only); the optional validating webhook does.
+* The JSON Schema carries no per-kind permission defaults any more (`05` §2.2).
+
+*Alternative considered:* hard-coded kind defaults in the schema (previous design). Rejected by
+the product owner: installations differ in how much they let developers self-serve.

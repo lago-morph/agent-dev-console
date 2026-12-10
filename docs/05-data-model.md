@@ -1957,7 +1957,8 @@ type EndpointSpec struct {
     External bool `json:"external"`
 
     // webhook only: how the signature is carried and how the delivery becomes the input
-    // message of the async A2A call the proxy makes (per-Endpoint settings with
+    // message of the async A2A 1.0 SendMessage built on the inbound path (by agentgateway
+    // since 2026-12-10 r6, 06 §6.4; the proxy only authenticates) (per-Endpoint settings with
     // GitHub-compatible defaults: A-11, DM-Q-17, accepted 2026-12-10 r6). Create-time values
     // come from Helm defaults.endpoint.webhook (§2.2.1).
     // Absent on a webhook Endpoint = defaults below.
@@ -1970,8 +1971,10 @@ type WebhookEndpointSpec struct {
     Signature WebhookSignature `json:"signature,omitempty"`
 
     // Optional replay protection: header carrying a delivery id; a duplicate within the
-    // proxy's cache window is answered 202 with the original task id, without a new call
-    // (proposed).
+    // cache window is answered 202 with the original task id, without a new call (proposed).
+    // Revised 2026-12-10 r6: stateful dedupe is not expressible in agentgateway; the field
+    // is stored but has no runtime effect in the MVP unless the proxy fallback is chosen
+    // (06 GAP-38, I-06-26).
     // +optional
     // +kubebuilder:validation:Pattern=`^[A-Za-z0-9-]{1,128}$`
     DeliveryIDHeader string `json:"deliveryIdHeader,omitempty"`
