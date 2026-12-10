@@ -1,7 +1,7 @@
 # 08 — Acceptance Criteria (full system, MVP)
 
 Status: draft for review; revised 2026-12-10 for the product-owner decisions of `00-inputs.md`
-§13–§17 (later rounds supersede earlier ones). Authoritative inputs: `00-inputs.md`. Terminology:
+§13–§18 (later rounds supersede earlier ones; round 6, §18, supersedes everything earlier). Authoritative inputs: `00-inputs.md`. Terminology:
 `01-glossary.md` (used exactly). Requirement IDs (UC-n, FR-nnn, NFR-nnn, UI-n, Q-n): `02-spec.md`.
 Proposed architecture: `03-architecture-decisions.md`. Storage envelope and GitOps layout:
 `05-data-model.md`. Generated runtime objects and the inbound/LLM paths: `06-runtime-mapping.md`.
@@ -37,6 +37,39 @@ read/write incl. pre-existing entries via ESO (§13.8), the write-access reminde
 * Model names are free-form; the Worker has no invocation-mode setting (modes are chosen per
   request through the A2A request form, `00` §16–§17).
 
+**Revision 2026-12-10 (round 6, `00` §18; supersedes the round 2–5 notes above where they
+conflict).**
+
+* **Effort list** (§18.1): the Helm values list the available models and, per model, the effort
+  choices; the Model form selects a model from that list and the effort dropdown shows that
+  model's choices; `default` sends no effort field; a non-default choice (e.g. OpenAI
+  `reasoningEffort`, observed through `stub-llm` in OpenAI mode) appears in the outbound
+  inference request (AC-MODEL-01, -02, -13, -14 revised; AC-MODEL-16, -17 new).
+* **Inference goes directly from the runtime** (§18.2): no agentgateway LLM route, not even as a
+  future option; no active AC asserts one (AC-MODEL-18 new asserts its absence).
+* **Inbound path** (§18.3): every call, internal and external, goes Inbound Auth Proxy (auth only)
+  → agentgateway → kagent; the path remainder and query string reach **agentgateway** verbatim
+  and kagent receives a plain A2A 1.0 `POST /agents/{ns}/{name}` without them (AC-ENDPOINT-15
+  revised; AC-ENDPOINT-31 new); the values can configure an internal and an external proxy, the
+  MVP deploys one (AC-INST-12 new).
+* **Webhooks are input-only and async** (§18.4): `202`, no result retrieval or task operations
+  through a `webhook` Endpoint (AC-ENDPOINT-10 revised, AC-ENDPOINT-30 new).
+* **Shared identity per Endpoint** (§18.5; FR-192) accepted (AC-ENDPOINT-34 new); **header
+  stripping** (FR-191; AC-ENDPOINT-32 new); **check order** `404` → `413` → `401` → `404` →
+  `400`/`405` (FR-179; AC-ENDPOINT-17 revised, AC-ENDPOINT-33 new).
+* **Per-kind defaults in the Helm values** (§18.6): the shipped defaults (adminEdit set for Model,
+  Connection, GitRepository, Credential, Endpoint) are configurable; admin-only creation follows
+  the configured default; Endpoint has no special case (AC-PERM-01, -03 revised; AC-PERM-32 new).
+* **No inline Credential creation** (§18.7): AC-CRED-06 withdrawn; Endpoint ACs select existing
+  Credentials only (AC-ENDPOINT-02, -03, -18 revised; AC-CRED-21, -22 new).
+* **Limits** (§18.8): Prompt 64 KiB (AC-PROMPT-02 promoted), inbound payload 1 MiB → `413`
+  (AC-ENDPOINT-26 promoted).
+* **A2A 1.0 only** (§18.9; FR-189): all ACs use `SendMessage`, `SendStreamingMessage`, `GetTask`,
+  `CancelTask`, `configuration.returnImmediately`, push-notification configs and the header
+  `A2A-Version: 1.0`; no older method names remain (AC-ENDPOINT-35 new).
+* **Accepted proposed defaults** (§18.10): ACs that were MVP-should only because of a now
+  accepted Q-n / A-nn are promoted to MVP-must (marked "*Revised 2026-12-10 r6 (promoted…)*").
+
 AC IDs are stable: removed ACs remain as "Withdrawn (2026-12-10[ rN]: reason)"; new ACs are
 appended at the end of their area; revised ACs keep their ID and are marked "*Revised 2026-12-10
 rN*".
@@ -57,21 +90,26 @@ are written **black-box** against six observation surfaces only:
 5. the **telemetry backends** (Loki, Thanos, Tempo) and the stub services of §3.3,
 6. **HTTP calls to Endpoint URLs** through the internal and external base URLs, served by the
    Inbound Auth Proxy and made by the test harness as an external caller (never through the
-   console, which does not invoke agents).
+   console, which does not invoke agents); what agentgateway receives and forwards is observed
+   through its access log and, in install variant R, through a recording A2A backend (§3.3).
 
 Internal component names are deliberately not used (the detailed design is still in progress).
 Where an AC must refer to "the part of the system that does X" it says so functionally
-(e.g., "the egress path"). The **Inbound Auth Proxy**, **agentgateway** and the **per-Model LLM
-route** are named because the spec and `06` name them as externally visible hops.
+(e.g., "the egress path"). The **Inbound Auth Proxy**, **agentgateway** and the **kagent
+controller** are named because the spec (FR-088) and `06` name them as externally visible hops of
+the inbound path. There is no per-Model LLM route: inference calls go directly from the runtime to
+the Model's endpoint (`00` §18.2, FR-053).
 
 In scope: all MVP rows of spec §1.5, all MVP use cases UC-1…UC-23 (UC-9 withdrawn), functional
-requirements FR-001…FR-187 (FR-055, FR-080…FR-087, FR-089, FR-095…FR-100, FR-104, FR-120 and FR-121
+requirements FR-001…FR-192 (FR-055, FR-080…FR-087, FR-089, FR-095…FR-100, FR-104, FR-120 and FR-121
 withdrawn), NFRs (NFR-043 and NFR-060 withdrawn), UI requirements UI-1…UI-22 (UI-10 and UI-13
 withdrawn), and the permission matrix (spec §5).
 Out of scope: items marked "No" for MVP in spec §1.5 (console-managed Skills and MCP servers,
 console-side invocation and invocation history, internal inbound OIDC/JWT auth, CSI volumes, kagent
-workspaces, per-Worker harness selection, effort values other than `default`), the replacement of
-the Inbound Auth Proxy by another API gateway after the MVP, and the correctness of the provided
+workspaces, per-Worker harness selection, inline Credential creation from other forms, result
+retrieval through `webhook` Endpoints, separate internal and external proxy deployments), the
+replacement of the Inbound Auth Proxy by another API gateway after the MVP, effort choices that the
+runtime does not support for a provider (e.g. Claude effort, Q-37), and the correctness of the provided
 platform components (kagent, agentgateway, ArgoCD, ESO, IdP, telemetry backends) except where the
 console depends on them for an observable outcome. MCP tools and Skills preset in the platform's
 default AgentTemplate are in scope only as far as their read-only appearance is concerned
@@ -107,25 +145,29 @@ reason of FR-023. "No commit" means the GitOps repo HEAD is unchanged.
 * An AC that exists only because of a *proposed* detail (spec §10, Q-n) is **MVP-should** and
   cites the Q-n. If the product owner confirms the Q-n, the AC may be promoted to MVP-must.
 * Where a MVP-must AC needs a concrete value that the spec only proposes (e.g., the webhook
-  signature header, name length limits, the status code for a disabled Endpoint), that value is a
+  signature header, the webhook accept timeout, the authentication-failure rate limit), that value is a
   **test parameter** (§2.4); the behaviour is mandatory, the parameter follows the final answer to
   the Q-n.
 
 ### 2.3 Shared definitions
 
 * **Agent call** — the test harness (`a2a-caller`, §3.3), acting as an external caller and
-  **not** through the console, sends an A2A request to a Runtime Agent's **Endpoint URL** as
-  displayed by the console, through the Inbound Auth Proxy → agentgateway → Runtime Agent. Unless
-  stated otherwise it uses the internal Endpoint URL on `ep-bearer` with `Authorization: Bearer
-  <value of ep-bearer-token>` (revealed by `alice` at fixture time) and requests **sync**. The mode
-  is chosen per request through the A2A request form (§2.4 "A2A request form"; spec Q-41); the
+  **not** through the console, sends an A2A 1.0 JSON-RPC request (header `A2A-Version: 1.0`,
+  FR-189) to a Runtime Agent's bare **Endpoint URL** as displayed by the console, through the
+  Inbound Auth Proxy → agentgateway → kagent controller → Runtime Agent (FR-088). Unless stated
+  otherwise it uses the internal Endpoint URL on `ep-bearer` with `Authorization: Bearer <value of
+  ep-bearer-token>` (revealed by `alice` at fixture time) and requests **sync** (`SendMessage`).
+  The mode is chosen per request through the A2A request form (§2.4 "A2A request form"; FR-186,
+  spec Q-41); the
   Worker has no mode setting. Throughout §5, "invoke", "is invoked" and "invocation" mean an agent
   call; the console offers no invocation function (`00` §13.6).
 * **Webhook delivery** — `hook-sender` (§3.3) sends a `POST` signed per §2.4 to a Runtime Agent's
-  Endpoint URL on a `webhook` Endpoint.
+  Endpoint URL on a `webhook` Endpoint. A webhook delivery is input-only: its sender gets `202`
+  and no result (FR-180).
 * **Effective system prompt** — the system prompt text received by the stub model
-  (`stub-llm`, §3.3) in an inference request from a Runtime Agent (sent directly by the kagent runtime per the Model's
-  ModelConfig; the per-Model LLM route is withdrawn, `06` §3.2).
+  (`stub-llm`, §3.3, in Anthropic or OpenAI mode) in an inference request from a Runtime Agent
+  (sent directly by the kagent runtime per the Model's runtime model configuration, not through
+  agentgateway, FR-053).
   It is the black-box observation point for prompt chaining, Connection-usage and GitRepository
   instructions.
 * **Egress probe `<METHOD> <target>`** — an agent call to a Runtime Agent backed by a stub Model
@@ -142,10 +184,11 @@ reason of FR-023. "No commit" means the GitOps repo HEAD is unchanged.
 * **Canary** — every secret value created by the test fixtures has the form
   `CANARY-<credential-name>-<32 hex chars, fresh per run>`. A **canary scan** searches a corpus for
   every canary and the real Anthropic API key in raw, base64, base64url, URL-encoded and hex
-  encodings. A clean scan has zero matches. Console-generated Endpoint secrets/tokens are
-  registered with the scanner when they are first revealed.
+  encodings. A clean scan has zero matches. Console-generated Credential values (FR-043) are
+  registered with the scanner when they are first revealed; per-Runtime-Agent gateway tokens
+  (FR-106) are read by the harness from the cluster and registered as well (AC-EGRESS-17).
 * **Synced/Ready wait** — after a mutation, the test waits until the object's status is `Ready`
-  (spec §8; state names per Q-16) or the relevant timeout of §2.4 expires (= failure).
+  (spec §8; state names accepted, A-28) or the relevant timeout of §2.4 expires (= failure).
 
 ### 2.4 Test parameters (defaults; adjust when Q-n are resolved)
 
@@ -155,28 +198,32 @@ reason of FR-023. "No commit" means the GitOps repo HEAD is unchanged.
 | `T_ready` (`Synced` → Runtime Agent `Ready`) | 300 s | not specified in spec (§9 I-9, Q-20) |
 | `T_rotate` (value change → consumers use it) | ESO refresh interval of fixtures (60 s) + 120 s | not specified (§9 I-9, Q-20) |
 | `T_reload` (Endpoint configuration change — Endpoint, type, flags, subscription, Credential value — effective at the Inbound Auth Proxy) | `T_sync` + 60 s (value changes: `T_rotate`) | FR-181, not quantified |
-| `T_edge` (flag change → ingress and DNS for that side configured or removed) | `T_sync` + 120 s | FR-176 (mechanics later), Q-36 (i) |
-| Name length limits Worker / Model / others (incl. Endpoint) | 40 / 22 / 63 | FR-030, FR-171, Q-1 |
-| Prompt / rendered prompt size limits | 64 KiB / 256 KiB | FR-060, FR-067, Q-9 |
+| `T_edge` (flag change → ingress route for that side configured or removed; side DNS record published or removed) | `T_sync` + 120 s | FR-176 |
+| Name length limits Worker / Model / others (incl. Endpoint) | 40 / 22 / 63 (accepted, A-22) | FR-030, FR-171, Q-1 |
+| Prompt / rendered prompt size limits | 64 KiB (decided, `00` §18.8) / 256 KiB (accepted, A-26) | FR-060, FR-067 |
 | Endpoint base URLs (fixture) | internal `https://agents.int.adc.test`, external `https://agents.adc.test` | FR-141, FR-175 |
 | Endpoint URL | `<base-url>/<endpoint-name>/<worker-name>-<model-name>` (decided) | FR-175, inputs §15.1, §15.3 |
 | Endpoint ingress / DNS configuration (fixture) | internal side: ingress class `adc-internal`, DNS zone `int.adc.test`; external side: ingress class `adc-external`, DNS zone `adc.test`; DNS provider `stub-dns` (§3.3) | FR-141, FR-176 |
-| `DNS_RECORD` (records expected for an enabled side) | the record(s) the Helm DNS configuration prescribes for that side; default: an address/alias record for the side's base-URL host in that side's zone, plus Endpoint-specific records only if the design defines them | FR-176, Q-36 (i), §9 I-24 |
-| Endpoint create defaults | `internal` set, `external` unset; adminEdit set, adminConnect and adminRelate unset; admin-only creation | FR-011, FR-012, FR-174, Q-36 (a, b) |
-| Rejections at the Inbound Auth Proxy | unknown Endpoint, unknown Runtime Agent, non-subscribed Worker → `404` (decided); disabled Endpoint → `404` (proposed); failed authentication on a known Endpoint → `401` (decided); mode not served by the type → `400` reason `modeNotAllowedForEndpointType` (decided r5); payload over limit → `413` (proposed); Runtime Agent unavailable → `503`; rate-limited → `429` | FR-179, FR-186, Q-25, Q-36 (e), Q-41 |
-| `ORDER_404_401` (failed authentication on a known Endpoint that names a non-subscribed Runtime Agent) | `401` (proposed, by design: the proxy authenticates before the subscription check, so an unauthenticated caller learns nothing about subscriptions; `06` §6.4, `04` D-Q-29) | FR-179 ("ordering is a proxy design item"), §9 I-23 |
-| A2A request form → mode (A2A 1.0 method names as served by kagent, `06` §6.4/§7; `02` Q-41 uses the older names `message/send`, `message/stream`) | `SendMessage` → sync; `SendMessage` with `configuration.returnImmediately: true` → async with task ID, result via JSON-RPC `GetTask` on the same Endpoint URL (no appended task path, `06` GAP-34); `SendStreamingMessage` → sync-streaming; plain webhook `POST` → async | Q-41 (resolved r5; assumes the kagent controller honours the form, §9 I-26, `06` V-25) |
-| Webhook signature | `X-Hub-Signature-256: sha256=<hex HMAC-SHA256 of the raw body>` (GitHub-compatible) | FR-172, Q-12 (proposed) |
-| Webhook accepted response | `202` with the runtime task ID in the body (body format proposed) | FR-180, UC-10 step 4 |
-| Endpoint payload limit | 1 MiB | UC-10 3c, FR-179, Q-12 |
-| Authentication-failure rate limit (Inbound Auth Proxy) | 10 / min / source; `open` Endpoints: per-source limit of the fixture values (proposed) | NFR-005 |
+| `DNS_RECORD` (record expected for an enabled side) | one address/alias record for the side's base-URL host in that side's zone, published while at least one ingress route exists on that side and removed with the last one; no Endpoint-specific DNS records (the Endpoint name is a path segment) | FR-176 (accepted, A-12), §9 I-24 |
+| Shipped per-kind defaults (chart) | Model, Connection, GitRepository, Credential, Endpoint: adminEdit set, adminConnect and adminRelate unset (admin-only creation); Worker, Prompt: all unset; Endpoint flags on create: `internal` set, `external` unset | FR-011, FR-012, FR-145, FR-174 (`00` §18.6; accepted, A-11) |
+| Rejections at the Inbound Auth Proxy, in check order | (1) unknown or disabled Endpoint → `404`; (2) payload > 1 MiB → `413`; (3) failed authentication on a known Endpoint → `401`; (4) unknown Runtime Agent or Worker not subscribed → `404`, byte-identical to (1); (5) mode not served by the type, or a task operation on a `webhook` Endpoint → `400` reason `modeNotAllowedForEndpointType`; non-`POST` on a `webhook` Endpoint → `405`. Further: Runtime Agent unavailable, or an Endpoint whose Secret is still missing after reload → `503`; concurrency limit or rate limit → `429` | FR-179 (order accepted, A-10), FR-181, FR-186, FR-190 |
+| `ORDER_404_401` (failed authentication on a known Endpoint that names a non-subscribed Runtime Agent) | `401` (accepted, A-10: authentication precedes the subscription check, so an unauthenticated caller learns nothing about subscriptions) | FR-179, §9 I-23 |
+| A2A request form → mode (A2A 1.0 as served by kagent, header `A2A-Version: 1.0`) | `SendMessage` → sync; `SendMessage` with `configuration.returnImmediately: true` → async with an A2A Task (task ID); result via `GetTask` and cancellation via `CancelTask`, both JSON-RPC on the **bare** Endpoint URL (no task sub-path); `SendStreamingMessage` → sync-streaming; plain webhook `POST` → async | FR-186, FR-189, Q-41 (resolved r5; assumes the kagent controller honours the form, §9 I-26) |
+| Webhook signature | `X-Hub-Signature-256: sha256=<hex HMAC-SHA256 of the raw body>` (GitHub-compatible default; header and prefix configurable per Endpoint) | FR-172 (accepted, A-11, A-21) |
+| Webhook accepted response | `202` with the runtime task ID in the body, or a proxy-generated delivery ID if no task ID arrives within the accept timeout (default 5 s); duplicate delivery ID within the cache window → `202` with the original ID, no new run | FR-180 (accepted, A-02, A-21), UC-10 step 5, 3f |
+| Inbound payload limit (every Endpoint type) | 1 MiB (decided); 1 MiB + 1 byte → `413` | FR-190, `00` §18.8 |
+| Headers stripped by the Inbound Auth Proxy before forwarding | `Authorization`, `Proxy-Authorization`, the webhook signature header (`X-Hub-Signature-256` by default), `Cookie`, and client-supplied identity headers (tests send `X-User-Id` and `X-Forwarded-User` with forged values) | FR-191 (accepted, A-05) |
+| Overlap window for rotated Endpoint secrets/tokens (`previous` value) | fixture value 5 min | FR-044 (accepted, A-15) |
+| Authentication-failure rate limit (Inbound Auth Proxy) | 10 / min / source, failures only (proposed value; behaviour accepted, A-21); `open` Endpoints: optional per-source limit, off by default (accepted, A-11) | NFR-005 |
+| Available models and effort choices (fixture Helm values) | see §4.1 "Model list" | FR-056 |
 | Harness image (fixture) | `registry.adc.test/adc-harness@sha256:<digest>` — this project's image, layered on the kagent Go ADK image, adding at least `curl` and `jq` | FR-077, FR-103, inputs §15.5 |
-| Recording A2A backend (install variant R) | `registry.adc.test/adc-agent-recorder@sha256:<digest>` (§3.3 `agent-recorder`), addressed through Helm `runtime.kagent.a2aHost`/`a2aPort` | FR-187, §9 I-25, `07` §1.2 |
+| Recording A2A backend (install variant R) | `registry.adc.test/adc-agent-recorder@sha256:<digest>` (§3.3 `agent-recorder`), addressed through Helm `runtime.kagent.a2aHost`/`a2aPort`; records what agentgateway forwards to the kagent controller | FR-088, FR-187, §9 I-25, `07` §1.2 |
+| agentgateway inbound access log | the access log of the agentgateway instance behind the Inbound Auth Proxy, with the raw request target (path incl. percent-encoding and raw query) as received, queried in Loki | FR-187, A-5 |
 | ConfigMap envelope keys | annotation `console.adc.dev/kind`, labels `console.adc.dev/{managed,kind,name}`, name `<kind>.<name>`, data key `spec.yaml`, namespaces `adc-objects` / `adc-status` | FR-130, `05` §2.0, §2.4 |
-| Shared-secret / token entropy | ≥ 256 bits | FR-043 |
-| Delete-blocked status code | 409 | FR-031, FR-183 (proposed) |
-| Stale-version status code | 409 | FR-034, Q-16 |
-| GitOps sync timeout (`Committed`/`Syncing` → `Error/SyncTimeout`) | 10 min (Helm `gitops.syncTimeout`) | FR-134, 04 §6.1 (proposed) |
+| Console-generated Credential value entropy (`webhook-shared-secret`, `bearer-token`) | ≥ 256 bits (proposed) | FR-043 |
+| Delete-blocked status code | 409 | FR-031, FR-183 (accepted, A-24) |
+| Stale-version status code | 409 | FR-034 (accepted, A-28) |
+| GitOps sync timeout (`Committed`/`Syncing` → `Error/SyncTimeout`) | 10 min (Helm `gitops.syncTimeout`) | FR-134 (accepted, A-28) |
 
 ---
 
@@ -192,7 +239,7 @@ release (FR-185; Q-30 resolved), into a test cluster that already provides:
 |---|---|
 | Kubernetes cluster (kind for CI; EC2-hosted kind behind AWS API Gateway for the MVP-profile manual run) | Hosts everything below |
 | kagent (version recorded in the test report; research baselines `research/kagent.md` and `research/kagent-harness.md`, API `v1alpha3`) | Runtime for Runtime Agents |
-| agentgateway (research baseline v1.8.1) | Egress path, inbound routing from the Inbound Auth Proxy to Runtime Agents (per-Model LLM routes withdrawn 2026-12-10 r3: inference goes directly from kagent, `06` §3.2) |
+| agentgateway (research baseline v1.8.1) | Egress path; inbound hop between the Inbound Auth Proxy and the kagent controller (receives the full path and query string, rewrites each call into a kagent A2A `POST`, FR-088, FR-187). Not on the inference path: Models are called directly by the runtime (`00` §18.2, FR-053) |
 | Ingress implementations for the internal and external sides (ingress classes `adc-internal`, `adc-external`, §2.4) | Expose Endpoints on the side(s) enabled by their flags |
 | ArgoCD | Syncs the GitOps repo |
 | ESO + one secret/ESO store backed by a provider that supports ESO `PushSecret` (not the Kubernetes provider) | Holds all secret values; console writes go through `PushSecret`. **Store requirement** (`07` I-41): the store must support `PushSecret` with **per-property** writes to an entry (`remoteRef.property`) without deleting other properties, an update/deletion policy that never deletes pre-existing entries, and `ExternalSecret` reads of single properties; it must hold a pre-created entry (with an unrelated extra property) for the `existing`-entry criteria. Component tests stand this in with a second Kubernetes-backed store (`07` A7-2). |
@@ -230,15 +277,17 @@ configured to trust) answering on three hostnames: `echo-a.test`, `echo-b.test`,
 * Exposes recorded requests on a separate admin port reachable only by the test harness
   (`GET /_records?since=<ts>&host=<h>`) and `DELETE /_records`.
 
-**`stub-llm`** — a deterministic model endpoint compatible with the inference API used by Models
-(Anthropic Messages API, incl. streaming SSE). Runtime Agents reach it directly as the Model
-endpoint of their kagent ModelConfig (`anthropic.baseUrl`, `06` §3.2; the per-Model LLM route is
-withdrawn); the stub Models' endpoint is `stub-llm` (§4.3).
+**`stub-llm`** — a deterministic model endpoint with two modes on separate paths: **Anthropic
+mode** (Anthropic Messages API, incl. streaming SSE) and **OpenAI mode** (OpenAI Chat Completions
+API, incl. streaming). Runtime Agents reach it directly — not through agentgateway — as the Model
+endpoint of their runtime model configuration (`06` §3.2); the stub Models' endpoint is `stub-llm`
+(§4.3).
 
 * Rejects requests whose API key is not the canary of Credential `stub-inference` (401);
-  records every request: headers, the **raw JSON body**, and parsed system prompt, messages incl.
-  tool results, `tools` list, `max_tokens`, and the presence or absence of `thinking` and
-  `output_config` (incl. `effort`), `traceparent`.
+  records every request: source address, headers, the **raw JSON body**, and parsed system prompt,
+  messages incl. tool results, `tools` list, `max_tokens` (`max_tokens`/`max_completion_tokens` in
+  OpenAI mode), the presence or absence of `thinking` and `output_config` (incl. `effort`) in
+  Anthropic mode and of `reasoning_effort` / `reasoning.effort` in OpenAI mode, `traceparent`.
 * Behaviour is scripted by a directive in the last user message:
   `#script:answer <text>`, `#script:echo-system` (answer = effective system prompt),
   `#script:echo-input` (answer = the full last user message, e.g. a webhook payload),
@@ -252,11 +301,15 @@ withdrawn); the stub Models' endpoint is `stub-llm` (§4.3).
   `#script:delay <seconds>`, `#script:stream <n> <interval-ms>` (n answer tokens streamed by
   `stub-llm`, each timestamped), `#script:fail` (HTTP 500 to the Runtime Agent).
 * Thinking-block mode `#mode:thinking-strict` (`07` I-40) is kept for `07` only; no active AC uses
-  it since effort is `default` only (2026-12-10 r3).
+  it (Claude models offer only effort `default`, FR-054).
 * Exposes recorded requests to the harness (`GET /_records`).
 
-**`a2a-caller`** — the test harness's agent client (A2A 1.0 JSON-RPC: `SendMessage` with and
-without `configuration.returnImmediately`, `SendStreamingMessage`, `GetTask`, agent card). It runs (a) in a test pod inside the
+**`a2a-caller`** — the test harness's agent client (A2A 1.0 JSON-RPC with header
+`A2A-Version: 1.0`: `SendMessage` with and without `configuration.returnImmediately`,
+`SendStreamingMessage`, `GetTask`, `CancelTask`, push-notification configs pointing at its own
+callback receiver, agent card at `<Endpoint URL>/.well-known/agent-card.json`; all JSON-RPC methods
+are sent to the bare Endpoint URL). It can also send a pre-1.0 method name for AC-ENDPOINT-35 and
+arbitrary extra headers. It runs (a) in a test pod inside the
 platform network for the internal base URL and (b) outside the cluster for the external base URL;
 it sends a fresh W3C `traceparent` per call, authenticates per Endpoint type (no credential for
 `open`; `Authorization: Bearer <token>` for `bearer-token`), can append arbitrary path segments and
@@ -266,10 +319,12 @@ console API.
 
 **`hook-sender`** — a GitHub-like webhook sender: sends `POST` requests with
 `X-GitHub-Event`, `X-GitHub-Delivery: <uuid>` and the signature of §2.4 to an Endpoint URL; modes
-`valid`, `wrong-secret`, `tampered-body`, `missing-signature`, `oversize` (> payload limit),
-`burst` (N failures/min), and `a2a-sync` / `a2a-stream` (a validly signed body that is an A2A
-`SendMessage` request without `returnImmediately` / a `SendStreamingMessage` request); records response status, body and
-latency.
+`valid`, `duplicate` (repeats a delivery with the same `X-GitHub-Delivery`), `wrong-secret`,
+`tampered-body`, `missing-signature`, `oversize` (> payload limit), `burst` (N failures/min),
+`a2a-sync` / `a2a-stream` / `a2a-gettask` / `a2a-cancel` (a validly signed body that is an A2A 1.0
+`SendMessage` request without `configuration.returnImmediately` / a `SendStreamingMessage` / a
+`GetTask` / a `CancelTask` request), and `get` (a `GET` of the Endpoint URL or its agent-card path);
+records response status, body and latency.
 
 **`stub-mcp`** — a minimal remote MCP server (streamable HTTP) exposing one tool
 `adc_probe_tool` that records each call; registered by the platform in the default
@@ -281,16 +336,17 @@ configured in the fixture Helm values as the DNS provider for Endpoints (§2.4).
 list the zone records (`GET /_zones/<zone>/records`) and resolve names against it.
 
 **`agent-recorder`** (install variant R only) — the **recording A2A backend**: a stub that
-records the raw request target (method, raw path incl. percent-encoding, raw query string,
-selected headers) of every request it receives, answers like a minimal A2A server (agent card,
-`SendMessage`), and exposes the records to the harness (`GET /_records` on a side port). In
-variant R the Helm values `runtime.kagent.a2aHost`/`a2aPort` point agentgateway's A2A backend
-`adc-kagent-a2a` at it instead of the kagent A2A listener, so it sees each request exactly as
-agentgateway forwards it (`/agents/adc-runtime/<runtime-agent-id><rest>?<query>`, `06` §6.3). This
-is the last hop at which a remainder after `/<endpoint-name>/<runtime-agent-id>` is observable:
-kagent's A2A router answers `404` for any remainder before an agent sees it (`06` GAP-34;
-`07` §1.2 variant R, IT-PROXY-46/47; §9 I-25). *(Replaces the former variant P, a recording
-harness image, which could not observe remainders.)*
+records the raw request target (method, raw path incl. percent-encoding, raw query string),
+all headers and the body of every request it receives, answers like a minimal A2A 1.0 server
+(agent card, `SendMessage`), and exposes the records to the harness (`GET /_records` on a side
+port). In variant R the Helm values `runtime.kagent.a2aHost`/`a2aPort` point agentgateway's A2A
+backend `adc-kagent-a2a` at it instead of the kagent controller's A2A listener, so it sees each
+request exactly as agentgateway forwards it to kagent. *Revised 2026-12-10 r6* (`00` §18.3,
+FR-187): the expected form is the plain kagent A2A request `POST /agents/adc-runtime/<runtime-agent-id>`
+(agent card: `GET /agents/adc-runtime/<runtime-agent-id>/.well-known/agent-card.json`) **without**
+the Endpoint name, the path remainder or the query string; the remainder and query are observed
+one hop earlier, in agentgateway's inbound access log (§2.4). *(Replaces the former variant P, a
+recording harness image.)*
 
 **Real models**: Anthropic API reachable from the egress path; the Anthropic API key exists in
 secret/ESO before the run (never in fixtures in git).
@@ -329,12 +385,29 @@ id/client-secret reference, admin group `adc-admins`, OTLP endpoint, Grafana lin
 runtime adapter `kagent`, **the single harness** — the kagent harness with this project's harness
 image (§2.4, digest-pinned) —, **default AgentTemplate presets** (`stub-mcp` tool
 `adc_probe_tool`, Skill `adc-test-skill`), secret/ESO store reference, Inbound Auth Proxy settings
-(payload limit, rate limits). There is no Webhook default, no reasoning switch and no list of
-selectable harnesses (withdrawn 2026-12-10 r2/r3).
+(webhook accept timeout 5 s, overlap window 5 min, authentication-failure rate limit, `open`
+rate limit off), the **inbound proxy configuration** with an `internal` and an `external` proxy
+section of which the MVP deploys one proxy serving both sides (FR-188), the **per-kind defaults**
+exactly as shipped by the chart (§2.4; FR-145), and the **model list** below (FR-056). There is no
+Webhook default, no reasoning switch and no list of selectable harnesses (withdrawn 2026-12-10
+r2/r3), and no inference route through agentgateway (`00` §18.2).
+
+**Model list (fixture, FR-056).** Each entry: provider, model id, effort choices (none = only
+`default`).
+
+| Provider | Model id | Effort choices | Inference endpoint used by fixtures |
+|---|---|---|---|
+| `anthropic` | `stub-1` | none | `stub-llm` Anthropic mode |
+| `openai` | `stub-o1` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh` (the kagent ModelConfig OpenAI `reasoningEffort` values) | `stub-llm` OpenAI mode |
+| `openai` | `stub-o2` | none | `stub-llm` OpenAI mode |
+| `anthropic` | `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-fable-5-2` | none | Anthropic API |
 
 Install variants: **X** — no external base URL (AC-INVOKE-23); **R** — agentgateway's A2A backend
-pointed at the recording stub `agent-recorder` (AC-ENDPOINT-15; former variant P withdrawn); **A/B** — target-cluster credential as
-Secret / ExternalSecret (AC-INST-09).
+pointed at the recording stub `agent-recorder` (AC-ENDPOINT-15, AC-ENDPOINT-31; former variant P
+withdrawn); **A/B** — target-cluster credential as Secret / ExternalSecret (AC-INST-09); **K** —
+per-kind defaults changed by the installer: Endpoint and Credential default adminEdit unset,
+Endpoint flags on create `internal` and `external` (AC-PERM-32); **M** — the model list without
+`stub-o2` and without effort `high` for `stub-o1` (AC-MODEL-17).
 
 ### 4.2 Credentials
 
@@ -347,26 +420,31 @@ Secret / ExternalSecret (AC-INST-09).
 | `dev-managed` | generic | none (admin unticked E) | user-managed (UC-16) |
 | `restricted-token` | bearer-token | C | adminConnect test |
 | `pinned-token` | bearer-token | R | adminRelate on a contained object (no effect, AC-PERM-30) |
-| `ep-hook-secret` | webhook-shared-secret (generated by the console) | E | Endpoint `ep-hook` |
-| `ep-bearer-token`, `ep-bearer-2-token` | bearer-token (generated by the console) | E | Endpoints `ep-bearer`, `ep-bearer-2` |
+| `ep-hook-secret` | webhook-shared-secret (value generated by the console on the Credential form, FR-043; created before the Endpoint) | E | Endpoint `ep-hook` |
+| `ep-bearer-token`, `ep-bearer-2-token` | bearer-token (value generated on the Credential form, FR-043; created before the Endpoints) | E | Endpoints `ep-bearer`, `ep-bearer-2` |
 | `ep-dev-token`, `ep-dev-token-2` | bearer-token | none (admin unticked E) | Endpoints `ep-user`, `ep-user-rel` |
 
 ### 4.3 Models
 
-All Models have effort `default` (the only value, inputs §15.4). Names are free-form and chosen by
-the admin (inputs §16.1); none encodes provider or effort.
+Each Model selects a model from the fixture model list (§4.1) and an effort from that model's
+choices (`00` §18.1). Names are free-form and chosen by the admin (inputs §16.1); none encodes
+provider or effort. All Models select an existing inference Credential (no inline creation,
+FR-047).
 
-| Name | Endpoint / model id | Token limit | Flags |
-|---|---|---|---|
-| `stub-a` | `https://stub-llm.test` / `stub-1` | 1024 | E |
-| `stub-b` | same / `stub-1` | 2048 | E |
-| `alpha`, `beta` | same / `stub-1` | 1024 | E |
-| `stub-open` | same | 1024 | none (admin cleared E) |
-| `stub-locked` | same | 1024 | E, C |
-| `stub-pinned` | same | 1024 | E, R |
-| `haiku` | Anthropic / `claude-haiku-5-5` | 4096 | E |
-| `sonnet` | Anthropic / `claude-sonnet-5-5` | 8192 | E |
-| `fable` | Anthropic / `claude-fable-5-2` | 8192 | E, C |
+| Name | Endpoint / model (provider, id) | Effort | Token limit | Flags |
+|---|---|---|---|---|
+| `stub-a` | `https://stub-llm.test` / `anthropic` `stub-1` | `default` | 1024 | E |
+| `stub-b` | same / `anthropic` `stub-1` | `default` | 2048 | E |
+| `alpha`, `beta` | same / `anthropic` `stub-1` | `default` | 1024 | E |
+| `stub-open` | same / `anthropic` `stub-1` | `default` | 1024 | none (admin cleared E) |
+| `stub-locked` | same / `anthropic` `stub-1` | `default` | 1024 | E, C |
+| `stub-pinned` | same / `anthropic` `stub-1` | `default` | 1024 | E, R |
+| `oai-default` | `https://stub-llm.test/openai` / `openai` `stub-o1` | `default` | 1024 | E |
+| `oai-high` | same / `openai` `stub-o1` | `high` | 1024 | E |
+| `oai-plain` | same / `openai` `stub-o2` | `default` | 1024 | E |
+| `haiku` | Anthropic / `anthropic` `claude-haiku-5-5` | `default` | 4096 | E |
+| `sonnet` | Anthropic / `anthropic` `claude-sonnet-5-5` | `default` | 8192 | E |
+| `fable` | Anthropic / `anthropic` `claude-fable-5-2` | `default` | 8192 | E, C |
 
 ### 4.4 Prompts
 
@@ -408,9 +486,9 @@ on origin `https://github.com`; "git push rules" additionally allow the same for
 | Name | Type / Credential | `internal` / `external` | Flags |
 |---|---|---|---|
 | `ep-open` | `open` / — | internal | E |
-| `ep-hook` | `webhook` / `ep-hook-secret` (generated) | internal, external | E |
-| `ep-bearer` | `bearer-token` / `ep-bearer-token` (generated) | internal, external | E |
-| `ep-bearer-2` | `bearer-token` / `ep-bearer-2-token` (generated) | internal | E |
+| `ep-hook` | `webhook` / `ep-hook-secret` (selected; signature settings: GitHub-compatible defaults) | internal, external | E |
+| `ep-bearer` | `bearer-token` / `ep-bearer-token` (selected) | internal, external | E |
+| `ep-bearer-2` | `bearer-token` / `ep-bearer-2-token` (selected) | internal | E |
 | `ep-off` | `open` / — | neither (disabled) | E |
 | `ep-locked` | `open` / — | internal | E, C |
 | `ep-user` | `bearer-token` / `ep-dev-token` | internal | none (admin cleared E) |
@@ -431,6 +509,7 @@ No Worker has an invocation-mode setting (inputs §16.3). Workers created by ind
 | `at-rel-src` | `p-base`, inline `INLINE-R` | `stub-a` | `echo-a-items`, `gh-test-ro` | `ep-bearer` | R (by alice) |
 | `at-hook` | `p-base` | `stub-a`, `stub-b` | — | `ep-hook` | none |
 | `at-real` | `p-base` | `haiku`, `sonnet` | `gh-test-ro` | `ep-bearer` | none |
+| `at-oai` | `p-base` | `oai-default`, `oai-high`, `oai-plain` | — | `ep-bearer` | none |
 
 Flags of contained objects (e.g., R on `p-safety`, `stub-pinned`, `echo-relate`,
 `gh-test-pinned`, `ep-pinned`, `pinned-token`) do not govern the associations that contain them
@@ -506,14 +585,20 @@ marked "*Revised 2026-12-10[ rN]*" in their body.
   (5xx/503) and produces no commit.
 
 #### AC-INST-04 Invalid configuration is reported by key
-*Trace:* FR-144, FR-141, FR-103 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-10 r2/r3 (no Webhook default; Endpoint ingress/DNS and harness image added).*
+*Trace:* FR-144, FR-141, FR-103, FR-056, FR-145 · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-10 r2/r3 (no Webhook default; Endpoint ingress/DNS and harness image added); r6
+(model list, per-kind defaults, withdrawn keys, digest rule per profile, A-08).*
 - **Given** values with (a) a malformed internal or external base URL, (b) an external base URL
   without the external ingress/DNS configuration, (c) no GitOps repo URL, (d) no internal base URL
   (mandatory, FR-141; a missing *external* base URL is valid, AC-INVOKE-23), (e) a harness image
-  that is not pinned by digest
+  that is not pinned by digest, in the MVP profile and in the dev profile, (f) a withdrawn key
+  (the former reasoning switch, or a per-Model LLM route setting), (g) a model-list entry without
+  provider or model id, or with an effort choice listed twice, (h) a per-kind default for an
+  unknown kind or with a non-boolean flag value
 - **When** each variant is installed
-- **Then** startup validation fails and the error names the offending values key for each variant.
+- **Then** startup validation fails and the error names the offending values key for each
+  variant; for (f) the message also names the replacement key or states that the setting no longer
+  exists; exception: (e) in the dev profile starts with a warning naming the key.
 
 #### AC-INST-05 GitOps repo unreachable or not writable at startup
 *Trace:* UC-1 (3b), FR-144 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -571,6 +656,20 @@ marked "*Revised 2026-12-10[ rN]*" in their body.
   are reviewed (`kubectl auth can-i --list`, token scopes)
 - **Then** no permission exceeds what the documented functions need (e.g., no cluster-wide
   Secret read, no write outside the console/runtime namespaces, git write only to the GitOps repo).
+
+#### AC-INST-12 Inbound proxy configuration: internal and external proxy, one deployed in the MVP
+*Trace:* FR-188, FR-141, FR-185, FR-088, UC-1 · *Priority:* MVP-must · *Verify:* inspection + automated e2e
+*New 2026-12-10 r6 (`00` §18.3).*
+- **Given** the chart's values schema/documentation and the fixture install (one proxy configured
+  for both sides, §4.1)
+- **When** the schema is reviewed; the release's workloads are listed; and `a2a-caller` makes one
+  sync agent call to `at-beta-stub-a` on `ep-bearer` through the internal base URL (from inside the
+  platform network) and one through the external base URL (from outside the cluster)
+- **Then** the schema offers separate `internal` and `external` proxy sections (the internal one
+  for a different DNS zone), each usable on its own; the fixture release runs exactly **one**
+  Inbound Auth Proxy workload; both calls are answered and appear in that proxy's logs with their
+  side (`internal` / `external`) and in agentgateway's inbound access log before reaching the
+  Runtime Agent (AC-ENDPOINT-31).
 
 ### 5.2 Authentication and roles (AC-AUTH)
 
@@ -650,8 +749,9 @@ evaluated on the **containing** object only (inputs §13.5, FR-017): Worker (con
 chain, Model, Connection, GitRepository and Endpoint subscription lists), Model (contains its
 inference Credential), Connection and GitRepository (contain their Credential bindings), Endpoint
 (contains its Credential reference). Prompt and Credential contain nothing, so their adminRelate
-has no effect (FR-018, Q-28). The Endpoint row follows the proposed Connection-like kind defaults
-(FR-011, FR-012, Q-36 (a)); assertions that depend only on those defaults are MVP-should.
+has no effect (FR-018, Q-28). Unless stated otherwise the install uses the **shipped** per-kind
+defaults (§2.4; FR-011, FR-145), under which Endpoint behaves exactly like Model, Connection,
+GitRepository and Credential (`00` §18.6: no special cases); changed defaults are AC-PERM-32.
 
 | Kind | adminEdit set | adminEdit unset | adminConnect set | adminRelate set on the container (governs its lists) | adminRelate set, no effect (contained only) |
 |---|---|---|---|---|---|
@@ -666,15 +766,16 @@ has no effect (FR-018, Q-28). The Endpoint row follows the proposed Connection-l
 Every API assertion below is executed with direct API calls (bypassing the UI) to prove
 server-side enforcement (FR-005); every UI assertion uses the browser.
 
-#### AC-PERM-01 Kind defaults on create
-*Trace:* FR-011, UI-3, UC-2, UC-3, UC-6, UC-19 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-10 r2 (Endpoint added; its defaults are proposed, Q-36 (a): MVP-should clause).*
-- **Given** `alice` opens "New" for each kind
+#### AC-PERM-01 Shipped kind defaults on create
+*Trace:* FR-011, FR-145, UI-3, UC-2, UC-3, UC-6, UC-19 · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-10 r2 (Endpoint added); r6 (the defaults are the chart's shipped per-kind defaults
+from the Helm values, `00` §18.6; the Endpoint clause is MVP-must).*
+- **Given** the fixture install with the chart's shipped per-kind defaults (§2.4) and `alice`
+  opening "New" for each kind
 - **When** the form is shown and she saves without touching the checkboxes
 - **Then** the checkboxes next to Save are pre-set to: Model, Connection, GitRepository,
-  Credential → Admin edit ticked, Admin connect and Admin relate unticked; Worker, Prompt → all
-  unticked; the saved objects carry exactly these flags (API and manifest in git). MVP-should
-  clause (Q-36 (a)): Endpoint → Admin edit ticked, Admin connect and Admin relate unticked.
+  Credential, Endpoint → Admin edit ticked, Admin connect and Admin relate unticked; Worker,
+  Prompt → all unticked; the saved objects carry exactly these flags (API and manifest in git).
 
 #### AC-PERM-02 Admin may override defaults at creation
 *Trace:* FR-011, UC-3, UC-16 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -683,15 +784,16 @@ server-side enforcement (FR-005); every UI assertion uses the browser.
 - **When** she saves
 - **Then** each object carries exactly the chosen flags.
 
-#### AC-PERM-03 Kinds that default to adminEdit can only be created by admin
-*Trace:* FR-012, UC-12 (d), UI-2 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-10 r2 (no template gallery; Endpoint added as MVP-should clause, Q-36 (a)).*
-- **Given** `bob` is logged in
+#### AC-PERM-03 Kinds whose configured default is adminEdit can only be created by admin
+*Trace:* FR-012, FR-145, UC-12 (d), UI-2, §5 matrix (create rows) · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-10 r2 (no template gallery); r6 (follows the configured kind default; Endpoint
+part MVP-must, no special case, `00` §18.6).*
+- **Given** the shipped per-kind defaults and `bob` logged in
 - **When** he views the Models, Connections, GitRepositories, Credentials and Endpoints lists, and
   sends API create requests for each of these kinds — once with default flags and once with all
   flags explicitly unset
 - **Then** no "New" control is offered; every API create returns 403 `adminOnlyKind`; no commit
-  is made. (The Endpoint part is MVP-should until Q-36 (a) is confirmed.)
+  is made; the five kinds behave identically (the same reason, the same UI).
 
 #### AC-PERM-04 Users create Workers and Prompts with flags unset
 *Trace:* FR-011, FR-012, UC-6, UC-7 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -755,7 +857,8 @@ server-side enforcement (FR-005); every UI assertion uses the browser.
   the resource; the unset items attach successfully; `alice`'s adds succeed.
 
 #### AC-PERM-11 adminConnect governs binding a Credential
-*Trace:* FR-015, Q-3, §5 matrix (Credential connect) · *Priority:* MVP-should · *Verify:* automated e2e
+*Trace:* FR-015, Q-3, §5 matrix (Credential connect) · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-10 r6 (promoted: Q-3 accepted, A-25).*
 - **Given** user-editable Connection `echo-userconn` and Model `stub-open`
 - **When** `bob` binds `restricted-token` (adminConnect) to a rule of `echo-userconn` and as the
   inference Credential of `stub-open`; then binds `dev-managed` (unset)
@@ -845,7 +948,8 @@ is per containing object, FR-020, inputs §13.5.)
   `bob`'s deletion of `at-rel-tgt` succeeds (flags of contained objects do not block it).
 
 #### AC-PERM-21 adminConnect on a Worker has no effect
-*Trace:* FR-015, Q-3, §5 matrix (Worker connect) · *Priority:* MVP-should · *Verify:* automated e2e
+*Trace:* FR-015, Q-3, §5 matrix (Worker connect) · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-10 r6 (promoted: Q-3 accepted, A-25).*
 - **Given** `alice` sets adminConnect on `at-beta`
 - **When** `bob` edits `at-beta` and views its Endpoint URLs
 - **Then** both succeed; the checkbox shows the set state greyed out.
@@ -881,14 +985,15 @@ AC-ENDPOINT-11…13.)
   re-login.
 
 #### AC-PERM-26 Permission checkboxes next to Save
-*Trace:* UI-3, UI-21, FR-010, inputs §3 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-10 r2 (seven kinds).*
+*Trace:* UI-3, UI-21, FR-010, FR-145, inputs §3 · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-10 r2 (seven kinds); r6 (pre-set from the configured kind defaults).*
 - **Given** the create and edit forms of all seven kinds
 - **When** `bob` opens each (create where allowed; edit for fixtures with various flag states)
   and `alice` opens each
 - **Then** the checkboxes "Admin edit", "Admin connect", "Admin relate" are rendered in the same
   control group as the Save button; for `bob` they are always disabled (`disabled` and
-  `aria-disabled`) and their checked state equals the object's flags (or kind defaults on create);
+  `aria-disabled`) and their checked state equals the object's flags (or the configured kind
+  defaults on create);
   for `alice` they are enabled; on the Endpoint form the `Internal`/`External` checkboxes are
   visually separate from them (UI-21).
 
@@ -949,6 +1054,27 @@ no inbound mark on Connections).*
 - **Then** the removals succeed (flags of the contained object never block removing it); each
   re-add returns 403 `adminConnect` naming the contained object, with no commit.
 
+#### AC-PERM-32 Changing the per-kind defaults in the Helm values changes who may create a kind
+*Trace:* FR-011, FR-012, FR-145, FR-174, UI-3, UI-21, UC-12 (d), UC-19, §5 matrix (create rows, note 1) · *Priority:* MVP-must · *Verify:* automated e2e
+*New 2026-12-10 r6 (`00` §18.6: per-kind defaults are configurable, not hard-coded; Endpoint has no
+special case).*
+- **Given** install variant K (§4.1): the installer changed only the Endpoint and Credential
+  defaults to adminEdit unset and the Endpoint create flags to `internal` and `external`; all
+  other kinds keep the shipped defaults
+- **When** `bob` opens the Endpoints and Credentials lists and creates Endpoint `at-ep-userk`
+  (type `bearer-token`) selecting Credential `at-tok-userk` that he first creates as a Credential
+  with an entered value; `bob` sends API creates for a Model, a Connection and a GitRepository;
+  `alice` opens Endpoints → New; then the operator restores the shipped defaults by `helm upgrade`
+  and `bob` repeats the Endpoint create
+- **Then** under variant K "New" is offered to `bob` for Endpoints and Credentials, both creates
+  succeed with one commit each naming `sub-bob`, the objects carry adminEdit, adminConnect and
+  adminRelate unset, and `bob`'s permission checkboxes are greyed out showing these defaults; the
+  Endpoint form pre-ticks `Internal` and `External`; the Model, Connection and GitRepository
+  creates return 403 `adminOnlyKind`; `alice`'s form shows Admin edit unticked for Endpoint; the
+  Endpoint path is the same as for any other user-creatable kind (no Endpoint-specific rule or
+  message); after restoring the shipped defaults `bob`'s Endpoint create returns 403
+  `adminOnlyKind` while the objects created before keep their flags and stay editable by `bob`.
+
 ### 5.4 Credential lifecycle (AC-CRED)
 
 #### AC-CRED-01 Admin creates a Credential with a console-managed value
@@ -978,13 +1104,14 @@ no inbound mark on Connections).*
 - **Then** an inline validation error is shown; nothing is written to secret/ESO; no commit.
 
 #### AC-CRED-04 secret/ESO write failure leaves no partial state
-*Trace:* UC-2 (5a), UC-19 (4a) · *Priority:* MVP-must · *Verify:* automated e2e (fault injection)
-*Revised 2026-12-10 r2 (secrets are generated for Endpoints, not Connections).*
+*Trace:* UC-2 (5a), FR-043 · *Priority:* MVP-must · *Verify:* automated e2e (fault injection)
+*Revised 2026-12-10 r2; r6 (no secret generation in the Endpoint form, `00` §18.7: the generated
+case is a Credential of type `webhook-shared-secret`; UC-19 4a withdrawn).*
 - **Given** the console's write access to the secret/ESO store is revoked by the harness
-- **When** `alice` creates a Credential with a value, and separately creates a `webhook` Endpoint
-  with "Generate" (which generates a shared secret)
+- **When** `alice` creates a Credential with an entered value, and separately a Credential of type
+  `webhook-shared-secret` with a console-generated value
 - **Then** both saves fail with an error that names the store problem and contains no value; no
-  commit is made; no Credential or Endpoint appears in the console.
+  commit is made; no Credential appears in the console.
 
 #### AC-CRED-05 Unresolvable reference surfaces an error status
 *Trace:* UC-2 (5b), UC-14 (3a), FR-040 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -993,17 +1120,10 @@ no inbound mark on Connections).*
 - **Then** the Credential status becomes `Error` with ESO's message (no value), and Models,
   Connections and Endpoints that use it show a warning.
 
-#### AC-CRED-06 Shared-secret and token generation for Endpoints
-*Trace:* FR-043, FR-170, FR-173, UC-19 (steps 1, 4), UI-12, UI-21 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-10 r2 (generation belongs to `webhook` and `bearer-token` Endpoints).*
-- **Given** `alice` creates `webhook` Endpoints `at-ep-hook-1`, `at-ep-hook-2` and `bearer-token`
-  Endpoint `at-ep-tok-1`, each with "Generate"
-- **When** each is saved
-- **Then** for each a new Credential (type `webhook-shared-secret` for the webhook Endpoints;
-  `bearer-token` for the token Endpoint, proposed type name) with adminEdit set is created and
-  referenced by the Endpoint; the value is shown once after save (and later only via admin Reveal);
-  each value has ≥ 256 bits of entropy by encoding length; all values differ; no value appears in
-  git (canary scan after registering them).
+#### AC-CRED-06 (withdrawn)
+Withdrawn (2026-12-10 r6: no inline Credential creation — the Endpoint form no longer generates a
+shared secret or token, `00` §18.7, FR-047; generation on the Credential form is AC-CRED-21, the
+selection-only Endpoint form AC-CRED-22, AC-ENDPOINT-02/03.)
 
 #### AC-CRED-07 Rotate a Connection credential without editing dependants
 *Trace:* UC-14, FR-044 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -1023,24 +1143,29 @@ no inbound mark on Connections).*
   the new key (injected by the kagent runtime from the Model's ModelConfig, `06` §3.2).
 
 #### AC-CRED-09 Regenerate an Endpoint shared secret or token
-*Trace:* UC-14 (steps 1, 3, 4, 4a), FR-044, FR-181 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-10 r2 (Endpoint Credentials).*
+*Trace:* UC-14 (steps 1, 3, 4, 4a), FR-043, FR-044, FR-181, UI-12 · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-10 r2 (Endpoint Credentials); r6 (Regenerate is a Credential action, FR-043;
+external-system URL reminder accepted, A-11; overlap window standard, A-15).*
 - **Given** `hook-sender` succeeds against `at-hook-stub-a` on `ep-hook`, and `a2a-caller`
   succeeds against `at-beta-stub-a` on `ep-bearer`, each with the current value
-- **When** `alice` clicks Regenerate on `ep-hook-secret` and on `ep-bearer-token`
+- **When** `alice` opens the Credentials `ep-hook-secret` and `ep-bearer-token` and clicks
+  Regenerate on each
 - **Then** each new value is displayed once with a reminder to update the external system or
-  callers (for `ep-hook` linking its external-system configuration URL where set, proposed,
-  FR-170); within `T_rotate` the Inbound Auth Proxy accepts requests with the new values (202 /
-  200) and rejects requests with the old values with 401 (unless the overlap window of
-  AC-CRED-10 is configured).
+  callers (for `ep-hook` linking its external-system configuration URL); within `T_rotate` the
+  Inbound Auth Proxy accepts requests with the new values (202 / 200); requests with the old
+  values are accepted only during the overlap window (AC-CRED-10) and rejected with 401 after it.
 
-#### AC-CRED-10 Optional overlap window for Endpoint secrets and tokens
-*Trace:* UC-14 (4a), Q-13 · *Priority:* MVP-should · *Verify:* automated e2e
-*Revised 2026-12-10 r2 (applies to Endpoint Credentials; alternative per Q-13: a second Endpoint,
-AC-ENDPOINT-16).*
-- **Given** an overlap window of 5 minutes is configured
-- **When** `ep-hook-secret` and `ep-bearer-token` are regenerated
-- **Then** both old and new values are accepted during the window and only the new ones after it.
+#### AC-CRED-10 Overlap window for Endpoint secrets and tokens
+*Trace:* UC-14 (step 4, 4a), FR-044, Q-13 · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-10 r2 (applies to Endpoint Credentials; alternative: a second Endpoint,
+AC-ENDPOINT-16); r6 (promoted: overlap via the `previous` value accepted for webhook secrets and
+bearer tokens alike, A-15).*
+- **Given** the fixture overlap window of 5 minutes (§2.4)
+- **When** `ep-hook-secret` and `ep-bearer-token` are regenerated, and `ep-bearer-token` is rotated
+  a second time by entering a value
+- **Then** for each rotation both the previous and the new value are accepted during the window
+  and only the new one after it (401 for the old one); a value older than the previous one is
+  never accepted.
 
 #### AC-CRED-11 Externally managed values
 Withdrawn (2026-12-10: the console now also reads and writes values of pre-existing provider
@@ -1130,6 +1255,33 @@ AC-CRED-16…AC-CRED-19.)
   with `409 existingEntryOverwriteRequired` and the provider entry is unchanged; with the checkbox
   a warning that other consumers of the entry are affected is shown and the value is written
   through ESO `PushSecret`; a Credential pinned to a version shows its value field read-only.
+
+#### AC-CRED-21 Console-generated values for webhook secrets and bearer tokens on the Credential form
+*Trace:* FR-043, FR-040, UC-2 (steps 2, 4), UI-12 · *Priority:* MVP-should · *Verify:* automated e2e
+*New 2026-12-10 r6 (replaces the generation part of AC-CRED-06; generation moved to the Credential
+form, `00` §18.7; FR-043 "MAY", entropy proposed).*
+- **Given** `alice` opens Credentials → New
+- **When** she creates `at-gen-hook` (type `webhook-shared-secret`) and `at-gen-tok` (type
+  `bearer-token`) choosing "Generate", and opens the form for type `api-key`
+- **Then** "Generate" is offered only for `webhook-shared-secret` and `bearer-token`; each save
+  makes one commit with the reference only; each generated value is shown once after save (later
+  only via Reveal, FR-016) and has ≥ 256 bits of entropy by encoding length; the two values
+  differ; no value appears in git (canary scan after registering them).
+
+#### AC-CRED-22 Other forms only select existing Credentials (no inline creation)
+*Trace:* FR-047, FR-043, FR-173, UC-3, UC-4, UC-5, UC-19, UI-12, UI-19, UI-21 · *Priority:* MVP-must · *Verify:* automated e2e + inspection
+*New 2026-12-10 r6 (`00` §18.7).*
+- **Given** `alice` opens the create and edit forms of Model, Connection (rule Credential
+  binding), GitRepository and Endpoint (types `webhook`, `bearer-token`), and the console's OpenAPI
+  document
+- **When** she inspects each Credential field and sends API creates of an Endpoint and of a Model
+  carrying an inline Credential (a nested Credential object, a `value` member or a `generate: true`
+  member instead of a Credential name)
+- **Then** each Credential field is a picker of existing Credentials only (for `webhook` /
+  `bearer-token` Endpoints: of type `webhook-shared-secret` / `bearer-token`), with no "Create",
+  "New" or "Generate" control; the schemas accept only a Credential reference by name; each inline
+  request is rejected with 400 and no commit, and no Credential and no secret/ESO entry is
+  created; the number of Credentials is unchanged.
 
 ### 5.5 Model CRUD (AC-MODEL)
 
