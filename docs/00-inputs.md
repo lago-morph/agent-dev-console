@@ -30,15 +30,15 @@ Assume kagent, agentgateway and the Kubernetes cluster are provided (not built b
 
 ## 2. Terminology (console terms are canonical)
 
-| Console term | Meaning | Older note term / runtime counterpart |
+| Console term | Meaning | Runtime counterpart |
 |---|---|---|
-| **Worker** | A configured agent definition. Encapsulates the kagent `Agent` object and defaults for kagent AgentTemplates and Harnesses. | "Agent", "AgentGroup" (notes). kagent `Agent` |
-| **Model** | An inference endpoint + model + settings (reasoning level, token limit) + inference credential. Created by admins in the console (not fixed). | "ModelConfig", "Models (4 choices)". kagent `ModelConfig` |
-| **Connection** | A named external system the Worker may reach and/or be triggered by. Holds egress definition (origin, allowed outbound paths/methods, credential bindings) **plus inbound webhook config**. | "Destination", "EgressPolicy", "Webhook", "Int/ext". kagent `EgressPolicy` + agentgateway routes/policies |
-| **GitRepository** | First-class object *derived from* Connection (a Connection specialization) with additional actions, e.g. system-prompt instructions to obtain an up-to-date clone of the remote. | Bitbucket r/o git, r/w git on branch |
-| **Prompt** | First-class reusable prompt text. Worker system prompts are built by chaining Prompts. | "Shared Prompts", "System Prompt (can chain existing)". kagent: ConfigMap with a specific annotation + key name in the ConfigMap |
-| **Credential** | A reference to a secret value held in a secret provider (via "secret/ESO"). Includes inference API keys, connection credentials, **webhook shared secrets**. | "Credentials (vault, ASM, SSM)", "Shared secret" |
-| **admin** / **user** | The two security roles. admin has all rights of user plus more. | "admin", "logged in", "priv", "unpriv" |
+| **Worker** | A configured agent definition. Encapsulates the kagent `Agent` object and defaults for kagent AgentTemplates and Harnesses. | kagent `Agent` |
+| **Model** | An inference endpoint + model + settings (reasoning level, token limit) + inference credential. Created by admins in the console (not fixed). | kagent `ModelConfig` |
+| **Connection** | A named external system the Worker may reach and/or be triggered by. Holds egress definition (origin, allowed outbound paths/methods, credential bindings) **plus inbound webhook config**. | kagent `EgressPolicy` + agentgateway routes/policies |
+| **GitRepository** | First-class object *derived from* Connection (a Connection specialization) with additional actions, e.g. system-prompt instructions to obtain an up-to-date clone of the remote. | — |
+| **Prompt** | First-class reusable prompt text. Worker system prompts are built by chaining Prompts. | kagent: ConfigMap with a specific annotation + key name in the ConfigMap |
+| **Credential** | A reference to a secret value held in a secret provider (via "secret/ESO"). Includes inference API keys, connection credentials, **webhook shared secrets**. | Kubernetes Secret / ExternalSecret (secret/ESO) |
+| **admin** / **user** | The two security roles. admin has all rights of user plus more. | — |
 
 Webhook is **not** a separate object; it is part of Connection.
 
@@ -48,7 +48,7 @@ Webhook is **not** a separate object; it is part of Connection.
   User identity is recorded (e.g., audit, git commit messages) but not otherwise used
   for authorization beyond role.
 * Three per-resource permission flags (only **admin** can change them):
-  1. **adminEdit** (formerly "read only") — if set, only admin can edit/delete the
+  1. **adminEdit** — if set, only admin can edit/delete the
      resource; users can see it.
   2. **adminConnect** — if set, users can see the resource but only admin can attach
      (connect) it to a Worker. Example: users may use `haiku-low`/`haiku-high` Models,
@@ -127,17 +127,18 @@ Logs → Loki, metrics → Thanos (Prometheus-compatible remote write), traces �
 Use the simplest collectors for dev (e.g., a single OpenTelemetry Collector).
 Console, runtime agents and agentgateway must all emit correlated telemetry.
 
-## 9. Connector catalog — first set of connectors to build (MVP targets)
+## 9. Initial Connections to create (to-do list, not a product feature — see §14.2)
 
-Each is a pre-made Connection template; credential refs point to secret/ESO.
+Connections an admin will create early on using the console; credential refs point to
+secret/ESO.
 
-| Connector | Variants | MVP target |
+| Connection | Ideas / variants | First target |
 |---|---|---|
-| Git provider | r/o API; r/o git; r/w git on own branch `kagent/<agent-name>/...` with branch-create | GitHub |
+| Git provider | r/o API; r/o git; r/w git (idea: agent works on its own branch, with branch-create) | GitHub |
 | CI/CD | read-only; read-only + submit/trigger pipeline (distinction **not enforced** for now) | GitHub Actions |
 | Kubernetes cluster | read-only, no secrets | EKS |
 | Issues | read-only | GitHub Issues |
-| Observability | Loki + Tempo + Thanos together (one connector), plus Alertmanager | — |
+| Observability | Loki + Tempo + Thanos together (one Connection), plus Alertmanager | — |
 | Elasticsearch | API key; read-only keys pre-made, more on request; each key a separate Connection; esp. repo memory in an ES index (r/w per index) | — |
 | SonarQube | — | — |
 | Nexus | — | — |
@@ -146,10 +147,9 @@ Each is a pre-made Connection template; credential refs point to secret/ESO.
 
 ## 10. Models (examples, created by admin, not fixed)
 
-Note examples mapped to Claude equivalents: `luna-low`/`luna-high` → `haiku-low`/
-`haiku-high` (Claude Haiku), `astra` → `fable` (Claude Fable). `terra-medium` and
-`sol-medium` mapping to Claude Sonnet / Claude Opus is an **assumption** to confirm.
-Current model ids: `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`,
+Example Models: `haiku-low` / `haiku-high` (Claude Haiku), `fable` (Claude Fable),
+`sonnet-medium` (Claude Sonnet) and `opus-medium` (Claude Opus) — the last two decided in
+§14.6. Current model ids: `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`,
 `claude-fable-5-2`.
 
 ## 11. Git repositories / workspaces
@@ -229,9 +229,9 @@ Current model ids: `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`,
    * A Worker that must accept several bearer tokens or several webhook shared secrets
      needs one Endpoint per token/secret.
    * This replaces §5 (webhook on Connection) and §13.7's URL form.
-2. **No Connector catalog.** There is only the Connection object. The §9 table is a
+2. **No catalog of Connection templates.** There is only the Connection object. The §9 table is a
    **to-do list of Connections to create early on** using the console, not a product
-   feature. The branch idea in its git r/w row (`kagent/<agent-name>/...`) is a note for
+   feature. The branch idea in its git r/w row is a note for
    that future Connection, **not a system requirement**; Workers do not get their own
    branches. (Supersedes the branch convention in §13.9; the §13.9 admin reminder about
    repository branch rules / token scope remains.)
@@ -246,7 +246,7 @@ Current model ids: `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`,
    * Deleting a containing object that has adminRelate set is admin-only (Q-28).
    * adminRelate field kept on kinds that contain nothing; it has no effect there and its
      checkbox is disabled (DM-Q-12).
-   * Model naming examples: terra → Sonnet, sol → Opus (Q-19).
+   * Model naming examples use Claude names, e.g. `sonnet-medium`, `opus-medium` (Q-19).
    * Reasoning effort values: `low`, `medium`, `high`; absent = reasoning off.
    * Reasoning is behind a Helm flag, off by default until the thinking-block spike passes.
    * ESO mechanics for reading/writing existing secret entries: as proposed (Q-29),
