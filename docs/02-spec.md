@@ -215,13 +215,13 @@ and the form pre-sets the configured defaults.
   1. Admin opens Credentials → New.
   2. Enters name, description, type (`api-key`, `bearer-token`, `basic-auth`,
      `webhook-shared-secret`, `generic`; accepted 2026-12-10 r6, A-31), and the value source:
-     enter a new value (console writes it to secret/ESO), let the console generate a random value
-     (types `webhook-shared-secret` and `bearer-token`, FR-043), or reference an existing secret/ESO
+     enter a new value (console writes it to secret/ESO), where offered, let the console generate a random
+     value (types `webhook-shared-secret` and `bearer-token`; MAY, FR-043), or reference an existing secret/ESO
      entry, whose value the console can then read (and, if permitted, overwrite) (decided, inputs
      §13.8; Q-6 resolved). This is the only place where Credentials are created (FR-047).
   3. Permission checkboxes are pre-set to the configured Credential kind defaults (shipped:
      adminEdit set, adminConnect and adminRelate unset; FR-011, FR-145); admin may change them.
-  4. Admin saves; a console-generated value is shown once (later reveals per FR-016).
+  4. Admin saves; a console-generated value (if generated) is shown once (later reveals per FR-016).
   5. The console stores the value in secret/ESO (via ESO: PushSecret for writes, ExternalSecret for
      reads; detailed mechanics open, Q-29) and commits only the reference (the Credential
      object, which names the secret/ESO store and key; ADR-005) to the GitOps repo.
@@ -402,15 +402,17 @@ Inbound Auth Proxy, agentgateway and the runtime.
      in the path exists and that its Worker subscribes to the Endpoint (check order: FR-179;
      FR-178), and forwards the call to agentgateway, passing any remainder of the path after the
      Runtime Agent id and the query string verbatim (FR-187).
-  4. The call reaches that one Runtime Agent as a kagent A2A 1.0 `SendMessage` with
-     `configuration.returnImmediately: true` (an **async** call, FR-180, FR-186) whose input
-     message carries the payload; agentgateway rewrites it into the kagent A2A `POST` and the
-     Endpoint is not part of the rewritten request (inputs §18.3; FR-088; where the payload is
-     wrapped into the A2A message: Q-43).
-  5. The proxy responds `202 Accepted` with the runtime task ID; if no task ID is available
-     within the accept timeout (5 s), with a proxy-generated delivery ID while the call
-     completes (accepted 2026-12-10 r6, A-02; FR-180). The sender cannot retrieve the result
-     through the Endpoint (inputs §18.4).
+  4. **agentgateway** enforces the Endpoint type's mode (step 3e) and converts the payload into
+     a kagent A2A 1.0 `SendMessage` with `configuration.returnImmediately: true` (an **async**
+     call, FR-180, FR-186) whose input message carries the payload; it rewrites the request into
+     the kagent A2A `POST` for that one Runtime Agent, and the Endpoint is not part of the
+     rewritten request (inputs §18.3; FR-088; Q-43 resolved r6). The Inbound Auth Proxy does not
+     parse or convert the body.
+  5. agentgateway responds `202 Accepted` with the runtime task ID (FR-180). *Conditional on the
+     proxy fallback (`04` D-Q-39; Q-45):* if no task ID is available within the accept timeout
+     (5 s), `202` with a proxy-generated delivery ID while the call completes (accepted
+     2026-12-10 r6, A-02). The sender cannot retrieve the result through the Endpoint (inputs
+     §18.4).
 * **Alternate / error flows:**
   * 3a. Unknown or disabled Endpoint → `404`.
   * 3b. Payload exceeds the inbound payload limit of 1 MiB (decided, inputs §18.8; FR-190) →
@@ -420,11 +422,14 @@ Inbound Auth Proxy, agentgateway and the runtime.
     → `404`, identical to 3a, so subscriptions are not disclosed (inputs §15.1); checked only
     after successful authentication (FR-179). That 404 vs 401 reveals which Endpoints exist is
     accepted (inputs §13.10, applied to Endpoints; Q-25 resolved).
-  * 3e. The request is an A2A sync or sync-streaming request, or a task operation (e.g.
-    `GetTask`) → `400` with reason `modeNotAllowedForEndpointType` (decided, inputs §17; FR-186);
-    a non-`POST` request (incl. the agent card) → `405` (accepted 2026-12-10 r6, A-03).
-  * 3f. Duplicate delivery (same delivery-ID header within the proxy's cache window) → `202` with
-    the original task ID, no new call (accepted 2026-12-10 r6, A-21).
+  * 3e. (agentgateway, after the proxy's checks 3a–3d) The request is an A2A sync or
+    sync-streaming request, or a task operation (e.g. `GetTask`) → `400` with reason
+    `modeNotAllowedForEndpointType` (decided, inputs §17; FR-186); a non-`POST` request (incl. an
+    agent-card request) → `405` (accepted 2026-12-10 r6, A-03; FR-179).
+  * 3f. *Conditional on the proxy fallback (`04` D-Q-39; Q-45):* duplicate delivery (same
+    delivery-ID header within the proxy's cache window) → `202` with the original task ID, no
+    new call (accepted 2026-12-10 r6, A-21). Without the fallback a redelivery creates a new
+    task.
   * 4a. The addressed Runtime Agent is not available → `503`; external system may retry.
 * **Postconditions:** the call is traced and logged by the Inbound Auth Proxy, agentgateway and
   the Runtime Agent with identity "endpoint:<endpoint-name>" (FR-192); nothing is recorded by the
@@ -492,7 +497,7 @@ Inbound Auth Proxy, agentgateway and the runtime.
 * **Actor:** admin (or user for a user-managed Credential, UC-16).
 * **Main flow:**
   1. Actor opens the Credential → Rotate. For a console-managed value, enters a new value or (for
-     Credentials of type `webhook-shared-secret` or `bearer-token`) clicks Regenerate (FR-043).
+     Credentials of type `webhook-shared-secret` or `bearer-token`) clicks Regenerate where offered (MAY, FR-043).
   2. The console writes the new value to secret/ESO (ESO PushSecret; mechanics Q-29). Git changes
      only if the reference changes (e.g., version annotation to trigger refresh, proposed).
   3. ESO refreshes the Kubernetes Secret; consumers (gateway credential injection, Model inference
@@ -573,9 +578,10 @@ remainder and query reach agentgateway, not the runtime (inputs §18.3).
      `https://api.example.com`, Endpoint `github`, Worker `review`, Model `alpha` →
      `https://api.example.com/github/review-alpha`, with a copy button, and the help text that
      the MVP runtime serves only the bare Endpoint URL (A2A 1.0 JSON-RPC: `SendMessage`,
-     `SendStreamingMessage`, and `GetTask` for async results) and its agent card; any further
-     path segments and query string are passed to agentgateway, not to the runtime, and have no
-     MVP use (accepted 2026-12-10 r6, A-01; FR-187).
+     `SendStreamingMessage`, and `GetTask` for async results); the agent card is not exposed
+     through Endpoints in the MVP (proposed, FR-189, Q-44); any further path segments and query
+     string are passed to agentgateway, not to the runtime, and have no MVP use (accepted
+     2026-12-10 r6, A-01; FR-187).
   2. The console also shows, per Endpoint, the invocation modes its type allows (`open`,
      `bearer-token`: async, sync, sync-streaming; `webhook`: async only; FR-186), so callers know
      which modes they may request.
@@ -1050,10 +1056,10 @@ invocation history. FR-080 to FR-086 are withdrawn accordingly.
   the runtime through the Inbound Auth Proxy with A2A `GetTask`, not on `webhook` Endpoints,
   FR-180). Q-17 resolved.
 * **FR-084** Withdrawn (2026-12-10: there is no console invocation UI; invocation modes are served
-  by the runtime / proxy per Endpoint type, FR-186).
+  by the runtime and enforced by agentgateway per Endpoint type, FR-186).
 * **FR-085** Withdrawn (2026-12-10: trace context originates at the Inbound Auth Proxy, FR-151).
-* **FR-086** Withdrawn (2026-12-10: concurrency limits are enforced by the runtime / inbound auth
-  proxy, not the console; Q-10).
+* **FR-086** Withdrawn (2026-12-10: concurrency limits are enforced by the runtime / agentgateway,
+  not the console; Q-10; r6: not by the Inbound Auth Proxy, which does authentication only).
 * **FR-087** Withdrawn (2026-12-10 r2: the URL form `<base-url>/<worker-name>-<model-name>` of
   inputs §13.7 is replaced by the Endpoint URL `<base-url>/<endpoint-name>/<runtime-agent-id>`,
   inputs §14.1, §15.1, with the Runtime Agent id `<worker-name>-<model-name>`; see FR-175).
@@ -1061,13 +1067,17 @@ invocation history. FR-080 to FR-086 are withdrawn accordingly.
   §18.3).** Callers reach Runtime Agents only through an **Endpoint**, and every call — internal
   and external alike — takes the same path:
   1. **Inbound Auth Proxy** (built by this project for the MVP, FR-185; later replaced by an API
-     gateway): authentication only — it authenticates the call according to the Endpoint's type
-     (FR-172), checks that the addressed Runtime Agent's Worker subscribes to the Endpoint
-     (FR-178) and that the Endpoint type serves the requested mode (FR-186), and forwards the
-     call, including the path remainder and query string (FR-187), to agentgateway;
-  2. **agentgateway**: processes the full URL path and query string, performs any further
-     actions, and rewrites the request into a correct kagent A2A `POST` for the one addressed
-     Runtime Agent; the Endpoint is not a runtime concept and is removed in the rewrite;
+     gateway): authentication only — it resolves the Endpoint and side, enforces the 1 MiB
+     payload limit (FR-190), authenticates the call according to the Endpoint's type (FR-172),
+     checks that the addressed Runtime Agent's Worker subscribes to the Endpoint (FR-178),
+     strips credential and identity headers (FR-191), and forwards the call, including the path
+     remainder and query string (FR-187), unchanged to agentgateway; it does not parse the body;
+  2. **agentgateway**: processes the full URL path and query string and performs any further
+     actions — it enforces the modes and methods the Endpoint type serves (FR-186, FR-179),
+     converts `webhook` payloads into an async A2A 1.0 `SendMessage` and answers `202` (FR-180),
+     and rewrites the request into a correct kagent A2A `POST` for the one addressed Runtime
+     Agent; the Endpoint is not a runtime concept and is removed in the rewrite (Q-43 resolved
+     r6);
   3. **kagent controller**, which serves the Runtime Agent (no fan-out, inputs §15.1).
   Caller authentication is defined by the Endpoint types (Q-31 superseded).
 * **FR-089** Withdrawn (2026-12-10 r4: mode chosen per request, constrained by Endpoint type).
@@ -1260,8 +1270,8 @@ restrict pushes to a dedicated branch prefix, with branch-create allowed.
   admin group name; secret/ESO store reference for console-managed Credentials; OTLP endpoint and
   resource attributes; telemetry UI link templates; runtime adapter selection (`kagent`) and
   target namespace; default AgentTemplate presets (MCP tools,
-  Skills; FR-079); Inbound Auth Proxy settings (FR-185, e.g. the webhook accept timeout,
-  FR-180); limits (timeouts; the Prompt and inbound payload limits are fixed by FR-060 and
+  Skills; FR-079); Inbound Auth Proxy settings (FR-185, FR-188; the webhook accept timeout and
+  dedupe window only with the proxy fallback, `04` D-Q-39, Q-45); limits (timeouts; the Prompt and inbound payload limits are fixed by FR-060 and
   FR-190).
 * **FR-143 Ingress profiles.** Dev: Cloudflare tunnel → kind cluster on a home machine. MVP: cloud
   API gateway (AWS API Gateway) → agentgateway on an EC2 instance running kind.
@@ -1290,7 +1300,8 @@ restrict pushes to a dedicated branch prefix, with branch-create allowed.
 * **FR-153 Metrics** (proposed minimum): agent calls by Endpoint/Worker/Runtime Agent/mode/outcome
   and latency histograms (emitted by the Inbound Auth Proxy / runtime); tokens in/out per Model;
   egress requests by Connection/outcome (allowed/denied); Endpoint requests by Endpoint/type/outcome
-  (incl. authentication failures and `404`s) and requested mode (Inbound Auth Proxy); console
+  (incl. authentication failures and `404`s; Inbound Auth Proxy) and requested mode / mode
+  rejections (agentgateway); console
   API denials by reason; GitOps commit-to-sync latency.
 * **FR-154** The UI links each Worker and Runtime Agent to the telemetry backends (traces, logs,
   metrics) filtered by Worker / Runtime Agent (UC-15). The console does not list individual
@@ -1402,11 +1413,14 @@ path selects exactly one Endpoint and one Runtime Agent; there is no fan-out (Q-
   (FR-190); a requested mode that the Endpoint type does not serve (e.g., sync on a `webhook`
   Endpoint) → `400` with reason `modeNotAllowedForEndpointType` (decided, inputs §17; FR-186); a
   non-`POST` request on a `webhook` Endpoint → `405` (accepted 2026-12-10 r6, A-03). The checks
-  run in this order (accepted 2026-12-10 r6, A-10; `06` §6.4): (1) unknown or disabled Endpoint →
-  `404`; (2) payload size → `413`; (3) authentication → `401`; (4) unknown Runtime Agent or Worker
-  not subscribed → `404`; (5) mode / method → `400` / `405`. So the subscription `404` is
-  returned only after successful authentication, and unauthenticated callers cannot probe
-  subscriptions. Failures are logged and counted.
+  run in this order (accepted 2026-12-10 r6, A-10; `06` §6.4; `04` §4.3.4 proxy error model):
+  **Inbound Auth Proxy** (authentication only, inputs §18.3) — (1) unknown or disabled Endpoint,
+  or Endpoint not enabled on the side → `404`; (2) payload size → `413`; (3) authentication →
+  `401`; (4) unknown Runtime Agent or Worker not subscribed → `404`; then **agentgateway** —
+  (5) mode / method on the Endpoint type → `400` / `405` (Q-43 resolved r6). So the subscription
+  `404` is returned only after successful authentication, and unauthenticated callers cannot
+  probe subscriptions. Proxy failures are logged and counted by the proxy; mode / method
+  rejections by agentgateway (FR-153).
 * **FR-180 Response semantics (revised 2026-12-10 r3, inputs §15.2; r6, inputs §18.4).** The
   caller receives the response of the one addressed Runtime Agent: **async** → the A2A Task with
   its task ID immediately; **sync** → the complete answer in one response; **sync-streaming** →
@@ -1415,10 +1429,12 @@ path selects exactly one Endpoint and one Runtime Agent; there is no fan-out (Q-
   * On `open` and `bearer-token` Endpoints, async results are retrieved with A2A `GetTask` on the
     same bare Endpoint URL with the same credentials (FR-189); the runtime's `returnImmediately`
     behaviour is passed through (accepted 2026-12-10 r6, A-02).
-  * **`webhook` Endpoints are input-only** (decided, inputs §18.4): the proxy answers `202
-    Accepted` with the runtime task ID, or — if none arrives within the accept timeout (5 s,
-    configurable) — with a proxy-generated delivery ID while the call completes (accepted 2026-12-10 r6,
-    A-02). No result retrieval and no task operations are offered through a `webhook` Endpoint
+  * **`webhook` Endpoints are input-only** (decided, inputs §18.4): agentgateway answers `202
+    Accepted` with the runtime task ID. *Conditional on the proxy fallback (`04` D-Q-39; Q-45):*
+    if none arrives within the accept timeout (5 s, configurable), `202` with a proxy-generated
+    delivery ID while the call completes (accepted 2026-12-10 r6, A-02), and duplicate
+    deliveries are answered with the original task ID (A-21, UC-10 3f); with the conversion in
+    agentgateway (design intent) neither is available in the MVP (`06` GAP-38). No result retrieval and no task operations are offered through a `webhook` Endpoint
     (FR-179); results are visible in the runtime and in telemetry. A caller that needs results or
     sync/streaming communication uses an `open` or `bearer-token` Endpoint. Responses a Worker
     sends by its own logic are Worker-specific and out of scope.
@@ -1450,7 +1466,8 @@ path selects exactly one Endpoint and one Runtime Agent; there is no fan-out (Q-
   Endpoint type allows, through the A2A 1.0 request form (decided, inputs §17; Q-41 resolved r5):
   `SendMessage` with `configuration.returnImmediately: true` → async; `SendMessage` → sync;
   `SendStreamingMessage` → sync-streaming; a plain webhook `POST` on a `webhook` Endpoint → async.
-  A mode the type does not serve → `400` `modeNotAllowedForEndpointType` (FR-179). The Worker has
+  A mode the type does not serve → `400` `modeNotAllowedForEndpointType`, enforced by
+  agentgateway, not by the Inbound Auth Proxy (FR-088, FR-179; Q-43 resolved r6). The Worker has
   no invocation-mode setting (inputs §16.3; FR-089 withdrawn r4). The console shows the modes each Endpoint serves on the Endpoint form and detail page and
   next to each Endpoint URL (UI-17, UI-21, UI-22).
 * **FR-187 Path remainder and query string (new 2026-12-10 r3, inputs §15.3; revised 2026-12-10
@@ -1474,8 +1491,11 @@ path selects exactly one Endpoint and one Runtime Agent; there is no fan-out (Q-
   `A2A-Version: 1.0`; methods `SendMessage`, `SendStreamingMessage`, `GetTask`, `CancelTask`
   (and the other A2A 1.0 task methods the runtime serves); `configuration.returnImmediately` for
   async; push-notification configs for callbacks, delivered by the runtime directly to the
-  caller. The agent card is served at the Endpoint URL + `/.well-known/agent-card.json` (not on
-  `webhook` Endpoints, FR-179). Documents and UI text use only A2A 1.0 names.
+  caller. The agent card is **not exposed through Endpoints in the MVP** (proposed r6, pending
+  product-owner confirmation, Q-44): agentgateway passes no path remainder to kagent (FR-187), so
+  `<Endpoint URL>/.well-known/agent-card.json` is answered `404` on `open` / `bearer-token`
+  Endpoints and `405` on `webhook` Endpoints (FR-179); callers configure the Endpoint URL
+  directly as the A2A interface URL. Documents and UI text use only A2A 1.0 names.
 * **FR-190 Inbound payload limit (new 2026-12-10 r6, inputs §18.8).** The maximum inbound request
   payload on every Endpoint type is **1 MiB**; larger payloads → `413` (FR-179). A `webhook`
   Endpoint MAY set a lower per-Endpoint limit (proposed).
@@ -1649,7 +1669,7 @@ Notes:
   for each side (`internal` / `external`) enabled on the Endpoint (FR-175), with copy buttons,
   Endpoint type, readiness and the invocation modes the Endpoint type serves (FR-186; UC-18), and
   the help text "The runtime serves only this URL (A2A 1.0 JSON-RPC, incl. `GetTask` for async
-  results) and its agent card" (`webhook`: "input only, async; no results through this Endpoint")
+  results); no agent card in the MVP" (proposed, Q-44) (`webhook`: "input only, async; no results through this Endpoint")
   (accepted 2026-12-10 r6, A-01; FR-180, FR-187). No URLs when the Worker has no Models or no
   enabled subscribed Endpoint.
 * **UI-18 Write-access reminder.** The GitRepository form shows, when its rules allow writing, a
@@ -1823,8 +1843,8 @@ by the console from git, ArgoCD and runtime state rather than stored on the cons
 | §17 Per-request mode selection via the A2A request form; `400 modeNotAllowedForEndpointType` | FR-179, FR-186, FR-189, UC-10, UC-22, UC-23, Q-41 (resolved r5) |
 | §18.1 Effort choices per model listed in Helm values | §1.5, FR-050, FR-051, FR-054, FR-056, FR-141, UC-1, UC-3, UI-19, Q-33, Q-37, Q-42 |
 | §18.2 Inference not routed through agentgateway | §1.1, FR-053, Q-19, Q-37 |
-| §18.3 Inbound path proxy (auth only) → agentgateway (path + query, rewrite) → kagent; remainder/query to agentgateway only; internal/external proxies (MVP one) | §1.1, §1.5, FR-088, FR-141, FR-175, FR-187, FR-188, UC-10, UC-18, UC-22, UC-23, UI-17, UI-22, Q-34, Q-43 |
-| §18.4 Webhooks input-only, async; no result retrieval | §1.5, FR-083, FR-172, FR-179, FR-180, UC-10, UI-17, UI-21 |
+| §18.3 Inbound path proxy (auth only) → agentgateway (path + query, rewrite) → kagent; remainder/query to agentgateway only; internal/external proxies (MVP one) | §1.1, §1.5, FR-088, FR-141, FR-175, FR-187, FR-188, UC-10, UC-18, UC-22, UC-23, UI-17, UI-22, Q-34, Q-43 (resolved r6), Q-44, Q-45 |
+| §18.4 Webhooks input-only, async; no result retrieval | §1.5, FR-083, FR-172, FR-179, FR-180, UC-10, UI-17, UI-21, Q-45 |
 | §18.5 Open Endpoints share one identity | FR-172, FR-192, UC-23 |
 | §18.6 Per-kind defaults in Helm values; admin-only creation follows configured defaults; Endpoint without special cases | §3 (actor note), FR-011, FR-012, FR-141, FR-145, FR-174, §5 (create rows, note 1), UC-2, UC-3, UC-12, UC-19, UI-3, UI-21, Q-36 |
 | §18.7 No inline Credential creation | §1.5, FR-043, FR-047, FR-173, UC-2, UC-3, UC-4, UC-5, UC-19, UI-12, UI-19, UI-21, Q-26 |
@@ -1859,7 +1879,7 @@ entries are kept for traceability.
 | Q-9 | Prompt chain | **ACCEPTED 2026-12-10 r6 (A-26)** (inputs §18.10). No nested Prompts (no cycles); `"\n\n"` separator; system-generated GitRepository section appended; reference latest version (no pinning); rendered limit 256 KiB and distinct-Prompt cap (FR-067). Prompt size 64 KiB **decided** (inputs §18.8; FR-060). |
 | Q-10 | Invocation mode | Re-scoped 2026-12-10 (console does not invoke, inputs §13.6). *Mode part* **RESOLVED 2026-12-10 r3** (inputs §15.2): modes are served per Endpoint type (`open`, `bearer-token`: async, sync, sync-streaming; `webhook`: async only) and chosen by the caller per request (FR-186); the Worker-level setting is withdrawn (**RESOLVED 2026-12-10 r4**, inputs §16.3; FR-089, Q-40). *Concurrency part* **ACCEPTED 2026-12-10 r6 (A-18)** (inputs §18.10). optional max concurrency per Runtime Agent; `429` for all modes, no queue (FR-070). |
 | Q-11 | Webhook routing | **RESOLVED 2026-12-10 r2** (inputs §14.1): superseded by Endpoints — no Webhook ID, no `/webhooks/...` URL and no Helm default ID; the URL is the Endpoint URL `<base-url>/<endpoint-name>/<runtime-agent-id>` (FR-175; id `<worker-name>-<model-name>`). The residual question of which Runtime Agent receives a message moved to Q-34 (resolved r3: the one named in the path). |
-| Q-12 | Webhook verification | **ACCEPTED 2026-12-10 r6 (A-21)** (inputs §18.10). HMAC-SHA256 over the raw body, signature settings per Endpoint with GitHub-compatible defaults, constant-time compare, optional replay window; payload passed as input message; duplicate delivery → `202` with the original task ID; rate limit counts failures only (FR-172, FR-179). Payload limit 1 MiB **decided** (inputs §18.8; FR-190). |
+| Q-12 | Webhook verification | **ACCEPTED 2026-12-10 r6 (A-21)** (inputs §18.10). HMAC-SHA256 over the raw body, signature settings per Endpoint with GitHub-compatible defaults, constant-time compare, optional replay window; payload passed as input message; duplicate delivery → `202` with the original task ID (*r6:* conditional on the proxy fallback `04` D-Q-39, see Q-45); rate limit counts failures only (FR-172, FR-179). Payload limit 1 MiB **decided** (inputs §18.8; FR-190). |
 | Q-13 | Credential rotation | **ACCEPTED 2026-12-10 r6 (A-15)** (inputs §18.10). Overlap window via the `previous` value for webhook secrets and bearer tokens; rotation via a second Endpoint documented as the alternative (FR-044, UC-14). |
 | Q-14 | Branch rules | **RESOLVED 2026-12-10** (inputs §13.9) and **RESOLVED 2026-12-10 r2** (inputs §14.2): the console does not prescribe, assign or enforce branch names, and Workers do not get their own branches; when an admin configures a GitRepository that can write, it reminds them to configure branch rules in the repo and/or scope the token (FR-113). |
 | Q-15 | GitOps layout | **ACCEPTED 2026-12-10 r6 (A-31)** (inputs §18.10). Was: Repo layout and commit message format (`05` §8); single target cluster/namespace in MVP. *Closed in part:* Runtime-Adapter output is **not** committed (ADR-001, FR-136). |
@@ -1890,4 +1910,6 @@ entries are kept for traceability.
 | Q-40 | Worker-level invocation mode (new r3) | **RESOLVED 2026-12-10 r4** (inputs §16.3): the Worker has no invocation-mode setting; async / sync / sync-streaming are chosen per request, constrained only by the Endpoint type (§15.2, FR-186). FR-089, the FR-070 field, UC-7 step 6 and the UI-7 selector are withdrawn (2026-12-10 r4). The per-Runtime-Agent concurrency limit (Q-10) is unaffected. |
 | Q-41 | Per-request mode selection | **RESOLVED 2026-12-10 r5** (inputs §17), assuming the kagent controller honours the A2A request form (to verify, `09` B-01). A2A 1.0 request form (r6, inputs §18.9; FR-189): `SendStreamingMessage` → sync-streaming; `SendMessage` → sync; `SendMessage` with `configuration.returnImmediately: true` → async with an A2A Task; plain webhook `POST` → async; a disallowed mode or task operation on a `webhook` Endpoint → `400` with reason `modeNotAllowedForEndpointType` (FR-179, FR-186; UC-10, UC-22, UC-23). |
 | Q-42 | Model list changes (new r6, proposed) | When the Helm model list (FR-056) no longer contains a Model's model or effort: Model status `Error` with a reason, its Runtime Agents keep their last configuration until the Model is edited; the Model form resets the effort to `default` when the selected model changes and the old effort is not offered. Alternatively reject the Helm upgrade. |
-| Q-43 | Webhook conversion location (new r6, proposed) | Inputs §18.3 describe the Inbound Auth Proxy as "auth only" and agentgateway as the component that rewrites the request into a kagent A2A `POST`. `06` §6.4 currently converts a webhook body into an A2A `SendMessage` (and enforces the mode) in the proxy. Proposed: mode enforcement (`400`/`405`) stays in the proxy as part of per-type access control; where the webhook-to-`SendMessage` conversion runs (proxy or agentgateway) is a design decision for `04`/`06`, with no change to UC-10's observable behaviour. |
+| Q-43 | Webhook conversion location (new r6) | **RESOLVED 2026-12-10 r6 per inputs §18.3.** The Inbound Auth Proxy does authentication only: Endpoint / side check, 1 MiB payload limit, authentication by Endpoint type, subscription check, header stripping and verbatim forwarding (FR-088, FR-179, FR-190, FR-191). Mode / method enforcement (`400 modeNotAllowedForEndpointType`, `405`) and the webhook → A2A 1.0 `SendMessage` (`returnImmediately: true`) conversion with the `202` answer are done by agentgateway (FR-088, FR-180, FR-186; `06` §6.4). The check order of FR-179 is unchanged. If the agentgateway webhook policy fails verification (`06` GAP-38, V-32), the documented fallback is proxy-side conversion (`04` D-Q-39, `06` I-06-26), which would extend the proxy beyond authentication and needs product-owner agreement (Q-45). |
+| Q-44 | Agent card through Endpoints (new r6, proposed) | Proposed: the A2A agent card is **not exposed through Endpoints in the MVP** (FR-189): agentgateway rewrites every call to the plain kagent A2A `POST` and passes no path remainder (FR-187), so `<Endpoint URL>/.well-known/agent-card.json` answers `404` (`open`, `bearer-token`) / `405` (`webhook`); A2A clients configure the Endpoint URL directly. Later option: an agentgateway `GET` rule mapping the card path to kagent's card on `open` / `bearer-token` Endpoints (`06` I-06-23, V-19). Needs product-owner confirmation (supersedes the card sentence of A-01 / A-03 as accepted r6). |
+| Q-45 | Webhook accept timeout and duplicate handling (new r6, open) | Accepted A-02 (accept timeout 5 s with a proxy-generated delivery ID) and A-21 (duplicate delivery → `202` with the original task ID) cannot be implemented with the conversion in agentgateway (`06` GAP-38: stateless, can only time out with an error). Product owner to choose: **(a)** accept **no** accept timeout and **no** dedupe in the MVP (redeliveries create new tasks; `202` only when kagent returns the task, `06` V-25) — the design intent; or **(b)** adopt proxy-side conversion, dedupe and accept timeout (`04` D-Q-39, `06` I-06-26), which makes the proxy more than auth-only (deviation from inputs §18.3). Until decided, FR-180's accept-timeout clause, UC-10 step 5 (delivery ID) and 3f, the duplicate clause of Q-12 and the accept-timeout setting of FR-142 are conditional on D-Q-39. |

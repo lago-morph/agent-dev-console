@@ -811,7 +811,8 @@ spec:
   - name: ep-<e>                                  # one rule per enabled Endpoint the Worker subscribes to
     matches:
     - path: {type: PathPrefix, value: /<e>/<a>}   # proxy-side upstream path, independent of side/base path; any <rest> matches
-      method: POST                                # kagent A2A JSON-RPC is POST only; other methods → agentgateway 404
+      method: POST                                # open/bearer-token rules: POST only (kagent A2A JSON-RPC), other methods → agentgateway 404;
+                                                  # webhook rules: no method match (proposed r6, I-06-29) so that <a>-ep-<e>-webhook answers 405
     filters:
     - type: URLRewrite
       urlRewrite:
@@ -863,7 +864,7 @@ spec:
   ([K573:docs/architecture/a2a-transports.md:33-38], [K573:docs/architecture/a2a-push-notifications.md:8-15],
   [K573:go/core/internal/a2agateway/version_test.go:29]). All of them are POSTs on the bare
   agent URL, so every A2A operation reaches kagent through the rewrite. The agent card (a GET
-  on a sub-path) is **not** routed in the MVP (I-06-23).
+  on a sub-path) is **not** routed in the MVP (proposed, `02` Q-44; I-06-23).
 * `maxConcurrentInvocations` (Worker) → `AgentgatewayPolicy <a>-inbound-limits` targeting this
   HTTPRoute with `traffic.rateLimit.concurrency` ([A] §8; field shape VERIFY V-22) — one limit
   per Runtime Agent across all its Endpoints.
@@ -915,7 +916,7 @@ the Worker has no mode setting, `00` §16.3, §17). For `POST` with a JSON-RPC 2
 | `SendStreamingMessage` | sync-streaming | forward | **400** |
 | `GetTask`, `ListTasks`, `CancelTask`, `SubscribeToTask`, `GetExtendedAgentCard`, `Create/Get/List/DeleteTaskPushNotificationConfig(s)` | task operations (results of async calls) | forward | **400** — webhooks are input-only, no result retrieval (`00` §18.4; A-03 accepted 2026-12-10 r6) |
 | any other body (e.g. a GitHub event) | — | forward (kagent answers with a JSON-RPC error) | **converted** to async `SendMessage` (below) → `202` |
-| non-POST (e.g. `GET …/.well-known/agent-card.json`) | — | no route → agentgateway `404` (card not routed in the MVP, I-06-23) | same `404` |
+| non-POST (e.g. `GET …/.well-known/agent-card.json`) | — | no route → agentgateway `404` (card not exposed through Endpoints in the MVP, proposed, `02` Q-44, I-06-23) | **405** (proposed r6: webhook rule matches any method, `directResponse` in `<a>-ep-<e>-webhook`; `02` FR-179; I-06-29, V-32) |
 
 *(Revised r6: the webhook "async" row was "forward" in r5; with the conversion in agentgateway
 an A2A-shaped body is refused on webhook Endpoints so that the sender cannot select a mode or
@@ -935,8 +936,13 @@ metadata: {name: <a>-ep-<e>-webhook, namespace: adc-system, labels: <owner label
 spec:
   targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: <a>-inbound, sectionName: ep-<e>}]
   traffic:
-    directResponse:                       # mode enforcement: refuse A2A JSON-RPC bodies (table above)
+    directResponse:                       # method and mode enforcement (table above); entries evaluated in order
       conditional:
+      - condition: "request.method != 'POST'"   # proposed r6 (I-06-29, part of V-32): 02 FR-179 405 for non-POST on webhook Endpoints
+        policy:
+          status: 405
+          headers: [{name: Allow, value: POST}, {name: Content-Type, value: application/json}]
+          body: '{"error":"methodNotAllowed"}'
       - condition: "default(json(request.body).jsonrpc, '') == '2.0' && default(json(request.body).method, '') != ''"
         policy:
           status: 400
@@ -1058,8 +1064,9 @@ the side reports the Endpoint hash as loaded. A disabled Endpoint's URLs are lis
 
 *Revised 2026-12-10 r6 (`00` §18.3):* the agent card (`<Endpoint URL>/.well-known/agent-card.json`)
 is an extra path element; agentgateway does not forward extra path elements to kagent, and the
-generated rules match `POST` only, so the card is **not served** through Endpoints in the MVP
-(agentgateway `404`). Callers use the Endpoint URL directly as the A2A 1.0 JSON-RPC interface
+generated `open`/`bearer-token` rules match `POST` only, so the card is **not exposed** through
+Endpoints in the MVP (agentgateway `404`; on `webhook` Endpoints `405`, I-06-29) — proposed,
+pending product-owner confirmation (`02` FR-189, Q-44). Callers use the Endpoint URL directly as the A2A 1.0 JSON-RPC interface
 URL. Serving it later is an agentgateway-side "further action" (a `GET` rule rewriting to
 kagent's card path; agentgateway's `a2a` backend rewrites card interface URLs,
 [A:crates/agentgateway/src/a2a/mod.rs:21-27, 183-240]) — I-06-23, V-19.
@@ -1073,7 +1080,7 @@ kagent's card path; agentgateway's `a2a` backend rewrites card interface URLs,
 | Agent path prefix `<agentPathPrefix>/<a>` (`endpoints.agents.*BaseUrl`, e.g. `/agent/<a>`) | Withdrawn (2026-12-10 r2: URL is `<base-url>/<e>/<a>`). |
 | Fan-out / duplication of one call to several subscribed Workers | Withdrawn (2026-12-10 r3, `00` §15.1). |
 | Verbatim forwarding of `<rest>`/`<query>` to kagent (`ReplacePrefixMatch` on `<a>-inbound`) | Withdrawn (2026-12-10 r6, `00` §18.3: agentgateway rewrites to `POST /agents/<ns>/<a>` and drops them, §6.3). |
-| Proxy-side mode classification, webhook → `SendMessage` conversion, `202 {taskId}` answer, `405` for non-POST on webhook Endpoints | Moved to agentgateway (2026-12-10 r6, `00` §18.3: proxy does authentication only, §6.4); proxy variant kept only as fallback (I-06-26). |
+| Proxy-side mode classification, webhook → `SendMessage` conversion, `202 {taskId}` answer, `405` for non-POST on webhook Endpoints | Moved to agentgateway (2026-12-10 r6, `00` §18.3: proxy does authentication only, §6.4; the `405` is the proposed `directResponse` of the webhook policy, I-06-29); proxy variant kept only as fallback (I-06-26). |
 | Webhook result retrieval of any kind | Withdrawn (2026-12-10 r6, `00` §18.4: webhooks are input-only and asynchronous). |
 
 ---
@@ -1097,7 +1104,8 @@ The console shows this next to each Endpoint URL (UI-17, UI-22):
   `Authorization: Bearer <token>`. For webhooks agentgateway sets the header itself (§6.4).
 * All A2A operations are JSON-RPC `POST`s on the bare Endpoint URL. Extra path segments and
   query strings are accepted by the proxy and passed to agentgateway but never reach kagent
-  (§6.3); the MVP defines no use for them. The agent card is not served in the MVP (§6.6).
+  (§6.3); the MVP defines no use for them. The agent card is not exposed through Endpoints in
+  the MVP (§6.6; proposed, `02` Q-44).
 * Results of webhook-triggered work are not retrievable through the webhook Endpoint; a Worker
   may report results through its own logic (e.g. an outbound Connection), which is
   Worker-specific. Callers that need results use an `open` or `bearer-token` Endpoint.
@@ -1496,7 +1504,8 @@ Request walk-through (proxy steps and agentgateway processing §6.4; *revised r6
 | same on `…/github/review-beta` with a valid signature and a JSON-RPC `SendStreamingMessage` (or `GetTask`) body | 400 `modeNotAllowedForEndpointType` (agentgateway direct response; webhooks are input-only) |
 | `POST https://api.example.com/api/review-alpha`, `SendMessage` with `returnImmediately: true`, then `GetTask` on the same URL | Task id, then task state/result |
 | `POST https://api.example.com/api/review-alpha/tasks/42?x=1` (with token) | proxy forwards `/api/review-alpha/tasks/42?x=1` verbatim to agentgateway; agentgateway sends kagent `POST /agents/adc-runtime/review-alpha` (no `/tasks/42`, no query); kagent answers per the JSON-RPC body |
-| `GET https://api.example.com/api/review-alpha/.well-known/agent-card.json` (with token) | 404 from agentgateway (card not routed in the MVP, I-06-23) |
+| `GET https://api.example.com/api/review-alpha/.well-known/agent-card.json` (with token) | 404 from agentgateway (card not exposed through Endpoints in the MVP, proposed, `02` Q-44, I-06-23) |
+| `GET https://api.example.com/github/review-alpha` (valid signature over the empty body) | 405 from agentgateway (proposed, webhook policy, I-06-29) |
 | GitHub body of 2 MiB | 413 (proxy, 1 MiB limit) |
 | Endpoint `api` set to `internal: false, external: false` | all `…/api/…` URLs → 404; `adc-ep-api-*`, the `ep-api` rules and the `api` entries/routes are removed; `adc-cred-api-bearer-token` kept (A-07); Endpoint `Ready`, `Enabled=False` |
 
@@ -1572,7 +1581,7 @@ runtime kinds. A second runtime would be added like this, without changing any c
    the upstream change, §3.2) — the Helm `models.available[].efforts[]` are validated against it
    (DM-INV-41), `providers` (console providers the adapter maps), `perPathEgress` (native or via a shared gateway), `promptLibrary`
    (native include mechanism vs. pre-rendered text), `maxPromptSources`, `workspaces`
-   (none / single / multi), `inboundProtocol` (A2A JSON-RPC for kagent) and which modes its
+   (none / single / multi), `inboundProtocol` (A2A 1.0 JSON-RPC for kagent) and which modes its
    request forms express, the **inbound rewrite** (target path the gateway rewrites to;
 extra path/query are consumed by the gateway, not the runtime, `00` §18.3),
    `pushNotifications`, `defaultTemplate` (platform tools/skills merge). *(`harnessProfiles`,
@@ -1646,7 +1655,7 @@ adapter → regenerate → old adapter's orphan sweep removes its objects.
 | V-29 | ~~Task/session visibility when many callers share the principal `endpoint:<e>` (GAP-36).~~ **Closed (2026-12-10 r6: shared identity accepted, `00` §18.5; GAP-36 closed). Observed behaviour is still documented for callers when SP-33 runs, but it is not blocking.** | — |
 | V-30 | *(New r6.)* An `AgentgatewayPolicy` `traffic.transformation.request.set` of `:path` to a CEL string literal, targeted by `sectionName`, replaces path **and** query of the upstream request ([A:crates/agentgateway/src/http/mod.rs:220-226, 365-369]); its order relative to the route's `URLRewrite` filter; works with the `a2a` backend. | e2e test; fallback: `URLRewrite` only (query would reach kagent, which ignores it — documented deviation). |
 | V-31 | *(New r6.)* OpenAI effort: `spec.openAI.reasoningEffort` + `maxCompletionTokens` reach the provider as `reasoning_effort` (Chat Completions) / `reasoning.effort` (Responses) for each model listed in `models.available[]` with its `efforts[]` ([K573:go/adk/pkg/models/openai_adk.go:236-237], [K573:go/adk/pkg/models/openai_responses.go:87-89]); unsupported values per model are rejected by the provider, not by kagent. | smoke test per listed model. |
-| V-32 | *(New r6.)* agentgateway webhook policy (§6.4): conditional `directResponse` evaluated before the request transformation; request body replaced by the CEL `toJson(...)` A2A 1.0 `SendMessage` (literal escaping of preamble/headers, non-UTF-8 bodies); `A2A-Version` and `Content-Type` set; response transformation sets `:status: 202` and `{"taskId"}` from kagent's response (JSON path `result.task.id` assumed) only on success; body buffering limit ≥ 1 MiB (GAP-38). | [A:crates/agentgateway/src/http/transformation_cel.rs:263-268]; e2e test (`07`). |
+| V-32 | *(New r6.)* agentgateway webhook policy (§6.4): conditional `directResponse` evaluated before the request transformation; request body replaced by the CEL `toJson(...)` A2A 1.0 `SendMessage` (literal escaping of preamble/headers, non-UTF-8 bodies); `A2A-Version` and `Content-Type` set; response transformation sets `:status: 202` and `{"taskId"}` from kagent's response (JSON path `result.task.id` assumed) only on success; body buffering limit ≥ 1 MiB (GAP-38); *(added r6, I-06-29)* a webhook rule without method match plus the `request.method != 'POST'` conditional answers `405` for non-POST requests before any transformation. | [A:crates/agentgateway/src/http/transformation_cel.rs:263-268]; e2e test (`07`). |
 
 GAP numbering: this section and §10 are the **canonical** runtime GAP list for all documents
 (`GAP-01`…`GAP-38`; GAP-08, GAP-16, GAP-22 withdrawn on 2026-12-10; GAP-02, GAP-05 withdrawn and GAP-27 resolved in r2–r5; GAP-34 resolved and GAP-36 closed as accepted, GAP-37 and GAP-38 added in r6). `04` refers to these IDs; `07` spikes (SP-xx) reference them.
@@ -1700,9 +1709,10 @@ Issues from the 2026-12-10 decisions, round 6 (`00` §18):
 
 | ID | Issue | Status |
 |---|---|---|
-| I-06-23 | **Agent card not routed** (`00` §18.3): the card is a `GET` on an extra path element; agentgateway forwards only the rewritten A2A `POST`, so the card (previously served, with URL rewriting, on `open`/`bearer-token` Endpoints) is unavailable in the MVP. A2A clients that discover via the card need the Endpoint URL configured directly. | OPEN — proposal: accept for the MVP; later add an explicit agentgateway `GET` rule `/<e>/<a>/.well-known/agent-card.json` → kagent card path on `open`/`bearer-token` rules (V-19). Product-owner confirmation needed (`09`). |
+| I-06-23 | **Agent card not routed** (`00` §18.3): the card is a `GET` on an extra path element; agentgateway forwards only the rewritten A2A `POST`, so the card (previously served, with URL rewriting, on `open`/`bearer-token` Endpoints) is unavailable in the MVP. A2A clients that discover via the card need the Endpoint URL configured directly. | OPEN (aligned r6) — `02` FR-189 now states the card is **not exposed through Endpoints in the MVP** (proposed), pending product-owner confirmation as `02` **Q-44** (`04` I-33, `08` I-32). Later option: an explicit agentgateway `GET` rule `/<e>/<a>/.well-known/agent-card.json` → kagent card path on `open`/`bearer-token` rules (V-19). |
 | I-06-24 | **New Helm keys** proposed in r6: `models.available[].{provider, modelId, displayName, efforts[]}` (`05` §3.2.1), `defaults.<kind>.{permissions.{adminEdit, adminConnect, adminRelate}, …}` (`05` §2.2.1), `inbound.proxy.instances[].{name, sides, replicas, ports}` (replaces `inbound.proxy.service` / `inbound.proxy.ports`), `inbound.proxy.webhook.{acceptTimeout, dedupeWindow}` (fallback only). | OPEN — `04` §9.1 to adopt (later pass). Withdrawn keys (`runtime.kagent.reasoning`, `runtime.egressGateway.llmBaseUrl`, `inbound.proxy.service/ports`) are rejected with a message naming the replacement (A-08 (a), accepted 2026-12-10 r6). |
 | I-06-25 | **Console provider `openai`** added to offer the only native effort mapping (`05` §3.2, I-30); `02` FR-050 lists only Anthropic examples. | OPEN — `02` owner to align; no effect if installers list only Anthropic models. |
-| I-06-26 | **Webhook conversion location** (`00` §18.3 "proxy does auth only", `02` Q-43): moved to agentgateway as design intent (§6.4); not verified end to end (GAP-38, V-32); dedupe and accept timeout (A-02) not expressible there. | OPEN — design intent: agentgateway. **Alternative/fallback:** the proxy performs conversion, dedupe (`deliveryIdHeader`, `inbound.proxy.webhook.dedupeWindow`) and the accept timeout (`inbound.proxy.webhook.acceptTimeout`, `202` with a proxy delivery id) as in the r5 design — chosen only if V-32 fails or dedupe/accept-timeout are required in the MVP; it extends the proxy beyond "auth only" and needs product-owner agreement. |
+| I-06-26 | **Webhook conversion location** (`00` §18.3 "proxy does auth only", `02` Q-43): moved to agentgateway as design intent (§6.4); not verified end to end (GAP-38, V-32); dedupe and accept timeout (A-02) not expressible there. | OPEN — design intent: agentgateway. **Alternative/fallback:** the proxy performs conversion, dedupe (`deliveryIdHeader`, `inbound.proxy.webhook.dedupeWindow`) and the accept timeout (`inbound.proxy.webhook.acceptTimeout`, `202` with a proxy delivery id) as in the r5 design — chosen only if V-32 fails or dedupe/accept-timeout are required in the MVP; it extends the proxy beyond "auth only" and needs product-owner agreement. *Aligned r6:* `02` Q-43 RESOLVED (conversion and mode enforcement in agentgateway; fallback D-Q-39 / this item if GAP-38 fails); the accept-timeout / dedupe requirements are conditional on D-Q-39 in `02` (FR-180, UC-10 3f) and put to the product owner as `02` **Q-45** (`04` I-34) — stays OPEN until Q-45 is answered. |
 | I-06-27 | **A2A-shaped bodies on webhook Endpoints:** with conversion in agentgateway, a signed JSON-RPC A2A body (incl. `SendMessage` + `returnImmediately`, which r5 forwarded) is refused with `400` so that a webhook sender can neither pick a mode nor register a push URL (input-only, `00` §18.4). | OPEN — proposal (§6.4); alternative: wrap such bodies as text like any other delivery. |
 | I-06-28 | **A2A 1.0 sweep** (`00` §18.9): method/field names checked against kagent (`SendMessage`, `SendStreamingMessage`, `GetTask`, `ListTasks`, `CancelTask`, `SubscribeToTask`, `GetExtendedAgentCard`, `Create/Get/List/DeleteTaskPushNotificationConfig(s)`, `configuration.returnImmediately`, `configuration.taskPushNotificationConfig`, header `A2A-Version: 1.0`). | RESOLVED — this document uses only these names; no v0.3 names remain. |
+| I-06-29 | **`405` for non-POST on `webhook` Endpoints** (`02` FR-179, A-03 accepted; `04` I-32): the generated rules were `POST`-only, so agentgateway answered `404`. | RESOLVED (proposed r6) — `webhook` rules of `<a>-inbound` carry no method match and `<a>-ep-<e>-webhook` gets a first conditional `directResponse` `405` (`Allow: POST`) for `request.method != 'POST'` (§6.3, §6.4); verified as part of V-32. If V-32 shows that this cannot be expressed, agentgateway answers `404` and `02` FR-179 needs revisiting. `open`/`bearer-token` rules stay `POST`-only (`404`). |

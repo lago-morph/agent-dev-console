@@ -55,8 +55,9 @@ conflict).**
 * **Webhooks are input-only and async** (§18.4): `202`, no result retrieval or task operations
   through a `webhook` Endpoint (AC-ENDPOINT-10 revised, AC-ENDPOINT-30 new).
 * **Shared identity per Endpoint** (§18.5; FR-192) accepted (AC-ENDPOINT-34 new); **header
-  stripping** (FR-191; AC-ENDPOINT-32 new); **check order** `404` → `413` → `401` → `404` →
-  `400`/`405` (FR-179; AC-ENDPOINT-17 revised, AC-ENDPOINT-33 new).
+  stripping** (FR-191; AC-ENDPOINT-32 new); **check order** `404` → `413` → `401` → `404`
+  (Inbound Auth Proxy, authentication only) → `400`/`405` (agentgateway) (FR-179, `02` Q-43
+  resolved r6; AC-ENDPOINT-17 revised, AC-ENDPOINT-33 new).
 * **Per-kind defaults in the Helm values** (§18.6): the shipped defaults (adminEdit set for Model,
   Connection, GitRepository, Credential, Endpoint) are configurable; admin-only creation follows
   the configured default; Endpoint has no special case (AC-PERM-01, -03 revised; AC-PERM-32 new).
@@ -206,11 +207,11 @@ reason of FR-023. "No commit" means the GitOps repo HEAD is unchanged.
 | Endpoint ingress / DNS configuration (fixture) | internal side: ingress class `adc-internal`, DNS zone `int.adc.test`; external side: ingress class `adc-external`, DNS zone `adc.test`; DNS provider `stub-dns` (§3.3) | FR-141, FR-176 |
 | `DNS_RECORD` (record expected for an enabled side) | one address/alias record for the side's base-URL host in that side's zone, published while at least one ingress route exists on that side and removed with the last one; no Endpoint-specific DNS records (the Endpoint name is a path segment) | FR-176 (accepted, A-12), §9 I-24 |
 | Shipped per-kind defaults (chart) | Model, Connection, GitRepository, Credential, Endpoint: adminEdit set, adminConnect and adminRelate unset (admin-only creation); Worker, Prompt: all unset; Endpoint flags on create: `internal` set, `external` unset | FR-011, FR-012, FR-145, FR-174 (`00` §18.6; accepted, A-11) |
-| Rejections at the Inbound Auth Proxy, in check order | (1) unknown or disabled Endpoint → `404`; (2) payload > 1 MiB → `413`; (3) failed authentication on a known Endpoint → `401`; (4) unknown Runtime Agent or Worker not subscribed → `404`, byte-identical to (1); (5) mode not served by the type, or a task operation on a `webhook` Endpoint → `400` reason `modeNotAllowedForEndpointType`; non-`POST` on a `webhook` Endpoint → `405`. Further: Runtime Agent unavailable, or an Endpoint whose Secret is still missing after reload → `503`; concurrency limit or rate limit → `429` | FR-179 (order accepted, A-10), FR-181, FR-186, FR-190 |
+| Rejections in check order (proxy (1)–(4), agentgateway (5); FR-088, `02` Q-43 resolved r6) | (1) unknown or disabled Endpoint → `404`; (2) payload > 1 MiB → `413`; (3) failed authentication on a known Endpoint → `401`; (4) unknown Runtime Agent or Worker not subscribed → `404`, byte-identical to (1); (5) mode not served by the type, or a task operation on a `webhook` Endpoint → `400` reason `modeNotAllowedForEndpointType`; non-`POST` on a `webhook` Endpoint → `405` (agentgateway; `06` I-06-29, proposed, V-32). Further: Runtime Agent unavailable, or an Endpoint whose Secret is still missing after reload → `503`; concurrency limit or rate limit → `429` | FR-179 (order accepted, A-10), FR-181, FR-186, FR-190 |
 | `ORDER_404_401` (failed authentication on a known Endpoint that names a non-subscribed Runtime Agent) | `401` (accepted, A-10: authentication precedes the subscription check, so an unauthenticated caller learns nothing about subscriptions) | FR-179, §9 I-23 |
 | A2A request form → mode (A2A 1.0 as served by kagent, header `A2A-Version: 1.0`) | `SendMessage` → sync; `SendMessage` with `configuration.returnImmediately: true` → async with an A2A Task (task ID); result via `GetTask` and cancellation via `CancelTask`, both JSON-RPC on the **bare** Endpoint URL (no task sub-path); `SendStreamingMessage` → sync-streaming; plain webhook `POST` → async | FR-186, FR-189, Q-41 (resolved r5; assumes the kagent controller honours the form, §9 I-26) |
 | Webhook signature | `X-Hub-Signature-256: sha256=<hex HMAC-SHA256 of the raw body>` (GitHub-compatible default; header and prefix configurable per Endpoint) | FR-172 (accepted, A-11, A-21) |
-| Webhook accepted response | `202` with the runtime task ID in the body, or a proxy-generated delivery ID if no task ID arrives within the accept timeout (default 5 s); duplicate delivery ID within the cache window → `202` with the original ID, no new run | FR-180 (accepted, A-02, A-21), UC-10 step 5, 3f |
+| Webhook accepted response | `202` from agentgateway with the runtime task ID in the body. *Only with the proxy fallback (`04` D-Q-39; `02` Q-45 open):* a proxy-generated delivery ID if no task ID arrives within the accept timeout (default 5 s), and a duplicate delivery ID within the cache window → `202` with the original ID, no new run | FR-180 (accepted, A-02, A-21; conditional r6), UC-10 step 5, 3f, `02` Q-45 |
 | Inbound payload limit (every Endpoint type) | 1 MiB (decided); 1 MiB + 1 byte → `413` | FR-190, `00` §18.8 |
 | Headers stripped by the Inbound Auth Proxy before forwarding | `Authorization`, `Proxy-Authorization`, the webhook signature header (`X-Hub-Signature-256` by default), `Cookie`, and client-supplied identity headers (tests send `X-User-Id` and `X-Forwarded-User` with forged values) | FR-191 (accepted, A-05) |
 | Overlap window for rotated Endpoint secrets/tokens (`previous` value) | fixture value 5 min | FR-044 (accepted, A-15) |
@@ -307,7 +308,8 @@ endpoint of their runtime model configuration (`06` §3.2); the stub Models' end
 **`a2a-caller`** — the test harness's agent client (A2A 1.0 JSON-RPC with header
 `A2A-Version: 1.0`: `SendMessage` with and without `configuration.returnImmediately`,
 `SendStreamingMessage`, `GetTask`, `CancelTask`, push-notification configs pointing at its own
-callback receiver, agent card at `<Endpoint URL>/.well-known/agent-card.json`; all JSON-RPC methods
+callback receiver, a `GET` of `<Endpoint URL>/.well-known/agent-card.json` (not exposed through
+Endpoints in the MVP, proposed, `02` FR-189, Q-44); all JSON-RPC methods
 are sent to the bare Endpoint URL). It can also send a pre-1.0 method name for AC-ENDPOINT-35 and
 arbitrary extra headers. It runs (a) in a test pod inside the
 platform network for the internal base URL and (b) outside the cluster for the external base URL;
@@ -343,7 +345,7 @@ port). In variant R the Helm values `runtime.kagent.a2aHost`/`a2aPort` point age
 backend `adc-kagent-a2a` at it instead of the kagent controller's A2A listener, so it sees each
 request exactly as agentgateway forwards it to kagent. *Revised 2026-12-10 r6* (`00` §18.3,
 FR-187): the expected form is the plain kagent A2A request `POST /agents/adc-runtime/<runtime-agent-id>`
-(agent card: `GET /agents/adc-runtime/<runtime-agent-id>/.well-known/agent-card.json`) **without**
+(no agent-card `GET` reaches it in the MVP, `02` Q-44) **without**
 the Endpoint name, the path remainder or the query string; the remainder and query are observed
 one hop earlier, in agentgateway's inbound access log (§2.4). *(Replaces the former variant P, a
 recording harness image.)*
@@ -2157,7 +2159,7 @@ Withdrawn (2026-12-10: the console relays no streams.)
   with the hint "Subscribe to an Endpoint to make this Worker callable", UC-18 1b, proposed); for
   `at-new` the URLs are shown together with the status reason until it is `Ready` (UC-18 1e). Each
   URL carries the help text that the runtime serves only this URL (A2A 1.0 JSON-RPC, incl. `GetTask`
-  for async results) and its agent card; for `at-hook`'s URLs on `ep-hook` the help text says
+  for async results) and that no agent card is served in the MVP (proposed, `02` Q-44); for `at-hook`'s URLs on `ep-hook` the help text says
   "input only, async; no results through this Endpoint"; no help text uses a pre-1.0 A2A method
   name or suggests appending a task path.
 
@@ -2187,13 +2189,15 @@ from the A2A request form); r6 (A2A 1.0, path via the kagent controller).*
 - **When** `a2a-caller` (not the console) sends an A2A 1.0 `SendMessage` without
   `configuration.returnImmediately` (header `A2A-Version: 1.0`) with `#script:answer SYNC-OK` to the
   bare internal Endpoint URL of `at-alpha-stub-b` on `ep-bearer` shown by the console, with
-  `Authorization: Bearer <ep-bearer-token>`; and requests the agent card at
+  `Authorization: Bearer <ep-bearer-token>`; and sends a `GET` to
   `<Endpoint URL>/.well-known/agent-card.json`
 - **Then** the response contains the complete answer `SYNC-OK`; `stub-llm` records the request
   from `at-alpha-stub-b` and none from `at-alpha-stub-a`; the trace of the call contains spans of
   the Inbound Auth Proxy, agentgateway and the Runtime Agent (served by the kagent controller); the
-  console's request log/trace shows no request during the call; the agent card is served through
-  the same path and names A2A protocol version 1.0.
+  console's request log/trace shows no request during the call; the agent-card `GET` returns `404`
+  from agentgateway (card not exposed through Endpoints in the MVP; proposed, `02` FR-189, Q-44 —
+  if the product owner decides to serve it, this clause becomes "served through the same path and
+  names A2A protocol version 1.0").
 
 #### AC-INVOKE-16 async call through the Inbound Auth Proxy
 *Trace:* FR-088, FR-180, FR-186, FR-187, FR-189, UC-22 (step 3, 3c), Q-41, inputs §13.6, inputs §17 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -2525,7 +2529,8 @@ Withdrawn (2026-12-10 r2: no catalog of Connection templates, inputs §14.2.)
 - **When** Thanos is queried
 - **Then** series exist for: agent calls by Endpoint/Worker/Runtime Agent/mode/outcome and latency
   histograms (proxy / runtime); Endpoint requests by Endpoint/type/outcome (incl. authentication
-  failures, `404`s, `413`s, `405`s and `400 modeNotAllowedForEndpointType`) and requested mode;
+  failures, `404`s, `413`s from the proxy; `405`s and `400 modeNotAllowedForEndpointType` from
+  agentgateway) and requested mode (agentgateway);
   tokens in/out per
   Model; egress requests by Connection/outcome; console API denials by reason; GitOps
   commit-to-sync latency.
@@ -2981,15 +2986,15 @@ route).*
 
 #### AC-ENDPOINT-10 Webhook: a valid HMAC signature starts an async run (input only)
 *Trace:* UC-10, FR-172, FR-180, FR-186, FR-192, FR-151, NFR-044 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-10 r6 (input-only, `00` §18.4; task ID or proxy delivery ID within the accept
-timeout, A-02).*
+*Revised 2026-12-10 r6 (input-only, `00` §18.4; `202` with the task ID from agentgateway; the
+proxy delivery ID of A-02 only with the fallback `04` D-Q-39, `02` Q-45).*
 - **Given** `at-hook` subscribed to `ep-hook`; `hook-sender` holds `ep-hook-secret`; the stub
   script is `#script:delay 30` followed by `#script:echo-input`
 - **When** `hook-sender` sends a valid signed payload with a unique delivery id to the internal
   Endpoint URL of `at-hook-stub-a`, and once more to its external Endpoint URL
-- **Then** each returns `202` in under 2 s with the runtime task ID (or, if the runtime has not
-  returned one within the accept timeout, a proxy-generated delivery ID, §2.4) and no result
-  content; `stub-llm` receives a request
+- **Then** each returns `202` in under 2 s with the runtime task ID (only with the proxy
+  fallback D-Q-39: or, if the runtime has not returned one within the accept timeout, a
+  proxy-generated delivery ID, §2.4) and no result content; `stub-llm` receives a request
   from `at-hook-stub-a` whose input message contains the payload and its delivery id, and the run
   completes afterwards (the trace shows the Runtime Agent span ending successfully); the proxy's log
   entry and trace carry identity `endpoint:ep-hook`; the proxy's Endpoint request metric with
@@ -3042,8 +3047,8 @@ timeout, A-02).*
 - **Then** `ep-open` and `ep-bearer` serve all three modes as requested (complete answer / A2A Task
   then result via `GetTask` / SSE stream); `ep-hook` serves the plain POST as async (`202`, input
   only) and rejects the sync and sync-streaming requests with `400` reason
-  `modeNotAllowedForEndpointType` and no run; the requested mode is visible in the proxy's
-  metrics. (Depends on the kagent controller honouring the A2A request form, §9 I-26.)
+  `modeNotAllowedForEndpointType` (from agentgateway) and no run; the requested mode is visible
+  in agentgateway's metrics / access log (the proxy does not parse bodies, `02` FR-088). (Depends on the kagent controller honouring the A2A request form, §9 I-26.)
 
 #### AC-ENDPOINT-15 Path remainder and query string reach agentgateway verbatim; kagent receives a plain A2A 1.0 request
 *Trace:* FR-187, FR-088, FR-175, FR-189, UC-10 (step 3, 4), UC-18 (step 1), UC-22 (step 2), UC-23 (step 2), inputs §15.3, inputs §18.3 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -3070,10 +3075,10 @@ access log and at the recording backend, variant R).*
   query, no Endpoint name, no remainder, header `A2A-Version: 1.0` and a valid A2A 1.0 JSON-RPC
   `SendMessage` body (for (g) with `configuration.returnImmediately: true` and the payload in the
   input message), each under the addressed Runtime Agent only (`review-alpha` for (a), (b), (e);
-  `review-beta` for (c), (d); `at-hook-stub-a` for (g)); for (f) `GET
-  /agents/adc-runtime/review-alpha/.well-known/agent-card.json` (FR-189). In the standard install
-  (a)–(e) are answered by the addressed Runtime Agent like a bare-URL call, (f) returns the agent
-  card and (g) returns `202`; the Inbound Auth Proxy's access log shows the same raw remainder and
+  `review-beta` for (c), (d); `at-hook-stub-a` for (g)); for (f) nothing (the card is not
+  exposed through Endpoints in the MVP; proposed, FR-189, `02` Q-44). In the standard install
+  (a)–(e) are answered by the addressed Runtime Agent like a bare-URL call, (f) returns `404` from
+  agentgateway and (g) returns `202`; the Inbound Auth Proxy's access log shows the same raw remainder and
   query as agentgateway's (secondary evidence).
 
 #### AC-ENDPOINT-16 One Endpoint per token or shared secret
@@ -3128,7 +3133,8 @@ pre-set from the configured defaults; webhook "input only").*
 - **Then** the detail shows type `bearer-token`, the served modes, the enabled sides, the ingress/DNS
   status per side, the list of subscribing Workers and, per subscribed Runtime Agent, its internal
   and external Endpoint URLs with copy buttons (same strings as on the Worker pages, AC-INVOKE-13)
-  and the help text of UI-17 (A2A 1.0 JSON-RPC on this URL, incl. `GetTask`, plus the agent card);
+  and the help text of UI-17 (A2A 1.0 JSON-RPC on this URL, incl. `GetTask`; no agent card in the
+  MVP, proposed, `02` Q-44);
   the ingress status is shown per side and the DNS status per side hostname (or "not managed" when
   the side has no DNS configuration); the list view shows the "used by" count of subscribing
   Workers; `ep-hook`'s detail page shows "input only, async; no results through this Endpoint".
@@ -3258,8 +3264,11 @@ accepted, A-03, A-21).*
   Endpoint URL and on `<Endpoint URL>/.well-known/agent-card.json`; (d) mode `duplicate` repeating
   the delivery of `T` with the same delivery ID within the cache window; and the harness
   inspects every response body of `ep-hook`
-- **Then** (a) and (b) return `400` reason `modeNotAllowedForEndpointType`; (c) returns `405`;
-  (d) returns `202` with the original ID `T` and `stub-llm` receives no second request; no response
+- **Then** (a) and (b) return `400` reason `modeNotAllowedForEndpointType` and (c) returns `405`,
+  all from agentgateway (`405`: proposed webhook policy rule, `06` I-06-29, V-32); (d) *MVP-should
+  clause, only with the proxy fallback `04` D-Q-39 (`02` Q-45 open):* returns `202` with the
+  original ID `T` and `stub-llm` receives no second request (without the fallback a redelivery
+  creates a new task and (d) is skipped); no response
   from `ep-hook` ever contains `HOOK-RESULT` or other result content; the run's result is visible
   only in the runtime and in telemetry (trace of `T`, AC-OBS-02).
 
@@ -3309,10 +3318,11 @@ accepted, A-03, A-21).*
   / `at-hook-stub-a` with a valid signature and an A2A `SendStreamingMessage` body; (6) `GET
   ep-hook/at-hook-stub-a` with a valid signature over the empty body; (7) `ep-bearer` /
   `at-nosub-stub-a` with the valid token
-- **Then** the answers are (1) `404`, (2) `413`, (3) `401`, (4) `404`, (5) `400`
-  `modeNotAllowedForEndpointType`, (6) `405`, (7) `404`; the `404` bodies of (1), (4) and (7) are
-  byte-identical (apart from request ids); none starts a run; each rejection is logged and counted
-  with its reason.
+- **Then** the answers are (1) `404`, (2) `413`, (3) `401`, (4) `404` — from the Inbound Auth
+  Proxy — and (5) `400` `modeNotAllowedForEndpointType`, (6) `405` — from agentgateway (`02`
+  FR-179, Q-43 resolved r6; (6) per `06` I-06-29, proposed, V-32) — and (7) `404` (proxy); the
+  `404` bodies of (1), (4) and (7) are byte-identical (apart from request ids); none starts a run;
+  each rejection is logged and counted with its reason by the component that issued it.
 
 #### AC-ENDPOINT-34 One caller identity per Endpoint; callers of an Endpoint share it
 *Trace:* FR-192, FR-172, FR-173, UC-23 (postcondition), UC-22 (postcondition), UC-10 (postcondition), NFR-050, inputs §18.5 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -3703,7 +3713,7 @@ acceptance scope (§1, informational note). Inputs-specific checks referenced di
 | 14.6 Accepted recommendations | AC-PERM-20 (Q-28), AC-PERM-30 (DM-Q-12), AC-CRED-16/17 (Q-29) |
 | 15.1 No fan-out; subscription required; `404` | AC-ENDPOINT-08, AC-ENDPOINT-09, AC-ENDPOINT-17, AC-WORKER-06, AC-WORKER-08, AC-DEL-01 |
 | 15.2 / 17.1 Modes per Endpoint type, chosen per request; `400 modeNotAllowedForEndpointType` | AC-ENDPOINT-13, AC-ENDPOINT-14, AC-INVOKE-15…17 |
-| 15.3 Runtime Agent id; verbatim pass-through (to agentgateway since 18.3) | AC-ENDPOINT-15, AC-INVOKE-14, AC-INVOKE-15 (agent card) |
+| 15.3 Runtime Agent id; verbatim pass-through (to agentgateway since 18.3) | AC-ENDPOINT-15, AC-INVOKE-14, AC-INVOKE-15 (agent card not exposed in the MVP, `02` Q-44) |
 | 16.1 Free-form Model names | AC-MODEL-15, AC-MODEL-08 |
 | 16.2 Worker → Models list (`review-alpha`, `review-beta`) | AC-WORKER-21, AC-INVOKE-14 |
 | 16.3 No Worker invocation-mode setting | AC-WORKER-20; withdrawn AC-INVOKE-19 |
@@ -3734,13 +3744,13 @@ acceptance scope (§1, informational note). Inputs-specific checks referenced di
 | FR-187 trailing slash / empty remainder | MVP-should clause | Normalisation is a design item (proposed: passed as received); AC-ENDPOINT-15 (c), (d). What agentgateway does with a remainder after the MVP is out of scope (the MVP defines none). |
 | FR-188 separate internal and external proxy deployments | Configuration only | The MVP deploys one proxy (inputs §18.3); AC-INST-12 inspects that the values can configure two and that one serves both sides. |
 | FR-190 lower per-Endpoint limit for `webhook` | Not tested | MAY, proposed; AC-ENDPOINT-26 tests the 1 MiB limit on every type. |
-| Q-43 where the webhook body is converted into `SendMessage` | Not observable | Design decision (`04`/`06`); AC-ENDPOINT-15 (g) and AC-ENDPOINT-10 assert only the observable outcome (a kagent A2A `POST` with the payload in the input message; `202` to the sender). |
+| Q-43 where the webhook body is converted into `SendMessage` | Not observable | RESOLVED r6 (`00` §18.3): in agentgateway (fallback: proxy, `04` D-Q-39); AC-ENDPOINT-15 (g) and AC-ENDPOINT-10 assert only the observable outcome (a kagent A2A `POST` with the payload in the input message; `202` to the sender). |
 | FR-189 push-notification callback delivery | MVP-should clause | Delivery is done by the runtime directly to the caller (a caller concern, UC-22); AC-ENDPOINT-35 asserts the config is accepted and passed through. |
 | FR-192 isolation of tasks between Endpoints | MVP-should clause | Depends on the runtime's task/session ownership per identity; AC-ENDPOINT-34. |
 | FR-185 replacement of the Inbound Auth Proxy after the MVP | Not tested | Post-MVP; AC-NEUT-02 checks only that the Endpoint object model contains no proxy-specific concepts. |
 | FR-181 hand-over format to the Inbound Auth Proxy | Not tested as such | Design item; black-box tests observe only reload behaviour (AC-ENDPOINT-24). |
 | NFR-005 constant-time comparison | Not black-box observable | Timing side channels are not measurable reliably in the acceptance environment; covered by code review (`07`). Rate limiting is tested (AC-ENDPOINT-28). |
-| FR-172 webhook replay window | Not tested | Optional (accepted as optional, A-11, A-21; Q-12); duplicate deliveries are tested (AC-ENDPOINT-30). |
+| FR-172 webhook replay window | Not tested | Optional (accepted as optional, A-11, A-21; Q-12); duplicate deliveries are tested only with the proxy fallback D-Q-39 (AC-ENDPOINT-30 (d); `02` Q-45). |
 | FR-079 Skills presets | Depends on the platform | AC-WORKER-17 needs a Skill source the platform's default AgentTemplate can reference and the agent can reach (`06` GAP-28). |
 | Streamed "thinking" in sync-streaming | Not tested | The kagent harness emits no thinking deltas (`06` GAP-16); AC-INVOKE-17 asserts incremental delivery only. |
 | UC-14 step 3 "Runtime Agents restarted if required" | Not observable as such | Black-box tests observe only that the new value is used within `T_rotate`. |
@@ -3788,11 +3798,13 @@ acceptance scope (§1, informational note). Inputs-specific checks referenced di
 | I-27 | `02` still marked the status code for a disallowed mode as "proposed, Q-41" although Q-41 was RESOLVED r5. | FR-179, FR-186, UC-10, UC-22, UC-23 | Update `02`. | RESOLVED 2026-12-10 r6 — `02` now states `400 modeNotAllowedForEndpointType` as decided (FR-179, FR-186, UC-10 3e). |
 | I-28 | It was unspecified whether `GetTask` or the agent card are allowed on a `webhook` Endpoint, i.e. how a webhook caller could retrieve an async result. | FR-180, FR-186, FR-187, UC-10 | Decide. | RESOLVED 2026-12-10 r6 — webhooks are input-only (inputs §18.4): task operations → `400 modeNotAllowedForEndpointType`, non-`POST` (incl. agent card) → `405` (A-03); results only in the runtime and telemetry (FR-180); AC-ENDPOINT-30. |
 | I-29 | Whether the Inbound Auth Proxy strips the caller's `Authorization` header and the webhook signature before forwarding was unspecified. | FR-172, FR-187, NFR-001 | Require stripping. | RESOLVED 2026-12-10 r6 — FR-191 (A-05): stripped on every type, never copied by "include headers"; AC-ENDPOINT-32, AC-NFR-01. |
-| I-30 | UC-2 step 2 lists console generation of `webhook-shared-secret` / `bearer-token` values as part of the main flow and UC-14 offers Regenerate, but FR-043 says the Credential form "MAY" generate (entropy proposed). Whether generation is mandatory decides the priority of AC-CRED-21 (AC-CRED-09 already relies on Regenerate). | FR-043, UC-2, UC-14, UI-12 | Make generation a MUST (or drop it from UC-2's main flow). | OPEN (new r6) — AC-CRED-21 is MVP-should until decided. |
+| I-30 | UC-2 step 2 lists console generation of `webhook-shared-secret` / `bearer-token` values as part of the main flow and UC-14 offers Regenerate, but FR-043 says the Credential form "MAY" generate (entropy proposed). Whether generation is mandatory decides the priority of AC-CRED-21 (AC-CRED-09 already relies on Regenerate). | FR-043, UC-2, UC-14, UI-12 | Make generation a MUST (or drop it from UC-2's main flow). | OPEN (new r6) — not decided by `00`; FR-043 stays "MAY". `02` UC-2 / UC-14 now say "where offered (MAY, FR-043)" so the spec is consistent; AC-CRED-21 (and the Regenerate clause of AC-CRED-09) are MVP-should until decided. |
 | I-31 | A validly signed body that is an A2A `SendMessage` **with** `configuration.returnImmediately: true` on a `webhook` Endpoint is neither a "plain webhook POST" (FR-186) nor listed among the rejected forms (UC-10 3e); whether it is wrapped as payload, forwarded as A2A, or rejected is unspecified (related to Q-43). | FR-186, FR-179, UC-10, Q-43 | State that every `webhook` request body is treated as opaque payload (wrapped into the input message) or define the allowed A2A forms. | OPEN (new r6) — no AC asserts either behaviour (AC-ENDPOINT-14 revised accordingly). |
-| I-32 | FR-187 says agentgateway passes no path remainder to kagent, while FR-189 serves the agent card at the Endpoint URL + `/.well-known/agent-card.json`, which is itself a remainder. | FR-187, FR-189, UC-18 | State the agent card as the one remainder agentgateway maps to the kagent agent-card path. | OPEN (new r6, doc consistency) — AC-ENDPOINT-15 (f) and AC-INVOKE-15 assume this exception. |
+| I-32 | FR-187 says agentgateway passes no path remainder to kagent, while FR-189 serves the agent card at the Endpoint URL + `/.well-known/agent-card.json`, which is itself a remainder. | FR-187, FR-189, UC-18 | Not decided here: align `02` with `06` (card not routed) and ask the product owner. | OPEN (aligned r6, pending `02` Q-44) — `02` FR-189 / UC-18 / UI-17 now say the card is not exposed through Endpoints in the MVP (proposed; `06` I-06-23, `04` I-33); AC-INVOKE-13, AC-INVOKE-15, AC-ENDPOINT-15 (f) and AC-ENDPOINT-19 expect no card (`404`; `405` on `webhook`). Closes when Q-44 is answered. |
 | I-33 | The behaviour when the Helm model list no longer contains a Model's model or effort is proposed (Q-42: status `Error`, Runtime Agents keep the last configuration; alternative: reject the upgrade). | FR-056, Q-42, UC-3 (2c, 4b) | Decide Q-42. | OPEN (new r6) — AC-MODEL-17 and the AC-MODEL-13 reset clause are MVP-should. |
 | I-34 | FR-191 does not enumerate the "client-supplied identity headers" the proxy removes. | FR-191, `06` §6.4 | List them (or define them as "every header the proxy itself sets for identity"). | OPEN (new r6) — tests use the §2.4 parameter (`X-User-Id`, `X-Forwarded-User`). |
+| I-35 | Accepted A-02 (webhook accept timeout with a proxy delivery ID) and A-21 (duplicate delivery → `202` with the original task ID) cannot be met with the webhook conversion in agentgateway (`06` GAP-38), which `00` §18.3 ("proxy: auth only") requires (`04` I-34). | FR-180, UC-10 (5, 3f), Q-12 | `02` marks them conditional on the proxy fallback `04` D-Q-39; product owner decides `02` Q-45. | OPEN (new r6) — §2.4 "Webhook accepted response", AC-ENDPOINT-10 (delivery-ID clause) and AC-ENDPOINT-30 (d) apply only with the fallback. |
+| I-36 | Mode / method rejections (`400`, `405`) and the webhook `202` were attributed to the Inbound Auth Proxy (`02` FR-088, FR-179, Q-43; `04` I-29). | FR-088, FR-179, FR-186, Q-43 | Attribute per `00` §18.3. | RESOLVED 2026-12-10 r6 — proxy: `404`/`413`/`401`/`404`; agentgateway: `400`/`405`/`202`; order unchanged (§2.4, AC-ENDPOINT-14, -30, -33, AC-OBS-05). `405` relies on `06` I-06-29 (proposed, V-32; `04` I-32). |
 
 ---
 
@@ -3851,7 +3863,7 @@ release candidate (chart version and image digests, incl. the harness image, rec
     no withdrawn spec item is traced by an active AC.
 13. **Open questions**: every Q-n that an MVP-must AC depends on as a test parameter (§2.4) is
     confirmed, or the AC/parameter has been updated to the product owner's answer; the open issues
-    of §9 (I-9, I-26, I-30…I-34) are decided (`09-open-questions.md`); the verification items the
+    of §9 (I-9, I-26, I-30…I-35) are decided (`09-open-questions.md`); the verification items the
     MVP-must ACs depend on have passed: the A2A request form honoured by the kagent controller
     (I-26), A2A through the Inbound Auth Proxy and agentgateway (`06` GAP-30 / V-19), ESO read/write
     of existing entries (`06` GAP-29 / V-23), and the own harness image with `curl` and `jq` as the
