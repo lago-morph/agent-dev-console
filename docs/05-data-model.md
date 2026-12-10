@@ -13,9 +13,22 @@ envelope, the GitOps repository layout and the versioning strategy. *Revised 202
 (`00` §14–§17):* the **Endpoint** kind is added (inbound; Connection is outbound only), the
 Connector catalog is withdrawn, GitRepository is a thin shell over a Connection, the Worker
 loses its invocation-mode and harness fields and gains Endpoint subscriptions, and the Model's
-reasoning setting is the field `effort` (only value `default`). Removed items keep their IDs
+reasoning setting is the field `effort` (r3: only value `default`; r6: per-model choices from Helm). Removed items keep their IDs
 and are marked "Withdrawn (2026-12-10 r<n>: reason)". Nothing in this document names a
 kagent or agentgateway field; those appear only in `06-runtime-mapping.md`.
+
+*Revised 2026-12-10 r6 (`00` §18, supersedes earlier rounds where they conflict):* (1) the
+Model's `effort` is an enum validated against the effort choices that the Helm values list for
+the selected model (`models.available[]`, §3.2.1); `default` is always allowed and sends
+nothing; (2) the per-Model agentgateway LLM route is withdrawn entirely, including as a future
+option; (3) per-kind defaults — the permission flags and other create-time defaults such as an
+Endpoint's `internal`/`external` — come from the Helm values (`defaults.<kind>`, §2.2.1);
+"admin-only creation" follows the configured `adminEdit` default, nothing is hard-coded and the
+Endpoint kind has no special case; (4) no inline Credential creation (Credentials are created
+as Credentials); (5) Prompt text ≤ 64 KiB and inbound payload ≤ 1 MiB are decided limits;
+(6) webhook Endpoints are input-only and asynchronous (no result retrieval); open Endpoints
+sharing one identity is accepted; (7) the proposed defaults A-01…A-13 of `09` are accepted
+except where `00` §18 changes them — marked "(accepted 2026-12-10 r6)" below.
 
 **Storage (ADR-001, rewritten 2026-12-10, `00` §13.11).** Each console object is stored as a
 **ConfigMap** in the GitOps repo (envelope in §2.0); the console kind is carried in an
@@ -36,14 +49,20 @@ with an ID (DM-Q-n).
 
 ### 1.1 Kinds
 
-| Kind | Stored as (MVP `configmap` backend) | ConfigMap name | Created by | Default flags (FR-011) |
+*Revised 2026-12-10 r6 (`00` §18.6):* the "Created by" and "Default flags" columns show the
+**shipped chart defaults** of Helm `defaults.<kind>.permissions` (§2.2.1). Both are
+installation configuration, not hard-coded: "admin only" means "the configured `adminEdit`
+default is true" (DM-INV-07), so an installer who sets e.g. `defaults.endpoint.permissions.adminEdit:
+false` lets users create Endpoints.
+
+| Kind | Stored as (MVP `configmap` backend) | ConfigMap name | Created by (chart default) | Default flags (chart default, FR-011) |
 |---|---|---|---|---|
 | `Worker` | ConfigMap manifest in GitOps repo | `worker.<name>` | user, admin | all unset |
 | `Prompt` | ConfigMap manifest in GitOps repo | `prompt.<name>` | user, admin | all unset |
 | `Model` | ConfigMap manifest in GitOps repo | `model.<name>` | admin only (FR-012) | adminEdit |
 | `Connection` | ConfigMap manifest in GitOps repo | `connection.<name>` | admin only | adminEdit |
 | `GitRepository` | ConfigMap manifest in GitOps repo | `gitrepository.<name>` | admin only | adminEdit |
-| `Endpoint` (new 2026-12-10 r2, `00` §14.1) | ConfigMap manifest in GitOps repo | `endpoint.<name>` | admin only (proposed, FR-012, Q-36) | adminEdit (proposed, FR-011) |
+| `Endpoint` (new 2026-12-10 r2, `00` §14.1) | ConfigMap manifest in GitOps repo | `endpoint.<name>` | admin only (FR-012; like every adminEdit-default kind, `00` §18.6) | adminEdit (FR-011) |
 | `Credential` | ConfigMap manifest in GitOps repo (reference only); value in secret/ESO | `credential.<name>` | admin only | adminEdit |
 | Connector | **Withdrawn (2026-12-10 r2: no Connector catalog or templates; the Connection is the only object, `00` §14.2).** | — | — | — |
 | Runtime Agent | **Not stored.** Derived from (Worker, Model); id `<worker-name>-<model-name>`; appears only in the Worker's status | — | — | — |
@@ -109,9 +128,9 @@ erDiagram
     }
     MODEL {
         string name PK "<=22 chars, free-form (00 16.1)"
-        enum provider "anthropic"
-        string modelId
-        enum effort "default (only value, 00 15.4)"
+        enum provider "anthropic|openai (Helm models.available)"
+        string modelId "from Helm models.available"
+        enum effort "default + choices listed for the model in Helm (00 18.1)"
         int maxTokens
     }
     CONNECTION {
@@ -238,8 +257,10 @@ history disagree, the UI shows git history and the controller raises condition
 
 ```go
 // Permissions holds the three per-resource permission flags (FR-010).
-// Only an admin may change them (FR-010, DM-INV-10). Kind-specific defaults
-// are applied by schema defaulting (FR-011) and by the console API on create.
+// Only an admin may change them (FR-010, DM-INV-10). Kind-specific defaults come from
+// the Helm values (defaults.<kind>.permissions, §2.2.1; 00 §18.6) and are applied by the
+// console API on create. Revised 2026-12-10 r6: no per-kind default is hard-coded in the
+// schema (the former +kubebuilder:default markers on the permissions field are withdrawn).
 type Permissions struct {
     // +optional
     AdminEdit *bool `json:"adminEdit,omitempty"`
@@ -250,18 +271,20 @@ type Permissions struct {
 }
 ```
 
-Per-kind defaults are set on the field in each kind (Go markers), e.g. for Model:
-`// +kubebuilder:default={adminEdit: true, adminConnect: false, adminRelate: false}`.
-With the `configmap` backend there is no server-side defaulting: the console applies the
-JSON Schema defaults when it reads or writes `spec.yaml`, and always writes the flags
-explicitly on create.
+*Revised 2026-12-10 r6 (`00` §18.6):* per-kind defaults are **installation configuration**
+(§2.2.1), not schema markers. The console API fills them in on create and **always writes all
+three flags explicitly**, so a later change of the Helm defaults never changes the meaning of
+an object created through the console. A manifest that lacks a flag (only possible through an
+out-of-band git edit) is read with the currently configured default for its kind and the
+controller reports the informational condition `Valid=True, PermissionsDefaulted` (proposed,
+DM-Q-23).
 
 **Decision: inside `spec.yaml`, not annotations.** Justification:
 
 1. **Schema, defaults and validation.** A typed `spec.permissions` gets JSON Schema typing (a
-   string annotation `"ture"` would silently mean "unset"), and per-kind schema defaults
-   implement FR-011 even for manifests written out-of-band (applied by the console and
-   controller on read).
+   string annotation `"ture"` would silently mean "unset"), and the configured per-kind
+   defaults (§2.2.1) implement FR-011 even for manifests written out-of-band (applied by the
+   console and controller on read).
 2. **They are part of the desired state.** Flags are configuration that an admin "saves";
    they must appear in the git diff of the commit that changed them (UC-11 step 3) and be
    restored by ArgoCD self-heal. Annotations are conventionally metadata about an object,
@@ -280,6 +303,68 @@ explicitly on create.
 | L3 Admission (ValidatingAdmissionPolicy, CEL) | Only the ArgoCD application-controller ServiceAccount, the console controller ServiceAccount (finalizers only) and a break-glass group may create/update/delete ConfigMaps in `adc-objects` (§2.5). Blocks `kubectl edit` bypassing git. | **Cannot** check the human user's role: the applier is ArgoCD, which carries no end-user identity. User-level authorization of flags is therefore impossible at admission; it is enforced at L1 (and L2). |
 | L4 Schema (JSON Schema) | None for flags (the schema cannot see the requester). | — |
 
+### 2.2.1 Per-kind defaults from the Helm values (new 2026-12-10 r6)
+
+`00` §18.6: the Helm values specify defaults for **each kind**, including the three permission
+flags; the chart ships sensible defaults, so installers change only what they care about.
+Proposed key structure (`04` §9.1 owns the Helm schema; key names proposed, I-29):
+
+```yaml
+defaults:                       # one entry per console kind; key = lowercase kind (envelope label)
+  worker:
+    permissions: {adminEdit: false, adminConnect: false, adminRelate: false}
+  prompt:
+    permissions: {adminEdit: false, adminConnect: false, adminRelate: false}
+  model:
+    permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}
+    effort: default             # preselected in the effort dropdown (must be allowed for the model)
+  connection:
+    permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}
+  gitrepository:
+    permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}
+    cloneInstructions: {directory: "/tmp/repos/{{.Name}}"}   # DM-Q-8
+  credential:
+    permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}
+    rotation: {refreshInterval: 1h, overlapSeconds: 0}
+    generation: {bytes: 32, encoding: hex}                   # used when an admin chooses "generate"
+  endpoint:
+    permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}
+    internal: true              # side flags preselected on create (A-11 (b), accepted 2026-12-10 r6)
+    external: false
+    webhook:
+      signature: {algorithm: hmac-sha256, header: X-Hub-Signature-256, prefix: "sha256="}
+      payload: {maxBodyBytes: 1048576}
+```
+
+Rules:
+
+* **Shipped chart defaults** (`00` §18.6): `adminEdit: true` for Model, Connection,
+  GitRepository, Credential and Endpoint; `false` for Worker and Prompt; `adminConnect` and
+  `adminRelate` `false` for every kind. They are defaults, not constants.
+* **Admin-only creation is derived** (DM-INV-07): a kind whose configured
+  `defaults.<kind>.permissions.adminEdit` is `true` can be created only by an admin. No kind is
+  special-cased — in particular Endpoint is treated like every other kind whose default is
+  adminEdit (`00` §18.6), and an installer may let users create e.g. Endpoints or Credentials by
+  setting that default to `false`.
+* **Users create with the configured defaults** (DM-INV-10): on create by a user the resulting
+  flags must equal `defaults.<kind>.permissions`; an admin may choose other values.
+* **Other per-kind defaults** (side flags of an Endpoint, preselected effort, Credential
+  rotation/generation settings, webhook signature settings, clone directory) prefill the
+  create form and are written **explicitly** into `spec.yaml` on create; the schema keeps only
+  kind-independent defaults (e.g. enum defaults that are not installation policy). The list
+  is extensible: any later per-kind default goes under `defaults.<kind>`.
+* **Validation of the values** (console start-up and `helm template` schema): every key under
+  `defaults` names a console kind; `permissions.*` are booleans; other entries must validate
+  against the kind's JSON Schema fragment (e.g. `defaults.model.effort` is a valid `ModelEffort`;
+  `defaults.endpoint.webhook.payload.maxBodyBytes` ≤ 1 MiB, DM-INV-40).
+* **Where it is read:** the Helm chart renders `defaults` into the console configuration
+  (`04` owns the mechanism) read by the console API (PolicyEngine: create defaults, DM-INV-07,
+  DM-INV-10) and by the controller (re-check of out-of-band manifests, DM-Q-23) and by the
+  optional validating webhook (§2.5). The VAP does not read them (it checks envelope and
+  writer only).
+* Changing `defaults` in a Helm upgrade affects only objects created afterwards (flags are
+  always written explicitly, §2.2).
+
 ### 2.3 Common spec envelope
 
 ```go
@@ -290,7 +375,8 @@ type CommonSpec struct {
     // +kubebuilder:validation:MaxLength=1024
     Description string `json:"description,omitempty"`
 
-    // Permission flags (FR-010). Defaults differ per kind (FR-011).
+    // Permission flags (FR-010). Defaults per kind come from Helm defaults.<kind>.permissions
+    // (FR-011, §2.2.1; revised 2026-12-10 r6).
     // +optional
     Permissions Permissions `json:"permissions,omitempty"`
 }
@@ -408,7 +494,7 @@ type LastError struct {
 | Type | Meaning | Reasons (True / False / Unknown) |
 |---|---|---|
 | `Synced` | ArgoCD applied the manifest at the current git revision. | `Synced` / `OutOfSync`, `SyncFailed` / `ArgoCDUnavailable` |
-| `Valid` | Object passes the controller's envelope, schema, intra- and cross-object validation (re-checked in-cluster because git can be edited out-of-band). | `Valid` / `EnvelopeInvalid`, `UnsupportedSchemaVersion`, `InvalidSpec`, `NameTooLong`, `RuntimeAgentNameCollision`, `AmbiguousEgressRules`, `CredentialTypeMismatch`, `TooManyPrompts`, `RenderedPromptTooLarge`, `CredentialAlreadyUsedByEndpoint`, `ExternalBaseUrlNotConfigured`, `ReservedName` (last three new 2026-12-10 r2) |
+| `Valid` | Object passes the controller's envelope, schema, intra- and cross-object validation (re-checked in-cluster because git can be edited out-of-band). | `Valid`, `PermissionsDefaulted` (informational, r6, §2.2) / `EnvelopeInvalid`, `UnsupportedSchemaVersion`, `InvalidSpec`, `NameTooLong`, `RuntimeAgentNameCollision`, `AmbiguousEgressRules`, `CredentialTypeMismatch`, `TooManyPrompts`, `RenderedPromptTooLarge`, `CredentialAlreadyUsedByEndpoint`, `ExternalBaseUrlNotConfigured`, `ReservedName` (last three new 2026-12-10 r2), `ModelNotAvailable`, `EffortNotAvailable` (new 2026-12-10 r6, DM-INV-41) |
 | `ReferencesResolved` | Every referenced console object exists and is not being deleted. | `Resolved` / `ReferenceNotFound`, `ReferenceDeleting`, `ReferenceInvalid` |
 | `RuntimeReconciled` | The Runtime Adapter applied all generated runtime objects. | `Applied` / `ApplyFailed`, `RuntimeRejected` / `Pending` |
 | `Ready` | Aggregate; True only if all of the above are True and kind-specific conditions allow. | `Ready` / first failing condition's reason, or a kind-specific aggregate reason |
@@ -525,6 +611,14 @@ writes values of both **managed** entries (created by the console) and **existin
 through an ESO ExternalSecret into a console-namespace Secret (`06` §3.1.1). These mechanics
 are flagged **to be revisited** (`06` GAP-29).
 
+*Revised 2026-12-10 r6 (`00` §18.7):* **no inline Credential creation in the MVP.** A
+Credential is created only as a Credential (its own create flow and commit); the Model,
+Connection, GitRepository and Endpoint forms only **select** an existing Credential. Any
+"generate Credential" step inside another kind's create flow (e.g. creating an Endpoint
+together with a generated shared secret or token) is **withdrawn**. Value generation itself
+(`spec.generation`, FR-043) stays a property of the Credential and is chosen when the
+Credential is created.
+
 ```go
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:shortName=cred,categories=adc
@@ -548,7 +642,8 @@ type CredentialType string
 // +kubebuilder:validation:XValidation:rule="!has(self.generation) || self.generation.mode == 'none' || self.source.type == 'managed'",message="generation requires a managed entry"
 type CredentialSpec struct {
     CommonSpec `json:",inline"`
-    // Default: {adminEdit: true, adminConnect: false, adminRelate: false} (FR-011)
+    // Default flags: Helm defaults.credential.permissions (FR-011, §2.2.1; revised 2026-12-10 r6);
+    // shipped chart default {adminEdit: true, adminConnect: false, adminRelate: false}.
 
     // +required
     Type CredentialType `json:"type"`
@@ -781,11 +876,22 @@ valueVersion: 1
 ### 3.2 Model
 
 *Revised 2026-12-10 r3/r4 (`00` §15.4, §16.1):* the reasoning setting is the required field
-**`effort`**, chosen from a dropdown on the Model form; its only value is **`default`** (no
-thinking/effort parameters are sent; provider default). The former optional `reasoning`
+**`effort`**, chosen from a dropdown on the Model form. The former optional `reasoning`
 object with `effort: low|medium|high` (absent = off) is withdrawn. Model **names are
 free-form** and chosen by the admin (examples `alpha`, `beta`, `fable`); the console never
 generates them and they need not describe provider, model id or effort.
+
+*Revised 2026-12-10 r6 (`00` §18.1, §18.2):* the effort dropdown is **populated from the Helm
+values**: `models.available[]` lists the available models (provider, model id, display name)
+and, per model, the **available effort choices** (§3.2.1). `effort` is a console-neutral enum;
+a value is valid only if it is `default` or one of the choices listed for the Model's
+(`provider`, `modelId`) (DM-INV-41). `default` is always allowed and sends no effort parameter
+(provider default). The choices reflect what the runtime's model configuration supports per
+provider (kagent: OpenAI `reasoningEffort`; `06` §3.2); a model whose provider has no effort
+support offers only `default`. Effort is kept on the Model even though Claude has no effort
+support in the runtime today. The "only value `default`" rule of r3 and the per-Model
+agentgateway LLM route (including as a future option) are **withdrawn**; inference is kagent
+model configuration + API-key Credential via ESO, nothing added (`06` §3.2).
 
 ```go
 // +kubebuilder:object:root=true
@@ -802,25 +908,37 @@ type Model struct {
 }
 
 // Provider is extensible: new values are added (never renamed) in later API versions.
-// +kubebuilder:validation:Enum=anthropic
+// Revised 2026-12-10 r6 (00 §18.1): openai added, because the Helm models list may offer
+// models of every provider the active Runtime Adapter supports and OpenAI is the provider
+// with native effort support in kagent (06 §3.2). A provider value is usable only if at
+// least one models.available[] entry names it (DM-INV-41).
+// +kubebuilder:validation:Enum=anthropic;openai
 type ModelProvider string
 
-// ModelEffort is the reasoning effort (FR-050, FR-054; 00 §15.4). The only value is
-// "default": the Runtime Agent's inference calls carry no thinking/effort parameters and the
-// provider default applies. Further values (e.g. low, medium, high) are added additively in
-// v1alpha1 once the kagent harness supports them upstream (06 GAP-01, §3.2.1).
+// ModelEffort is the reasoning effort (FR-050, FR-054; 00 §18.1). Console-neutral enum; the
+// values usable for a Model are "default" plus the efforts[] that the Helm values list for its
+// (provider, modelId) (DM-INV-41). "default" is always allowed: the Runtime Agent's inference
+// calls carry no effort/thinking parameter and the provider default applies. The other values
+// are mapped per provider by the Runtime Adapter (06 §3.2, table "Effort mapping per
+// provider"); the adapter declares which values it can map per provider and the Helm values
+// are validated against that (06 §11). New values are additive (§10.2).
 // Revised 2026-12-10 r3: replaces ReasoningEffort low|medium|high and ModelReasoning.
-// +kubebuilder:validation:Enum=default
+// Revised 2026-12-10 r6: enum widened from "default" only; validity per model from Helm.
+// +kubebuilder:validation:Enum=default;none;minimal;low;medium;high;xhigh;max
 type ModelEffort string
 
 type ModelSpec struct {
     CommonSpec `json:",inline"`
-    // Default: {adminEdit: true, adminConnect: false, adminRelate: false} (FR-011)
+    // Default flags: Helm defaults.model.permissions (FR-011, §2.2.1; revised 2026-12-10 r6);
+    // shipped chart default {adminEdit: true, adminConnect: false, adminRelate: false}.
 
-    // +kubebuilder:default=anthropic
+    // Chosen together with modelId from the Helm models.available[] list (§3.2.1).
+    // +required
     Provider ModelProvider `json:"provider"`
 
-    // Provider model identifier, e.g. claude-haiku-5-5 (FR-050).
+    // Provider model identifier, e.g. claude-haiku-5-5 (FR-050). Revised 2026-12-10 r6:
+    // must be the modelId of a models.available[] entry with the same provider (DM-INV-41;
+    // proposed, DM-Q-22).
     // +required
     // +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$`
     ModelID string `json:"modelId"`
@@ -835,8 +953,11 @@ type ModelSpec struct {
     // +required
     CredentialRef LocalObjectRef `json:"credentialRef"`
 
-    // Reasoning effort, chosen from a dropdown (FR-050, UI-19). Required; the console writes
-    // it explicitly on create. Not part of the Runtime Agent id (00 §15.3).
+    // Reasoning effort, chosen from a dropdown that shows "default" plus the efforts[] listed
+    // for the selected model in Helm models.available[] (FR-050, UI-19; 00 §18.1). Required;
+    // the console writes it explicitly on create (prefilled from Helm defaults.model.effort
+    // when that value is allowed for the model, else "default"). Not part of the Runtime Agent
+    // id (00 §15.3). Validated against the configured choices (DM-INV-41).
     // +kubebuilder:default=default
     Effort ModelEffort `json:"effort"`
 
@@ -876,8 +997,9 @@ type ModelParameters struct {
 type ModelStatus struct {
     CommonStatus `json:",inline"`
     // Fields the active Runtime Adapter could not apply, so the UI can show "not applied"
-    // next to them. With the single kagent harness (00 §14.5) and effort "default", every
-    // v1alpha1 field maps (06 §3.2); the list exists for future effort values and adapters.
+    // next to them. With the single kagent harness (00 §14.5) every v1alpha1 field of an
+    // anthropic Model maps (06 §3.2); for openai Models topK, promptCaching and cacheTTL have
+    // no kagent field and are listed here (revised 2026-12-10 r6).
     UnappliedSettings []UnappliedSetting `json:"unappliedSettings,omitempty"`
     // Runtime Agents (<worker>-<model>) currently using this Model.
     UsedBy []string `json:"usedBy,omitempty"`
@@ -896,11 +1018,54 @@ the Model is still usable). *Withdrawn (2026-12-10 r3):* reasons `ReasoningNotSu
 `ParameterNotSupportedByHarness` (no Claude harness profile, `00` §14.5).
 
 Which fields map to kagent (detail in `06` §3.2): `provider`, `modelId`, `endpoint`
-(→ `anthropic.baseUrl`), `maxTokens`, `parameters.*` map to kagent ModelConfig fields;
-`credentialRef` → the Credential materialised by ESO in the runtime namespace and referenced as
-the ModelConfig's API-key Secret; `effort: default` maps to **nothing** (no thinking/effort
-field is set). *Revised 2026-12-10 r3:* the per-Model agentgateway LLM route is withdrawn
-(`06` §3.2.1 keeps it as a documented future option).
+(→ the provider's base-URL field), `maxTokens`, `parameters.*` map to kagent ModelConfig
+fields; `credentialRef` → the Credential materialised by ESO in the runtime namespace and
+referenced as the ModelConfig's API-key Secret; `effort: default` maps to **nothing** (the
+field is omitted); other effort values map to the provider's effort field where the runtime
+has one (kagent: OpenAI `reasoningEffort`; `06` §3.2 "Effort mapping per provider").
+*Revised 2026-12-10 r6:* the per-Model agentgateway LLM route is **withdrawn entirely**,
+including the former "documented future option" (`00` §18.2).
+
+#### 3.2.1 Available models and effort choices (Helm values, new 2026-12-10 r6)
+
+`00` §18.1: the Helm values list the available models and, for each, the available effort
+choices. Proposed keys (`04` §9.1 owns the Helm schema; I-30):
+
+```yaml
+models:
+  available:
+  - provider: anthropic                 # ModelProvider value
+    modelId: claude-haiku-5-5           # provider model identifier (ModelSpec.modelId)
+    displayName: Claude Haiku 5.5       # label in the model dropdown
+    efforts: []                         # no runtime effort support today → dropdown shows only "default"
+  - provider: anthropic
+    modelId: claude-sonnet-5-5
+    displayName: Claude Sonnet 5.5
+    efforts: []
+  - provider: openai
+    modelId: gpt-5.6                    # illustrative
+    displayName: GPT-5.6
+    efforts: [none, low, medium, high, xhigh]   # mapped to kagent openAI.reasoningEffort (06 §3.2)
+```
+
+Rules (DM-INV-41):
+
+* `provider` + `modelId` pairs are unique in the list; `displayName` ≤ 64 characters.
+* `efforts[]` lists the effort choices **in addition to `default`**, which is always offered
+  and always valid (listing it is allowed and has no effect). Each value must be a
+  `ModelEffort` value that the active Runtime Adapter can map for that provider (adapter
+  capability `effortValues`, `06` §11); the console refuses to start (and `helm template`
+  fails, where the chart schema can express it) when a listed choice is not mappable — e.g.
+  `low` for `anthropic` with the kagent adapter today.
+* The Model form shows a model dropdown built from this list (grouped by provider, labelled
+  with `displayName`) and, after a model is chosen, an effort dropdown with `default` plus that
+  model's `efforts[]`.
+* Saving a Model whose (`provider`, `modelId`) is not in the list, or whose `effort` is not
+  allowed for it, is rejected (`422`, reasons `ModelNotAvailable`, `EffortNotAvailable`).
+* If a Helm upgrade removes a model or an effort choice that an existing Model uses, the
+  controller reports `Valid=False, ModelNotAvailable` / `EffortNotAvailable` on that Model;
+  the Runtime Adapter keeps the last generated runtime objects (last-known-good, §9) until an
+  admin edits the Model (proposed, DM-Q-22).
 
 Example — object ConfigMap as committed to git:
 
@@ -926,7 +1091,7 @@ metadata:
 data:
   spec.yaml: |
     description: Fast, cheap tier (Claude Haiku) for routine reviews
-    permissions: {adminEdit: true, adminConnect: false, adminRelate: false}
+    permissions: {adminEdit: true, adminConnect: false, adminRelate: false}   # from Helm defaults.model (§2.2.1)
     provider: anthropic
     modelId: claude-haiku-5-5
     endpoint: https://api.anthropic.com
@@ -945,6 +1110,19 @@ conditions:
 - {type: Ready, status: "True", reason: Ready}
 - {type: SettingsApplied, status: "True", reason: AllApplied}
 usedBy: [review-alpha]
+```
+
+Example with a non-default effort (new 2026-12-10 r6; `spec.yaml` only, envelope as above,
+`model.gamma`; valid only with the `openai` entry of the §3.2.1 list):
+
+```yaml
+description: OpenAI reasoning tier for long analyses
+permissions: {adminEdit: true, adminConnect: false, adminRelate: false}
+provider: openai
+modelId: gpt-5.6
+credentialRef: {name: openai-api-key}
+effort: medium            # one of the efforts[] listed for (openai, gpt-5.6); → openAI.reasoningEffort: medium
+maxTokens: 16000
 ```
 
 ### 3.3 Connection
@@ -971,7 +1149,8 @@ type Connection struct {
 
 type ConnectionSpec struct {
     CommonSpec `json:",inline"`
-    // Default: {adminEdit: true, adminConnect: false, adminRelate: false} (FR-011)
+    // Default flags: Helm defaults.connection.permissions (FR-011, §2.2.1; revised 2026-12-10 r6);
+    // shipped chart default {adminEdit: true, adminConnect: false, adminRelate: false}.
 
     // Outbound (egress) definition (FR-090). Required: a Connection without egress has no
     // effect (UC-4 2b).
@@ -1232,7 +1411,8 @@ type GitRepository struct {
 // +kubebuilder:validation:XValidation:rule="self.egress.origins.exists(o, self.url.startsWith(o.origin + '/'))",message="url must be on one of the egress origins"
 type GitRepositorySpec struct {
     CommonSpec `json:",inline"`
-    // Default: {adminEdit: true, adminConnect: false, adminRelate: false} (FR-011)
+    // Default flags: Helm defaults.gitrepository.permissions (FR-011, §2.2.1; revised 2026-12-10 r6);
+    // shipped chart default {adminEdit: true, adminConnect: false, adminRelate: false}.
 
     // HTTPS clone URL of the remote, no credentials or query (DM-INV-19).
     // +required
@@ -1360,11 +1540,13 @@ type Prompt struct {
 
 type PromptSpec struct {
     CommonSpec `json:",inline"`
-    // Default: all flags unset (FR-011)
+    // Default flags: Helm defaults.prompt.permissions (FR-011, §2.2.1; revised 2026-12-10 r6);
+    // shipped chart default all flags unset.
 
-    // UTF-8 text, Markdown or plain (FR-060). 64 KiB limit is enforced in bytes by the
-    // console API; the schema bound below is in characters (CEL size() counts code points)
-    // and is a coarse backstop.
+    // UTF-8 text, Markdown or plain (FR-060). Limit 64 KiB (65 536 bytes; decided 2026-12-10
+    // r6, 00 §18.8), enforced in bytes by the console API and the controller (DM-INV-20); the
+    // schema bound below is in characters (CEL size() counts code points) and is a coarse
+    // backstop.
     // +required
     // +kubebuilder:validation:MinLength=1
     // +kubebuilder:validation:MaxLength=65536
@@ -1463,7 +1645,8 @@ type Worker struct {
 
 type WorkerSpec struct {
     CommonSpec `json:",inline"`
-    // Default: all flags unset (FR-011)
+    // Default flags: Helm defaults.worker.permissions (FR-011, §2.2.1; revised 2026-12-10 r6);
+    // shipped chart default all flags unset.
 
     // Ordered system-prompt chain (FR-062). Rendering: items joined by "\n\n" (FR-063),
     // followed by system-generated sections (egress endpoints, clone instructions).
@@ -1695,12 +1878,27 @@ NFR-010).
   (`Authorization: Bearer <token>` compared with the token held in the Endpoint's
   Credential). Served invocation modes are **derived from the type**, never stored: `open`,
   `bearer-token` → async, sync, sync-streaming; `webhook` → async only. The caller selects the
-  mode per request through the A2A request form (`00` §17; `06` §7).
+  mode per request through the A2A 1.0 request form (`00` §17, §18.9; `06` §7).
+* **Webhooks are input-only and asynchronous** (`00` §18.4): a `webhook` Endpoint accepts a
+  delivery and answers `202`; it offers **no result retrieval** (no `GetTask`, no streaming,
+  no task operations, no agent card). Sync or streaming communication, and fetching results,
+  require an `open` or `bearer-token` Endpoint. A Worker may send responses through its own
+  logic (e.g. a Connection back to the sender); that is Worker-specific and outside the
+  Endpoint model. *(DM-Q-18 decided.)*
+* **Identity** (`00` §18.5): all callers of one Endpoint share one identity at the runtime;
+  for `open` Endpoints that is everyone. This is accepted; to differentiate callers, create
+  several Endpoints (same level of identification as the other types).
 * **Flags `internal` / `external`** — which sides the Endpoint is exposed on; they tell the
   Runtime Adapter which ingresses to configure and which DNS zones to update (configuration
   in the Helm values). **Neither set = disabled**: the Endpoint, its subscriptions and its
-  Credential are kept, no ingress/DNS entry exists and the proxy answers `404` (FR-174). These
-  flags are not permission flags.
+  Credential are kept (including the Credential's materialisation for the proxy — A-07,
+  accepted 2026-12-10 r6), no ingress/DNS entry exists and the proxy answers `404` (FR-174).
+  These flags are not permission flags. Their create-time values come from Helm
+  `defaults.endpoint.internal` / `.external` (chart default: internal only; §2.2.1).
+* **Creation and permissions** like every other kind (`00` §18.6): admin-only creation exactly
+  when `defaults.endpoint.permissions.adminEdit` is `true` (chart default); no Endpoint-specific
+  rule. The Endpoint's Credential is created beforehand as a Credential and selected here
+  (`00` §18.7; no inline generation).
 * **One Credential per Endpoint** (FR-173): a Worker that must accept several tokens or
   shared secrets subscribes to several Endpoints.
 * **URL** (derived, never stored): `<base-url>/<endpoint-name>/<runtime-agent-id>` per side
@@ -1714,7 +1912,7 @@ NFR-010).
 // +kubebuilder:printcolumn:name="Internal",type=boolean,JSONPath=`.spec.internal`
 // +kubebuilder:printcolumn:name="External",type=boolean,JSONPath=`.spec.external`
 // +kubebuilder:validation:XValidation:rule="self.metadata.name.size() <= 63",message="name must be at most 63 characters (FR-171)"
-// +kubebuilder:validation:XValidation:rule="!(self.metadata.name in ['healthz','livez','readyz','metrics'])",message="name is reserved by the Inbound Auth Proxy (FR-171, proposed)"
+// +kubebuilder:validation:XValidation:rule="!(self.metadata.name in ['healthz','livez','readyz','metrics'])",message="name is reserved by the Inbound Auth Proxy (FR-171; A-11 (c), accepted 2026-12-10 r6)"
 type Endpoint struct {
     metav1.TypeMeta   `json:",inline"`
     metav1.ObjectMeta `json:"metadata,omitempty"`
@@ -1729,8 +1927,8 @@ type EndpointType string
 // +kubebuilder:validation:XValidation:rule="self.type == 'webhook' || !has(self.webhook)",message="webhook settings apply only to type webhook"
 type EndpointSpec struct {
     CommonSpec `json:",inline"`
-    // Default: {adminEdit: true, adminConnect: false, adminRelate: false} (FR-011, proposed;
-    // Q-36 a).
+    // Default flags: Helm defaults.endpoint.permissions (FR-011, §2.2.1; revised 2026-12-10 r6);
+    // shipped chart default {adminEdit: true, adminConnect: false, adminRelate: false}.
 
     // Authentication type; determines the served invocation modes (FR-172, FR-186).
     // Mutable (an update governed by adminEdit); the credentialRef must match the new type
@@ -1742,20 +1940,26 @@ type EndpointSpec struct {
     // (bearer-token; type bearer-token). Required for webhook and bearer-token, forbidden for
     // open (DM-INV-33/34). Contained association AS-12: changes governed by this Endpoint's
     // adminRelate; referencing requires the Credential's adminConnect unset for users
-    // (FR-184). At most one Endpoint per Credential (DM-INV-35, proposed).
+    // (FR-184). At most one Endpoint per Credential (DM-INV-35; accepted 2026-12-10 r6).
+    // Selected from existing Credentials only (00 §18.7: no inline Credential creation).
     // +optional
     CredentialRef *LocalObjectRef `json:"credentialRef,omitempty"`
 
     // Side flags (FR-174). internal: exposed under the internal base URL; external: exposed
     // under the external base URL (only allowed when Helm inbound.external.baseUrl is set,
-    // DM-INV-37). Neither = disabled. Defaults on create: internal only (proposed, Q-36 b).
-    // +kubebuilder:default=true
+    // DM-INV-37). Neither = disabled. Revised 2026-12-10 r6 (00 §18.6): both are required in
+    // spec.yaml and written explicitly on create from Helm defaults.endpoint.internal /
+    // .external (chart default internal only; A-11 (b), accepted 2026-12-10 r6). The former
+    // schema defaults (+kubebuilder:default=true/false) are withdrawn.
+    // +required
     Internal bool `json:"internal"`
-    // +kubebuilder:default=false
+    // +required
     External bool `json:"external"`
 
     // webhook only: how the signature is carried and how the delivery becomes the input
-    // message of the async A2A call the proxy makes (proposed details, Q-12, DM-Q-17).
+    // message of the async A2A call the proxy makes (per-Endpoint settings with
+    // GitHub-compatible defaults: A-11, DM-Q-17, accepted 2026-12-10 r6). Create-time values
+    // come from Helm defaults.endpoint.webhook (§2.2.1).
     // Absent on a webhook Endpoint = defaults below.
     // +optional
     Webhook *WebhookEndpointSpec `json:"webhook,omitempty"`
@@ -1773,7 +1977,8 @@ type WebhookEndpointSpec struct {
     DeliveryIDHeader string `json:"deliveryIdHeader,omitempty"`
 
     // Optional link to the configuration page on the external system, used as a reminder link
-    // on rotation (FR-170, UC-14 step 4; relevance to be confirmed, Q-36 g).
+    // on rotation (FR-170, UC-14 step 4; kept as optional reminder link: A-11 (g), accepted
+    // 2026-12-10 r6).
     // +optional
     // +kubebuilder:validation:Pattern=`^https://\S+$`
     // +kubebuilder:validation:MaxLength=2048
@@ -1800,8 +2005,12 @@ type WebhookSignature struct {
     Prefix *string `json:"prefix,omitempty"`
 }
 
+// A-05 (accepted 2026-12-10 r6): includeHeaders never copies authentication material.
+// +kubebuilder:validation:XValidation:rule="!has(self.includeHeaders) || self.includeHeaders.all(h, !(h.lowerAscii() in ['authorization','cookie','proxy-authorization']))",message="Authorization and Cookie headers cannot be copied into the message (A-05)"
 type WebhookPayload struct {
-    // Request headers copied into the input message (e.g. X-GitHub-Event).
+    // Request headers copied into the input message (e.g. X-GitHub-Event). Never the
+    // Authorization or Cookie headers (CEL above) nor the Endpoint's own signature header
+    // (API check against spec.webhook.signature.header; DM-INV-42).
     // +optional
     // +kubebuilder:validation:MaxItems=16
     IncludeHeaders []string `json:"includeHeaders,omitempty"`
@@ -1809,10 +2018,12 @@ type WebhookPayload struct {
     // +optional
     // +kubebuilder:validation:MaxLength=4096
     Preamble string `json:"preamble,omitempty"`
-    // Max accepted body (1 MiB proposed, FR-179); larger → 413.
+    // Max accepted body; larger → 413. Revised 2026-12-10 r6 (00 §18.8): the inbound payload
+    // limit is 1 MiB, so this per-Endpoint value may only lower it (maximum 1048576,
+    // DM-INV-40); create-time value from Helm defaults.endpoint.webhook.payload.maxBodyBytes.
     // +kubebuilder:default=1048576
     // +kubebuilder:validation:Minimum=1024
-    // +kubebuilder:validation:Maximum=10485760
+    // +kubebuilder:validation:Maximum=1048576
     MaxBodyBytes int32 `json:"maxBodyBytes,omitempty"`
 }
 
@@ -1857,7 +2068,8 @@ type EndpointSubscriberStatus struct {
 ```
 
 Kind-specific conditions: `Enabled` (True `Enabled` / False `Disabled` — **informational**:
-a disabled Endpoint is `Ready`, and the UI shows a "Disabled" badge; proposed, DM-Q-19),
+a disabled Endpoint is `Ready`, and the UI shows a "Disabled" badge; DM-Q-19, accepted
+2026-12-10 r6),
 `IngressReady` (True `Accepted` / False `RouteRejected`, `ExternalBaseUrlNotConfigured`;
 Unknown `NotApplicable` when disabled; Unknown `ExternallyManaged` when no enabled side has a
 chart-managed ingress — proposed, `06` §8), `DNSReady` (True `Ready` / False `DNSPending`,
@@ -1934,7 +2146,7 @@ above, `endpoint.api`):
 description: Programmatic A2A access for internal tools and partner CI
 permissions: {adminEdit: true, adminConnect: false, adminRelate: false}
 type: bearer-token
-credentialRef: {name: api-bearer-token}     # Credential type bearer-token, managed, generation random
+credentialRef: {name: api-bearer-token}     # existing Credential (type bearer-token, managed, generation random), created beforehand as a Credential (00 §18.7)
 internal: true
 external: true
 ```
@@ -2027,10 +2239,10 @@ reported as condition (git may be edited out-of-band).
 | DM-INV-04 | Names unique per kind (inherent: ConfigMap name includes the kind). Additionally Connection and GitRepository names are unique **across both kinds**, because both produce gateway objects and URL paths named after them (`06` §1.2). | FR-030 | inherent; API, CTRL |
 | DM-INV-05 | **Runtime Agent id uniqueness:** for all Workers W and Models M in W.modelRefs, the strings `W-M` are pairwise distinct across the installation (e.g. Worker `a-b`+Model `c` vs Worker `a`+Model `b-c`). Checked on Worker save (a new Model has no Worker associations, so Model creation cannot collide; `08` I-4). | FR-072 | API, WH, CTRL (`Valid=False, RuntimeAgentNameCollision`; adapter refuses to generate the colliding agent) |
 | DM-INV-06 | **Reference existence:** every `promptRef`, `modelRefs[]`, `connectionRefs[]`, `gitRepositoryRefs[]`, `endpointRefs[]`, `credentialRef` (Model, Endpoint), `credentialBinding.credentialRef`, `tls.caBundleRef` names an existing object of the right kind not being deleted. *(Revised 2026-12-10 r2: `sharedSecretRef` withdrawn; `endpointRefs` and the Endpoint `credentialRef` added.)* | FR-035 | API (reject 422), CTRL (`ReferencesResolved=False, ReferenceNotFound`) |
-| DM-INV-07 | **Kind-only creation:** Model, Connection, GitRepository, Credential and (proposed) Endpoint can only be created by admin. | FR-012 | API (`403 adminOnlyKind`), L2 git protection |
+| DM-INV-07 | **Kind-only creation** *(revised 2026-12-10 r6, `00` §18.6)*: a kind can only be created by admin **iff its configured default `defaults.<kind>.permissions.adminEdit` is `true`** (§2.2.1). With the shipped chart defaults these are Model, Connection, GitRepository, Credential and Endpoint; no kind is hard-coded or special-cased. | FR-012, `00` §18.6 | API (`403 adminOnlyKind`, reading the configured defaults), L2 git protection (the creator's role is unknown in-cluster, so there is no CTRL check) |
 | DM-INV-08 | **adminEdit:** if set on a resource, only admin may update or delete it (incl. Credential value write/rotate; incl. setting/clearing an Endpoint's `internal`/`external` flags). | FR-014, FR-042, §5 matrix | API (`403 adminEdit`) |
 | DM-INV-09 | **Credential value visibility:** value readable only by admin if adminEdit is set; otherwise by any user via audited reveal; never in list/get. | FR-016, Q-5 | API |
-| DM-INV-10 | **Flags admin-only:** a user request whose resulting `spec.permissions` (after kind defaulting) differs from the stored one is rejected. On create by a user, flags must equal kind defaults. | FR-010, FR-011 | API (`403 flagsAdminOnly`), L2 |
+| DM-INV-10 | **Flags admin-only:** a user request whose resulting `spec.permissions` (after defaulting from the configured kind defaults) differs from the stored one is rejected. On create by a user, flags must equal the **configured** kind defaults `defaults.<kind>.permissions` (§2.2.1; revised 2026-12-10 r6). | FR-010, FR-011, `00` §18.6 | API (`403 flagsAdminOnly`), L2 |
 | DM-INV-11 | **adminConnect on add:** adding a contained object (AS-1, AS-3, AS-4, AS-5, AS-6, AS-7, AS-9, AS-11, AS-12) whose **contained object** has adminConnect set requires admin. Existing relations are unaffected when the flag is set later. Re-saving an object that already contains the relation is not an "add". | FR-015, FR-177, FR-184, Q-3, UC-7 7a, `00` §13.5 | API (`403 adminConnect`) |
 | DM-INV-12 | **adminRelate on the container** *(revised 2026-12-10, `00` §13.5)*: if the **containing** object has adminRelate set, only admin may add, remove, replace, reorder or change attributes of entries in its contained lists (AS-1, AS-3…AS-7, AS-9, AS-11, AS-12). The contained object's adminRelate is irrelevant. Inline chain items count as chain entries for add/remove/move; editing their text in place is governed by adminEdit only (AS-2, §6). | FR-017, FR-018, FR-020, Q-2, `00` §13.5 | API (`403 adminRelate`) |
 | DM-INV-13 | **Composite user check:** a user change to a container's relations requires the container's adminEdit unset AND the container's adminRelate unset AND DM-INV-11 for each added contained object. | FR-019 | API |
@@ -2040,7 +2252,7 @@ reported as condition (git may be edited out-of-band).
 | DM-INV-17 | **Rule sanity within an origin:** rule names unique; no two rules with identical (pathMatch, path, method) but different credential binding. Applies to Connection and GitRepository alike. | UC-4 2a | SCH (listMapKey), API |
 | DM-INV-18 | **Worker-level egress ambiguity:** a Worker may not select two Connections/GitRepositories whose rules overlap on the same origin with different Credentials (overlap = one rule's path is covered by the other's and methods intersect). | FR-093 | API, CTRL (`Valid=False, AmbiguousEgressRules`). See Issues I-8. |
 | DM-INV-19 | **URL hygiene:** origins are `https://host[:port]` (no path, query, userinfo, wildcard); the GitRepository `url` is HTTPS, has no credentials or query, and its origin equals one of its `egress.origins[].origin` (*revised 2026-12-10 r2:* the `.git` suffix and `provider: github` host rules are withdrawn with `provider`). | FR-090, FR-110, UC-5 2a | SCH (pattern, CEL), API |
-| DM-INV-20 | **Size limits:** Prompt text ≤ 64 KiB (bytes); rendered system prompt ≤ 256 KiB; chain ≤ 50 items. | FR-060, FR-067, Q-9 | API, SCH (coarse), CTRL (`RenderedPromptTooLarge`) |
+| DM-INV-20 | **Size limits:** Prompt text ≤ 64 KiB (bytes; **decided 2026-12-10 r6**, `00` §18.8); inline chain text item ≤ 64 KiB; rendered system prompt ≤ 256 KiB; chain ≤ 50 items. | FR-060, FR-067, Q-9, `00` §18.8 | API, SCH (coarse), CTRL (`InvalidSpec`, `RenderedPromptTooLarge`) |
 | DM-INV-21 | **Runtime capability limits** (declared by the active Runtime Adapter, so the console stays neutral): kagent adapter declares max distinct Prompts per Worker chain = 18 − D (runtime limit 20 data sources minus one per-Worker generated source, minus one reserve, minus D data sources of the default AgentTemplate, `06` §3.6.1). Over the limit → save rejected with the adapter's message. | NFR-011; `06` §5 | API (via adapter capabilities), CTRL |
 | DM-INV-22 | **Deletion protection:** a Prompt, Model, Connection, GitRepository, Endpoint or Credential contained by any object cannot be deleted; the API lists the containers (for an Endpoint: the subscribing Workers, with the hint that it can be disabled instead, FR-183). Enforced also in-cluster by a finalizer `console.adc.dev/in-use` on the object ConfigMap that the controller removes only when `referenceCount == 0`, so an out-of-band git deletion leaves the ConfigMap `Terminating` (visible error) instead of breaking dependants (ArgoCD interaction: `06` V-21). | FR-031, FR-183, Q-8 | API (`409`), CTRL (finalizer) |
 | DM-INV-23 | **Worker deletion:** allowed subject to DM-INV-08; if the Worker's adminRelate is set and it contains at least one object, user deletion is denied (deleting removes its contained lists). Deleting a Worker deletes all its Runtime Agents, their inbound routes and proxy routing-table entries (its Endpoint URLs then answer `404`), and its status ConfigMap. The Endpoints themselves are unaffected. | FR-021, FR-076, UC-13, `00` §13.5 | API, CTRL (finalizer `console.adc.dev/runtime-cleanup`) |
@@ -2049,17 +2261,20 @@ reported as condition (git may be edited out-of-band).
 | DM-INV-26 | **Optimistic concurrency:** updates carry the version the client loaded (git blob SHA of the manifest = ETag); mismatch → `409`. | FR-034, Q-16 | API |
 | DM-INV-27 | **Harness profile exists / admin-only override.** **Withdrawn (2026-12-10 r2: one harness for all Workers set in the Helm values; no per-Worker override, `00` §14.5).** | — | — |
 | DM-INV-28 | **Inbound target** (`inbound.targetModel` ∈ `modelRefs`). **Withdrawn (2026-12-10 r3: no fan-out and no inbound target; the request path names the Runtime Agent, `00` §15.1). A Worker with zero Models has no Runtime Agents and no Endpoint URLs; its subscriptions are kept (FR-073).** | — | — |
-| DM-INV-29 | **Webhook shared secrets are generated:** `webhook-shared-secret` Credentials have `source.type: managed` with generation `random`. (Selecting an "existing Credential" on an Endpoint means an existing console Credential object, UC-19.) | FR-043 | SCH (CEL), API |
+| DM-INV-29 | **Webhook shared secrets are generated:** `webhook-shared-secret` Credentials have `source.type: managed` with generation `random`. The value is generated when the **Credential** is created (its own create flow); an Endpoint only selects an existing console Credential object (UC-19). *(Revised 2026-12-10 r6, `00` §18.7: no inline Credential creation from the Endpoint or Model form.)* | FR-043, `00` §18.7 | SCH (CEL), API |
 | DM-INV-30 | **Storage envelope** (§2.0): ConfigMap name `<kind>.<name>`; annotations `console.adc.dev/kind` and `console.adc.dev/schema-version` present and supported; label `console.adc.dev/managed: "true"` and matching kind/name labels; exactly one data key `spec.yaml`. Every ConfigMap in `adc-objects` must be a valid console object. | ADR-001, `00` §13.11 | VAP, API, CTRL (`Valid=False, EnvelopeInvalid` / `UnsupportedSchemaVersion`) |
 | DM-INV-31 | **No status in git or on the object ConfigMap:** `status.yaml` exists only in `adc-status`; the API refuses to commit a `status` key or a `status.yaml` data key. | ADR-001 | API, VAP (single data key) |
 | DM-INV-32 | **Existing Credential entries** (`source.type: existing`): `remoteRef.key` is entered by an admin; the console writes only the properties named in `remoteRef.properties`; a `remoteRef.version` pin makes the value read-only. | `00` §13.8 | API, CredentialStore |
 | DM-INV-33 | *(New 2026-12-10 r2.)* **Endpoint Credential presence:** `credentialRef` is required for `type: webhook` and `type: bearer-token` and forbidden for `type: open`. | FR-170, FR-173, UC-19 1b | SCH (CEL), API (422) |
 | DM-INV-34 | *(New 2026-12-10 r2.)* **Endpoint Credential type matches Endpoint type:** `webhook` → Credential `type: webhook-shared-secret`; `bearer-token` → Credential `type: bearer-token`. Changing an Endpoint's `type` requires a matching `credentialRef` in the same save. | FR-043, FR-172 | API (422), CTRL (`Valid=False, CredentialTypeMismatch`) |
-| DM-INV-35 | *(New 2026-12-10 r2, proposed.)* **One Endpoint per Credential:** a Credential is referenced by at most one Endpoint (and an Endpoint Credential is not also used as a Model key or egress binding). | FR-173, Q-36 d, UC-19 1c | API (422 `CredentialAlreadyUsedByEndpoint`), CTRL |
-| DM-INV-36 | *(New 2026-12-10 r3.)* **Modes follow the Endpoint type; no stored mode:** neither Endpoint nor Worker has an invocation-mode field; served modes are derived: `open`/`bearer-token` → async, sync, sync-streaming; **`webhook` → async only**. Manifests carrying a mode field are `InvalidSpec`. (Runtime enforcement per request: `06` §6.4, `400 modeNotAllowedForEndpointType`.) | FR-186, `00` §15.2, §16.3, §17 | SCH (no such field), CTRL |
-| DM-INV-37 | *(New 2026-12-10 r2, proposed.)* **External side needs an external base URL:** `external: true` is rejected when Helm `inbound.external.baseUrl` is empty (`04` §9.1 owns the key); the internal base URL is mandatory at install (FR-141, FR-144). | FR-174, FR-141 | API (422 `ExternalBaseUrlNotConfigured`), CTRL (`IngressReady=False`) |
+| DM-INV-35 | *(New 2026-12-10 r2; accepted 2026-12-10 r6, A-11 (d).)* **One Endpoint per Credential:** a Credential is referenced by at most one Endpoint (and an Endpoint Credential is not also used as a Model key or egress binding). | FR-173, Q-36 d, UC-19 1c | API (422 `CredentialAlreadyUsedByEndpoint`), CTRL |
+| DM-INV-36 | *(New 2026-12-10 r3; revised r6.)* **Modes follow the Endpoint type; no stored mode:** neither Endpoint nor Worker has an invocation-mode field; served modes are derived: `open`/`bearer-token` → async, sync, sync-streaming; **`webhook` → async only, input-only — no result retrieval** (`00` §18.4). Manifests carrying a mode field are `InvalidSpec`. (Runtime enforcement per request: `06` §6.4, `400 modeNotAllowedForEndpointType`.) | FR-186, `00` §15.2, §16.3, §17, §18.4 | SCH (no such field), CTRL |
+| DM-INV-37 | *(New 2026-12-10 r2; accepted 2026-12-10 r6, A-19 basis.)* **External side needs an external base URL:** `external: true` is rejected when Helm `inbound.external.baseUrl` is empty (`04` §9.1 owns the key); the internal base URL is mandatory at install (FR-141, FR-144). | FR-174, FR-141 | API (422 `ExternalBaseUrlNotConfigured`), CTRL (`IngressReady=False`) |
 | DM-INV-38 | *(New 2026-12-10 r2.)* **Subscription referential integrity:** each `Worker.spec.endpointRefs[]` entry is unique and names an existing Endpoint not being deleted (DM-INV-06); an Endpoint with subscribers cannot be deleted (DM-INV-22); subscribing to a **disabled** Endpoint is allowed (UC-21 2c). Every proxy routing-table entry and inbound route rule corresponds to exactly one (Endpoint ∈ `endpointRefs`, Runtime Agent of that Worker) pair; nothing else is routed (no fan-out, `00` §15.1). | FR-177, FR-178, FR-183 | SCH (listMapKey), API, CTRL (desired-set diff, `06` §1.4) |
-| DM-INV-39 | *(New 2026-12-10 r2, proposed.)* **Reserved Endpoint names:** names that collide with paths of the Inbound Auth Proxy (`healthz`, `livez`, `readyz`, `metrics`) are rejected. | FR-171, Q-36 c | SCH (CEL), API |
+| DM-INV-39 | *(New 2026-12-10 r2; accepted 2026-12-10 r6, A-11 (c).)* **Reserved Endpoint names:** names that collide with paths of the Inbound Auth Proxy (`healthz`, `livez`, `readyz`, `metrics`) are rejected. | FR-171, Q-36 c | SCH (CEL), API |
+| DM-INV-40 | *(New 2026-12-10 r6, `00` §18.8.)* **Inbound payload ≤ 1 MiB:** `Endpoint.spec.webhook.payload.maxBodyBytes` ≤ 1 048 576 (may only lower the limit); Helm `defaults.endpoint.webhook.payload.maxBodyBytes` and `inbound.proxy.maxBodyBytes` ≤ 1 048 576. The proxy rejects larger bodies of **every** Endpoint type with `413` (`06` §6.4). | `00` §18.8, FR-179 | SCH, API, Helm schema, proxy |
+| DM-INV-41 | *(New 2026-12-10 r6, `00` §18.1.)* **Model and effort from the configured list:** `Model.spec.(provider, modelId)` is an entry of Helm `models.available[]`; `Model.spec.effort` is `default` or one of that entry's `efforts[]`; every listed effort is mappable by the active Runtime Adapter for the provider (adapter capability `effortValues`, `06` §11). | FR-050, FR-054, `00` §18.1 | API (422 `ModelNotAvailable` / `EffortNotAvailable`), CTRL (`Valid=False`, same reasons; last-known-good runtime objects kept), console start-up check of the Helm list |
+| DM-INV-42 | *(New 2026-12-10 r6; A-05 accepted.)* **No authentication headers copied:** `webhook.payload.includeHeaders` contains neither `Authorization`, `Proxy-Authorization`, `Cookie` nor the Endpoint's `webhook.signature.header` (case-insensitive). | A-05, NFR-001 | SCH (CEL for the fixed names), API (signature header) |
 
 ---
 
@@ -2132,8 +2347,10 @@ kind directories (with `.gitkeep`), commit message `init console repository by <
 ### 8.3 Commit message format
 
 One commit per user mutation (FR-131), covering all files of that mutation (e.g. none
-additional for Worker fan-out, because Runtime Agents are derived; Credential creation +
-Endpoint creation with a console-generated secret/token in UC-19 is one commit with two files).
+additional for Worker fan-out, because Runtime Agents are derived). *(The former two-file
+commit "Credential creation + Endpoint creation with a console-generated secret/token" is
+**withdrawn** (2026-12-10 r6: no inline Credential creation, `00` §18.7); a Credential and the
+Endpoint that uses it are created by two separate mutations and commits.)*
 
 ```
 <verb> <kind>/<name>[, <kind>/<name>…] by <idp-subject>
@@ -2175,13 +2392,15 @@ Console-Trace-Id: 4bf92f3577b34da6a3ce929d0e0e4736
 ## 9. Validation flow summary (who checks what)
 
 1. **Console API** (save): envelope (§2.0) and JSON Schema of (kind, schema-version) incl. CEL
-   rules, DM-INV-01…39 that are marked API (withdrawn ones excluded), permission rules, then one
-   commit.
+   rules, DM-INV-01…42 that are marked API (withdrawn ones excluded), permission rules
+   evaluated against the **configured** per-kind defaults (§2.2.1) and the configured models
+   list (§3.2.1), then one commit.
 2. **Git server**: branch protection (L2).
 3. **ArgoCD → API server**: ValidatingAdmissionPolicy on ConfigMaps in `adc-objects` (writer
-   identity, envelope, kind immutability); optional validating webhook (full JSON Schema +
-   DM-INV-05).
-4. **Console controller**: envelope + schema + cross-object re-check (out-of-band edits),
+   identity, envelope, kind immutability; it does not read Helm defaults); optional validating
+   webhook (full JSON Schema + DM-INV-05, DM-INV-41 against the configured models list).
+4. **Console controller**: envelope + schema + cross-object re-check (out-of-band edits;
+   missing flags read with the configured defaults, `PermissionsDefaulted`; DM-INV-41),
    status ConfigMaps, finalizers (DM-INV-22/23); invokes the Runtime Adapter only for valid
    objects. An invalid Worker keeps its previously generated runtime objects untouched
    (last-known-good) and shows `Valid=False`.
@@ -2285,7 +2504,12 @@ and only performs the cross-object steps.
   `Model.reasoning`, withdrawn `Worker.invocationMode`, `Worker.runtime`, Worker connection use
   flags, `Connection.inbound`, `connectorRef`, GitRepository access modes/derived rules — are
   applied to v1alpha1 directly because nothing has been released; Issues I-15, I-21…I-27.)
-  Adding effort values beyond `default` (`00` §15.4) is an additive enum change.
+  *Revised 2026-12-10 r6:* the `ModelEffort` enum is widened (`default;none;minimal;low;
+  medium;high;xhigh;max`) and `ModelProvider` gains `openai`; which effort values a Model may
+  use is installation configuration (Helm `models.available[]`, §3.2.1), so offering a new
+  choice for an existing enum value needs no schema change. The permission-flag schema
+  defaults are removed in favour of Helm `defaults.<kind>` (§2.2.1); `Endpoint.internal` /
+  `external` become required; `webhook.payload.maxBodyBytes` maximum lowered to 1 MiB.
 * **New version (configmap backend):**
   1. The console ships Go conversion functions (hub = newest version) and reads both versions
      (Decode converts on read). Round-trip tests for every kind.
@@ -2356,15 +2580,17 @@ adoption behaviour is unverified (`06` GAP-31).
 | DM-Q-10 | Audit annotations | Written by the console; git trailers authoritative; mismatch is informational. |
 | DM-Q-11 | ConfigMap envelope keys | Name `<kind>.<name>`; annotations `console.adc.dev/kind`, `console.adc.dev/schema-version`; labels `console.adc.dev/managed`, `console.adc.dev/kind`, `console.adc.dev/name`; data key `spec.yaml` (§2.0). Confirm key names (group placeholder `console.adc.dev`). |
 | DM-Q-12 | adminRelate on non-containers | **Closed 2026-12-10 r2** (`00` §14.6): the field is kept on Prompt and Credential, has no effect, and its checkbox is disabled. |
-| DM-Q-13 | Reasoning effort values | **Resolved 2026-12-10 r3** (`00` §15.4): required field `effort`, dropdown, only value `default` (no thinking/effort parameters sent). Further values are added (additive enum change, §10.2) when upstream kagent supports them. |
+| DM-Q-13 | Reasoning effort values | **Resolved 2026-12-10 r3** (`00` §15.4): required field `effort`, dropdown. *Superseded 2026-12-10 r6 (`00` §18.1):* the choices per model come from Helm `models.available[].efforts[]` (§3.2.1); `default` is always allowed and sends nothing. |
 | DM-Q-14 | Inline text under a Worker's adminRelate | **Closed 2026-12-10** (aligned with `02` FR-017/FR-018): inline text is part of the Worker's spec; its content is governed by the Worker's adminEdit, the chain composition (adding, removing, moving inline or `promptRef` items) by the Worker's adminRelate. The earlier proposal (inline items freely added/removed while the `promptRef` sequence is unchanged) is withdrawn. |
 | DM-Q-15 | Status location | Status ConfigMap per object in `adc-status` (§2.4, ADR-001) vs controller-written annotations on the object ConfigMap. Proposal adopted; confirm. |
 | DM-Q-16 | Credential reveal copy | ESO ExternalSecret materialises a readable copy in the console namespace for reveal (`00` §13.8); revisit (short refresh/delete-after-read vs permanent copy), `06` GAP-29. |
-| DM-Q-17 | Webhook Endpoint settings (new r2) | `spec.webhook` carries the signature header/prefix (GitHub-compatible defaults `X-Hub-Signature-256`, `sha256=`), an optional delivery-id header for replay protection, the optional external-system configuration URL (Q-36 g) and payload options (`includeHeaders`, `preamble`, `maxBodyBytes`). Are per-Endpoint signature settings needed, or is one fixed GitHub-compatible scheme enough for the MVP (Q-12)? |
-| DM-Q-18 | Async results on webhook Endpoints (new r3) | A webhook Endpoint serves only the converted async delivery; result retrieval (`GetTask`) is not offered through it (proposed). Callers that need results use an `open` or `bearer-token` Endpoint; webhook-triggered results are visible in kagent and telemetry. Confirm. |
-| DM-Q-19 | Disabled Endpoint representation (new r2) | A disabled Endpoint is `Ready` with the informational condition `Enabled=False, Disabled` and a UI badge (not `Degraded`). Confirm. |
+| DM-Q-17 | Webhook Endpoint settings (new r2) | **Accepted 2026-12-10 r6** (A-11): per-Endpoint signature settings with GitHub-compatible defaults (`X-Hub-Signature-256`, `sha256=`; create-time values from Helm `defaults.endpoint.webhook`), optional delivery-id header, optional external-system configuration URL as reminder link, payload options (`includeHeaders` per DM-INV-42, `preamble`, `maxBodyBytes` ≤ 1 MiB). |
+| DM-Q-18 | Async results on webhook Endpoints (new r3) | **Decided 2026-12-10 r6** (`00` §18.4; A-03 accepted): webhooks are input-only and asynchronous; no result retrieval, no streaming, no task operations on `webhook` Endpoints. Callers that need results use an `open` or `bearer-token` Endpoint; a Worker may answer through its own logic (out of scope). |
+| DM-Q-19 | Disabled Endpoint representation (new r2) | **Accepted 2026-12-10 r6** (A-11): a disabled Endpoint is `Ready` with the informational condition `Enabled=False, Disabled` and a UI badge (not `Degraded`). |
 | DM-Q-20 | GitRepository default branch (new r2) | The clone instructions use the remote's advertised default branch (`origin/HEAD`); the former `defaultBranch` field is withdrawn with the access modes. Is an explicit branch field needed for repositories whose working branch is not the default? |
-| DM-Q-21 | Endpoint name and defaults (new r2) | Endpoint name ≤ 63, reserved names `healthz`, `livez`, `readyz`, `metrics` (DM-INV-39); default flags on create `internal` only; kind defaults like Connection (adminEdit, admin-only creation) — all from `02` Q-36. |
+| DM-Q-21 | Endpoint name and defaults (new r2) | **Accepted 2026-12-10 r6** (A-11) and **re-based on `00` §18.6:** name ≤ 63, reserved names (DM-INV-39); side flags on create and permission defaults are Helm `defaults.endpoint.*` (chart: `internal` only; adminEdit → admin-only creation), with no Endpoint-specific rule. |
+| DM-Q-22 | Models list vs existing Models (new r6) | `Model.spec.modelId` must be in Helm `models.available[]` (dropdown, DM-INV-41). When a Helm upgrade removes a model or an effort choice in use: `Valid=False, ModelNotAvailable`/`EffortNotAvailable`, runtime objects kept last-known-good until an admin edits the Model (proposed). Alternative: allow free-text model ids with effort `default` only. Confirm. |
+| DM-Q-23 | Missing flags in out-of-band manifests (new r6) | Flags are always written explicitly on create; a manifest without them is read with the **currently configured** kind default and reported as `Valid=True, PermissionsDefaulted` (informational) (proposed). Alternative: treat as `InvalidSpec`. Confirm. |
 
 ---
 
@@ -2377,7 +2603,7 @@ facts) unless the higher document explicitly delegates the decision.
 |---|---|---|---|
 | I-1 | *(Superseded 2026-12-10: ADR-006 rewritten — the console does not invoke agents; identity forwarding moved to the Inbound Auth Proxy, `06` §6.)* **ADR-006 vs research/kagent.md §6:** ADR-006 said the console calls kagent "with the acting user identity (`X-User-Id`) using kagent `trusted-proxy` mode". Research: in `trusted-proxy` mode `X-User-Id` is **ignored**; identity comes from an (unverified-signature) JWT forwarded by a proxy, `userIdClaim` default `sub`. | The Inbound Auth Proxy forwards a JWT whose `sub` is `endpoint:<endpoint-name>` (*revised 2026-12-10 r2*; formerly `webhook:<connection>`). The exact header used by trusted-proxy mode is not in the research → verification item. | RESOLVED — header verification tracked as `06` GAP-18 / V-9. |
 | I-2 | **02-spec FR-074 ("all in one GitOps commit"), UC-13 ("removes the Worker's manifests and its Runtime Agents' manifests in one commit"), FR-136/Q-15 (proposed: Runtime-Adapter output committed with console objects) vs ADR-001 ("git contains only console kinds, never kagent or agentgateway kinds") and ADR-002 (in-cluster adapter).** | FR-136 explicitly delegates layout to the architecture documents and its "both committed" is only a proposal (Q-15), so ADR-001 applies: git holds only console kinds; runtime objects are derived in-cluster. FR-074's one-commit property holds trivially (a Worker change is one file). This also fits inputs §6: generated runtime objects are reproducible derived state, not stored data. | RESOLVED — `02` FR-074, FR-136, UC-13, Q-15 reworded to "git holds console kinds only". |
-| I-3 | **ADR-003 ("agents reach external origins only through agentgateway") vs FR-053 (inference credential injected "by the runtime/gateway") and the research** (kagent ModelConfig injects the inference key itself). | Inference traffic is runtime-managed (kagent injects the key; the agent never sees it), satisfying FR-053; "only through agentgateway" applies to Connection/GitRepository egress. *(The 2026-12-10 per-Model LLM route that reversed this is withdrawn r3, ADR-003/ADR-008; the route stays a documented future option, `06` §3.2.1.)* | RESOLVED — ADR-003 revised r2–r5 (inference runtime-managed again). |
+| I-3 | **ADR-003 ("agents reach external origins only through agentgateway") vs FR-053 (inference credential injected "by the runtime/gateway") and the research** (kagent ModelConfig injects the inference key itself). | Inference traffic is runtime-managed (kagent injects the key; the agent never sees it), satisfying FR-053; "only through agentgateway" applies to Connection/GitRepository egress. *(The 2026-12-10 per-Model LLM route that reversed this is withdrawn r3, ADR-003/ADR-008; its "documented future option" status is withdrawn too, 2026-12-10 r6, `00` §18.2.)* | RESOLVED — ADR-003 revised r2–r5 (inference runtime-managed again). |
 | I-4 | **02-spec FR-090 path pattern "prefix or glob (proposed)"** vs what the egress path can express (Gateway API path matches are Exact/PathPrefix/RegularExpression; prefix stripping per Connection only works for Exact/PathPrefix). | v1alpha1 supports `Prefix` (segment-wise) and `Exact` only. Glob is deferred (additive enum value later). | RESOLVED — FR-090 now says "prefix or exact match (proposed; glob/regex deferred, DM-Q-4)". |
 | I-5 | **Credential type names:** 02-spec FR-040 proposes `api-key`, `bearer-token`, `basic-auth`, `webhook-shared-secret`, `generic`; the task brief for this document listed camelCase names and a `gitToken` type. | Spec (higher precedence) adopted verbatim; git tokens are `bearer-token` with binding `encoding: basic`. | RESOLVED — no change needed (spec names adopted). |
 | I-6 | **00-inputs §2** says a Worker "encapsulates the kagent Agent object and defaults for kagent AgentTemplates and Harnesses" vs **NFR-010** (no runtime-specific fields in the console model). | Not a true conflict. *Revised 2026-12-10 r2:* the Worker no longer carries any runtime profile name (`harnessProfile`/`templateProfile` withdrawn, `00` §14.5); harness and default AgentTemplate are installation-wide Helm settings mapped by the adapter. | RESOLVED — no conflict. |
@@ -2414,7 +2640,18 @@ Issues from the 2026-12-10 decisions, rounds 2–5 (`00` §14–§17):
 | I-22 | **No Connector catalog** (`00` §14.2): `connectorRef`, the catalog data type and Helm catalog keys withdrawn. | RESOLVED — §3.3, §3.4, §3.7, AS-10, §10.4; `04` C12 and E25–E27 withdrawn. |
 | I-23 | **GitRepository thin shell** (`00` §14.3): access modes, derived rules, `extraRules`, top-level `credentialRef`, `provider`, `defaultBranch`, branch prefix withdrawn; egress edited as for a Connection. | RESOLVED — §3.4, AS-9, DM-INV-14/19, DM-Q-7/DM-Q-20. |
 | I-24 | **Single harness, own image** (`00` §14.5, §15.5): `Worker.spec.runtime` and DM-INV-27 withdrawn. | RESOLVED — §3.6, §6, DM-INV-27, DM-Q-9; image set in Helm (`06` §3.6, §5.2.1). |
-| I-25 | **Effort `default` only** (`00` §15.4): `Model.reasoning` replaced by required `effort` (enum `default`); `ReasoningDisabledByPlatform`/`ParameterNotSupportedByHarness` withdrawn. | RESOLVED — §3.2, DM-Q-13. |
+| I-25 | **Effort `default` only** (`00` §15.4): `Model.reasoning` replaced by required `effort` (enum `default`); `ReasoningDisabledByPlatform`/`ParameterNotSupportedByHarness` withdrawn. | RESOLVED — §3.2, DM-Q-13. *Superseded 2026-12-10 r6 by I-30 (effort choices per model from Helm).* |
 | I-26 | **No fan-out; Runtime Agent id in the path** (`00` §15.1, §15.3): `inbound.targetModel` and "first Model = default inbound target" withdrawn. | RESOLVED — AS-3, DM-INV-28 withdrawn, DM-INV-38. |
 | I-27 | **No Worker invocation mode; free-form Model names** (`00` §16.1–§16.3): `invocationMode` withdrawn; examples renamed (Worker `review`, Models `alpha`/`beta`, Endpoints `github`/`api`). | RESOLVED — §3.2, §3.6, §8, DM-INV-36. |
 | I-28 | **Per-request mode selection** (`00` §17): enforced by the proxy at runtime, not stored. | RESOLVED — DM-INV-36; runtime rules in `06` §6.4/§7 (kagent behaviour to verify, `06` V-25). |
+
+Issues from the 2026-12-10 decisions, round 6 (`00` §18):
+
+| ID | Issue | Status |
+|---|---|---|
+| I-29 | **Per-kind defaults in Helm** (`00` §18.6): permission-flag defaults were schema markers (`+kubebuilder:default`) and a fixed list of admin-only kinds (FR-011/FR-012, DM-INV-07); Endpoint was "proposed" admin-only. | RESOLVED here — §1.1, §2.2, new §2.2.1 (`defaults.<kind>.{permissions.{adminEdit,adminConnect,adminRelate}, …}`), DM-INV-07/10 read the configured defaults; Endpoint `internal`/`external` required and prefilled from `defaults.endpoint`. `04` §9.1 must adopt the keys; `02` FR-011/FR-012 wording ("kinds that default to adminEdit") needs the "configured" qualifier (owner of `02`). |
+| I-30 | **Effort list from Helm** (`00` §18.1): `ModelEffort` was `default` only; Model provider `anthropic` only. | RESOLVED here — §3.2, new §3.2.1 (`models.available[].{provider, modelId, displayName, efforts[]}`), DM-INV-41, DM-Q-22; enum widened, `openai` provider added (additive). Mapping per provider in `06` §3.2. `02` FR-050/FR-054/UI-19 to be aligned by its owner. |
+| I-31 | **No inline Credential creation** (`00` §18.7): §8.3 described a two-file commit "Credential + Endpoint with a console-generated secret/token"; `09` A-14 assumed a generated Endpoint Credential. | RESOLVED — §3.1 note, §3.8 bullets, DM-INV-29, §8.3; A-14 is moot (the Credential's flags are chosen when it is created as a Credential). |
+| I-32 | **Limits** (`00` §18.8): Prompt 64 KiB was proposed; webhook `maxBodyBytes` allowed up to 10 MiB. | RESOLVED — DM-INV-20 (decided), DM-INV-40 (≤ 1 MiB for every inbound body), `WebhookPayload.MaxBodyBytes` maximum 1 MiB. |
+| I-33 | **Webhooks input-only; shared identity accepted** (`00` §18.4, §18.5). | RESOLVED — §3.8 bullets, DM-INV-36, DM-Q-18 decided; `06` GAP-36 closed as accepted. |
+| I-34 | **Accepted A-01…A-13** (`00` §18.10) affecting this document: A-03 (DM-Q-18), A-05 (DM-INV-42), A-07 (disabled Endpoint keeps its Credential materialisation), A-11 (DM-Q-17, DM-Q-19, DM-Q-21, DM-INV-35, DM-INV-39), A-12/A-13 (runtime, `06`). A-01 and A-09 are changed by `00` §18.3 / §18.1–§18.2 (`06`). | RESOLVED — marked "(accepted 2026-12-10 r6)". |

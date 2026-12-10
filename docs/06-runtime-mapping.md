@@ -12,10 +12,24 @@ Connection, one harness for all Workers (this project's own image on the kagent 
 Model effort `default` only (the per-Model LLM route is withdrawn), no fan-out, Runtime Agent
 id in the request path with verbatim pass-through, invocation mode chosen per request.
 
+*Revised 2026-12-10 r6 (`00` §18, supersedes earlier rounds where they conflict):* effort
+choices per model come from Helm `models.available[]` and map to the kagent ModelConfig effort
+field where a provider has one (§3.2); the agentgateway LLM route is withdrawn **entirely**,
+including the former future option (§3.2.1 removed); inbound path caller → Inbound Auth Proxy
+(auth only) → agentgateway → kagent, where the proxy forwards the rest of the path and the
+query **verbatim to agentgateway** and agentgateway **rewrites** the request to kagent's
+`POST /agents/{ns}/{name}` and drops the rest of the path and the query (§6); one or two
+proxy instances (internal / external) configurable in Helm, one in the MVP; webhooks are
+input-only (no result retrieval); open Endpoints sharing one identity is accepted (GAP-36
+closed); inbound payload ≤ 1 MiB; A2A 1.0 names only; the proposed defaults A-01…A-13 of `09`
+are accepted except where `00` §18 changes them, marked "(accepted 2026-12-10 r6)".
+
 **Sources of runtime field names.** Every kagent and agentgateway field below is taken from
 `research/kagent.md` (kagent `main` @ a7a377f2, `api.kagent.dev/v1alpha3`),
 `research/kagent-harness.md` (kagent `main` @ 573be104, default "kagent" harness) and
-`research/agentgateway.md` (agentgateway v1.8.1, `agentgateway.dev/v1alpha1`). Markers:
+`research/agentgateway.md` (agentgateway v1.8.1, `agentgateway.dev/v1alpha1`). Facts added in
+r6 were verified in the same clones (`/tmp/kagent` @ 573be104, `/tmp/agentgateway` @ b6313bb)
+and are cited as **[K573:path]** / **[A:path]**. Markers:
 
 * **[K]** kagent research, **[KH]** kagent-harness research, **[A]** agentgateway research;
 * **[K:path]** / **[A:path]** a fact verified on 2026-12-10 directly in the clones used by the
@@ -50,10 +64,10 @@ adopts or renames them in the later pass.
 |---|---|---|
 | `adc-objects` (`namespaces.objects`) | Console-object ConfigMaps only (`05` §2.0; synced by ArgoCD) | Single source of truth, `05` §1.1. |
 | `adc-status` (`namespaces.status`) | Status ConfigMaps written by the controller (`05` §2.4); not managed by ArgoCD | ConfigMaps have no status subresource (ADR-001). |
-| `adc-system` (`namespaces.system`) | Console, controller, **Inbound Auth Proxy** (separate Deployment, ADR-004) and its routing-table ConfigMap `adc-inbound-routes`; ingress Gateways per Helm configuration (e.g. external `adc-edge`, internal `adc-internal`) and the generated **per-Endpoint ingress HTTPRoutes** `adc-ep-<e>-<side>` (§6.2); agentgateway inbound `Gateway adc-ingress` (behind the proxy), static `AgentgatewayBackend adc-kagent-a2a`, generated per-Runtime-Agent inbound `HTTPRoute`s (§6.3); ExternalSecrets for **Endpoint** Credentials (shared secrets, bearer tokens) read by the proxy | Inbound-path components; the proxy reads Secrets only here. |
+| `adc-system` (`namespaces.system`) | Console, controller, **Inbound Auth Proxy** instance(s) (separate Deployment per instance, ADR-004; one in the MVP, §6.1) and the routing-table ConfigMap `adc-inbound-routes`; ingress Gateways per Helm configuration (e.g. external `adc-edge`, internal `adc-internal`) and the generated **per-Endpoint ingress HTTPRoutes** `adc-ep-<e>-<side>` (§6.2); agentgateway inbound `Gateway adc-ingress` (behind the proxy), static `AgentgatewayBackend adc-kagent-a2a`, generated per-Runtime-Agent inbound `HTTPRoute`s and their path/query rewrite policies (§6.3); ExternalSecrets for **Endpoint** Credentials (shared secrets, bearer tokens) read by the proxy | Inbound-path components; the proxy reads Secrets only here. |
 | `adc-secrets` (`namespaces.secrets`) | Canonical Credential Secrets and gateway-token Secrets written by the Credential Store (`04` C5), PushSecrets, short-lived reveal ExternalSecrets/Secrets `adc-reveal-<cred>` (§3.1.1, `04` D-Q-23) | Source for every ESO materialisation below (Kubernetes-backed store `secrets.storeRef`). |
 | `adc-runtime` (`namespaces.runtime`) | kagent `Agent`, `AgentTemplate` (generated + the Helm default template), `ModelConfig`, `EgressPolicy`, prompt ConfigMaps, the single `Harness` `adc-kagent` (Helm-rendered), **inference Credential Secrets** (via ESO; *revised 2026-12-10 r3*, back from `adc-egress`), gateway-token Secrets (via ESO) | kagent references are **same-namespace only** ([K] §2 `template.ref`, `egressPolicyRefs`; §3 `apiKeySecret`; §5 data sources). Must be in kagent's `global.watchNamespaces` ([K] §8) — platform prerequisite. |
-| `adc-egress` (`namespaces.egress`) | agentgateway egress `Gateway` (Helm-rendered), `HTTPRoute`s, `AgentgatewayBackend`s, `AgentgatewayPolicy`s for Connections and GitRepositories, their Credential Secrets and gateway-key Secrets (via ESO). *(Per-Model LLM routes and the provider key: Withdrawn 2026-12-10 r3, §3.2.)* | agentgateway Secret refs are local to the policy namespace ([A] §2 "LocalSecretKeyRef"). Separating it keeps external credentials out of the namespace where agents run. |
+| `adc-egress` (`namespaces.egress`) | agentgateway egress `Gateway` (Helm-rendered), `HTTPRoute`s, `AgentgatewayBackend`s, `AgentgatewayPolicy`s for Connections and GitRepositories, their Credential Secrets and gateway-key Secrets (via ESO). *(Per-Model LLM routes and the provider key: Withdrawn 2026-12-10 r3; withdrawn entirely incl. as future option r6, `00` §18.2.)* | agentgateway Secret refs are local to the policy namespace ([A] §2 "LocalSecretKeyRef"). Separating it keeps external credentials out of the namespace where agents run. |
 
 MVP: one target cluster, one runtime namespace (DM-Q-2).
 
@@ -72,10 +86,11 @@ MVP: one target cluster, one runtime namespace (DM-Q-2).
 | ESO `ExternalSecret` → `Secret` (gateway token) | adc-runtime | `<a>-gw-token` | Runtime Agent with egress |
 | kagent `ModelConfig` | adc-runtime | `adc-model-<m>` | Model used by ≥ 1 Runtime Agent (*revised r2:* no `-claude` variant) |
 | ESO `ExternalSecret` → `Secret` (per-Model gateway key) | — | **Withdrawn (2026-12-10 r3: LLM route withdrawn, §3.2)** | — |
-| `AgentgatewayBackend` / `HTTPRoute` / `AgentgatewayPolicy` `adc-llm-<m>` | — | **Withdrawn (2026-12-10 r3: LLM route withdrawn; retained only as future option §3.2.1)** | — |
+| `AgentgatewayBackend` / `HTTPRoute` / `AgentgatewayPolicy` `adc-llm-<m>` | — | **Withdrawn (2026-12-10 r3: LLM route withdrawn; r6: no longer a future option either, `00` §18.2)** | — |
 | `HTTPRoute` (inbound, agentgateway) | adc-system | `<a>-inbound` | Runtime Agent whose Worker subscribes to ≥ 1 enabled Endpoint; **one rule `ep-<e>` per subscribed enabled Endpoint** (§6.3) |
+| `AgentgatewayPolicy` (inbound rewrite: drop extra path and query, *new r6*) | adc-system | `<a>-inbound-rewrite` | same as `<a>-inbound` (§6.3) |
 | `AgentgatewayPolicy` (inbound concurrency limit) | adc-system | `<a>-inbound-limits` | Runtime Agent of a Worker with `maxConcurrentInvocations` |
-| `HTTPRoute` (Endpoint ingress, per side) | adc-system (or the namespace of the side's ingress Gateway, Helm) | `adc-ep-<e>-<side>` | (Endpoint, enabled side) whose Helm side configuration manages an ingress (§6.2) |
+| `HTTPRoute` (Endpoint ingress, per side) | adc-system (or the namespace of the side's ingress Gateway, Helm) | `adc-ep-<e>-<side>` | (Endpoint, enabled side) whose Helm side configuration manages an ingress (§6.2); backend = the proxy instance serving that side |
 | `ConfigMap` (Inbound Auth Proxy routing table) | adc-system | `adc-inbound-routes` | installation; **one entry per enabled Endpoint and one route per (Endpoint, Runtime Agent) subscription** (§6.5) |
 | ESO `ExternalSecret` → `Secret` (Endpoint Credential) | adc-system | `adc-cred-<cred>` | Credential referenced by an Endpoint |
 | Status `ConfigMap` | adc-status | `<kind>.<name>` | console object (`05` §2.4) |
@@ -158,8 +173,9 @@ flowchart LR
   (only agents of Workers attached to the Connection/GitRepository), per-rule credential
   injection, TLS origination to the real origin ([A] §2).
 * *Revised 2026-12-10 r3 (`00` §15.4, ADR-003/ADR-008):* inference is **runtime-managed again**:
-  kagent calls the provider directly with the Model's Credential (§3.2). The per-Model LLM
-  route through the egress Gateway is withdrawn and kept only as a future option (§3.2.1).
+  kagent calls the provider directly with the Model's Credential (§3.2). *Revised r6 (`00`
+  §18.2):* the per-Model LLM route through the egress Gateway is withdrawn **entirely** (no
+  longer a future option); nothing is added on top of the kagent ModelConfig.
 
 ### 2.2 Static objects (Helm chart, not generated)
 
@@ -174,8 +190,8 @@ spec:
     protocol: HTTP
     port: 8080
     allowedRoutes: {namespaces: {from: Same}}
-  # listener "llm" (port 8081) for per-Model LLM routes: Withdrawn (2026-12-10 r3: LLM route
-  # withdrawn; re-added only if the future option §3.2.1 is taken)
+  # listener "llm" (port 8081) for per-Model LLM routes: Withdrawn (2026-12-10 r3; r6: no
+  # future option either, 00 §18.2)
 ```
 
 Generated routes attach with `parentRefs: [{name: adc-egress, sectionName: http}]` [GW] (the
@@ -276,34 +292,57 @@ inference Credential again (*revised r3*).
 
 ### 3.2 Model → kagent ModelConfig (+ inference Credential via ESO)
 
-*Revised 2026-12-10 r3 (`00` §15.4, §16.1; ADR-003, ADR-008):* the Model has a required
-field `effort`, chosen from a dropdown whose **only value is `default`** (no thinking/effort
-parameters are sent; provider default). The per-Model agentgateway LLM route, the per-Model
-gateway key, the Helm flag `runtime.kagent.reasoning.enabled` and the condition
-`ReasoningDisabledByPlatform` are **withdrawn**; the Model maps to a kagent `ModelConfig` whose
-API-key Secret is the Model's inference Credential materialised by ESO in `adc-runtime`
-(the pre-2026-12-10 mapping). Model names are free-form and admin-chosen (`00` §16.1); the
-adapter never derives anything from them except the generated object names.
+*Revised 2026-12-10 r3 (`00` §15.4, §16.1; ADR-003, ADR-008):* the per-Model agentgateway LLM
+route, the per-Model gateway key, the Helm flag `runtime.kagent.reasoning.enabled` and the
+condition `ReasoningDisabledByPlatform` are **withdrawn**; the Model maps to a kagent
+`ModelConfig` whose API-key Secret is the Model's inference Credential materialised by ESO in
+`adc-runtime`. Model names are free-form and admin-chosen (`00` §16.1); the adapter never
+derives anything from them except the generated object names.
+
+*Revised 2026-12-10 r6 (`00` §18.1, §18.2):* the Model's `effort` is chosen from `default` plus
+the choices that Helm `models.available[]` lists for its (`provider`, `modelId`) (`05` §3.2.1,
+DM-INV-41). `default` maps to **nothing** (the effort field is omitted). Other values map to
+the provider's effort field where kagent's ModelConfig has one (table below). Inference is the
+kagent ModelConfig + the API-key Secret materialised by ESO — **nothing is added** (no
+agentgateway LLM route, also not as a future option).
 
 | Console field | Runtime object / field | Transform | Notes |
 |---|---|---|---|
 | `metadata.name` | `ModelConfig.metadata.name` | `adc-model-<m>` | One per Model used by ≥ 1 Runtime Agent. *(The `adc-model-<m>-claude` variant: Withdrawn 2026-12-10 r2 — single harness, no Claude profile.)* |
-| `spec.provider: anthropic` | `ModelConfig.spec.provider: Anthropic` ([K] §3) | enum map | Further providers map to other kagent enum values when added. |
-| `spec.modelId` | `ModelConfig.spec.model` | copy | |
-| `spec.endpoint` | `ModelConfig.spec.anthropic.baseUrl` ([K] §3) | copy; empty → field omitted (provider default) | kagent adds the base URL's origin (or the provider default origin) to the agent's egress destinations itself ([K:go/core/internal/translator/adkconfig/builder.go:295-316]); combination with `egressPolicyRefs`: GAP-17 / V-13. |
-| `spec.credentialRef` | `ModelConfig.spec.apiKeySecret: adc-cred-<cred>`, `apiKeySecretKey: value` ([K] §3) + `ExternalSecret adc-cred-<cred>` in adc-runtime (§3.1) | — | kagent injects the value as `x-api-key` for the base-URL origin ([K:go/core/internal/translator/credentials.go:263-267], [K:go/core/internal/translator/adkconfig/model.go:146-160]). The key Secret lives in the runtime namespace (kagent refs are same-namespace, [K] §3). |
-| `spec.effort: default` | — | maps to **nothing** | No thinking/effort field exists in kagent `AnthropicConfig`; the Go ADK request builder never sets `thinking` / `output_config.effort` ([KH] Q2; [K573:go/api/v1alpha3/modelconfig_types.go:129-193], [K573:go/adk/pkg/models/anthropic_adk.go:64-117]). Further values are added when upstream kagent supports them (below). |
-| `spec.maxTokens` | `ModelConfig.spec.anthropic.maxTokens` | copy | All settings map with the single kagent harness (GAP-02 no longer applies). |
-| `spec.parameters.temperature` / `topP` / `topK` | `spec.anthropic.temperature` / `topP` / `topK` | copy (strings / int) | |
-| `spec.parameters.promptCaching` / `cacheTTL` | `spec.anthropic.promptCaching` / `cacheTTL` | copy | |
+| `spec.provider` | `ModelConfig.spec.provider` ([K] §3: enum `Anthropic, OpenAI, AzureOpenAI, Ollama, Gemini, GeminiVertexAI, AnthropicVertexAI, Bedrock, SAPAICore, Foundry, Mistral`) | `anthropic` → `Anthropic`; `openai` → `OpenAI` (*new r6*) | Further console providers map to other kagent enum values when added (additive, `05` §10.2). |
+| `spec.modelId` | `ModelConfig.spec.model` | copy | Must be in `models.available[]` (DM-INV-41). |
+| `spec.endpoint` | `anthropic`: `spec.anthropic.baseUrl`; `openai`: `spec.openAI.baseUrl` ([K573:go/api/v1alpha3/modelconfig_types.go:132, 213]) | copy; empty → field omitted (provider default) | kagent adds the base URL's origin (or the provider default origin) to the agent's egress destinations itself ([K:go/core/internal/translator/adkconfig/builder.go:295-316]); combination with `egressPolicyRefs`: GAP-17 / V-13. |
+| `spec.credentialRef` | `ModelConfig.spec.apiKeySecret: adc-cred-<cred>`, `apiKeySecretKey: value` ([K] §3) + `ExternalSecret adc-cred-<cred>` in adc-runtime (§3.1) | — | kagent injects the value for the provider origin (Anthropic: `x-api-key`, [K:go/core/internal/translator/credentials.go:263-267], [K:go/core/internal/translator/adkconfig/model.go:146-160]). The key Secret lives in the runtime namespace (kagent refs are same-namespace, [K] §3). |
+| `spec.effort` | per provider, see "Effort mapping per provider" below | `default` → field omitted | Validated before mapping (DM-INV-41); a value the adapter cannot map never reaches the adapter (Helm list validated against capability `effortValues`, §11). |
+| `spec.maxTokens` | `anthropic`: `spec.anthropic.maxTokens`; `openai`: `spec.openAI.maxCompletionTokens` | copy | OpenAI: `maxCompletionTokens` (upper bound on output + reasoning tokens) because reasoning models reject the deprecated `maxTokens` ([K573:go/api/v1alpha3/modelconfig_types.go:224-238]; the two are mutually exclusive, `:209`). |
+| `spec.parameters.temperature` / `topP` | `spec.anthropic.temperature` / `topP`; `spec.openAI.temperature` / `topP` | copy (strings) | |
+| `spec.parameters.topK`, `promptCaching`, `cacheTTL` | `anthropic`: `spec.anthropic.topK` / `promptCaching` / `cacheTTL`; `openai`: — | copy / not mapped | OpenAIConfig has no such fields ([K573:go/api/v1alpha3/modelconfig_types.go:207-286]) → `Model.status.unappliedSettings`, `SettingsApplied=False, SettingNotSupportedByRuntime` (Model `Degraded`, still usable). |
 | — | `spec.stream` | constant `true` | Harmless for all modes ([K] §3 default true). |
 | flags, description | — | not mapped | |
 
-`status.unappliedSettings` (`05` §3.2) stays empty for every v1alpha1 field with this adapter;
-condition `SettingsApplied=False, SettingNotSupportedByRuntime` is reserved for future effort
-values or adapters that cannot express a field.
+**Effort mapping per provider** (kagent @ 573be104; "default" always omits the field):
 
-**Upstream path for further effort values ([KH] Q2 "Smallest change", Q5; kagent @ 573be104).**
+| kagent provider | Effort field in ModelConfig | Values the adapter maps (capability `effortValues`) | Evidence | MVP |
+|---|---|---|---|---|
+| `OpenAI` | `spec.openAI.reasoningEffort` (enum `none, minimal, low, medium, high, xhigh`) → sent as `reasoning_effort` (Chat Completions) or `reasoning.effort` (Responses API, `apiFormat: responses`) | `default` (omit), `none`, `minimal`, `low`, `medium`, `high`, `xhigh` (copied 1:1) | [K573:go/api/v1alpha3/modelconfig_types.go:267-269, 292-296]; translator [K573:go/core/internal/translator/adkconfig/model.go:130-133]; runtime [K573:go/adk/pkg/models/openai_adk.go:236-237], [K573:go/adk/pkg/models/openai_responses.go:87-89]; [KH] Q2 | **offered** (console provider `openai`) |
+| `Anthropic` | none — `AnthropicConfig` has `baseUrl, maxTokens, temperature, topP, topK, promptCaching, cacheTTL` only; the Go ADK never sets `thinking` / `output_config.effort` and drops thinking blocks | `default` | [K573:go/api/v1alpha3/modelconfig_types.go:129-193]; [KH] Q2, Q5; GAP-01 | `default` only until the upstream PR (below) |
+| `AnthropicVertexAI` | none (`BaseVertexAIConfig` + `maxTokens`) | `default` | [K573:go/api/v1alpha3/modelconfig_types.go:49-99] | not offered (no console provider) |
+| `AzureOpenAI` | none — `AzureOpenAIConfig` has `azureEndpoint, apiVersion, azureDeployment, temperature, maxTokens, topP, apiFormat`; the translator copies no effort | `default` | [K573:go/api/v1alpha3/modelconfig_types.go:298-333]; [K573:go/core/internal/translator/adkconfig/model.go:213-224] | not offered |
+| `Gemini`, `GeminiVertexAI` | none — no thinking-budget / thinking-config field (`GeminiConfig`: `baseUrl, maxOutputTokens`; `GeminiVertexAIConfig`: sampling, `maxOutputTokens, candidateCount, responseMimeType`) | `default` | [K573:go/api/v1alpha3/modelconfig_types.go:75-91, 345-361] | not offered |
+| `Bedrock` | no typed field; **raw** `spec.bedrock.additionalModelRequestFields` is forwarded as-is to Converse (doc example `{"thinking": {"type": "enabled", "budget_tokens": 16000}}`); thinking blocks are preserved and replayed | `default` (an effort → JSON mapping would be provider/model-specific and is unverified) | [K573:go/api/v1alpha3/modelconfig_types.go:368-376]; [KH] Q2 "Bedrock path"; [K573:go/adk/pkg/models/bedrock.go:273-275] | not offered (GAP-37) |
+| `Ollama` | none — `spec.ollama.options` (string map) becomes the Ollama request `options`; Ollama's thinking switch is a top-level request field that kagent never sets | `default` | [K573:go/api/v1alpha3/modelconfig_types.go:334-344]; [K573:go/adk/pkg/models/ollama_adk.go:70-76]; [K573:go/adk/pkg/models/ollama.go:185-260] | not offered |
+| `Mistral`, `SAPAICore`, `Foundry` | none | `default` | [K573:go/api/v1alpha3/modelconfig_types.go:101-126, 458-527] | not offered |
+
+Consequences: with the kagent adapter, `models.available[].efforts[]` may list effort values
+only for `openai` models; `anthropic` models list `[]` (dropdown shows `default` only). The
+console start-up check rejects any other combination (DM-INV-41). Whether a given OpenAI model
+accepts a given value (e.g. `none` or `xhigh`) is model-specific ([K573:go/api/v1alpha3/modelconfig_types.go:292-295]
+"Supported values vary by model"); the installer lists only values the model accepts (V-31).
+
+`status.unappliedSettings` (`05` §3.2) is empty for `anthropic` Models; for `openai` Models it
+lists `topK`, `promptCaching`, `cacheTTL` when set.
+
+**Upstream path for Anthropic effort values ([KH] Q2 "Smallest change", Q5; kagent @ 573be104).**
 One kagent PR: (1) add `thinking` (`disabled|adaptive`) and `effort`
 (`low|medium|high|xhigh|max`) to `v1alpha3.AnthropicConfig` (`modelconfig_types.go:129`);
 (2) add them to proto `ADKAnthropic` (`proto/kagent/config/v1/adk.proto:139`) and map them in
@@ -315,24 +354,17 @@ them with their signatures** — the Anthropic client drops `thinking`/`redacted
 blocks today (streaming `anthropic_adk.go:350-394`, non-streaming `:445-464`; request side
 `:215-229` has no thought handling), while the Bedrock client shows the pattern
 (`go/adk/pkg/models/bedrock.go:377-495, 663-712`). The SDK in use already has the types
-(`anthropic-sdk-go v1.84.0`, [KH] Q2). When it lands, the console adds enum values, the adapter
-maps them to the new ModelConfig fields, and the adapter capability `reasoning: native` is set
-(§11). No console object changes beyond the enum.
+(`anthropic-sdk-go v1.84.0`, [KH] Q2). When it lands, the adapter's capability `effortValues`
+for `anthropic` gains `low, medium, high, xhigh, max`, the adapter maps them to the new
+ModelConfig fields, and installers add them to the `efforts[]` of their Anthropic models. No
+console object changes (the enum already contains the values, `05` §3.2).
 
-#### 3.2.1 Future option (not in MVP): per-Model LLM route through agentgateway
+#### 3.2.1 Future option: per-Model LLM route through agentgateway — Withdrawn
 
-Kept for reference only, in case upstream support does not land. Design as of 2026-12-10 r1:
-ModelConfig `anthropic.baseUrl` → per-Model route on a second egress listener → an
-`AgentgatewayBackend` with `ai.provider.anthropic` ([A] §6) whose `AgentgatewayPolicy`
-injects `thinking: {type: adaptive}` via `backend.ai.overrides` and merges `effort` into
-`output_config` via a CEL `transformations` entry
-([A:controller/api/v1alpha1/agentgateway/agentgateway_policy_types.go:2512-2577],
-[A:crates/agentgateway/src/llm/policy/mod.rs:860-896], [A:schema/cel.md:153]); the provider key
-moves to `backend.auth` and kagent authenticates with a per-Model gateway key. **Caveat:**
-research shows this does **not** solve the thinking-block loss in the kagent harness, so tool
-loops with thinking enabled are still expected to fail ([KH] Q2 "A proxy workaround is not
-viable", Q5). Taking this option would re-open the withdrawn verification items V-16…V-18 and
-needs the upstream thinking-block replay anyway.
+**Withdrawn (2026-12-10 r6: `00` §18.2 — inference calls are not routed through agentgateway;
+kagent / agent-substrate already handle outgoing model calls and nothing is added on top of
+kagent ModelConfig; this withdraws the route also as a "future option").** The verification
+items V-16…V-18 stay withdrawn and are not re-openable through this section.
 
 ### 3.3 Prompt → kagent prompt-library ConfigMap
 
@@ -453,13 +485,13 @@ kagent A2A listener (§6).
 |---|---|---|---|
 | `metadata.name` | path segment `<e>` in every URL; proxy table `endpoints[].name`; agentgateway rule name `ep-<e>` and match `PathPrefix /<e>/<a>` | copy | Reserved names (`healthz`, `livez`, `readyz`, `metrics`) are rejected by the console (DM-INV-39) because the proxy serves them on its own listeners. |
 | `spec.type` | proxy table `endpoints[].type`, `endpoints[].modes` | `open`/`bearer-token` → `[async, sync, sync-streaming]`; `webhook` → `[async]` | Authentication and mode enforcement in the proxy (§6.4). No runtime object depends on the type. |
-| `spec.credentialRef` | `ExternalSecret adc-cred-<cred>` in **adc-system** (§3.1) → proxy table `endpoints[].credentialSecret: adc-cred-<cred>` (keys `value`, `previous`) | — | Absent for `open`. The proxy reads only Secrets in adc-system. |
-| `spec.internal` / `spec.external` | per enabled side: ingress `HTTPRoute adc-ep-<e>-<side>` on the side's ingress Gateway (if the Helm side config manages an ingress) + DNS record (if it manages DNS) (§6.2); proxy table `endpoints[].sides` | `true` → generated; `false` → removed | Neither set → **disabled**: no ingress route, no proxy entry, no agentgateway rules; every URL answers 404 at the proxy (UC-20). `external` requires `inbound.external.baseUrl` (DM-INV-37). |
+| `spec.credentialRef` | `ExternalSecret adc-cred-<cred>` in **adc-system** (§3.1) → proxy table `endpoints[].credentialSecret: adc-cred-<cred>` (keys `value`, `previous`) | — | Absent for `open`. The proxy reads only Secrets in adc-system. Kept while the Endpoint is disabled, for fast re-enable (A-07, accepted 2026-12-10 r6). The Credential is selected, never created here (`00` §18.7). |
+| `spec.internal` / `spec.external` | per enabled side: ingress `HTTPRoute adc-ep-<e>-<side>` on the side's ingress Gateway (if the Helm side config manages an ingress) with the **proxy instance serving that side** as backend + DNS record in the side's zone (if it manages DNS) (§6.2); proxy table `endpoints[].sides` | `true` → generated; `false` → removed | Neither set → **disabled**: no ingress route, no proxy entry, no agentgateway rules; every URL answers 404 at the proxy (UC-20). `external` requires `inbound.external.baseUrl` (DM-INV-37). Create-time values come from Helm `defaults.endpoint` (`05` §2.2.1). |
 | `spec.webhook.signature` | proxy table `endpoints[].webhook.signature {algorithm, header, prefix}` | copy | HMAC-SHA256 over the raw body (FR-172). |
 | `spec.webhook.deliveryIdHeader` | proxy table `endpoints[].webhook.deliveryIdHeader` | copy | Duplicate deliveries within the proxy's cache window get the original `202` answer (§6.4). |
-| `spec.webhook.payload.{includeHeaders, preamble, maxBodyBytes}` | proxy table `endpoints[].webhook.payload` | copy; `maxBodyBytes` ≤ Helm `inbound.proxy.maxBodyBytes` | Builds the A2A input message (§6.4). |
+| `spec.webhook.payload.{includeHeaders, preamble, maxBodyBytes}` | proxy table `endpoints[].webhook.payload` | copy; `maxBodyBytes` ≤ Helm `inbound.proxy.maxBodyBytes` ≤ 1 MiB (DM-INV-40, `00` §18.8) | Builds the A2A 1.0 input message (§6.4). `includeHeaders` never contains authentication headers (DM-INV-42, A-05 accepted 2026-12-10 r6). |
 | `spec.webhook.externalConfigUrl` | — | not mapped | Console reminder link on rotation only. |
-| subscribers (`Worker.spec.endpointRefs` containing `<e>`) × their Runtime Agents | proxy table `routes[] {endpoint: <e>, runtimeAgent: <a>, worker: <w>, upstreamPath: /<e>/<a>}`; rule `ep-<e>` in `HTTPRoute <a>-inbound` | one per (Endpoint, Runtime Agent) | Created only for Runtime Agents whose kagent `Agent` exists. |
+| subscribers (`Worker.spec.endpointRefs` containing `<e>`) × their Runtime Agents | proxy table `routes[] {endpoint: <e>, runtimeAgent: <a>, worker: <w>, upstreamPath: /<e>/<a>}`; rule `ep-<e>` in `HTTPRoute <a>-inbound` and its entry in `AgentgatewayPolicy <a>-inbound-rewrite` | one per (Endpoint, Runtime Agent) | Created only for Runtime Agents whose kagent `Agent` exists. |
 | (derived) | `Endpoint.status.sides[]`, `subscribers[]`, `proxyConfigHash`, conditions | §8 | |
 | description, flags | — | not mapped | |
 
@@ -634,18 +666,28 @@ through an **Endpoint** (`05` §3.8) at
 `<base-url>/<endpoint-name>/<runtime-agent-id>[<rest>][?<query>]`, runtime-agent-id = `<w>-<m>`
 
 where `<base-url>` is the internal or external base URL from Helm (one per side enabled on the
-Endpoint). The path selects **exactly one** Endpoint and **one** Runtime Agent (no fan-out);
-`<rest>` and `<query>` are passed to the Runtime Agent **verbatim** (FR-187).
+Endpoint). The path selects **exactly one** Endpoint and **one** Runtime Agent (no fan-out).
+
+*Revised 2026-12-10 r6 (`00` §18.3):* every call, **internal and external**, goes caller →
+**Inbound Auth Proxy** (authentication only; replaced by an API gateway after the MVP) →
+**agentgateway** (processes the full URL path and query string and performs any further
+actions) → **kagent controller**. The proxy passes `<rest>` and `<query>` **verbatim to
+agentgateway** (it must support them although the MVP uses none — they are for later use by
+agentgateway); **agentgateway does not pass them to kagent**: it rewrites the request into a
+correct kagent A2A 1.0 request `POST /agents/<runtime-namespace>/<a>` (the Endpoint is not a
+kagent concept and is removed in the rewrite) and drops the extra path and the query (§6.3).
+This replaces the r3 "verbatim to the Runtime Agent" rule (`00` §15.3; A-01 changed, GAP-34
+resolved).
 
 ```mermaid
 flowchart LR
   X["External caller<br/>(webhook sender / A2A client)"] -- "https://api.example.com/&lt;e&gt;/&lt;a&gt;…" --> T["Cloudflare tunnel (dev) /<br/>AWS API Gateway (MVP)<br/>(platform, GAP-33)"]
   T --> EG["external ingress Gateway adc-edge<br/>HTTPRoute adc-ep-&lt;e&gt;-external"]
   CI["Internal caller"] -- "https://agents.internal.example.com/&lt;e&gt;/&lt;a&gt;…" --> IG["internal ingress Gateway (Helm)<br/>HTTPRoute adc-ep-&lt;e&gt;-internal"]
-  EG -- ":8081 (external listener)" --> P["Inbound Auth Proxy adc-inbound<br/>ns adc-system<br/>404 / 401 / 400 / 413; webhook → async A2A;<br/>identity endpoint:&lt;e&gt;"]
+  EG -- ":8081 (external listener)" --> P["Inbound Auth Proxy adc-inbound<br/>(one instance in the MVP; optional<br/>separate internal/external instances)<br/>ns adc-system<br/>auth only: 404 / 401 / 400 / 405 / 413;<br/>webhook → async A2A SendMessage;<br/>identity endpoint:&lt;e&gt;"]
   IG -- ":8080 (internal listener)" --> P
-  P -- "/&lt;e&gt;/&lt;a&gt;&lt;rest&gt;?&lt;query&gt; (verbatim)" --> I["agentgateway Gateway adc-ingress<br/>HTTPRoute &lt;a&gt;-inbound, rule ep-&lt;e&gt;"]
-  I -- "ReplacePrefixMatch → /agents/adc-runtime/&lt;a&gt;&lt;rest&gt;?&lt;query&gt;" --> K["kagent A2A listener :8083<br/>POST /agents/{ns}/{name}, GET …/.well-known/agent-card.json"]
+  P -- "/&lt;e&gt;/&lt;a&gt;&lt;rest&gt;?&lt;query&gt; (verbatim)" --> I["agentgateway Gateway adc-ingress<br/>HTTPRoute &lt;a&gt;-inbound, rule ep-&lt;e&gt; (POST)<br/>+ policy &lt;a&gt;-inbound-rewrite"]
+  I -- "rewrite → POST /agents/adc-runtime/&lt;a&gt;<br/>(&lt;rest&gt; and &lt;query&gt; dropped)" --> K["kagent A2A listener :8083<br/>POST /agents/{ns}/{name} (A2A 1.0 JSON-RPC)"]
   K --> RA["Runtime Agent &lt;a&gt;"]
 ```
 
@@ -653,15 +695,15 @@ flowchart LR
 
 | Object | Namespace | Content | Evidence |
 |---|---|---|---|
-| Inbound Auth Proxy `Deployment` + `ServiceAccount` + `Service adc-inbound` | adc-system | built by this project, separate deployable (`00` §14.4, FR-185); Service ports `internal` 8080, `external` 8081 (one listener per side so the proxy knows the side), `ops` 9090 (`/healthz`, `/readyz`, `/metrics`, `/status` — proposed); RBAC: get/watch ConfigMap `adc-inbound-routes` and Secrets `adc-cred-*` in adc-system only | — |
+| Inbound Auth Proxy instance(s): per entry of `inbound.proxy.instances[]` a `Deployment` + `Service <name>` (shared `ServiceAccount`) | adc-system | built by this project, separate deployable (`00` §14.4, FR-185); **one instance in the MVP** (`adc-inbound`, serving both sides); the values may configure **two instances, internal and external** (`00` §18.3), each serving exactly one side. Service ports: one listener per side it serves (`internal` 8080, `external` 8081, so the proxy knows the side) and `ops` 9090 (`/healthz`, `/readyz`, `/metrics`, `/status` — proposed); RBAC: get/watch ConfigMap `adc-inbound-routes` and Secrets `adc-cred-*` in adc-system only | — |
 | Ingress Gateways per side | per Helm | the platform's or chart-rendered Gateway API `Gateway`s named in `inbound.<side>.ingress.gateway` (e.g. external `adc-edge`; internal e.g. `adc-internal`); must allow routes from adc-system | [GW]; mechanics GAP-33 |
-| `Gateway adc-ingress` | adc-system | `gatewayClassName: agentgateway`, listener `http` port 8080, routes from Same namespace; reachable only from the proxy (NetworkPolicy, platform). **No** `AgentgatewayPolicy` with `frontend.http.normalize` on it (normalisation is opt-in and would break verbatim pass-through) | [A] §1; [A:controller/api/v1alpha1/agentgateway/agentgateway_policy_types.go:681, 785, 857-878] |
-| `AgentgatewayBackend adc-kagent-a2a` | adc-system | `spec.a2a: {host: <runtime.kagent.a2aHost>, port: 8083}` — A2A backend type; enables agent-card URL rewriting | [A] §5; [A:controller/api/v1alpha1/agentgateway/agentgateway_backend_types.go:136-146]; kagent listener [K] §6 |
+| `Gateway adc-ingress` | adc-system | `gatewayClassName: agentgateway`, listener `http` port 8080, routes from Same namespace; reachable only from the proxy instances (NetworkPolicy, platform). **No** `AgentgatewayPolicy` with `frontend.http.normalize` on it (normalisation is opt-in; the full received path and query must stay available to agentgateway policies, `00` §18.3) | [A] §1; [A:controller/api/v1alpha1/agentgateway/agentgateway_policy_types.go:681, 785, 857-878] |
+| `AgentgatewayBackend adc-kagent-a2a` | adc-system | `spec.a2a: {host: <runtime.kagent.a2aHost>, port: 8083}` — A2A backend type (A2A-aware handling; agent-card URL rewriting if a card rule is added later, I-06-23) | [A] §5; [A:controller/api/v1alpha1/agentgateway/agentgateway_backend_types.go:136-146]; kagent listener [K] §6 |
 | `HTTPRoute adc-webhooks` (static webhook route) | — | **Withdrawn (2026-12-10 r2: replaced by per-Endpoint ingress routes, §6.2)** | — |
 
 The kagent controller Service sets no `appProtocol` ([K:helm/kagent/templates/controller-service.yaml:21-25]),
 so the A2A behaviour is selected with the explicit `a2a` backend. kagent `config.gateway.publicUrl`
-stays the platform's choice ([K] §6); card URLs are rewritten by agentgateway (§6.6).
+stays the platform's choice ([K] §6).
 
 Helm keys used by this section (**proposed**; `04` §9.1 owns the schema and adopts them in the
 later pass, I-06-20; they replace `endpoints.agents.*`, `endpoints.webhookExternalURL` and
@@ -671,22 +713,39 @@ later pass, I-06-20; they replace `endpoints.agents.*`, `endpoints.webhookExtern
 inbound:
   internal:                                   # required (02 FR-144)
     baseUrl: https://agents.internal.example.com
-    ingress:                                  # optional; absent = baseUrl points at the proxy Service directly (I-06-22)
+    ingress:                                  # optional; absent = baseUrl points at the proxy Service directly (A-13, accepted r6)
       gateway: {name: adc-internal, namespace: adc-system, sectionName: https}
       hostname: agents.internal.example.com
-    dns: {provider: external-dns, zone: internal.example.com}   # optional; absent/none = NotManaged
+    dns: {provider: external-dns, zone: internal.example.com}   # internal DNS zone; absent/none = NotManaged
   external:                                   # optional (02 FR-141); required for Endpoints with external: true
     baseUrl: https://api.example.com
     ingress:
       gateway: {name: adc-edge, namespace: adc-system, sectionName: https}
       hostname: api.example.com
     dns: {provider: external-dns, zone: example.com}
-  proxy:
-    service: adc-inbound
-    ports: {internal: 8080, external: 8081, ops: 9090}
-    maxBodyBytes: 1048576                     # upper bound for Endpoint webhook.payload.maxBodyBytes and all bodies
+  proxy:                                      # settings shared by all proxy instances
+    maxBodyBytes: 1048576                     # inbound payload limit, all Endpoint types; ≤ 1 MiB (00 §18.8, DM-INV-40)
     identityHeader: <VERIFY V-9>              # header carrying the trusted-proxy JWT to kagent
+    webhook:
+      acceptTimeout: 5s                       # A-02 (accepted 2026-12-10 r6), §6.4
+      dedupeWindow: 10m                       # delivery-id cache window (proposed)
+    instances:                                # new r6 (00 §18.3): one or two; every enabled side served by exactly one
+    - name: adc-inbound                       # MVP default: one instance serving both sides
+      sides: [internal, external]
+      replicas: 2
+      ports: {internal: 8080, external: 8081, ops: 9090}
+    # Two-instance alternative (post-MVP or where the internal side must be isolated):
+    # - {name: adc-inbound-internal, sides: [internal], replicas: 2, ports: {internal: 8080, ops: 9090}}
+    # - {name: adc-inbound-external, sides: [external], replicas: 2, ports: {external: 8081, ops: 9090}}
 ```
+
+Validation of `inbound.proxy.instances` (chart schema / console start-up, proposed): 1–2
+entries; names unique DNS labels; `sides` non-empty and each side listed by exactly one
+instance; a side listed must have `inbound.<side>.baseUrl`; each instance has a port for each
+side it serves. The DNS zone of a side (`inbound.<side>.dns.zone`) is independent of the
+instance, so the internal side can use a different zone in both layouts. *(Replaces the
+single-instance keys `inbound.proxy.service` / `inbound.proxy.ports` of the final pass,
+I-06-24.)*
 
 `<basePath>` below is the path component of a side's `baseUrl` (empty in the examples). Both
 sides may have different base paths; the proxy strips the side's base path before parsing.
@@ -709,10 +768,10 @@ spec:
   rules:
   - name: endpoint
     matches: [{path: {type: PathPrefix, value: <basePath>/<e>}}]   # segment-wise [GW]: /github does not match /github2
-    backendRefs: [{name: adc-inbound, port: <inbound.proxy.ports.<side>>}]   # no rewrite: path and query reach the proxy as received
+    backendRefs: [{name: <instance serving <side>>, port: <its ports.<side>>}]   # no rewrite: path and query reach the proxy as received
 ```
 
-* **DNS (proposed, GAP-33):** the hostname is per side, not per Endpoint (all Endpoints share
+* **DNS (A-12, accepted 2026-12-10 r6; mechanics still to verify, GAP-33):** the hostname is per side, not per Endpoint (all Endpoints share
   `<base-url>`), so one DNS record per side hostname serves every Endpoint. With
   `dns.provider: external-dns`, external-dns (Gateway API HTTPRoute source) publishes
   `spec.hostnames` of the generated routes into `dns.zone`; the record exists while ≥ 1
@@ -727,10 +786,16 @@ spec:
   deletes both. Status: `HTTPRoute.status.parents[].conditions` [GW] → Endpoint `IngressReady`
   and `status.sides[].ingressAccepted` (§8).
 * A side configured without `ingress` (e.g. internal base URL
-  `http://adc-inbound.adc-system.svc.cluster.local:8080`) gets no generated route; the proxy is
-  reached directly (I-06-22).
+  `http://adc-inbound.adc-system.svc.cluster.local:8080`) gets no generated route; the proxy
+  instance serving that side is reached directly. Default (A-13, accepted 2026-12-10 r6):
+  internal Gateway + DNS when the platform has one, otherwise the proxy Service URL; dev
+  default: proxy Service. Internal callers also go through the proxy (`00` §18.3).
 
-### 6.3 Generated per Runtime Agent: agentgateway inbound route (one rule per subscribed Endpoint)
+### 6.3 Generated per Runtime Agent: agentgateway inbound route and rewrite (one rule per subscribed Endpoint)
+
+*Rewritten 2026-12-10 r6 (`00` §18.3):* agentgateway receives the full path and query from the
+proxy and rewrites each request into the kagent A2A request; it does not forward `<rest>` or
+`<query>`.
 
 ```yaml
 apiVersion: gateway.networking.k8s.io/v1
@@ -744,32 +809,60 @@ spec:
   rules:
   - name: ep-<e>                                  # one rule per enabled Endpoint the Worker subscribes to
     matches:
-    - path: {type: PathPrefix, value: /<e>/<a>}   # proxy-side upstream path, independent of side/base path
+    - path: {type: PathPrefix, value: /<e>/<a>}   # proxy-side upstream path, independent of side/base path; any <rest> matches
+      method: POST                                # kagent A2A JSON-RPC is POST only; other methods → agentgateway 404
     filters:
     - type: URLRewrite
       urlRewrite:
-        path: {type: ReplacePrefixMatch, replacePrefixMatch: /agents/adc-runtime/<a>}   # kagent A2A path [K] §6
+        path: {type: ReplaceFullPath, replaceFullPath: /agents/adc-runtime/<a>}   # drops <rest>; kagent A2A path [K] §6
     backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: adc-kagent-a2a}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: <a>-inbound-rewrite
+  namespace: adc-system
+  labels: {<same owner labels as the route>}
+spec:
+  targetRefs:                                     # one entry per rule (sectionName) of <a>-inbound
+  - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: <a>-inbound, sectionName: ep-<e>}
+  traffic:
+    transformation:
+      request:
+        set:
+        - {name: ":path", value: "'/agents/adc-runtime/<a>'"}   # CEL string literal: path AND query replaced → query dropped
 ```
 
 * Created only for Runtime Agents whose kagent `Agent` exists and whose Worker subscribes to
-  ≥ 1 enabled Endpoint; a rule disappears when the subscription is removed or the Endpoint is
-  disabled, so agentgateway itself refuses unsubscribed pairs (defence in depth behind the
-  proxy's 404).
-* **Verbatim pass-through (verified in code, e2e V-24):** `ReplacePrefixMatch` replaces only the
-  matched prefix and keeps the remainder of the path and the query string as received
-  ([A:crates/agentgateway/src/http/filters.rs:481-528] `rewrite_path`,
-  [A:crates/agentgateway/src/http/route.rs:40-48] `strip_path_prefix`); path normalisation is
-  opt-in (§6.1). Example: `/github/review-alpha/tasks/42?x=1&y=2` →
-  `/agents/adc-runtime/review-alpha/tasks/42?x=1&y=2`.
-* **What kagent serves (GAP-34):** the kagent A2A router registers only
-  `POST /agents/{ns}/{name}`, `POST /agents/{ns}/{name}/` and
-  `GET /agents/{ns}/{name}/.well-known/agent-card.json` ([K573:go/core/internal/a2agateway/http.go:19, 34-36]),
-  speaking JSON-RPC with the A2A v1 methods `SendMessage`, `SendStreamingMessage`, `GetTask`,
-  `ListTasks`, `CancelTask`, `SubscribeToTask`, `GetExtendedAgentCard`
-  ([K573:docs/architecture/a2a-transports.md:30-40]). Any other remainder reaches kagent
-  verbatim and is answered **404 by kagent**. Async results are therefore retrieved with
-  JSON-RPC `GetTask` on the bare Endpoint URL, not on an appended task path (I-06-18).
+  ≥ 1 enabled Endpoint; a rule (and its `targetRefs` entry) disappears when the subscription
+  is removed or the Endpoint is disabled, so agentgateway itself refuses unsubscribed pairs
+  (defence in depth behind the proxy's 404).
+* **Dropping the extra path (code-verified):** `ReplaceFullPath` replaces the whole path with
+  the configured value, so `<rest>` is not forwarded; it **keeps the query string**
+  ([A:crates/agentgateway/src/http/filters.rs:482-498] `rewrite_path`, `PathRedirect::Full`
+  "Preserve query parameters from the original URI").
+* **Dropping the query (code-verified, e2e VERIFY V-30):** a request transformation that sets
+  the `:path` pseudo-header replaces the request's whole `path_and_query`
+  ([A:crates/agentgateway/src/http/mod.rs:220-226, 365-369]; `:path` is an allowed pseudo-header
+  in `traffic.transformation`, [A:controller/api/v1alpha1/agentgateway/agentgateway_policy_types.go:2940-2965, 2989]).
+  Setting it to the literal kagent path therefore removes the query as well; on its own it
+  would also drop `<rest>`, the `URLRewrite` is kept as the standard Gateway API expression
+  (and as the fallback if the policy is not applied). Order of route filter vs. policy and the
+  behaviour with the `a2a` backend are verified end to end in V-30.
+* Example: `POST /github/review-alpha/tasks/42?x=1&y=2` → kagent `POST /agents/adc-runtime/review-alpha`
+  (no `/tasks/42`, no query). In the MVP callers send neither (`00` §18.3); the proxy still
+  forwards them so that later agentgateway policies can use them (e.g. as CEL input).
+* **What kagent serves:** the kagent A2A router registers `POST /agents/{ns}/{name}`,
+  `POST /agents/{ns}/{name}/` and `GET /agents/{ns}/{name}/.well-known/agent-card.json`
+  ([K573:go/core/internal/a2agateway/http.go:19, 34-36]), speaking JSON-RPC with the A2A 1.0
+  methods `SendMessage`, `SendStreamingMessage`, `GetTask`, `ListTasks`, `CancelTask`,
+  `SubscribeToTask`, `GetExtendedAgentCard` and the push-notification-config methods
+  (`CreateTaskPushNotificationConfig`, `GetTaskPushNotificationConfig`,
+  `ListTaskPushNotificationConfigs`, `DeleteTaskPushNotificationConfig`)
+  ([K573:docs/architecture/a2a-transports.md:33-38], [K573:docs/architecture/a2a-push-notifications.md:8-15],
+  [K573:go/core/internal/a2agateway/version_test.go:29]). All of them are POSTs on the bare
+  agent URL, so every A2A operation reaches kagent through the rewrite. The agent card (a GET
+  on a sub-path) is **not** routed in the MVP (I-06-23).
 * `maxConcurrentInvocations` (Worker) → `AgentgatewayPolicy <a>-inbound-limits` targeting this
   HTTPRoute with `traffic.rateLimit.concurrency` ([A] §8; field shape VERIFY V-22) — one limit
   per Runtime Agent across all its Endpoints.
