@@ -224,8 +224,8 @@ Example Models: `haiku-low` / `haiku-high` (Claude Haiku), `fable` (Claude Fable
      `https://api.example.com`, Endpoint `github`, Worker `review`, Model `sonnet-medium`
      (Sonnet at medium effort) → `https://api.example.com/github/review-sonnet-medium`.
      Base URLs (internal, external) come from Helm values.
-   * **Subscriptions:** a Worker subscribes to **0..n** Endpoints. The ingress proxy
-     **duplicates each incoming message to every Worker subscribed** to the Endpoint.
+   * **Subscriptions:** a Worker subscribes to **0..n** Endpoints. *(The earlier
+     "proxy duplicates each message to every subscribed Worker" is withdrawn — see §15.1.)*
    * A Worker that must accept several bearer tokens or several webhook shared secrets
      needs one Endpoint per token/secret.
    * This replaces §5 (webhook on Connection) and §13.7's URL form.
@@ -254,3 +254,24 @@ Example Models: `haiku-low` / `haiku-high` (Claude Haiku), `fable` (Claude Fable
    * Caller authentication (Q-31) is superseded by the Endpoint types in §14.1.
 7. **Terminology:** "invocation" and "invocation mode" are one glossary entry. Old note
    terms are removed from the docs once no longer used.
+
+## 15. Decisions of 2026-12-10, round 3 (supersede anything above that conflicts)
+
+1. **No fan-out.** The request path selects exactly one Endpoint and one Runtime Agent:
+   `<base-url>/<endpoint-name>/<runtime-agent-id>`. A Worker must **subscribe** to an
+   Endpoint to listen on it. A path naming an Endpoint the Worker is not subscribed to
+   returns **404** (same as an unknown Endpoint or Runtime Agent, so subscriptions are not
+   disclosed).
+2. **Invocation modes per Endpoint type:** `open` and `bearer-token` serve **async, sync
+   and sync-streaming**; `webhook` serves **async only**.
+3. **Runtime Agent id** includes the Model and its reasoning effort:
+   `<worker-name>-<model-name>-<effort>`. Example: base `https://api.example.com`,
+   Endpoint `github`, Worker `review`, Model `sonnet`, effort `default` →
+   `https://api.example.com/github/review-sonnet-default`.
+4. **Reasoning effort** is a **dropdown** on the Model (UI and object model). For now the
+   only choice is **`default`** (send no thinking/effort parameters; provider default).
+   More values (e.g. `low`, `medium`, `high`) will be added when the product owner gets
+   effort support into the kagent harness upstream. The Helm reasoning flag is no longer
+   needed. (Supersedes §13.3 / §14.6 effort values.)
+5. **Harness image:** we build and use our own harness image (layered on the kagent Go ADK
+   harness image, adding the tools agents need, e.g. `curl`, `jq`). Set in Helm values.
