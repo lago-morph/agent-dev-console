@@ -9,9 +9,17 @@ Conventions:
   glossary.
 * Decisions of 2026-12-10 round 2 (`00-inputs.md` §14) are cited as "r2", those of round 3
   (`00-inputs.md` §15, which supersedes §13/§14 where they conflict) as "r3", those of round 4
-  (`00-inputs.md` §16) as "r4". Requirements removed by them are kept as "Withdrawn (2026-12-10
-  r2: reason)" / "Withdrawn (2026-12-10 r3: reason)" / "Withdrawn (2026-12-10 r4: reason)" so
-  that IDs stay stable.
+  (`00-inputs.md` §16) as "r4", those of round 5 (`00-inputs.md` §17) as "r5" and those of round 6
+  (`00-inputs.md` §18, which supersedes everything earlier where they conflict) as "r6".
+  Requirements removed by them are kept as "Withdrawn (2026-12-10 rN: reason)" so that IDs stay
+  stable; new IDs are added at the end of their group.
+* **"(accepted 2026-12-10 r6)"** marks a formerly proposed default from the open-questions
+  register (`09-open-questions.md` A-01…A-13 and the other group-A rows) that the product owner
+  accepted in round 6 (inputs §18.10); the register row is cited, e.g. "(accepted 2026-12-10 r6,
+  A-19)".
+* All agent-call protocol terms are **A2A 1.0** as served by kagent (inputs §18.9): methods
+  `SendMessage`, `SendStreamingMessage`, `GetTask`, `CancelTask`; `configuration.returnImmediately`;
+  push-notification configs; header `A2A-Version: 1.0` (FR-189).
 * Model names in examples (`alpha`, `beta`, `fable`) are arbitrary admin-chosen names; they do not
   encode provider or effort (inputs §16.1).
 * **"(proposed)"** marks a detail the inputs do not decide. Every proposed detail is listed
@@ -34,12 +42,14 @@ Connection, Endpoint, GitRepository, Prompt, Credential). A Runtime Adapter tran
 into the runtime's objects, so the console is **runtime neutral**. The initial and
 MVP-only runtime is **kagent** on Kubernetes, supplemented by an **agentgateway** instance
 for egress capabilities (path-level filtering, several Connections to the same origin
-with different Credentials per path, credential injection) and inbound routing. Connections are
-**outbound only**; inbound calls arrive at **Endpoints** (inputs §14.1), to which Workers subscribe.
-Callers reach agents through the **Inbound Auth Proxy** (built by this project for the MVP,
-inputs §14.4), which authenticates each call according to the Endpoint's type and forwards it to
-agentgateway, which routes it to the **one** Runtime Agent named in the request path (no fan-out,
-inputs §15.1); the console displays each Runtime Agent's Endpoint URLs.
+with different Credentials per path, credential injection) and inbound routing. Inference calls
+to Models are made by the runtime itself and are not routed through agentgateway (inputs §18.2).
+Connections are **outbound only**; inbound calls arrive at **Endpoints** (inputs §14.1), to which
+Workers subscribe. Every call, internal or external, goes caller → **Inbound Auth Proxy** (built
+by this project for the MVP, inputs §14.4; authentication only) → **agentgateway** (processes the
+full path and query string and rewrites the request into a kagent A2A call) → **kagent
+controller** → the **one** Runtime Agent named in the request path (no fan-out, inputs §15.1,
+§18.3; FR-088); the console displays each Runtime Agent's Endpoint URLs.
 
 ### 1.2 Scope
 
@@ -114,14 +124,16 @@ the console UI/API) and is replaced after the MVP by plugging into another API g
 
 | Capability | MVP | Later |
 |---|---|---|
-| Worker/Model/Connection/GitRepository/Prompt/Credential CRUD | Yes | — |
+| Worker/Model/Connection/Endpoint/GitRepository/Prompt/Credential CRUD | Yes | — |
 | Roles admin/user, flags adminEdit/adminConnect/adminRelate | Yes | Finer RBAC (not planned) |
 | Invocation modes async, sync, sync-streaming, chosen by the caller per request within what the Endpoint type allows (`open`/`bearer-token`: all three; `webhook`: async only; inputs §15.2) | Yes | — |
 | Console-side invocation (chat panel, invocation API) and invocation history | No (withdrawn 2026-12-10) | Not planned |
 | Display of internal/external Endpoint URLs per Runtime Agent | Yes | — |
-| Endpoints of type `open` (async, sync, sync-streaming), `webhook` (HMAC, console-generated shared secret; async only) and `bearer-token` (async, sync, sync-streaming), verified by the Inbound Auth Proxy; one Runtime Agent per request, no fan-out (inputs §15.1, §15.2) | Yes | — |
-| Model reasoning effort as a dropdown; only value `default` (no thinking/effort parameters sent) | Yes | More values (e.g. `low`, `medium`, `high`) once the kagent harness supports effort upstream (inputs §15.4) |
-| Inbound Auth Proxy built by this project | Yes | Replaced by plugging into another API gateway |
+| Endpoints of type `open` (async, sync, sync-streaming), `webhook` (HMAC with a shared secret held in a separately created Credential; async, input only) and `bearer-token` (async, sync, sync-streaming), verified by the Inbound Auth Proxy; one Runtime Agent per request, no fan-out (inputs §15.1, §15.2, §18.4) | Yes | More flexible Endpoint configuration (inputs §18.3) |
+| Result retrieval or responses through `webhook` Endpoints | No (inputs §18.4) | Worker-specific responses by the Worker's own logic (out of scope) |
+| Model reasoning effort as a dropdown populated from the per-model effort choices listed in the Helm values (`default` only for models without effort support) | Yes | Further choices as the runtime supports them (e.g. Claude effort once kagent supports it upstream) |
+| Inline creation of Credentials from other forms (Endpoint, Model, Connection, GitRepository) | No (inputs §18.7; FR-047) | — |
+| Inbound Auth Proxy built by this project | Yes (one proxy deployed) | Separate internal and external proxies (configurable, inputs §18.3); later replaced by plugging into another API gateway |
 | Internal inbound auth: Keycloak/OIDC JWT; no-auth with hard-coded identity | No | Yes |
 | Outbound calls as API calls through Connections | Yes | — |
 | MCP servers (per supported pre-made Connection) | Only preset in the default AgentTemplate, not console-editable | Gradual migration from API calls to console-managed MCP |
@@ -157,6 +169,12 @@ committed to the GitOps repo with the acting user's IdP subject in the commit me
 audit entry is written, ArgoCD syncs it, and the object's status reflects sync/reconcile state
 (FR-134, §8).
 
+Actors of creation use cases (UC-2 to UC-5, UC-19) assume the **shipped** per-kind defaults
+(adminEdit set for Model, Connection, GitRepository, Credential and Endpoint). These defaults are
+configurable in the Helm values (inputs §18.6; FR-011, FR-012, FR-145): if an installer
+configures a kind's default adminEdit as unset, users can create objects of that kind as well,
+and the form pre-sets the configured defaults.
+
 ### UC-1 Admin bootstraps the console via Helm
 
 * **Actor:** admin (platform operator).
@@ -169,9 +187,10 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
      GitOps repo URL and git credential ExternalSecret, cloud credential ExternalSecret, internal
      and, optionally, external base URL for Endpoint URLs (inputs §14.1, FR-141), ingress and DNS
      configuration for Endpoints (FR-176), the harness — this project's own harness image layered
-     on the kagent Go ADK image (FR-077, FR-103; inputs §15.5) —, IdP settings and admin group
-     mapping (proposed), telemetry endpoints. (The former Helm reasoning switch, FR-055, is withdrawn
-     2026-12-10 r3.)
+     on the kagent Go ADK image (FR-077, FR-103; inputs §15.5) —, the list of available models
+     with their effort choices (FR-056), the per-kind defaults (FR-145), the inbound proxy
+     configuration (FR-188), IdP settings and admin group mapping (accepted 2026-12-10 r6, A-23),
+     telemetry endpoints. (The former Helm reasoning switch, FR-055, is withdrawn 2026-12-10 r3.)
   2. Admin runs `helm install`.
   3. The console starts, validates configuration, verifies access to the cluster, the GitOps repo
      and the secret/ESO store, and initialises the GitOps repo layout if empty (proposed).
@@ -194,13 +213,15 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 * **Preconditions:** admin authenticated; secret/ESO store configured.
 * **Main flow:**
   1. Admin opens Credentials → New.
-  2. Enters name, description, type (proposed: `api-key`, `bearer-token`, `basic-auth`,
-     `webhook-shared-secret`, `generic`), and the value source: either enter a new value (console
-     writes it to secret/ESO) or reference an existing secret/ESO entry, whose value the console can
-     then read (and, if permitted, overwrite) (decided, inputs §13.8; Q-6 resolved).
-  3. Permission checkboxes default to adminEdit set (kind default), adminConnect and adminRelate
-     unset; admin may change them.
-  4. Admin saves.
+  2. Enters name, description, type (`api-key`, `bearer-token`, `basic-auth`,
+     `webhook-shared-secret`, `generic`; accepted 2026-12-10 r6, A-31), and the value source:
+     enter a new value (console writes it to secret/ESO), where offered, let the console generate a random
+     value (types `webhook-shared-secret` and `bearer-token`; MAY, FR-043), or reference an existing secret/ESO
+     entry, whose value the console can then read (and, if permitted, overwrite) (decided, inputs
+     §13.8; Q-6 resolved). This is the only place where Credentials are created (FR-047).
+  3. Permission checkboxes are pre-set to the configured Credential kind defaults (shipped:
+     adminEdit set, adminConnect and adminRelate unset; FR-011, FR-145); admin may change them.
+  4. Admin saves; a console-generated value (if generated) is shown once (later reveals per FR-016).
   5. The console stores the value in secret/ESO (via ESO: PushSecret for writes, ExternalSecret for
      reads; detailed mechanics open, Q-29) and commits only the reference (the Credential
      object, which names the secret/ESO store and key; ADR-005) to the GitOps repo.
@@ -216,21 +237,30 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 ### UC-3 Admin creates a Model (and marks adminConnect)
 
 * **Actor:** admin.
-* **Preconditions:** an inference Credential exists.
+* **Preconditions:** an inference Credential exists (created separately, UC-2; FR-047); the Helm
+  values list at least one available model (FR-056).
 * **Main flow:**
   1. Admin opens Models → New.
   2. Enters a free-form name of the admin's choosing (e.g., `alpha` or `fable`; the console
-     neither generates nor constrains it beyond FR-030, inputs §16.1), inference endpoint URL, model id (e.g., `claude-fable-5-2`), reasoning **effort** from a
-     dropdown — currently the only value is `default` (no thinking/effort parameters are sent;
-     provider default; FR-050, FR-054) —, token limit, and selects the inference Credential.
-  3. Checkbox adminEdit is pre-set (kind default); admin additionally ticks **Admin connect**.
+     neither generates nor constrains it beyond FR-030, inputs §16.1); **selects the model** from
+     the list of available models in the Helm values (provider + model id, e.g. Anthropic
+     `claude-fable-5-2`; FR-056); selects the reasoning **effort** from a dropdown populated with
+     that model's effort choices from the Helm values (only `default` if the model lists none;
+     FR-050, FR-054, inputs §18.1); enters the inference endpoint URL and token limit, and selects
+     the inference Credential.
+  3. Checkbox adminEdit is pre-set (configured Model kind default, FR-145); admin additionally
+     ticks **Admin connect**.
   4. Admin saves; the console validates and commits.
 * **Alternate / error flows:**
   * 2a. Name longer than the Model name limit (FR-030) → error explaining that the Runtime Agent
     id `<worker-name>-<model-name>` must fit a 63-character DNS label.
   * 2b. Selected Credential is adminConnect → allowed (admin).
-  * 4a. Endpoint unreachable → saved anyway; status shows a warning from an optional
+  * 2c. Changing the selected model resets the effort to `default` when the previous effort is
+    not among the new model's choices (proposed).
+  * 4a. Inference endpoint unreachable → saved anyway; status shows a warning from an optional
     connectivity probe (proposed).
+  * 4b. Model or effort not (or no longer) in the Helm model list → validation error on save
+    (FR-056).
 * **Postconditions:** **[GitOps]**; Model appears in all users' Model pickers; for users it is
   greyed out (adminConnect) with a tooltip "Only an admin can attach this Model".
 
@@ -240,7 +270,9 @@ audit entry is written, ArgoCD syncs it, and the object's status reflects sync/r
 Connections are outbound only. Inbound configuration is UC-19.
 
 * **Actor:** admin.
-* **Preconditions:** required Credentials exist (or will be created inline, proposed).
+* **Preconditions:** required Credentials exist; they are created separately as Credentials
+  (UC-2). Creating a Credential inline from the Connection form is withdrawn (2026-12-10 r6:
+  no inline Credential creation in the MVP, inputs §18.7; FR-047).
 * **Main flow:**
   1. Admin opens Connections → New (e.g., to create one of the Connections on the to-do list,
      §4.11, such as a GitHub Actions Connection).
@@ -259,7 +291,8 @@ Connections are outbound only. Inbound configuration is UC-19.
 Connector variants, access modes or branch conventions.
 
 * **Actor:** admin.
-* **Preconditions:** git provider Credential exists.
+* **Preconditions:** git provider Credential exists (created separately, UC-2; no inline
+  creation, FR-047).
 * **Main flow:**
   1. Admin opens GitRepositories → New.
   2. Enters name and remote URL (e.g., a GitHub repository), and the Connection fields as for any
@@ -284,7 +317,8 @@ Connector variants, access modes or branch conventions.
   2. Permission checkboxes are shown unset and greyed out.
   3. User saves.
 * **Alternate / error flows:**
-  * 1a. Text exceeds the size limit (proposed 64 KiB) → validation error.
+  * 1a. Text exceeds the size limit of 64 KiB (decided, inputs §18.8; FR-060) → validation
+    error.
   * 3a. Name taken → error.
 * **Postconditions:** **[GitOps]**; Prompt available in every user's Prompt picker.
 
@@ -345,7 +379,9 @@ Runtime Agent. Replaced by UC-18 (Endpoint URLs) and UC-15 (telemetry links).
 
 *Revised 2026-12-10 r2:* webhooks are a type of Endpoint, no longer part of a Connection (inputs
 §14.1). *Revised 2026-12-10 r3:* no fan-out — the request path names exactly one Runtime Agent
-(inputs §15.1); `webhook` Endpoints serve **async** calls only (inputs §15.2). The console's part
+(inputs §15.1); `webhook` Endpoints serve **async** calls only (inputs §15.2). *Revised
+2026-12-10 r6:* webhooks are input-only — no result retrieval through a `webhook` Endpoint
+(inputs §18.4); the call path is proxy → agentgateway → kagent (inputs §18.3). The console's part
 of this use case is configuration only (UC-19, UC-21); the request is handled entirely by the
 Inbound Auth Proxy, agentgateway and the runtime.
 
@@ -361,25 +397,44 @@ Inbound Auth Proxy, agentgateway and the runtime.
   1. External system sends `POST` to the Endpoint URL with an HMAC signature of the body computed
      with the shared secret.
   2. Ingress routes the request to the **Inbound Auth Proxy**.
-  3. The Inbound Auth Proxy resolves the Endpoint and the Runtime Agent from the path, checks that
-     the Runtime Agent's Worker subscribes to the Endpoint (FR-178), verifies the HMAC signature
-     with the Endpoint's Credential, and forwards the call through agentgateway to that one Runtime
-     Agent as an **async** call (FR-180, FR-186) with the payload as the input message; any path
-     segments after the Runtime Agent id and the query string are passed through verbatim
-     (FR-187).
-  4. Responds `202 Accepted` with the runtime task ID (response body format proposed).
+  3. The Inbound Auth Proxy resolves the Endpoint from the path, checks the payload size, verifies
+     the HMAC signature with the Endpoint's Credential, then checks that the Runtime Agent named
+     in the path exists and that its Worker subscribes to the Endpoint (check order: FR-179;
+     FR-178), and forwards the call to agentgateway, passing any remainder of the path after the
+     Runtime Agent id and the query string verbatim (FR-187).
+  4. **agentgateway** enforces the Endpoint type's mode (step 3e) and converts the payload into
+     a kagent A2A 1.0 `SendMessage` with `configuration.returnImmediately: true` (an **async**
+     call, FR-180, FR-186) whose input message carries the payload; it rewrites the request into
+     the kagent A2A `POST` for that one Runtime Agent, and the Endpoint is not part of the
+     rewritten request (inputs §18.3; FR-088; Q-43 resolved r6). The Inbound Auth Proxy does not
+     parse or convert the body.
+  5. agentgateway responds `202 Accepted` with the runtime task ID (FR-180). *Conditional on the
+     proxy fallback (`04` D-Q-39; Q-45):* if no task ID is available within the accept timeout
+     (5 s), `202` with a proxy-generated delivery ID while the call completes (accepted
+     2026-12-10 r6, A-02). The sender cannot retrieve the result through the Endpoint (inputs
+     §18.4).
 * **Alternate / error flows:**
-  * 3a. Unknown or disabled Endpoint, unknown Runtime Agent, or a Runtime Agent whose Worker does
-    not subscribe to the Endpoint → `404` (the same answer in every case, so subscriptions are not
-    disclosed; inputs §15.1). That 404 vs 401 reveals which Endpoints exist is accepted (inputs
-    §13.10, applied to Endpoints; Q-25 resolved).
-  * 3b. Signature verification fails → `401`; counted in the proxy's metrics and logged.
-  * 3c. Payload exceeds size limit (proposed 1 MiB) → `413`.
-  * 3d. The addressed Runtime Agent is not available → `503`; external system may retry.
-  * 3e. The request asks for sync or sync-streaming → rejected, `webhook` serves async only
-    (FR-186; status code proposed, Q-41).
+  * 3a. Unknown or disabled Endpoint → `404`.
+  * 3b. Payload exceeds the inbound payload limit of 1 MiB (decided, inputs §18.8; FR-190) →
+    `413`.
+  * 3c. Signature verification fails → `401`; counted in the proxy's metrics and logged.
+  * 3d. Unknown Runtime Agent, or a Runtime Agent whose Worker does not subscribe to the Endpoint
+    → `404`, identical to 3a, so subscriptions are not disclosed (inputs §15.1); checked only
+    after successful authentication (FR-179). That 404 vs 401 reveals which Endpoints exist is
+    accepted (inputs §13.10, applied to Endpoints; Q-25 resolved).
+  * 3e. (agentgateway, after the proxy's checks 3a–3d) The request is an A2A sync or
+    sync-streaming request, or a task operation (e.g. `GetTask`) → `400` with reason
+    `modeNotAllowedForEndpointType` (decided, inputs §17; FR-186); a non-`POST` request (incl. an
+    agent-card request) → `405` (accepted 2026-12-10 r6, A-03; FR-179).
+  * 3f. *Conditional on the proxy fallback (`04` D-Q-39; Q-45):* duplicate delivery (same
+    delivery-ID header within the proxy's cache window) → `202` with the original task ID, no
+    new call (accepted 2026-12-10 r6, A-21). Without the fallback a redelivery creates a new
+    task.
+  * 4a. The addressed Runtime Agent is not available → `503`; external system may retry.
 * **Postconditions:** the call is traced and logged by the Inbound Auth Proxy, agentgateway and
-  the Runtime Agent with identity "endpoint:<endpoint-name>"; nothing is recorded by the console.
+  the Runtime Agent with identity "endpoint:<endpoint-name>" (FR-192); nothing is recorded by the
+  console. Results are visible in the runtime and in telemetry only; any response the Worker
+  sends to the external system is Worker-specific logic and out of scope (inputs §18.4).
 
 ### UC-11 Admin toggles permission flags
 
@@ -410,13 +465,14 @@ Inbound Auth Proxy, agentgateway and the runtime.
     of those lists returns `403` reason `adminRelate`. Editing the text of an existing inline
     chain item stays possible (Worker adminEdit, FR-018). (adminRelate on a contained Prompt has no
     effect on the Worker's chain, FR-017.)
-  * d. **Admin-only kind:** user opens Models/Connections/GitRepositories/Credentials (and
-    Endpoints, proposed) → no "New" button; API create returns `403` reason `adminOnlyKind`.
+  * d. **Admin-only kind:** user opens a kind whose configured default has adminEdit set
+    (shipped: Models, Connections, GitRepositories, Credentials, Endpoints; FR-012, FR-145) → no
+    "New" button; API create returns `403` reason `adminOnlyKind`.
   * e. **Flags:** user's checkboxes are greyed out; an API request changing flags returns `403`
     reason `flagsAdminOnly`.
   * f. **Credential value:** user requests the value of an adminEdit Credential → `403`; UI shows
     "•••• (admin only)".
-* **Postconditions:** nothing changed; denial audited (proposed) and counted in metrics.
+* **Postconditions:** nothing changed; denial audited and counted in metrics (FR-160).
 
 ### UC-13 User deletes a Worker
 
@@ -441,7 +497,7 @@ Inbound Auth Proxy, agentgateway and the runtime.
 * **Actor:** admin (or user for a user-managed Credential, UC-16).
 * **Main flow:**
   1. Actor opens the Credential → Rotate. For a console-managed value, enters a new value or (for
-     webhook shared secrets and bearer tokens of Endpoints) clicks Regenerate.
+     Credentials of type `webhook-shared-secret` or `bearer-token`) clicks Regenerate where offered (MAY, FR-043).
   2. The console writes the new value to secret/ESO (ESO PushSecret; mechanics Q-29). Git changes
      only if the reference changes (e.g., version annotation to trigger refresh, proposed).
   3. ESO refreshes the Kubernetes Secret; consumers (gateway credential injection, Model inference
@@ -449,15 +505,16 @@ Inbound Auth Proxy, agentgateway and the runtime.
      Runtime Agents are restarted if the runtime requires it (proposed).
   4. For Endpoint secrets/tokens, the console shows the new value once and reminds the actor to
      update the external system or callers (using the Endpoint's external-system configuration
-     URL where set, proposed, FR-170).
+     URL where set, FR-170). The previous value stays accepted during an overlap window
+     (`previous` value) (accepted 2026-12-10 r6, A-15; FR-044).
 * **Alternate / error flows:**
   * 1a. Credential references a pre-existing provider entry → the console may write the new value
     to that entry (inputs §13.8; mechanics Q-29) or the rotation happens in the provider and the
     console offers "Force refresh".
   * 3a. Refresh fails → Credential status `Error`; dependents show a warning.
-  * 4a. External system still uses the old secret/token → requests fail with `401` until updated
-    (proposed: optional overlap window during which both are accepted, or a second Endpoint as
-    "one Endpoint per token/secret" implies; Q-13).
+  * 4a. External system still uses the old secret/token after the overlap window → requests fail
+    with `401` until updated. Alternative: rotate by subscribing to a second Endpoint (one Endpoint
+    per token/secret) (accepted 2026-12-10 r6, A-15; Q-13).
 * **Postconditions:** audit entry "credential rotated" (no value logged); dependents use the new value.
 
 ### UC-15 Open telemetry for a Worker or Runtime Agent
@@ -465,7 +522,7 @@ Inbound Auth Proxy, agentgateway and the runtime.
 * **Actor:** user.
 * **Main flow:**
   1. On a Worker or one of its Runtime Agents, user clicks "Traces", "Logs" or "Metrics".
-  2. The console opens the configured telemetry backend UI (proposed: URL templates in Helm values)
+  2. The console opens the configured telemetry backend UI (URL templates in Helm values; accepted 2026-12-10 r6, A-26)
      filtered by Worker or Runtime Agent and a default time range. The console does not list or
      store individual invocations.
   3. In the telemetry backend the user finds the calls of interest; a trace shows spans for
@@ -507,7 +564,8 @@ Inbound Auth Proxy, agentgateway and the runtime.
 
 *Revised 2026-12-10 r2:* URL form `<base-url>/<endpoint-name>/<runtime-agent-id>` (inputs §14.1).
 *Revised 2026-12-10 r3:* one Runtime Agent per URL, modes per Endpoint type, verbatim
-pass-through of trailing path and query (inputs §15.1–§15.3).
+pass-through of trailing path and query (inputs §15.1–§15.3). *Revised 2026-12-10 r6:* the
+remainder and query reach agentgateway, not the runtime (inputs §18.3).
 
 * **Actor:** user.
 * **Preconditions:** Worker has at least one Model and subscribes to at least one Endpoint; the
@@ -518,9 +576,12 @@ pass-through of trailing path and query (inputs §15.1–§15.3).
      the Endpoint's name, type and enabled sides, the Runtime Agent's readiness, and its
      **internal** and/or **external** Endpoint URL (one per flag set on the Endpoint), e.g. base
      `https://api.example.com`, Endpoint `github`, Worker `review`, Model `alpha` →
-     `https://api.example.com/github/review-alpha`, with a copy button. Callers may
-     append further path segments and a query string, which reach the Runtime Agent verbatim
-     (FR-187).
+     `https://api.example.com/github/review-alpha`, with a copy button, and the help text that
+     the MVP runtime serves only the bare Endpoint URL (A2A 1.0 JSON-RPC: `SendMessage`,
+     `SendStreamingMessage`, and `GetTask` for async results); the agent card is not exposed
+     through Endpoints in the MVP (proposed, FR-189, Q-44); any further path segments and query
+     string are passed to agentgateway, not to the runtime, and have no MVP use (accepted
+     2026-12-10 r6, A-01; FR-187).
   2. The console also shows, per Endpoint, the invocation modes its type allows (`open`,
      `bearer-token`: async, sync, sync-streaming; `webhook`: async only; FR-186), so callers know
      which modes they may request.
@@ -533,42 +594,49 @@ pass-through of trailing path and query (inputs §15.1–§15.3).
     Worker callable" (proposed).
   * 1c. A subscribed Endpoint is disabled (neither flag) → listed as "disabled", no URLs.
   * 1d. An Endpoint has `external` set but the external base URL is not configured → prevented at
-    Endpoint save (FR-174, proposed); the internal base URL is mandatory (FR-144).
+    Endpoint save (FR-174); the internal base URL is mandatory (FR-141, FR-144; accepted
+    2026-12-10 r6, A-19).
   * 1e. Runtime Agent not `Ready` → URL shown with the status reason.
 * **Postconditions:** none (read-only).
 
 ### UC-19 Admin creates an Endpoint (open, webhook, bearer-token)
 
-New 2026-12-10 r2 (inputs §14.1).
+New 2026-12-10 r2 (inputs §14.1). *Revised 2026-12-10 r6:* no inline Credential generation
+(inputs §18.7); Endpoint kind defaults come from the Helm values like any other kind (inputs
+§18.6).
 
-* **Actor:** admin.
-* **Preconditions:** admin authenticated; for `external`, the external base URL and ingress/DNS
-  configuration exist in the Helm values.
+* **Actor:** admin (with the shipped Endpoint kind default; see the note at the top of §3).
+* **Preconditions:** admin authenticated; for `webhook` and `bearer-token`, a Credential of type
+  `webhook-shared-secret` or `bearer-token` exists (created separately, UC-2; FR-047); for
+  `external`, the external base URL and ingress/DNS configuration exist in the Helm values.
 * **Main flow:**
   1. Admin opens Endpoints → New, enters name and description and chooses the **type**:
      * `open` — no Credential; serves async, sync and sync-streaming calls;
-     * `webhook` — serves async calls only; the console generates a shared secret and stores it as a new Credential (type
-       `webhook-shared-secret`), or the admin selects an existing Credential; optionally enters the
-       URL of the configuration page on the external system (proposed, FR-170);
-     * `bearer-token` — serves async, sync and sync-streaming calls; the console generates a token
-       and stores it as a new Credential (type `bearer-token`, proposed), or the admin selects an
-       existing Credential.
+     * `webhook` — serves async calls only (input only, inputs §18.4); the admin selects an
+       existing Credential holding the shared secret, optionally adjusts the signature settings
+       (GitHub-compatible defaults) and optionally enters the URL of the configuration page on
+       the external system (FR-170);
+     * `bearer-token` — serves async, sync and sync-streaming calls; the admin selects an existing
+       Credential holding the token.
      The form shows the invocation modes the chosen type serves (inputs §15.2; FR-186).
-  2. Admin sets the flags `internal` and/or `external` (proposed default: `internal` only).
-  3. Permission checkboxes default to adminEdit set (kind default, proposed; Q-36); a generated
-     secret/token Credential is adminEdit (proposed; Q-26).
-  4. Admin saves; for a generated secret/token the console shows a one-time reveal (later reveals
-     allowed for admins).
-  5. After sync, the console has configured the ingress(es) and DNS entries for the enabled
-     sides (FR-176), and the Inbound Auth Proxy has loaded the Endpoint (FR-181).
+     Generating a Credential from the Endpoint form is withdrawn (2026-12-10 r6: Credentials are
+     created as Credentials, inputs §18.7).
+  2. Admin sets the flags `internal` and/or `external` (default: `internal` only; accepted
+     2026-12-10 r6, A-11).
+  3. Permission checkboxes are pre-set to the configured Endpoint kind defaults (shipped:
+     adminEdit set; FR-011, FR-145).
+  4. Admin saves.
+  5. After sync, the console has configured the ingress route for each enabled side and the
+     side's DNS record exists (FR-176), and the Inbound Auth Proxy has loaded the Endpoint
+     (FR-181).
 * **Alternate / error flows:**
   * 1a. Name invalid, too long or reserved → validation error (FR-171).
   * 1b. `webhook`/`bearer-token` without a Credential, or `open` with one → validation error.
   * 1c. The chosen Credential is already used by another Endpoint → validation error (one
-    Endpoint per token/secret; proposed enforcement, FR-173).
+    Endpoint per token/secret, FR-173; accepted 2026-12-10 r6, A-11).
   * 2a. `open` with `external` set → warning "Anyone on the internet can call subscribed agents"
-    requiring confirmation (proposed; Q-36).
-  * 4a. Secret generation/storage fails → nothing committed.
+    (warning only; accepted 2026-12-10 r6, A-11).
+  * 4a. Withdrawn (2026-12-10 r6: no secret generation in the Endpoint form, inputs §18.7).
   * 5a. Ingress/DNS update fails → Endpoint status `Error` with the reason.
 * **Postconditions:** **[GitOps]**; Endpoint visible to users; users may subscribe Workers to it
   unless adminConnect is set; the Endpoint URLs of subscribed Workers' Runtime Agents appear on
@@ -582,11 +650,13 @@ New 2026-12-10 r2 (inputs §14.1).
 * **Main flow:**
   1. Actor opens the Endpoint, clears both `internal` and `external`, and saves.
   2. The console shows the Endpoint as **disabled**; subscriptions and the Credential are kept.
-  3. After sync, ingress routes and DNS entries for the Endpoint are removed and the Inbound Auth
-     Proxy answers `404` for all its URLs (proposed, consistent with the `404` for unknown and
-     non-subscribed paths; FR-174, FR-179).
-  4. Later the actor sets one or both flags again; routes, DNS entries and URLs are restored.
-* **Alternate flows:** 1a. Clearing only one flag → only that side's ingress/DNS/URLs are removed.
+  3. After sync, the Endpoint's ingress routes are removed (a side's DNS record only when no
+     enabled Endpoint remains on that side, FR-176) and the Inbound Auth Proxy answers `404` for
+     all its URLs, identical to unknown and non-subscribed paths (accepted 2026-12-10 r6, A-11;
+     FR-174, FR-179).
+  4. Later the actor sets one or both flags again; routes and URLs are restored.
+* **Alternate flows:** 1a. Clearing only one flag → only that side's ingress route and URLs are
+  removed.
 * **Postconditions:** **[GitOps]**; no deletion of the Endpoint, its subscriptions or its Credential.
 
 ### UC-21 User subscribes a Worker to Endpoints
@@ -616,62 +686,80 @@ New 2026-12-10 r2 (inputs §14.1).
 
 New 2026-12-10 r2 (inputs §14.1). *Revised 2026-12-10 r3:* one Runtime Agent per request, no
 fan-out; `bearer-token` Endpoints serve async, sync and sync-streaming, chosen by the caller per
-request (inputs §15.1, §15.2).
+request (inputs §15.1, §15.2). *Revised 2026-12-10 r5/r6:* mode chosen by the A2A 1.0 request
+form (inputs §17, §18.9); call path proxy → agentgateway → kagent, async results via `GetTask` on
+the bare Endpoint URL (inputs §18.3).
 
 * **Actor:** external caller (a client or system outside the console) holding the token.
 * **Preconditions:** a `bearer-token` Endpoint with the caller's side enabled; the Worker
   subscribes to it and has a `Ready` Runtime Agent; the caller knows the Endpoint URL (UC-18).
 * **Main flow:**
-  1. Caller sends a request to `<base-url>/<endpoint-name>/<runtime-agent-id>` (e.g.,
+  1. Caller sends an A2A 1.0 JSON-RPC `POST` (header `A2A-Version: 1.0`) to
+     `<base-url>/<endpoint-name>/<runtime-agent-id>` (e.g.,
      `https://api.example.com/github/review-alpha`) with `Authorization: Bearer <token>`,
-     requesting one of the modes async, sync or sync-streaming (how the mode is requested:
-     proposed, Q-41).
-  2. The Inbound Auth Proxy resolves the Endpoint and the Runtime Agent, checks the subscription
-     (FR-178), verifies the token against the Endpoint's Credential (constant-time) and forwards
-     to agentgateway → that one Runtime Agent, passing any path segments after the Runtime Agent
-     id and the full query string verbatim (FR-187).
+     selecting the mode by the request form (decided, inputs §17; FR-186): `SendMessage` with
+     `configuration.returnImmediately: true` → async; `SendMessage` → sync;
+     `SendStreamingMessage` → sync-streaming.
+  2. The Inbound Auth Proxy resolves the Endpoint, checks the payload size, verifies the token
+     against the Endpoint's Credential (constant-time), checks the Runtime Agent and the
+     subscription (FR-178; order FR-179) and forwards to agentgateway, passing any remainder of the
+     path after the Runtime Agent id and the full query string verbatim (FR-187). agentgateway
+     rewrites the call into a kagent A2A request for that one Runtime Agent (FR-088).
   3. Depending on the requested mode:
-     * **async:** the caller immediately receives a runtime task ID and later retrieves the result
-       from the runtime through the Inbound Auth Proxy (same Endpoint and token; the runtime's
-       task path is appended after the Runtime Agent id, FR-187);
+     * **async:** the caller immediately receives the A2A Task (with its task ID) and later
+       retrieves the result with A2A `GetTask` sent to the **same bare Endpoint URL** with the same
+       token (no task sub-path; accepted 2026-12-10 r6, A-01); optionally the request carries a
+       push-notification config, and the runtime calls the caller's URL back (a caller concern);
      * **sync:** the caller receives the complete answer in one response;
      * **sync-streaming:** the caller receives the answer incrementally (streamed
        progress/"thinking" events) until completion.
 * **Alternate / error flows:**
-  * 2a. Missing or wrong token → `401`.
-  * 2b. Unknown/disabled Endpoint, unknown Runtime Agent, or a Runtime Agent whose Worker does not
-    subscribe to the Endpoint → `404` (identical answers, inputs §15.1).
+  * 2a. Unknown/disabled Endpoint → `404`.
+  * 2b. Payload larger than 1 MiB → `413` (FR-190).
+  * 2c. Missing or wrong token → `401`.
+  * 2d. Unknown Runtime Agent, or a Runtime Agent whose Worker does not subscribe to the Endpoint
+    → `404`, identical to 2a (inputs §15.1).
   * 3a. Runtime Agent unavailable → `503`.
-  * 3b. Concurrency limit reached (if configured, Q-10) → sync/sync-streaming `429`; async queued
-    or `429` (proposed).
+  * 3b. Concurrency limit reached (if configured, FR-070) → `429` for all modes, no queue
+    (accepted 2026-12-10 r6, A-18).
+  * 3c. `returnImmediately` may be honoured only when the runtime holds an accepted task; the
+    runtime's behaviour is passed through (accepted 2026-12-10 r6, A-02).
 * **Postconditions:** traced and logged by the Inbound Auth Proxy, agentgateway and the Runtime
-  Agent with identity "endpoint:<endpoint-name>"; nothing recorded by the console.
+  Agent with identity "endpoint:<endpoint-name>" (FR-192); nothing recorded by the console.
 
 ### UC-23 Caller calls a Worker through an open Endpoint (async / sync / sync-streaming)
 
 New 2026-12-10 r2 (inputs §14.1). *Revised 2026-12-10 r3:* one Runtime Agent per request, no
 fan-out; `open` Endpoints serve async, sync and sync-streaming, chosen by the caller per request
-(inputs §15.1, §15.2).
+(inputs §15.1, §15.2). *Revised 2026-12-10 r5/r6:* A2A 1.0 request form (inputs §17, §18.9);
+shared identity accepted (inputs §18.5).
 
 * **Actor:** any caller that can reach the Endpoint's enabled side(s).
 * **Preconditions:** an `open` Endpoint with at least one flag set; a subscribed Worker with a
   `Ready` Runtime Agent.
 * **Main flow:**
-  1. Caller sends a request to an Endpoint URL `<base-url>/<endpoint-name>/<runtime-agent-id>` of
-     the open Endpoint, without credentials, requesting async, sync or sync-streaming (Q-41).
-  2. The Inbound Auth Proxy resolves the Endpoint and the Runtime Agent, checks the subscription
-     (FR-178), accepts the call without authentication and forwards it through agentgateway to
-     that one Runtime Agent, passing trailing path segments and the query string verbatim
-     (FR-187).
-  3. Depending on the requested mode: **async** — task ID now, result retrieved later through the
-     Inbound Auth Proxy; **sync** — complete answer in one response; **sync-streaming** —
-     incremental answer with streamed progress/"thinking" events (FR-180, FR-186).
+  1. Caller sends an A2A 1.0 request to an Endpoint URL
+     `<base-url>/<endpoint-name>/<runtime-agent-id>` of the open Endpoint, without credentials,
+     selecting async, sync or sync-streaming by the request form as in UC-22 step 1 (decided,
+     inputs §17; FR-186).
+  2. The Inbound Auth Proxy resolves the Endpoint, checks the payload size, the Runtime Agent and
+     the subscription (FR-178, FR-179), accepts the call without authentication and forwards it to
+     agentgateway, passing any path remainder and the query string verbatim (FR-187); agentgateway
+     rewrites it into a kagent A2A request for that one Runtime Agent (FR-088).
+  3. Depending on the requested mode: **async** — A2A Task now, result retrieved later with
+     `GetTask` on the same bare Endpoint URL; **sync** — complete answer in one response;
+     **sync-streaming** — incremental answer with streamed progress/"thinking" events (FR-180,
+     FR-186).
 * **Alternate / error flows:**
   * 1a. Unknown/disabled Endpoint, unknown Runtime Agent or non-subscribed Worker → `404`.
-  * 1b. Rate limits apply per source (proposed, NFR-005) → `429`.
+  * 1b. Payload larger than 1 MiB → `413` (FR-190).
+  * 1c. Optional per-source rate limit (off by default) → `429` (accepted 2026-12-10 r6, A-11;
+    NFR-005).
   * 3a. Runtime Agent unavailable → `503`.
 * **Postconditions:** traced and logged with identity "endpoint:<endpoint-name>" (no caller
-  identity); nothing recorded by the console.
+  identity); all callers of the Endpoint share that identity and can therefore see each other's
+  tasks — accepted; to differentiate callers, create several Endpoints (inputs §18.5; FR-192).
+  Nothing recorded by the console.
 
 ---
 
@@ -680,11 +768,12 @@ fan-out; `open` Endpoints serve async, sync and sync-streaming, chosen by the ca
 ### 4.1 Identity and roles
 
 * **FR-001** The console MUST authenticate every UI and API request via the identity provider
-  (proposed: OIDC; Q-7). Unauthenticated requests are rejected, except health endpoints. Endpoint
+  (OIDC; accepted 2026-12-10 r6, A-23; Q-7). Unauthenticated requests are rejected, except health endpoints. Endpoint
   URLs (agent calls of all Endpoint types) are not served by the console; calls to them are
   authenticated by the Inbound Auth Proxy (FR-088, FR-179).
 * **FR-002** Every authenticated person has role **user**. A person is additionally **admin** if
-  the IdP asserts membership of the admin group configured in the Helm values (proposed; Q-7).
+  the IdP asserts membership of the admin group configured in the Helm values (group claim;
+  accepted 2026-12-10 r6, A-23; Q-7).
 * **FR-003** admin ⊇ user: every action permitted to a user is permitted to an admin.
 * **FR-004** User identity (IdP subject) is recorded in audit entries and GitOps commit messages;
   it is not otherwise used for authorization (no ownership: a user can edit a Worker created by
@@ -697,13 +786,17 @@ fan-out; `open` Endpoints serve async, sync and sync-streaming, chosen by the ca
 * **FR-010** Every resource carries three boolean flags: adminEdit, adminConnect, adminRelate.
   Only an admin can set or clear them, on create or update. A user request that changes any flag
   value is rejected with `403`.
-* **FR-011 Kind defaults.** Model, Connection, GitRepository, Credential: adminEdit **set**,
-  adminConnect unset, adminRelate unset. Endpoint: adminEdit **set**, adminConnect and adminRelate
-  unset, like Connection (proposed, 2026-12-10 r2; Q-36). Worker, Prompt: all unset. Defaults apply
-  at creation; an admin may override them at creation time.
-* **FR-012 Admin-only kinds.** Resources of kinds whose default is adminEdit (Model, Connection,
-  GitRepository, Credential, and — following FR-011, proposed — Endpoint) can only be **created**
-  by an admin, regardless of flags.
+* **FR-011 Kind defaults (revised 2026-12-10 r6, inputs §18.6; supersedes the fixed list of
+  inputs §3).** The default permission flags of every kind are **configured in the Helm values**
+  (FR-145); they are not hard-coded. The chart ships these defaults: Model, Connection,
+  GitRepository, Credential, Endpoint — adminEdit **set**, adminConnect and adminRelate unset;
+  Worker, Prompt — all unset. Endpoint is handled like every other kind (no special cases).
+  Defaults apply at creation; an admin may override them at creation time.
+* **FR-012 Admin-only kinds (revised 2026-12-10 r6, inputs §18.6).** Resources of a kind whose
+  **configured** default has adminEdit set can only be **created** by an admin, regardless of the
+  flags requested. With the shipped defaults these are Model, Connection, GitRepository,
+  Credential and Endpoint; an installer who sets a kind's default adminEdit to unset (e.g. for
+  Endpoint or Credential) lets users create objects of that kind.
 * **FR-013 Read.** All resources (including flags, associations and status) are visible to every
   user. The only hidden data are Credential values (FR-016).
 * **FR-014 adminEdit.** If set, only an admin may update or delete the resource. Users see it
@@ -711,12 +804,13 @@ fan-out; `open` Endpoints serve async, sync and sync-streaming, chosen by the ca
 * **FR-015 adminConnect.** If set, only an admin may create a *new* association that points to the
   resource: attaching a Model, Connection, GitRepository or Prompt to a Worker, subscribing a
   Worker to an Endpoint (inputs §14.1), or binding a Credential to a Model/Connection/
-  GitRepository/Endpoint (proposed generalisation; Q-3). Existing
+  GitRepository/Endpoint (accepted 2026-12-10 r6, A-25; Q-3). Existing
   associations are unaffected by setting the flag later. adminConnect on a Worker has no effect in
-  the MVP (nothing attaches Workers) (proposed; Q-3).
+  the MVP (nothing attaches Workers) (accepted 2026-12-10 r6, A-25).
 * **FR-016 Credential value visibility.** If a Credential has adminEdit set, only an admin may see
-  its value. If adminEdit is unset, any user may reveal the value (proposed: via an explicit,
-  audited "Reveal" action; values are never included in list/get responses; Q-5).
+  its value. If adminEdit is unset, any user may reveal the value via an explicit, audited
+  "Reveal" action; values are never included in list/get responses (accepted 2026-12-10 r6, A-24;
+  Q-5).
 * **FR-017 adminRelate — rule (decided, inputs §13.5; Q-2 resolved).** Associations are
   **contains** relations, not peer relations: the **containing object** owns the association and
   its adminRelate flag governs it. The containment relations are:
@@ -771,97 +865,123 @@ fan-out; `open` Endpoints serve async, sync and sync-streaming, chosen by the ca
 ### 4.3 Common object rules
 
 * **FR-030 Names.** Every object has a `name` matching `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`, unique per
-  kind. Maximum lengths (proposed; Q-1): Worker 40, Model 22, all other kinds 63. This guarantees
+  kind. Maximum lengths (accepted 2026-12-10 r6, A-22; Q-1): Worker 40, Model 22, all other kinds
+  63. This guarantees
   that every Runtime Agent id `<worker-name>-<model-name>` fits a 63-character DNS label
   (40 + 1 + 22 = 63). The Model's effort is **not** part of the id (inputs §15.3). Endpoint names
   follow the same rules; see FR-171 for the Endpoint URL path.
 * **FR-031 Deletion when referenced.** A Prompt, Model, Connection, GitRepository, Endpoint or
   Credential that
   is referenced by any other object MUST NOT be deleted; the console lists the referencing objects
-  (proposed: no cascade; Q-8); the request is rejected with `409` (proposed). A Worker can always
+  (no cascade); the request is rejected with `409` (accepted 2026-12-10 r6, A-24; Q-8). A Worker can always
   be deleted subject to FR-014/FR-021.
-* **FR-032 Names are immutable** after creation (proposed; Q-1). "Rename" is copy + delete.
+* **FR-032 Names are immutable** after creation (accepted 2026-12-10 r6, A-22; Q-1). "Rename" is copy + delete.
 * **FR-033 Common fields:** name, description (optional, ≤ 1024 chars, proposed), labels (optional,
   proposed), flags, created-by/updated-by (IdP subject, derived from git history, proposed),
   status (FR-134, §8).
 * **FR-034 Concurrency.** Updates carry the version the client loaded; if the object changed since,
-  the update is rejected with `409` and the UI offers reload/diff (proposed; Q-16).
+  the update is rejected with `409` and the UI offers reload/diff (accepted 2026-12-10 r6, A-28;
+  Q-16).
 * **FR-035 Referential validation.** Saving an object that references a non-existent object is
   rejected.
 
 ### 4.4 Credential
 
-* **FR-040 Fields:** name, description, type (proposed set: `api-key`, `bearer-token`, `basic-auth`,
-  `webhook-shared-secret`, `generic`), value source (new value written by the console | reference to
-  an existing secret/ESO entry; both supported, decided, inputs §13.8; Q-6 resolved), flags, status
-  (resolved / error, last refreshed).
+* **FR-040 Fields:** name, description, type (`api-key`, `bearer-token`, `basic-auth`,
+  `webhook-shared-secret`, `generic`; accepted 2026-12-10 r6, A-31), value source (new value
+  written by the console — entered or generated, FR-043 | reference to an existing secret/ESO
+  entry; both supported, decided, inputs §13.8; Q-6 resolved), flags, status (resolved / error,
+  last refreshed).
 * **FR-041** The value is stored only in secret/ESO. Git holds only a reference (the Credential
   object naming the secret/ESO store and key; ADR-005). The value never appears in git, logs, traces, metrics, audit entries,
   error messages or API list/get responses.
 * **FR-042** Value write is write-only for anyone who cannot see it (a user cannot overwrite an
   adminEdit Credential anyway, since that is an edit).
-* **FR-043** Shared secrets of `webhook` Endpoints are generated by the console (proposed: ≥ 256
-  bits from a CSPRNG) and stored as Credentials of type `webhook-shared-secret`; tokens of
-  `bearer-token` Endpoints are likewise generated (or written by an admin) and stored as
-  Credentials of type `bearer-token` (proposed, 2026-12-10 r2; FR-173).
-* **FR-044 Rotation.** A Credential's value can be replaced (or regenerated for Endpoint secrets and tokens) by
-  anyone permitted to edit it; dependants pick up the new value without editing them (UC-14).
+* **FR-043 (revised 2026-12-10 r6, inputs §18.7).** Shared secrets for `webhook` Endpoints and
+  tokens for `bearer-token` Endpoints are Credentials of type `webhook-shared-secret` and
+  `bearer-token`, created as Credentials (UC-2) before the Endpoint refers to them (FR-173). For
+  these types the Credential form MAY let the console generate the value (proposed: ≥ 256 bits
+  from a CSPRNG, shown once) instead of entering it; the same applies to Regenerate on rotation
+  (UC-14). The former generation of a Credential while creating an Endpoint is withdrawn
+  (2026-12-10 r6, FR-047).
+* **FR-044 Rotation.** A Credential's value can be replaced (or regenerated, FR-043) by anyone
+  permitted to edit it; dependants pick up the new value without editing them (UC-14). For
+  Credentials used by Endpoints, the previous value stays accepted by the Inbound Auth Proxy during
+  an overlap window (`previous` value), for webhook secrets and bearer tokens alike (accepted
+  2026-12-10 r6, A-15; Q-13).
 * **FR-045** Credential deletion is blocked while referenced (FR-031); deleting a console-managed
-  Credential also deletes the value from secret/ESO (proposed).
+  Credential also deletes the value from secret/ESO (accepted 2026-12-10 r6, A-24; Q-8).
 * **FR-046 Read and write of values (decided, inputs §13.8).** The console both **reads and
   writes** Credential values, including entries that already exist in the secret provider: an
   admin may reference an existing entry and/or write a new value. The mechanism is ESO —
   **PushSecret** for writes, **ExternalSecret** for reads. Detailed mechanics (e.g., how the
   console reads an existing entry's value for reveal, ownership and deletion policy of pre-existing
   entries, required provider permissions) are to be revisited (Q-29).
+* **FR-047 No inline Credential creation (new 2026-12-10 r6, inputs §18.7).** In the MVP,
+  Credentials are created only as Credentials (UC-2). The forms of other kinds (Endpoint, Model,
+  Connection, GitRepository) only **select** existing Credentials; they offer no "create" or
+  "generate Credential" action.
 
 ### 4.5 Model
 
-* **FR-050 Fields:** name (free-form, chosen by the admin; never generated by the console and not
-  required to encode provider or effort — inputs §16.1; only the name rules of FR-030 apply); inference endpoint URL; model id (e.g., `claude-haiku-5-5`,
-  `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-2`); **effort** (reasoning effort;
-  required; chosen from a dropdown; currently the only allowed value is **`default`** — decided,
-  inputs §15.4; Q-33 resolved r3; further values such as `low`, `medium`, `high` are added when
-  the kagent harness supports effort upstream); token limit (positive integer, max output
-  tokens); inference Credential (reference); flags. The effort is set on the Model create/edit
-  form and is **not** part of the Runtime Agent id (inputs §15.3). (Revised 2026-12-10 r3:
-  supersedes the `low`/`medium`/`high`/absent values of inputs §14.6.)
+* **FR-050 Fields (revised 2026-12-10 r6, inputs §18.1):** name (free-form, chosen by the admin;
+  never generated by the console and not required to encode provider or effort — inputs §16.1;
+  only the name rules of FR-030 apply); **model** (provider + model id, selected from the list of
+  available models in the Helm values, FR-056; e.g., `claude-haiku-5-5`, `claude-sonnet-5-5`,
+  `claude-opus-5-5`, `claude-fable-5-2`); inference endpoint URL; **effort** (reasoning effort;
+  required; chosen from a dropdown populated with the selected model's effort choices from the
+  Helm values; a model without effort choices offers only `default`); token limit (positive
+  integer, max output tokens); inference Credential (reference to an existing Credential, FR-047);
+  flags. The effort is set on the Model create/edit form and is **not** part of the Runtime Agent
+  id (inputs §15.3). (Supersedes the `low`/`medium`/`high`/absent values of inputs §14.6 and the
+  "`default` only" rule of inputs §15.4.)
 * **FR-051** Models are created by admins; the set of Models is not fixed by the product. Model
   names are **free-form and chosen by the admin**; the console never generates them, proposes no
   naming convention and does not require a name to describe provider, model id or effort
-  (revised 2026-12-10 r4, inputs §16.1; Q-19 resolved). Example set, all with effort `default`:
-  `alpha` (Claude Haiku, attachable by users), `beta` (Claude Sonnet, attachable by users),
-  `fable` (Claude Fable, adminConnect).
+  (revised 2026-12-10 r4, inputs §16.1; Q-19 resolved). Example set (Claude models currently offer
+  only effort `default`, FR-054): `alpha` (Claude Haiku, attachable by users), `beta` (Claude
+  Sonnet, attachable by users), `fable` (Claude Fable, adminConnect).
 * **FR-052** Editing a Model re-deploys every Runtime Agent derived from it. Changing a Model's
   effort (or any other field) does not change Runtime Agent ids or Endpoint URLs, because the id
   uses only the Model name (inputs §15.3, §16.1).
 * **FR-053** A Runtime Agent's egress to its Model's inference endpoint is implicitly allowed and the
-  inference Credential is injected by the runtime/gateway, not exposed to the agent (proposed).
-* **FR-054 Reasoning effort applied (revised 2026-12-10 r3, inputs §15.4; supersedes §13.3,
-  §14.6 values).** With effort `default` the Runtime Agent's inference calls carry **no**
-  thinking/effort parameters (no adaptive thinking, no `output_config.effort`); the provider's
-  default behaviour applies. Further effort values are introduced only when the kagent harness
-  supports them upstream (work owned by the product owner, Q-37); their mapping (for Claude:
-  adaptive thinking + `output_config.effort`, inputs §13.3) is specified then. Verified facts
-  (kagent harness research 2026-12-10, kagent main @573be104): the kagent ModelConfig Anthropic
-  provider has no thinking/effort field, the Go ADK request builder never sets them, and the Go
-  ADK drops thinking blocks without replaying them — so `default` is the only value that works
-  today.
+  inference Credential is injected by the runtime from the Model's runtime configuration, not
+  exposed to the agent (accepted 2026-12-10 r6, A-30). Inference calls are made by the runtime
+  and are **not** routed through agentgateway; nothing is added on top of the runtime's model
+  configuration (decided, inputs §18.2; the former per-Model gateway route, including as a future
+  option, is withdrawn 2026-12-10 r6).
+* **FR-054 Reasoning effort applied (revised 2026-12-10 r6, inputs §18.1; supersedes §13.3,
+  §14.6, §15.4).** The Runtime Adapter maps a Model's effort to the reasoning setting the runtime
+  supports for the model's provider (in kagent: the ModelConfig provider field, e.g. OpenAI
+  `reasoningEffort`). Effort `default` sets no effort parameter; the provider's default behaviour
+  applies. The console never injects provider parameters itself. Background (kagent research
+  2026-12-10): kagent's ModelConfig has a reasoning field only for OpenAI (`reasoningEffort`) and
+  none for Anthropic, so Claude models currently offer only `default`; effort is kept as a field
+  regardless (inputs §18.1). Claude effort support in kagent upstream is work owned by the
+  product owner (Q-37; accepted 2026-12-10 r6, A-09).
 * **FR-055** Withdrawn (2026-12-10 r3: the Helm switch for reasoning is no longer needed — the only
   effort value is `default`, which sends no thinking/effort parameters; further values follow
   upstream kagent support, inputs §15.4; FR-054, Q-37).
+* **FR-056 Available models and effort choices (new 2026-12-10 r6, inputs §18.1).** The Helm
+  values list the **available models** (provider + model id) and, per model, the **effort
+  choices** offered in the Model form. The shipped choices reflect what the runtime's model
+  configuration supports per provider (kagent ModelConfig; e.g. the OpenAI `reasoningEffort`
+  values); a model with no effort support lists none and offers only `default`. The console
+  rejects a Model whose model or effort is not in this list. A Model whose model or effort is
+  later removed from the list shows status `Error` with a reason until edited (proposed, Q-42).
 
 ### 4.6 Prompt and prompt chaining
 
-* **FR-060 Prompt fields:** name, description, text (UTF-8, ≤ 64 KiB, proposed), flags.
+* **FR-060 Prompt fields:** name, description, text (UTF-8, at most **64 KiB**; decided, inputs
+  §18.8), flags.
 * **FR-061** A Prompt contains only text; it cannot reference other Prompts in the MVP, so chains
-  cannot form cycles (proposed; Q-9).
+  cannot form cycles (accepted 2026-12-10 r6, A-26; Q-9).
 * **FR-062 Chain.** A Worker's system prompt is an ordered list of items; each item is either a
   Prompt reference or inline text. The order is user-defined and significant.
 * **FR-063 Rendering.** The rendered system prompt is the concatenation of the items in order,
-  separated by a blank line (`"\n\n"`) (proposed). In the MVP the console appends
-  system-generated, read-only sections after the chain: Connection usage (FR-102) and
-  GitRepository instructions (FR-112) (proposed).
+  separated by a blank line (`"\n\n"`) (accepted 2026-12-10 r6, A-26). In the MVP the console
+  appends system-generated, read-only sections after the chain: Connection usage (FR-102) and
+  GitRepository instructions (FR-112) (accepted 2026-12-10 r6, A-27).
 * **FR-064** The same Prompt MAY appear more than once in a chain; the UI warns about duplicates
   (proposed).
 * **FR-065 Preview.** The Worker form shows a live rendered preview with each segment annotated by
@@ -869,14 +989,16 @@ fan-out; `open` Endpoints serve async, sync and sync-streaming, chosen by the ca
   token count (proposed). The preview is available for read-only Workers too.
 * **FR-066** Editing a Prompt updates the rendered system prompt of every referencing Worker on the
   next sync (UC-17). Prompt references are by name (latest version); pinning versions is not in the
-  MVP (proposed).
-* **FR-067** Rendered system prompt size limit (proposed: 256 KiB); exceeding it blocks save.
+  MVP (accepted 2026-12-10 r6, A-26).
+* **FR-067** Rendered system prompt size limit 256 KiB, and a cap on the number of distinct
+  Prompts per chain (`05` DM-INV-21); exceeding either blocks save (accepted 2026-12-10 r6, A-26).
 
 ### 4.7 Worker and its Runtime Agents (one per Model)
 
 * **FR-070 Fields:** name; system prompt chain; Connections (outbound); GitRepositories; Endpoint
   subscriptions (0..n Endpoints, FR-177); Models (zero or more; unordered); optional maximum
-  concurrent calls per Runtime Agent (proposed; Q-10); flags. Invocation-mode field: Withdrawn
+  concurrent calls per Runtime Agent — when reached, calls in every mode get `429`, nothing is
+  queued (accepted 2026-12-10 r6, A-18; Q-10); flags. Invocation-mode field: Withdrawn
   (2026-12-10 r4: mode chosen per request, constrained by Endpoint type; inputs §16.3, FR-089,
   FR-186). (The harness override field is withdrawn, 2026-12-10 r2, FR-077.) The
   Worker also carries defaults for runtime agent
@@ -892,7 +1014,8 @@ fan-out; `open` Endpoints serve async, sync and sync-streaming, chosen by the ca
   invocation modes allowed by the Endpoint type through which it is called (FR-186).
 * **FR-072 Collision check.** Because names may contain dashes, two pairs could produce the same
   Runtime Agent id (Worker `a-b` + Model `c` vs Worker `a` + Model `b-c`). The console MUST reject
-  a Worker save that would create a duplicate Runtime Agent id (proposed; Q-1). (Creating a Model
+  a Worker save that would create a duplicate Runtime Agent id (accepted 2026-12-10 r6, A-22;
+  Q-1). (Creating a Model
   cannot collide, because a new Model has no Worker associations yet.)
 * **FR-073 Zero Models.** A Worker with no Models can be saved after a warning (UC-8); it has no
   Runtime Agents and no Endpoint URLs are shown; its Endpoint subscriptions are kept, and calls
@@ -914,7 +1037,8 @@ fan-out; `open` Endpoints serve async, sync and sync-streaming, chosen by the ca
   subscribed Endpoint and per side (`internal` / `external`) enabled on it (FR-175).
 * **FR-079 Default AgentTemplate (inputs §13.2).** MCP tools and Skills MAY be preset in the default
   AgentTemplate, configured by the admin/platform (Helm values or platform manifests, proposed).
-  They are shown read-only (proposed) and are **not editable in the console**; console-managed MCP
+  They are shown in a read-only panel using console wording — the only exemption from NFR-010
+  (accepted 2026-12-10 r6, A-16) — and are **not editable in the console**; console-managed MCP
   servers and Skills remain "not yet".
 
 ### 4.8 Invocation (outside the console) and endpoints
@@ -929,21 +1053,33 @@ invocation history. FR-080 to FR-086 are withdrawn accordingly.
 * **FR-082** Withdrawn (2026-12-10: sync-streaming is served by the runtime via the inbound auth
   proxy, not the console; FR-186).
 * **FR-083** Withdrawn (2026-12-10: no console invocation history; async results are retrieved from
-  the runtime through the Inbound Auth Proxy). Q-17 resolved.
+  the runtime through the Inbound Auth Proxy with A2A `GetTask`, not on `webhook` Endpoints,
+  FR-180). Q-17 resolved.
 * **FR-084** Withdrawn (2026-12-10: there is no console invocation UI; invocation modes are served
-  by the runtime / proxy per Endpoint type, FR-186).
+  by the runtime and enforced by agentgateway per Endpoint type, FR-186).
 * **FR-085** Withdrawn (2026-12-10: trace context originates at the Inbound Auth Proxy, FR-151).
-* **FR-086** Withdrawn (2026-12-10: concurrency limits are enforced by the runtime / inbound auth
-  proxy, not the console; Q-10).
+* **FR-086** Withdrawn (2026-12-10: concurrency limits are enforced by the runtime / agentgateway,
+  not the console; Q-10; r6: not by the Inbound Auth Proxy, which does authentication only).
 * **FR-087** Withdrawn (2026-12-10 r2: the URL form `<base-url>/<worker-name>-<model-name>` of
   inputs §13.7 is replaced by the Endpoint URL `<base-url>/<endpoint-name>/<runtime-agent-id>`,
   inputs §14.1, §15.1, with the Runtime Agent id `<worker-name>-<model-name>`; see FR-175).
-* **FR-088 Call path (decided, inputs §13.6, §14.1, §14.4).** Callers reach Runtime Agents only
-  through an **Endpoint**: the **Inbound Auth Proxy** (built by this project for the MVP, FR-185)
-  authenticates the call according to the Endpoint's type (FR-172), checks that the addressed
-  Runtime Agent's Worker subscribes to the Endpoint (FR-178) and forwards to **agentgateway**,
-  which routes to that one Runtime Agent (no fan-out, inputs §15.1). Caller authentication is
-  defined by the Endpoint types (Q-31 superseded).
+* **FR-088 Call path (decided, inputs §13.6, §14.1, §14.4; revised 2026-12-10 r6, inputs
+  §18.3).** Callers reach Runtime Agents only through an **Endpoint**, and every call — internal
+  and external alike — takes the same path:
+  1. **Inbound Auth Proxy** (built by this project for the MVP, FR-185; later replaced by an API
+     gateway): authentication only — it resolves the Endpoint and side, enforces the 1 MiB
+     payload limit (FR-190), authenticates the call according to the Endpoint's type (FR-172),
+     checks that the addressed Runtime Agent's Worker subscribes to the Endpoint (FR-178),
+     strips credential and identity headers (FR-191), and forwards the call, including the path
+     remainder and query string (FR-187), unchanged to agentgateway; it does not parse the body;
+  2. **agentgateway**: processes the full URL path and query string and performs any further
+     actions — it enforces the modes and methods the Endpoint type serves (FR-186, FR-179),
+     converts `webhook` payloads into an async A2A 1.0 `SendMessage` and answers `202` (FR-180),
+     and rewrites the request into a correct kagent A2A `POST` for the one addressed Runtime
+     Agent; the Endpoint is not a runtime concept and is removed in the rewrite (Q-43 resolved
+     r6);
+  3. **kagent controller**, which serves the Runtime Agent (no fan-out, inputs §15.1).
+  Caller authentication is defined by the Endpoint types (Q-31 superseded).
 * **FR-089** Withdrawn (2026-12-10 r4: mode chosen per request, constrained by Endpoint type).
   The Worker has no invocation-mode setting (inputs §16.3, resolving Q-40); the caller chooses
   async, sync or sync-streaming per request within what the Endpoint type allows (FR-186). The
@@ -955,7 +1091,7 @@ Revised 2026-12-10 r2: a Connection is **outbound only**; all inbound configurat
 Endpoint (inputs §14.1, §4.16). FR-095 to FR-100 and FR-104 are withdrawn accordingly.
 
 * **FR-090 Fields:** name; **egress**: origin (scheme + host + optional port), list of
-  rules {path pattern (prefix or exact match, proposed; glob/regex deferred, DM-Q-4), HTTP methods, Credential binding (optional:
+  rules {path pattern (prefix or exact match, accepted 2026-12-10 r6, A-31; glob/regex deferred, DM-Q-4), HTTP methods, Credential binding (optional:
   Credential + injection method such as `Authorization: Bearer`, custom header, basic auth)};
   flags. (Revised 2026-12-10 r2: the connector/template fields and the inbound webhook fields are
   removed, inputs §14.1, §14.2.)
@@ -967,7 +1103,8 @@ Endpoint (inputs §14.1, §4.16). FR-095 to FR-100 and FR-104 are withdrawn acco
   winning rule's Credential is injected.
 * **FR-093 Multiple Connections per origin.** Several Connections MAY target the same origin with
   different path rules and Credentials. If a Worker selects two Connections whose rules overlap on
-  the same origin with different Credentials, the Worker save is rejected as ambiguous (proposed; Q-27).
+  the same origin with different Credentials, the Worker save is rejected as ambiguous (accepted
+  2026-12-10 r6, A-17; Q-27).
 * **FR-094 Credential injection.** Credentials bound to rules are injected by the egress path; the
   Runtime Agent never receives the secret value.
 * **FR-095** Withdrawn (2026-12-10 r2: inbound configuration is no longer part of a Connection;
@@ -982,7 +1119,7 @@ Endpoint (inputs §14.1, §4.16). FR-095 to FR-100 and FR-104 are withdrawn acco
   to the one Runtime Agent named in the path, no fan-out; see FR-178, FR-180).
 * **FR-100** Withdrawn (2026-12-10 r2: reload now covers Endpoint configuration; see FR-181).
 * **FR-101** Changing a Connection updates all Runtime Agents of Workers that use it.
-* **FR-102 Agent-visible addresses** (proposed; Q-23). The console tells each Runtime Agent, in a
+* **FR-102 Agent-visible addresses** (accepted 2026-12-10 r6, A-27; Q-23). The console tells each Runtime Agent, in a
   system-generated read-only section of its rendered system prompt, the agent-visible base URL of
   every attached Connection/GitRepository origin, the allowed paths/methods, and how to call them
   (the Runtime Adapter defines the address scheme). Without it agents cannot use Connections while
@@ -1005,7 +1142,8 @@ Endpoint (inputs §14.1, §4.16). FR-095 to FR-100 and FR-104 are withdrawn acco
     image.
   * **Decided (2026-12-10 r3, inputs §15.5; Q-38 resolved):** this project builds and uses its
     **own harness image**, layered on the kagent Go ADK image (`FROM golang-adk` + `apk add …`),
-    adding the tools agents need — at least `curl` and `jq` (further tools as needed, proposed) —
+    adding the tools agents need — `curl` and `jq` (accepted 2026-12-10 r6, A-08; built in CI per
+    kagent release from the digest-pinned base) —
     and set as the harness image in the Helm values (FR-077, FR-142; the kagent Harness workload
     image must be pinned by digest). Agents therefore make HTTP requests with `curl`; the BusyBox
     `wget` workaround and its method limits are no longer blocking (Q-39 obsolete). The generated
@@ -1016,6 +1154,11 @@ Endpoint (inputs §14.1, §4.16). FR-095 to FR-100 and FR-104 are withdrawn acco
 * **FR-105 Connection is outbound only (decided, inputs §14.1).** A Connection carries no inbound
   configuration; inbound calls are configured exclusively through Endpoints (§4.16). A Worker's
   Connection list therefore only grants egress.
+* **FR-106 Per-Runtime-Agent egress authorization (moved from the glossary entry "Gateway token",
+  2026-12-10 r6).** The egress path MUST identify which Runtime Agent sends each request and allow
+  it only the Connections and GitRepositories of its Worker. The identifying secret is generated
+  per Runtime Agent by the Runtime Adapter, stored via secret/ESO, injected by the runtime into the
+  agent's egress requests, never visible to the agent and never in git (`06` §2.4).
 
 ### 4.10 GitRepository
 
@@ -1031,7 +1174,8 @@ Endpoint (inputs §14.1, §4.16). FR-095 to FR-100 and FR-104 are withdrawn acco
 * **FR-112 MVP behaviour.** For each GitRepository on a Worker, the console appends system-prompt
   instructions telling the Runtime Agent to obtain an up-to-date clone of the remote (clone if
   absent, otherwise fetch and reset to the remote's default branch) before working, through the
-  egress path with injected Credentials. This is slow but works (proposed wording; Q-23).
+  egress path with injected Credentials. This is slow but works (accepted 2026-12-10 r6, A-27;
+  one instruction form per GitRepository, default branch from `origin/HEAD`, no branch field).
 * **FR-113 Write-access reminder (decided, inputs §13.9, §14.2; Q-14 resolved).** When an admin
   configures a GitRepository that can write (its rules allow push; proposed detection: write
   methods on the git push path), the console reminds them to set branch rules in the repository
@@ -1080,7 +1224,7 @@ restrict pushes to a dedicated branch prefix, with branch-create allowed.
   in the design documents).
 * **FR-131** Each successful mutation produces exactly one commit (multi-object changes, such as a
   Worker save that adds or removes Runtime Agents, are one commit). The commit message includes the action, object kind/name and the
-  acting user's IdP subject (proposed format:
+  acting user's IdP subject (format as in `05` §8, accepted 2026-12-10 r6, A-31; e.g.
   `<verb> <kind>/<name> by <idp-subject>` plus a trailer line `Console-Actor: <idp-subject>`).
 * **FR-132** Secret values are never committed. Git holds only references (Credential manifests;
   ADR-005). The console MUST scan outgoing commits for values it knows to be secret and
@@ -1090,7 +1234,8 @@ restrict pushes to a dedicated branch prefix, with branch-create allowed.
 * **FR-134 Status** of every object reflects: `Committed` (in git, not yet synced) →
   `Syncing` (ArgoCD OutOfSync/Progressing) → `Synced` → `Ready` (runtime reconciled) or `Degraded`/
   `Error` with reason; additionally `Deleting` (deletion committed, runtime cleanup in progress) and
-  `Unknown` (cluster state cannot be read) (proposed state names; Q-16). The commit SHA and ArgoCD
+  `Unknown` (cluster state cannot be read) (accepted 2026-12-10 r6, A-28; Q-16); an object not
+  synced within 10 minutes shows `Error` with reason `SyncTimeout`. The commit SHA and ArgoCD
   sync revision are shown. Status is a functional requirement on what the console reports; it is
   computed by the console from git, ArgoCD and runtime state and is not part of the stored object.
   (ConfigMaps have no status subresource; where and how status is derived or cached is defined in
@@ -1114,19 +1259,31 @@ restrict pushes to a dedicated branch prefix, with branch-create allowed.
   or ExternalSecret); cloud credentials (ExternalSecret); GitOps repo URL and git credentials
   (ExternalSecret); the **internal** base URL for Endpoint URLs (FR-175); the ingress and DNS
   configuration the console needs to expose Endpoints on each side (ingress classes, DNS
-  zones/providers, etc.; FR-176; inputs §14.1); the harness (single, FR-077) with this project's
-  own harness image (FR-103; inputs §15.5). (The Helm reasoning switch, FR-055, is withdrawn 2026-12-10
-  r3.) The **external** base URL is **optional** (proposed, `04` D-Q-21): when it
-  is not set, Endpoints cannot have the `external` flag (FR-174) and no external Endpoint URLs are
-  displayed. (Revised 2026-12-10 r2: the default Webhook ID is removed, inputs §14.1.)
+  zones/providers, etc.; FR-176; inputs §14.1); the inbound proxy configuration (FR-188); the
+  harness (single, FR-077) with this project's own harness image (FR-103; inputs §15.5); the list
+  of available models with their effort choices (FR-056); the per-kind defaults (FR-145; shipped
+  values in the chart). (The Helm reasoning switch, FR-055, is withdrawn 2026-12-10 r3.) The
+  **external** base URL is **optional** (accepted 2026-12-10 r6, A-19): when it is not set,
+  Endpoints cannot have the `external` flag (FR-174) and no external Endpoint URLs are displayed.
+  (Revised 2026-12-10 r2: the default Webhook ID is removed, inputs §14.1.)
 * **FR-142** Values SHOULD include (proposed): IdP issuer/client id and client-secret reference;
   admin group name; secret/ESO store reference for console-managed Credentials; OTLP endpoint and
   resource attributes; telemetry UI link templates; runtime adapter selection (`kagent`) and
   target namespace; default AgentTemplate presets (MCP tools,
-  Skills; FR-079); Inbound Auth Proxy settings (FR-185); limits (prompt size, timeouts).
+  Skills; FR-079); Inbound Auth Proxy settings (FR-185, FR-188; the webhook accept timeout and
+  dedupe window only with the proxy fallback, `04` D-Q-39, Q-45); limits (timeouts; the Prompt and inbound payload limits are fixed by FR-060 and
+  FR-190).
 * **FR-143 Ingress profiles.** Dev: Cloudflare tunnel → kind cluster on a home machine. MVP: cloud
   API gateway (AWS API Gateway) → agentgateway on an EC2 instance running kind.
 * **FR-144** The console validates values on startup and reports misconfiguration by name (UC-1).
+  Withdrawn Helm keys are rejected with a message naming the replacement key; a harness image
+  without a digest is an error in the MVP profile and a warning in dev (accepted 2026-12-10 r6,
+  A-08).
+* **FR-145 Per-kind defaults (new 2026-12-10 r6, inputs §18.6).** The Helm values specify, for each
+  console kind, the default permission flags (adminEdit, adminConnect, adminRelate) and other
+  per-kind defaults where sensible (e.g., the Endpoint flags on create, FR-174). The chart ships
+  sensible defaults (FR-011) so that installers change only what they care about. The configured
+  defaults pre-set the create forms (UI-3) and decide which kinds are admin-only (FR-012).
 
 ### 4.14 Observability
 
@@ -1143,82 +1300,101 @@ restrict pushes to a dedicated branch prefix, with branch-create allowed.
 * **FR-153 Metrics** (proposed minimum): agent calls by Endpoint/Worker/Runtime Agent/mode/outcome
   and latency histograms (emitted by the Inbound Auth Proxy / runtime); tokens in/out per Model;
   egress requests by Connection/outcome (allowed/denied); Endpoint requests by Endpoint/type/outcome
-  (incl. authentication failures and `404`s) and requested mode (Inbound Auth Proxy); console
+  (incl. authentication failures and `404`s; Inbound Auth Proxy) and requested mode / mode
+  rejections (agentgateway); console
   API denials by reason; GitOps commit-to-sync latency.
 * **FR-154** The UI links each Worker and Runtime Agent to the telemetry backends (traces, logs,
   metrics) filtered by Worker / Runtime Agent (UC-15). The console does not list individual
   invocations.
 * **FR-155** Telemetry MUST NOT contain secret values; prompt and response content logging is
-  configurable (proposed default: off in logs, on in traces truncated to 4 KiB; Q-21).
+  configurable (default: off in logs, on in traces truncated to 4 KiB; accepted 2026-12-10 r6,
+  A-26; Q-21).
 
 ### 4.15 Audit
 
 * **FR-160** Console audit entries are written for: every create/update/delete; flag changes;
   Credential value reveals, writes, rotations; authorization denials; login (proposed). Calls
-  arriving at Endpoints are not console actions; they are logged by the Inbound Auth Proxy.
+  arriving at Endpoints are not console actions; they are logged by the Inbound Auth Proxy (and
+  agentgateway).
 * **FR-161** Audit entries contain timestamp, actor (IdP subject), action, object kind/name,
   outcome, trace ID, commit SHA where applicable — never secret values.
 * **FR-162** Audit entries are emitted as structured logs to Loki with a dedicated stream label
-  (proposed; Q-18); GitOps commit history is the authoritative change audit.
+  (`stream=audit`; accepted 2026-12-10 r6, A-29; Q-18); GitOps commit history is the authoritative
+  change audit.
 
 ### 4.16 Endpoint (inbound)
 
-New 2026-12-10 r2 (inputs §14.1); revised 2026-12-10 r3 (inputs §15.1–§15.3). An Endpoint is a
-first-class console kind for **inbound** calls; Connection is outbound only (FR-105). Each request
+New 2026-12-10 r2 (inputs §14.1); revised 2026-12-10 r3 (inputs §15.1–§15.3) and r6 (inputs
+§18.3–§18.9). An Endpoint is a first-class console kind for **inbound** calls; Connection is
+outbound only (FR-105). Each request
 path selects exactly one Endpoint and one Runtime Agent; there is no fan-out (Q-34 resolved).
 
 * **FR-170 Fields.** name; description; **type** (`open` | `webhook` | `bearer-token`, FR-172);
   **Credential** reference (required for `webhook` and `bearer-token`, absent for `open`,
-  FR-173); flags **`internal`** and **`external`** (FR-174); for `webhook`, an optional URL of the
-  configuration page on the external system, used as a reminder link on rotation (proposed; carried
-  over from the former webhook field, relevance to be confirmed, Q-36); permission flags
-  (adminEdit, adminConnect, adminRelate; defaults FR-011).
+  FR-173); flags **`internal`** and **`external`** (FR-174); for `webhook`, the signature
+  settings (per Endpoint, GitHub-compatible defaults, FR-172) and an optional URL of the
+  configuration page on the external system, used as a reminder link on rotation (accepted
+  2026-12-10 r6, A-11); permission flags (adminEdit, adminConnect, adminRelate; defaults FR-011,
+  FR-145).
 * **FR-171 Name.** Endpoint names follow FR-030 (DNS-label rules: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`,
-  unique among Endpoints, immutable). Maximum length 63 (proposed; Q-36). The name is one path
+  unique among Endpoints, immutable). Maximum length 63 (accepted 2026-12-10 r6, A-11). The name is one path
   segment of the Endpoint URL; together with the Runtime Agent id segment
   `<worker-name>-<model-name>` (≤ 63, FR-030) the path prefix `<endpoint-name>/<runtime-agent-id>`
-  is at most 127 characters and always a valid URL path (any further segments are the caller's,
-  FR-187). Where the Runtime Adapter needs a single derived Kubernetes name from
+  is at most 127 characters and always a valid URL path (any further segments: FR-187). Where the Runtime Adapter needs a single derived Kubernetes name from
   both (e.g., for a route), it shortens it deterministically (e.g., hash suffix; design item).
-  Names that collide with paths reserved by the Inbound Auth Proxy (e.g., health endpoints) are
-  rejected (proposed; Q-36).
+  Names that collide with paths reserved by the Inbound Auth Proxy — `healthz`, `livez`,
+  `readyz`, `metrics` — are rejected (accepted 2026-12-10 r6, A-11).
 * **FR-172 Types and authentication (decided, inputs §14.1).** The Inbound Auth Proxy authenticates
   each call according to the Endpoint type:
   * `open` — no authentication; serves **async**, **sync** and **sync-streaming** calls;
-  * `webhook` — serves **async** calls only; HMAC signature over the request body computed with the shared secret held in the
-    Endpoint's Credential (proposed details: HMAC-SHA256, GitHub-compatible signature header,
-    optional replay window; Q-12);
+  * `webhook` — serves **async** calls only and is input-only (FR-180); HMAC-SHA256 signature
+    over the raw request body computed with the shared secret held in the Endpoint's Credential;
+    signature header and prefix configurable per Endpoint with GitHub-compatible defaults;
+    optional replay window (accepted 2026-12-10 r6, A-11, A-21; Q-12);
   * `bearer-token` — `Authorization: Bearer <token>` compared with the token held in the
     Endpoint's Credential; serves **async**, **sync** and **sync-streaming** calls.
   Comparisons are constant-time (NFR-005). Modes per type: inputs §15.2 (supersedes the "sync and
-  sync-streaming" of §14.1 for `bearer-token`); FR-186.
+  sync-streaming" of §14.1 for `bearer-token`); FR-186. All three types identify callers at the
+  same level — per Endpoint (FR-192).
 * **FR-173 One Endpoint per token/secret (decided, inputs §14.1).** An Endpoint refers to exactly one
   Credential (or none for `open`). A Worker that must accept several bearer tokens or several
-  webhook shared secrets subscribes to one Endpoint per token/secret. Proposed: the console rejects
-  an Endpoint whose Credential is already referenced by another Endpoint (Q-36). The Credential may
-  be generated by the console (FR-043) or selected from existing Credentials.
+  webhook shared secrets subscribes to one Endpoint per token/secret. The console rejects an
+  Endpoint whose Credential is already referenced by another Endpoint (accepted 2026-12-10 r6,
+  A-11). The Credential is selected from existing Credentials of the matching type; it is created
+  beforehand as a Credential (FR-043, FR-047).
 * **FR-174 internal / external flags (decided, inputs §14.1).** Both set, or either one set, are
   normal: the Endpoint is exposed on the internal and/or external side. **Neither set disables
-  the Endpoint without deleting it** (subscriptions and Credential are kept; UC-20). A disabled
-  Endpoint accepts no calls (proposed: `404` at the Inbound Auth Proxy, identical to an unknown
-  Endpoint, an unknown Runtime Agent or a non-subscribed Worker, FR-179).
-  `external` cannot be set when no external base URL is configured (proposed; FR-141). Default on
-  create: `internal` set, `external` unset (proposed; Q-36).
+  the Endpoint without deleting it** (subscriptions and Credential — including its
+  materialisation for the Inbound Auth Proxy, for fast re-enabling — are kept; UC-20; accepted
+  2026-12-10 r6, A-07). A disabled
+  Endpoint accepts no calls: `404` at the Inbound Auth Proxy, identical to an unknown Endpoint, an
+  unknown Runtime Agent or a non-subscribed Worker (FR-179); its status is `Ready` with
+  `Enabled=False` (accepted 2026-12-10 r6, A-11).
+  `external` cannot be set when no external base URL is configured (FR-141; accepted 2026-12-10
+  r6, A-19). Default on create: `internal` set, `external` unset (accepted 2026-12-10 r6, A-11;
+  configurable as a per-kind default, FR-145).
 * **FR-175 Endpoint URL (decided, inputs §14.1, §15.1, §15.3).** The URL of a Runtime Agent through
   an Endpoint is `<base-url>/<endpoint-name>/<runtime-agent-id>`, with the Runtime Agent id
   `<worker-name>-<model-name>` (FR-071), where `<base-url>` is the internal or external base URL
   from the Helm values (FR-141), for each side enabled on the Endpoint. Example: base
   `https://api.example.com`, Endpoint `github`, Worker `review`, Model `alpha` →
   `https://api.example.com/github/review-alpha`. The path selects exactly one Endpoint and
-  one Runtime Agent; further path segments and the query string are passed through verbatim
-  (FR-187); `<base-url>/<endpoint-name>` alone is **not** an agent address (no fan-out,
-  inputs §15.1). The console displays these URLs on the Worker (per Runtime Agent and subscribed
+  one Runtime Agent; any further path segments and the query string are passed to agentgateway
+  verbatim (FR-187); `<base-url>/<endpoint-name>` alone is **not** an agent address (no fan-out,
+  inputs §15.1). All A2A 1.0 methods, including `GetTask` for async results, are sent to the bare
+  Endpoint URL (FR-189). The console displays these URLs on the Worker (per Runtime Agent and subscribed
   Endpoint) and on the Endpoint (per subscribed Runtime Agent) (UC-18, UI-17, UI-22).
-* **FR-176 Ingress and DNS (decided, inputs §14.1; mechanics later).** From each Endpoint's flags the
-  console (via the Runtime Adapter / platform configuration) configures the ingress(es) for the
-  enabled sides and updates the corresponding DNS zones, using the ingress and DNS configuration in
-  the Helm values. Clearing a flag removes that side's ingress configuration and DNS entries
-  (where the entry is specific to the Endpoint). The exact mechanics are a design item.
+* **FR-176 Ingress and DNS (decided, inputs §14.1; DNS automation accepted 2026-12-10 r6, A-12).**
+  From each Endpoint's flags the console (via the Runtime Adapter / platform configuration)
+  configures one **ingress route per (Endpoint, enabled side)**, using the ingress and DNS
+  configuration in the Helm values. Because the Endpoint name is a path segment, **DNS records are
+  per side hostname**, not per Endpoint: the side's record is published (external-dns) into the
+  side's DNS zone while at least one route exists on that side and removed with the last one;
+  without DNS configuration for a side, its record is created once by the platform and the
+  console reports DNS as not managed. Clearing a flag removes that side's ingress route. Internal
+  side: an internal Gateway with DNS when the platform has one, otherwise the internal base URL
+  points directly at the proxy Service (dev default); a side without chart-managed ingress reports
+  its ingress state as externally managed (accepted 2026-12-10 r6, A-13). Mechanics: `04`, `06`.
 * **FR-177 Worker subscriptions (decided, inputs §14.1, §13.5).** A Worker subscribes to **0..n**
   Endpoints. The Worker contains its Endpoint subscription list: changing it is relate-edit
   governed by the Worker's adminRelate (FR-017); adding an Endpoint requires the Endpoint's
@@ -1229,33 +1405,53 @@ path selects exactly one Endpoint and one Runtime Agent; there is no fan-out (Q-
   subscribed Workers or to the Worker's other Runtime Agents. A Worker must subscribe to an
   Endpoint for its Runtime Agents to be callable through it; a path naming a Runtime Agent whose
   Worker does not subscribe to the Endpoint is rejected with `404` (FR-179).
-* **FR-179 Rejections (revised 2026-12-10 r3, inputs §15.1).** An unknown Endpoint, a disabled
-  Endpoint (proposed, FR-174), an unknown Runtime Agent id, or a Runtime Agent whose Worker does
-  not subscribe to the Endpoint → `404`, with identical responses in all these cases so that
-  subscriptions are not disclosed; failed authentication on a known Endpoint → `401` (inputs
-  §13.10 applied to Endpoints; Q-25 resolved). A requested mode that the Endpoint type does not
-  serve (e.g., sync on a `webhook` Endpoint) is rejected (status code proposed, Q-41). Failures
-  are logged and counted; payload size limit (proposed 1 MiB) → `413`. (Ordering of the
-  `404`/`401` checks, so that authentication failures on known Endpoints do not reveal
-  subscriptions, is a proxy design item.)
-* **FR-180 Response semantics (revised 2026-12-10 r3, inputs §15.2).** The caller receives the
-  response of the one addressed Runtime Agent: **async** → the runtime task ID immediately
-  (`202 Accepted` for `webhook`, proposed), result retrieved later through the Inbound Auth Proxy;
-  **sync** → the complete answer in one response; **sync-streaming** → the answer streamed
-  incrementally. Which modes are available depends on the Endpoint type (FR-186). Q-35 resolved
-  (no duplication, so no aggregation or partial-delivery semantics).
+* **FR-179 Rejections (revised 2026-12-10 r3, inputs §15.1; r5, inputs §17; r6).** An unknown
+  Endpoint, a disabled Endpoint (FR-174), an unknown Runtime Agent id, or a Runtime Agent whose
+  Worker does not subscribe to the Endpoint → `404`, with identical responses in all these cases
+  so that subscriptions are not disclosed; failed authentication on a known Endpoint → `401`
+  (inputs §13.10 applied to Endpoints; Q-25 resolved); payload larger than 1 MiB → `413`
+  (FR-190); a requested mode that the Endpoint type does not serve (e.g., sync on a `webhook`
+  Endpoint) → `400` with reason `modeNotAllowedForEndpointType` (decided, inputs §17; FR-186); a
+  non-`POST` request on a `webhook` Endpoint → `405` (accepted 2026-12-10 r6, A-03). The checks
+  run in this order (accepted 2026-12-10 r6, A-10; `06` §6.4; `04` §4.3.4 proxy error model):
+  **Inbound Auth Proxy** (authentication only, inputs §18.3) — (1) unknown or disabled Endpoint,
+  or Endpoint not enabled on the side → `404`; (2) payload size → `413`; (3) authentication →
+  `401`; (4) unknown Runtime Agent or Worker not subscribed → `404`; then **agentgateway** —
+  (5) mode / method on the Endpoint type → `400` / `405` (Q-43 resolved r6). So the subscription
+  `404` is returned only after successful authentication, and unauthenticated callers cannot
+  probe subscriptions. Proxy failures are logged and counted by the proxy; mode / method
+  rejections by agentgateway (FR-153).
+* **FR-180 Response semantics (revised 2026-12-10 r3, inputs §15.2; r6, inputs §18.4).** The
+  caller receives the response of the one addressed Runtime Agent: **async** → the A2A Task with
+  its task ID immediately; **sync** → the complete answer in one response; **sync-streaming** →
+  the answer streamed incrementally. Which modes are available depends on the Endpoint type
+  (FR-186). Q-35 resolved (no duplication, so no aggregation or partial-delivery semantics).
+  * On `open` and `bearer-token` Endpoints, async results are retrieved with A2A `GetTask` on the
+    same bare Endpoint URL with the same credentials (FR-189); the runtime's `returnImmediately`
+    behaviour is passed through (accepted 2026-12-10 r6, A-02).
+  * **`webhook` Endpoints are input-only** (decided, inputs §18.4): agentgateway answers `202
+    Accepted` with the runtime task ID. *Conditional on the proxy fallback (`04` D-Q-39; Q-45):*
+    if none arrives within the accept timeout (5 s, configurable), `202` with a proxy-generated
+    delivery ID while the call completes (accepted 2026-12-10 r6, A-02), and duplicate
+    deliveries are answered with the original task ID (A-21, UC-10 3f); with the conversion in
+    agentgateway (design intent) neither is available in the MVP (`06` GAP-38). No result retrieval and no task operations are offered through a `webhook` Endpoint
+    (FR-179); results are visible in the runtime and in telemetry. A caller that needs results or
+    sync/streaming communication uses an `open` or `bearer-token` Endpoint. Responses a Worker
+    sends by its own logic are Worker-specific and out of scope.
 * **FR-181 Reload.** The Inbound Auth Proxy reloads its Endpoint configuration (Endpoints, types,
-  flags, subscriptions, the Runtime Agent ids of subscribed Workers, Credential values) when it changes (triggered by
+  flags, subscriptions, the Runtime Agent ids of subscribed Workers, Credential values) when it changes (on
   GitOps changes or secret/ESO refresh) without restart. The console's responsibility is to
   publish that configuration (via its stored objects and secret/ESO); the hand-over format is a
-  design item. (Replaces FR-100.)
+  design item. A new configuration is applied after a bounded wait for referenced Secrets; an
+  Endpoint whose Secret is still missing answers `503` while all others use the new configuration
+  (accepted 2026-12-10 r6, A-06). (Replaces FR-100.)
 * **FR-182 No console-side inbound handling.** The console UI/API does not receive, verify,
   route or dispatch calls to Endpoints; it only configures Endpoints and subscriptions and
   displays the resulting URLs. (Replaces FR-104.)
 * **FR-183 Deletion.** An Endpoint to which Workers subscribe is referenced and MUST NOT be deleted
   (FR-031); the console lists the subscribing Workers. Disabling (FR-174) is the non-destructive
   alternative. Deleting an Endpoint does not delete its Credential (FR-045 applies separately)
-  (proposed).
+  (accepted 2026-12-10 r6, A-11).
 * **FR-184 Endpoint contains its Credential.** The Endpoint's Credential reference is a contained
   association (FR-017): changing it is governed by the Endpoint's adminRelate and adminEdit;
   referencing a Credential requires the Credential's adminConnect to be unset for users (FR-015).
@@ -1267,19 +1463,52 @@ path selects exactly one Endpoint and one Runtime Agent; there is no fan-out (Q-
 * **FR-186 Invocation modes per Endpoint type (new 2026-12-10 r3, inputs §15.2).** `open` and
   `bearer-token` Endpoints serve **async**, **sync** and **sync-streaming** calls; `webhook`
   Endpoints serve **async** calls only. The caller chooses the mode per request within what the
-  Endpoint type allows (proposed; how the mode is expressed in the request and the status code for
-  a disallowed mode: Q-41); the Worker has no invocation-mode setting (inputs §16.3; FR-089
-  withdrawn r4). The console shows the modes each Endpoint serves on the Endpoint form and detail page and
+  Endpoint type allows, through the A2A 1.0 request form (decided, inputs §17; Q-41 resolved r5):
+  `SendMessage` with `configuration.returnImmediately: true` → async; `SendMessage` → sync;
+  `SendStreamingMessage` → sync-streaming; a plain webhook `POST` on a `webhook` Endpoint → async.
+  A mode the type does not serve → `400` `modeNotAllowedForEndpointType`, enforced by
+  agentgateway, not by the Inbound Auth Proxy (FR-088, FR-179; Q-43 resolved r6). The Worker has
+  no invocation-mode setting (inputs §16.3; FR-089 withdrawn r4). The console shows the modes each Endpoint serves on the Endpoint form and detail page and
   next to each Endpoint URL (UI-17, UI-21, UI-22).
-* **FR-187 Verbatim pass-through (new 2026-12-10 r3, inputs §15.3).** The Inbound Auth Proxy and
-  agentgateway use only `<endpoint-name>/<runtime-agent-id>` for routing and authentication, and
-  pass **every path segment after the Runtime Agent id** and the **full query string** to the
-  Runtime Agent **verbatim** (not decoded, re-encoded, reordered, filtered or stripped). Example:
-  `https://api.example.com/github/review-alpha/tasks/42?x=1&y=2` reaches Runtime Agent
-  `review-alpha` with path `/tasks/42` and query `x=1&y=2`. This lets callers use the
-  runtime's own sub-paths (e.g., A2A agent card or task retrieval for async results). The
-  Runtime Adapter MUST configure routes so that this holds; whether a trailing slash or an empty
-  remainder is normalised is a design item (proposed: passed as received).
+* **FR-187 Path remainder and query string (new 2026-12-10 r3, inputs §15.3; revised 2026-12-10
+  r6, inputs §18.3).** The Inbound Auth Proxy uses only `<endpoint-name>/<runtime-agent-id>` for
+  authentication and passes **every path segment after the Runtime Agent id** and the **full
+  query string verbatim to agentgateway** (not decoded, re-encoded, reordered, filtered or
+  stripped). agentgateway processes the full path and query string but does **not** pass the
+  remainder or the query string to kagent: the rewritten kagent request is the plain A2A `POST`
+  for the Runtime Agent (FR-088). Example: `https://api.example.com/github/review-alpha/x/y?a=1`
+  reaches agentgateway with remainder `/x/y` and query `a=1`; kagent receives neither. The MVP
+  defines **no** remainders or query strings (they are reserved for later use by agentgateway),
+  but the proxy MUST support passing them. Task retrieval is **not** a sub-path: async results
+  use A2A `GetTask` on the bare Endpoint URL (accepted 2026-12-10 r6, A-01). Whether a trailing
+  slash or an empty remainder is normalised is a design item (proposed: passed as received).
+* **FR-188 Inbound proxies per side (new 2026-12-10 r6, inputs §18.3).** The Helm values can
+  configure **two** Inbound Auth Proxies, one for the **internal** and one for the **external**
+  side (the internal side uses a different DNS zone). The MVP deploys **one** proxy serving both
+  enabled sides. More flexible Endpoint configuration follows after the MVP.
+* **FR-189 A2A 1.0 only (new 2026-12-10 r6, inputs §18.9).** All agent calls through Endpoints
+  use A2A **1.0** as served by the runtime: JSON-RPC `POST` to the bare Endpoint URL with header
+  `A2A-Version: 1.0`; methods `SendMessage`, `SendStreamingMessage`, `GetTask`, `CancelTask`
+  (and the other A2A 1.0 task methods the runtime serves); `configuration.returnImmediately` for
+  async; push-notification configs for callbacks, delivered by the runtime directly to the
+  caller. The agent card is **not exposed through Endpoints in the MVP** (proposed r6, pending
+  product-owner confirmation, Q-44): agentgateway passes no path remainder to kagent (FR-187), so
+  `<Endpoint URL>/.well-known/agent-card.json` is answered `404` on `open` / `bearer-token`
+  Endpoints and `405` on `webhook` Endpoints (FR-179); callers configure the Endpoint URL
+  directly as the A2A interface URL. Documents and UI text use only A2A 1.0 names.
+* **FR-190 Inbound payload limit (new 2026-12-10 r6, inputs §18.8).** The maximum inbound request
+  payload on every Endpoint type is **1 MiB**; larger payloads → `413` (FR-179). A `webhook`
+  Endpoint MAY set a lower per-Endpoint limit (proposed).
+* **FR-191 Header stripping (new 2026-12-10 r6; accepted 2026-12-10 r6, A-05).** On every
+  Endpoint type the Inbound Auth Proxy removes `Authorization`, webhook signature headers,
+  `Cookie` and client-supplied identity headers before forwarding; a `webhook` Endpoint's
+  "include headers" setting never copies them into the input message.
+* **FR-192 Caller identity per Endpoint (new 2026-12-10 r6, inputs §18.5; accepted A-04).** The
+  proxy forwards one identity per Endpoint (`endpoint:<endpoint-name>`). All callers of one
+  Endpoint share it — and with it runtime tasks and sessions; for `open` Endpoints that is
+  everyone who can reach the Endpoint. This is accepted: callers that must be distinguished use
+  separate Endpoints (one Credential each, FR-173), the same level of identification as for the
+  other types. Per-caller identity comes after the proxy is replaced (FR-185).
 
 ---
 
@@ -1288,11 +1517,12 @@ path selects exactly one Endpoint and one Runtime Agent; there is no fan-out (Q-
 Legend: **Y** allowed, **N** denied, **—** not applicable. "Flag" is the flag that governs the
 action. "user (flag unset)" / "user (flag set)" refer to that flag on the relevant resource. Where
 two resources are involved, FR-019 applies (all conditions must hold). Read access for all kinds
-is unconditional.
+is unconditional. For **create**, the flag is the **configured kind default** adminEdit (FR-011,
+FR-012, FR-145); "(default set)" and "(default unset)" name the chart's shipped defaults.
 
 | Kind | Action | Governing flag | admin | user (flag unset) | user (flag set) |
 |---|---|---|---|---|---|
-| Worker | create | — (kind: all unset) | Y | Y | — |
+| Worker | create | configured kind default adminEdit (default unset) | Y | Y | N |
 | Worker | read | — | Y | Y | Y |
 | Worker | update | adminEdit | Y | Y | N |
 | Worker | delete | adminEdit | Y | Y | N |
@@ -1305,56 +1535,59 @@ is unconditional.
 | Worker | subscribe to an Endpoint (add to its Endpoint subscription list) | adminRelate on the Worker (relate-edit) + adminConnect on the Endpoint (FR-177) | Y | Y (both unset) | N (either set) |
 | Worker | unsubscribe from an Endpoint | adminRelate on the Worker (relate-edit; the Endpoint's flags do not block removal) | Y | Y | N |
 | Worker | change flags | — | Y | N | N |
-| Prompt | create | — (kind: all unset) | Y | Y | — |
+| Prompt | create | configured kind default adminEdit (default unset) | Y | Y | N |
 | Prompt | read | — | Y | Y | Y |
 | Prompt | update | adminEdit | Y | Y | N |
 | Prompt | delete (if unreferenced) | adminEdit | Y | Y | N |
 | Prompt | connect (add to a Worker chain) | adminConnect on the Prompt (+ Worker relate-edit) | Y | Y | N |
 | Prompt | relate-edit | — (a Prompt contains nothing; its place in a chain is governed by the containing Worker's adminRelate) | — | — | — |
 | Prompt | change flags | — | Y | N | N |
-| Model | create | admin-only kind | Y | N | N |
+| Model | create | configured kind default adminEdit (default set: admin-only) | Y | Y | N |
 | Model | read | — | Y | Y | Y |
 | Model | update | adminEdit (default set) | Y | Y | N |
 | Model | delete (if unreferenced) | adminEdit | Y | Y | N |
 | Model | connect (attach to a Worker) | adminConnect on the Model (+ Worker relate-edit) | Y | Y | N |
 | Model | relate-edit (change its inference Credential reference) | adminRelate on the Model (containing object) | Y | Y | N |
 | Model | change flags | — | Y | N | N |
-| Connection | create | admin-only kind | Y | N | N |
+| Connection | create | configured kind default adminEdit (default set: admin-only) | Y | Y | N |
 | Connection | read | — | Y | Y | Y |
 | Connection | update (rules) | adminEdit (default set) | Y | Y | N |
 | Connection | delete (if unreferenced) | adminEdit | Y | Y | N |
 | Connection | connect (attach to a Worker) | adminConnect on the Connection (+ Worker relate-edit) | Y | Y | N |
 | Connection | relate-edit (change its Credential bindings) | adminRelate on the Connection (containing object) | Y | Y | N |
 | Connection | change flags | — | Y | N | N |
-| GitRepository | create | admin-only kind | Y | N | N |
+| GitRepository | create | configured kind default adminEdit (default set: admin-only) | Y | Y | N |
 | GitRepository | read | — | Y | Y | Y |
 | GitRepository | update | adminEdit (default set) | Y | Y | N |
 | GitRepository | delete (if unreferenced) | adminEdit | Y | Y | N |
 | GitRepository | connect (attach to a Worker) | adminConnect on the GitRepository (+ Worker relate-edit) | Y | Y | N |
 | GitRepository | relate-edit (change its Credential bindings) | adminRelate on the GitRepository (containing object) | Y | Y | N |
 | GitRepository | change flags | — | Y | N | N |
-| Endpoint | create | admin-only kind (proposed, FR-012) | Y | N | N |
+| Endpoint | create | configured kind default adminEdit (default set: admin-only) | Y | Y | N |
 | Endpoint | read (incl. subscribers and URLs) | — | Y | Y | Y |
-| Endpoint | update (type, description, external-system URL) | adminEdit (default set, proposed) | Y | Y | N |
+| Endpoint | update (type, description, signature settings, external-system URL) | adminEdit (default set) | Y | Y | N |
 | Endpoint | enable / disable (set or clear `internal` / `external`) | adminEdit (an update) | Y | Y | N |
 | Endpoint | delete (if no Worker subscribes) | adminEdit | Y | Y | N |
 | Endpoint | connect (subscribe a Worker to it) | adminConnect on the Endpoint (+ Worker relate-edit) | Y | Y | N |
 | Endpoint | relate-edit (change its Credential reference) | adminRelate on the Endpoint (containing object) | Y | Y | N |
 | Endpoint | change flags (adminEdit / adminConnect / adminRelate) | — | Y | N | N |
-| Credential | create | admin-only kind | Y | N | N |
+| Credential | create | configured kind default adminEdit (default set: admin-only) | Y | Y | N |
 | Credential | read metadata | — | Y | Y | Y |
-| Credential | view secret value | adminEdit (default set) | Y | Y (audited reveal, proposed) | N |
+| Credential | view secret value | adminEdit (default set) | Y | Y (audited reveal; accepted 2026-12-10 r6, A-24) | N |
 | Credential | update / rotate value | adminEdit | Y | Y | N |
 | Credential | delete (if unreferenced) | adminEdit | Y | Y | N |
-| Credential | connect (bind to Model/Connection/GitRepository/Endpoint) | adminConnect on the Credential (proposed) (+ container relate-edit) | Y | Y | N |
+| Credential | connect (bind to Model/Connection/GitRepository/Endpoint) | adminConnect on the Credential (accepted 2026-12-10 r6, A-25) (+ container relate-edit) | Y | Y | N |
 | Credential | relate-edit | — (a Credential contains nothing; unbind/rebind is governed by the containing Model/Connection/GitRepository/Endpoint's adminRelate) | — | — | — |
 | Credential | change flags | — | Y | N | N |
 
 Notes:
 
-1. For Model, Connection, GitRepository, Endpoint and Credential, "user (flag unset)" for
-   update/delete only occurs when an admin has explicitly cleared adminEdit (e.g., UC-16). The
-   Endpoint rows follow the proposed Connection-like defaults (FR-011, Q-36).
+1. *(Revised 2026-12-10 r6, inputs §18.6.)* For Model, Connection, GitRepository, Endpoint and
+   Credential, "user (flag unset)" for update/delete occurs when an admin has explicitly cleared
+   adminEdit on the object (e.g., UC-16) or when the object was created under a configured kind
+   default with adminEdit unset. "user (flag unset)" for **create** occurs only when the installer
+   has configured that kind's default adminEdit as unset (FR-012). All kinds — Endpoint included —
+   follow the same rules; there are no kind-specific exceptions.
 2. "connect" by a user also requires the containing object (Worker, or the Model/Connection/
    GitRepository/Endpoint binding a Credential) to be editable by the user (adminEdit unset) and
    its adminRelate unset (FR-019).
@@ -1385,7 +1618,7 @@ Notes:
   kinds. "New" is shown only when the role may create the kind.
 * **UI-3 Forms.** Every form has, next to the Save button, three checkboxes "Admin edit",
   "Admin connect", "Admin relate". For users they are always greyed out but show the current state;
-  for admins they are enabled and pre-set to kind defaults on create.
+  for admins they are enabled and pre-set to the configured kind defaults on create (FR-145).
 * **UI-4 Read-only rendering.** When the user may not edit a resource, the form is shown read-only
   with an explanation ("Only an admin can edit this resource").
 * **UI-5 Pickers.** Pickers for Models, Connections, GitRepositories, Endpoints, Prompts and Credentials list
@@ -1407,7 +1640,7 @@ Notes:
   (e.g., `review-alpha`, `review-beta`); invocation-mode selector: Withdrawn (2026-12-10 r4: mode
   chosen per request, constrained by Endpoint type; FR-089); read-only display of the platform harness
   (FR-077; no override, 2026-12-10 r2); read-only view of default AgentTemplate presets (MCP tools,
-  Skills; proposed); Endpoint URLs per Runtime Agent and subscribed Endpoint (UI-17).
+  Skills; FR-079, accepted 2026-12-10 r6, A-16); Endpoint URLs per Runtime Agent and subscribed Endpoint (UI-17).
 * **UI-8 Warnings.** Saving a Worker without Models shows the warning in UC-8. Other warnings
   (proposed): duplicate Prompt in chain; ambiguous overlapping Connection rules; editing a Prompt or
   Model used by many Workers ("affects N Runtime Agents").
@@ -1419,8 +1652,9 @@ Notes:
 * **UI-11 Telemetry links.** "Traces", "Logs", "Metrics" links on Workers and Runtime Agents,
   opening the configured telemetry backend UI filtered by Worker / Runtime Agent.
 * **UI-12 Credentials.** Values are masked; "Reveal" is shown only when permitted and is audited;
-  "Rotate/Regenerate" for editors; Endpoint shared secrets and bearer tokens show the one-time
-  display after generation.
+  "Rotate/Regenerate" for editors; a value generated by the console (Credential create or
+  Regenerate, FR-043) is shown once after generation. Credentials are created only from the
+  Credentials section (FR-047).
 * **UI-13** Withdrawn (2026-12-10 r2: no Connector catalog or templates, inputs §14.2).
 * **UI-14 Denials.** API `403` responses are shown as human-readable messages naming the flag and
   resource; `409` conflicts offer reload.
@@ -1433,19 +1667,22 @@ Notes:
   Endpoint URL `<base-url>/<endpoint-name>/<runtime-agent-id>` (Runtime Agent id
   `<worker-name>-<model-name>`, e.g. `https://api.example.com/github/review-alpha`)
   for each side (`internal` / `external`) enabled on the Endpoint (FR-175), with copy buttons,
-  Endpoint type, readiness and the invocation modes the Endpoint type serves (FR-186; UC-18). No
-  URLs when the Worker has no Models or no
+  Endpoint type, readiness and the invocation modes the Endpoint type serves (FR-186; UC-18), and
+  the help text "The runtime serves only this URL (A2A 1.0 JSON-RPC, incl. `GetTask` for async
+  results); no agent card in the MVP" (proposed, Q-44) (`webhook`: "input only, async; no results through this Endpoint")
+  (accepted 2026-12-10 r6, A-01; FR-180, FR-187). No URLs when the Worker has no Models or no
   enabled subscribed Endpoint.
 * **UI-18 Write-access reminder.** The GitRepository form shows, when its rules allow writing, a
   reminder to configure branch rules in the repository and/or scope the token; the console does
   not prescribe or enforce branch names (FR-113).
-* **UI-19 Model effort (revised 2026-12-10 r3, inputs §15.4).** The Model form shows the
-  **effort** as a dropdown (FR-050). Currently its only entry is `default`, with a hint that no
-  thinking/effort parameters are sent and the provider default applies (FR-054); further values
-  appear when the kagent harness supports them upstream. The effort is not part of the Runtime
-  Agent id (FR-071). The former platform-switch notice on the Model detail page
-  (status condition for "reasoning disabled by the platform") is withdrawn (2026-12-10 r3: no Helm
-  reasoning switch, FR-055 withdrawn).
+* **UI-19 Model and effort (revised 2026-12-10 r6, inputs §18.1).** The Model form shows a
+  **model** selector listing the available models from the Helm values (provider + model id,
+  FR-056) and an **effort** dropdown populated with the selected model's effort choices (FR-050);
+  for a model without effort choices its only entry is `default`, with a hint that the provider
+  default applies (FR-054). The effort is not part of the Runtime Agent id (FR-071). The former
+  platform-switch notice on the Model detail page (status condition for "reasoning disabled by
+  the platform") is withdrawn (2026-12-10 r3: no Helm reasoning switch, FR-055 withdrawn). The
+  Credential field selects an existing Credential only (FR-047).
 * **UI-20 Overwrite confirmation for existing entries** (proposed, new 2026-12-10; `04` D-Q-24).
   When a Credential references an **existing** secret-provider entry (FR-046), the create form
   writes no value by default. Entering a value requires ticking an explicit "Overwrite the
@@ -1455,18 +1692,20 @@ Notes:
   DM-INV-32).
 * **UI-21 Endpoint form** (new 2026-12-10 r2). Name with live validation (FR-171); type selector
   (`open` / `webhook` / `bearer-token`) that shows the invocation modes the type serves (`open`,
-  `bearer-token`: async, sync, sync-streaming; `webhook`: async only; FR-186) and shows the
-  Credential field only for `webhook` and `bearer-token`, with "Generate" (one-time reveal) or
-  "Select existing"; checkboxes `Internal`
-  and `External` (External disabled with a hint when no external base URL is configured), with a
-  clear "Disabled" indicator when neither is set; for `webhook`, the optional external-system
-  configuration URL (proposed); warning for `open` + `External` (proposed). These two checkboxes
-  are visually separate from the permission checkboxes next to Save.
+  `bearer-token`: async, sync, sync-streaming; `webhook`: async only, input only; FR-186) and
+  shows the Credential field only for `webhook` and `bearer-token`, as a picker of existing
+  Credentials of the matching type ("Generate" withdrawn 2026-12-10 r6: no inline Credential
+  creation, FR-047); checkboxes `Internal` and `External` (External disabled with a hint when no
+  external base URL is configured; pre-set from the configured Endpoint defaults, FR-145), with a
+  clear "Disabled" indicator when neither is set; for `webhook`, the signature settings
+  (GitHub-compatible defaults) and the optional external-system configuration URL; warning (no
+  confirmation) for `open` + `External` (accepted 2026-12-10 r6, A-11). These two checkboxes are
+  visually separate from the permission checkboxes next to Save.
 * **UI-22 Endpoint detail** (new 2026-12-10 r2; revised r3). Shows type, served invocation modes
   (FR-186), enabled sides, status of ingress/DNS configuration (FR-176), the list of subscribing
   Workers and, per subscribed Runtime Agent, its Endpoint URL(s)
-  `<base-url>/<endpoint-name>/<runtime-agent-id>` with copy buttons; "used by" count in the list
-  view (UI-2).
+  `<base-url>/<endpoint-name>/<runtime-agent-id>` with copy buttons and the help text of UI-17
+  (accepted 2026-12-10 r6, A-01); "used by" count in the list view (UI-2).
 
 ---
 
@@ -1484,8 +1723,9 @@ Notes:
 * **NFR-004** All console endpoints, and all Endpoint URLs served by the Inbound Auth Proxy, are
   served over TLS via the configured ingress.
 * **NFR-005** Webhook signature and bearer-token verification (performed by the Inbound Auth Proxy)
-  is constant-time; authentication failures are rate-limited per source (proposed: 10/min) and
-  logged; `open` Endpoints are rate-limited per source (proposed).
+  is constant-time; authentication failures (only failures count) are rate-limited per source
+  (proposed: 10/min) and logged (accepted 2026-12-10 r6, A-21); `open` Endpoints have an optional
+  per-source rate limit, off by default (accepted 2026-12-10 r6, A-11).
 * **NFR-006** The console's own credentials (cluster, git, cloud) are least-privilege and supplied
   via secret/ESO.
 * **NFR-007** Authorization decisions are centralised in one policy module and covered by tests for
@@ -1514,7 +1754,7 @@ Notes:
 * **NFR-031** Console downtime does not stop deployed Runtime Agents; calls to Endpoints depend on
   the ingress / Inbound Auth Proxy / agentgateway path, not on the console.
 
-### 7.5 Performance (proposed targets)
+### 7.5 Performance (targets accepted 2026-12-10 r6, A-20)
 
 | ID | Metric | Target |
 |---|---|---|
@@ -1522,7 +1762,7 @@ Notes:
 | NFR-041 | Save → commit pushed | p95 ≤ 5 s |
 | NFR-042 | Commit → Synced (with ArgoCD refresh request) | p95 ≤ 60 s |
 | NFR-043 | Withdrawn (2026-12-10: the console does not stream invocations). Streaming overhead of the Inbound Auth Proxy path (built by this project, FR-185) is a proxy design target. | — |
-| NFR-044 | `webhook` Endpoint request → `202` response (Inbound Auth Proxy, call dispatched to the addressed Runtime Agent) | p95 ≤ 2 s |
+| NFR-044 | `webhook` Endpoint request → `202` response (through the Inbound Auth Proxy and agentgateway, call dispatched to the addressed Runtime Agent; *r6:* without the accept timeout this depends on kagent returning the accepted task promptly, `06` V-25 — Q-45) | p95 ≤ 2 s |
 | NFR-045 | Rendered-prompt preview update | ≤ 300 ms after keystroke |
 
 ### 7.6 Auditability
@@ -1530,8 +1770,8 @@ Notes:
 * **NFR-050** Every state change is attributable to an IdP subject via git commit messages and audit
   entries; every console denial is attributable to a person. Agent calls are attributed by the
   Inbound Auth Proxy to the Endpoint (and type) through which they arrived, in its telemetry.
-* **NFR-051** Audit retention follows the Loki retention configuration (proposed minimum 90 days;
-  Q-18); git history is retained indefinitely.
+* **NFR-051** Audit retention follows the Loki retention configuration (minimum 90 days; accepted
+  2026-12-10 r6, A-29; Q-18); git history is retained indefinitely.
 
 ### 7.7 Maintainability
 
@@ -1552,7 +1792,7 @@ Notes:
 | Deleting | Deletion committed; runtime objects being removed. |
 | Unknown | Cluster/runtime state cannot currently be read. |
 
-State names are proposed (Q-16). The states describe what the console reports; they are derived
+State names: accepted 2026-12-10 r6 (A-28; Q-16). The states describe what the console reports; they are derived
 by the console from git, ArgoCD and runtime state rather than stored on the console object
 (ConfigMap storage has no status subresource; mechanics in the design documents, FR-134).
 
@@ -1564,9 +1804,9 @@ by the console from git, ArgoCD and runtime state rather than stored on the cons
 |---|---|
 | §1 Product summary | §1, NFR-010–012 |
 | §2 Terminology | Glossary; §4 |
-| §3 Security model | §4.1, §4.2, §5, UI-3–UI-6, UC-11, UC-12, UC-16 |
+| §3 Security model | §4.1, §4.2, §5, UI-3–UI-6, UC-11, UC-12, UC-16 (fixed kind-default list superseded by §18.6: FR-011, FR-012, FR-145) |
 | §4 Worker configuration | §4.7, §4.8, UC-7, UC-8 (invocation-mode field withdrawn by §15.2/§16.3: FR-089, Q-40) |
-| §5 Inbound webhook | Superseded by §14.1: FR-095–FR-100, FR-104 withdrawn; see §4.16, UC-10 |
+| §5 Inbound webhook | Superseded by §14.1: FR-095–FR-100, FR-104 withdrawn; see §4.16, UC-10 (console-generated shared secret superseded by §18.7: FR-043, FR-047) |
 | §6 Storage rule | §4.12 |
 | §7 Helm | §4.13, UC-1 |
 | §8 Observability | §4.14, UC-15 |
@@ -1576,7 +1816,7 @@ by the console from git, ArgoCD and runtime state rather than stored on the cons
 | §12 Not in MVP | §1.4, §1.5 |
 | §13.1 Harness | Revised by §14.5: FR-077, Q-32 |
 | §13.2 MCP tools / Skills in default AgentTemplate | §1.4, §1.5, FR-079 |
-| §13.3 Reasoning effort | Superseded by §15.4: FR-050, FR-054, FR-055 (withdrawn), UI-19, Q-33, Q-37 |
+| §13.3 Reasoning effort | Superseded by §15.4 and §18.1: FR-050, FR-054, FR-055 (withdrawn), FR-056, UI-19, Q-33, Q-37 |
 | §13.4 Agent tools | FR-103 (revised with verified facts; image decided by §15.5), Q-24, Q-38, Q-39 |
 | §13.5 Contains relations | FR-017–FR-021, §5, UC-12, UC-13, UC-16, UI-6, Q-2, Q-28 |
 | §13.6 Console purely for setup | §1.1, §1.4, UC-9 (withdrawn), UC-10, UC-15, FR-080–FR-089, FR-182, UI-10 (withdrawn), Q-4, Q-17 |
@@ -1594,12 +1834,24 @@ by the console from git, ArgoCD and runtime state rather than stored on the cons
 | §14.7 Terminology | Glossary (single Invocation entry; old note terms removed) |
 | §15.1 No fan-out; one Endpoint + one Runtime Agent per path; `404` for non-subscribed | §1.1, §1.2, §1.5, FR-073, FR-187, FR-088, FR-099, FR-175, FR-178, FR-179, FR-180, FR-181, FR-182, FR-151, NFR-044, UC-8, UC-10, UC-13, UC-20–UC-23, Q-34, Q-35 |
 | §15.2 Invocation modes per Endpoint type | §1.2, §1.5, §2, FR-070, FR-071, FR-089 (withdrawn r4), FR-172, FR-180, FR-186, UC-7, UC-10, UC-18, UC-19, UC-22, UC-23, UI-7, UI-17, UI-21, UI-22, Q-10, Q-35, Q-40, Q-41 |
-| §15.3 Runtime Agent id `<worker-name>-<model-name>` (effort not part of it); verbatim pass-through of trailing path segments and query string | §1.2, FR-030, FR-050, FR-051, FR-052, FR-071, FR-087, FR-171, FR-175, FR-187, UC-3, UC-7, UC-10, UC-18, UC-22, UC-23, UI-7, UI-17, UI-19, UI-22, Q-1, Q-19 |
-| §15.4 Reasoning effort dropdown (`default` only) | §1.5, FR-050, FR-051, FR-054, FR-055 (withdrawn), FR-141, UC-1, UC-3, UI-19, Q-19, Q-33, Q-37 |
+| §15.3 Runtime Agent id `<worker-name>-<model-name>` (effort not part of it); verbatim pass-through of trailing path segments and query string (clarified by §18.3: to agentgateway only) | §1.2, FR-030, FR-050, FR-051, FR-052, FR-071, FR-087, FR-171, FR-175, FR-187, UC-3, UC-7, UC-10, UC-18, UC-22, UC-23, UI-7, UI-17, UI-19, UI-22, Q-1, Q-19 |
+| §15.4 Reasoning effort dropdown (`default` only) | Superseded by §18.1 ("`default` only" dropped; dropdown kept): §1.5, FR-050, FR-051, FR-054, FR-055 (withdrawn), FR-141, UC-1, UC-3, UI-19, Q-19, Q-33, Q-37 |
 | §15.5 Own harness image | §1.2, §1.5, FR-077, FR-103, FR-141, FR-142, UC-1, Q-23, Q-24, Q-38, Q-39 |
 | §16.1 Model names free-form, admin-chosen, never generated | Conventions, FR-050, FR-051, FR-052, FR-071, FR-175, FR-187, UC-3, UC-7, UC-10, UC-12, UC-18, UC-22, UI-17, Q-19 |
 | §16.2 Worker → Models is a list (`review` + `alpha`, `beta` → `review-alpha`, `review-beta`) | FR-070, FR-071, UC-7, UI-7 |
 | §16.3 No Worker invocation-mode setting | FR-070, FR-089 (withdrawn r4), FR-186, UC-7 (step 6 withdrawn), UI-7, Q-10, Q-35, Q-40 (resolved r4), Q-41 |
+| §17 Per-request mode selection via the A2A request form; `400 modeNotAllowedForEndpointType` | FR-179, FR-186, FR-189, UC-10, UC-22, UC-23, Q-41 (resolved r5) |
+| §18.1 Effort choices per model listed in Helm values | §1.5, FR-050, FR-051, FR-054, FR-056, FR-141, UC-1, UC-3, UI-19, Q-33, Q-37, Q-42 |
+| §18.2 Inference not routed through agentgateway | §1.1, FR-053, Q-19, Q-37 |
+| §18.3 Inbound path proxy (auth only) → agentgateway (path + query, rewrite) → kagent; remainder/query to agentgateway only; internal/external proxies (MVP one) | §1.1, §1.5, FR-088, FR-141, FR-175, FR-187, FR-188, UC-10, UC-18, UC-22, UC-23, UI-17, UI-22, Q-34, Q-43 (resolved r6), Q-44, Q-45 |
+| §18.4 Webhooks input-only, async; no result retrieval | §1.5, FR-083, FR-172, FR-179, FR-180, UC-10, UI-17, UI-21, Q-45 |
+| §18.5 Open Endpoints share one identity | FR-172, FR-192, UC-23 |
+| §18.6 Per-kind defaults in Helm values; admin-only creation follows configured defaults; Endpoint without special cases | §3 (actor note), FR-011, FR-012, FR-141, FR-145, FR-174, §5 (create rows, note 1), UC-2, UC-3, UC-12, UC-19, UI-3, UI-21, Q-36 |
+| §18.7 No inline Credential creation | §1.5, FR-043, FR-047, FR-173, UC-2, UC-3, UC-4, UC-5, UC-19, UI-12, UI-19, UI-21, Q-26 |
+| §18.8 Limits: Prompt 64 KiB, inbound payload 1 MiB | FR-060, FR-179, FR-190, UC-6, UC-10, UC-22, UC-23, Q-9, Q-12 |
+| §18.9 A2A 1.0 everywhere | Conventions, FR-088, FR-180, FR-186, FR-189, UC-10, UC-18, UC-22, UC-23, UI-17, Q-41 |
+| §18.10 Proposed defaults A-01…A-13 accepted | Marked "(accepted 2026-12-10 r6, A-nn)" throughout; §10 |
+| §18.11 Glossary contains definitions only | Glossary; FR-106 (moved from the glossary) |
 
 ---
 
@@ -1609,48 +1861,57 @@ Each entry records proposed details from this document that need confirmation. E
 the product owner on 2026-12-10 (`00-inputs.md` §13) are marked **RESOLVED 2026-12-10**, those
 decided in round 2 (`00-inputs.md` §14) **RESOLVED 2026-12-10 r2**, those decided in round 3
 (`00-inputs.md` §15) **RESOLVED 2026-12-10 r3**, those decided in round 4 (`00-inputs.md` §16)
-**RESOLVED 2026-12-10 r4**; all are kept for traceability.
+**RESOLVED 2026-12-10 r4**, in round 5 (`00-inputs.md` §17) **RESOLVED 2026-12-10 r5** and in
+round 6 (`00-inputs.md` §18) **RESOLVED 2026-12-10 r6**. Proposed defaults accepted in round 6
+(inputs §18.10, `09-open-questions.md` group A) are marked **ACCEPTED 2026-12-10 r6 (A-nn)**; all
+entries are kept for traceability. Inputs §18.10 names **A-01…A-13** only; marks citing A-15…A-32
+record the proposed default that this document implements and are pending product-owner
+confirmation (`09` A-47).
 
 | ID | Topic | Proposal / question |
 |---|---|---|
-| Q-1 | Names | Max length Worker 40, Model 22, others (incl. Endpoint) 63 so the Runtime Agent id `<worker-name>-<model-name>` ≤ 63 (unchanged r3: the effort is not part of the id, inputs §15.3); names immutable; reject saves that create duplicate Runtime Agent ids (e.g., `a-b`+`c` vs `a`+`b-c`). Confirm split. Endpoint name details: Q-36. |
+| Q-1 | Names | **ACCEPTED 2026-12-10 r6 (A-22)** (inputs §18.10). Was: Max length Worker 40, Model 22, others (incl. Endpoint) 63 so the Runtime Agent id `<worker-name>-<model-name>` ≤ 63 (unchanged r3: the effort is not part of the id, inputs §15.3); names immutable; reject saves that create duplicate Runtime Agent ids (e.g., `a-b`+`c` vs `a`+`b-c`). Confirm split. Endpoint name details: Q-36. |
 | Q-2 | adminRelate details | **RESOLVED 2026-12-10** (inputs §13.5): associations are "contains" relations; the containing object owns adminRelate (Worker contains Prompt chain, Model/Connection/GitRepository lists and — r2 — its Endpoint subscription list; Connection contains its Credential bindings; Model its Credential ref; GitRepository its Credential bindings; Endpoint its Credential ref). Contained objects' flags do not govern the association; their adminConnect governs adding. The earlier peer-relation rule and relative-order rule are withdrawn (FR-017–FR-020). Residual details: Q-28 (resolved r2). |
-| Q-3 | adminConnect generalisation | adminConnect on Credential governs binding it to Models/Connections/GitRepositories/Endpoints; on Worker it has no MVP effect. |
+| Q-3 | adminConnect generalisation | **ACCEPTED 2026-12-10 r6 (A-25)** (inputs §18.10). Was: adminConnect on Credential governs binding it to Models/Connections/GitRepositories/Endpoints; on Worker it has no MVP effect. |
 | Q-4 | Invocation rights | **RESOLVED 2026-12-10** (inputs §13.6): the console does not invoke agents (FR-080 withdrawn). Who may call an agent is decided by the Inbound Auth Proxy according to the Endpoint type (r2, FR-172). |
-| Q-5 | Credential reveal | Non-adminEdit Credential values are revealable by users through an explicit, audited action; never in list/get responses. |
+| Q-5 | Credential reveal | **ACCEPTED 2026-12-10 r6 (A-24)** (inputs §18.10). Was: Non-adminEdit Credential values are revealable by users through an explicit, audited action; never in list/get responses. |
 | Q-6 | Credential value source | **RESOLVED 2026-12-10** (inputs §13.8): the console both reads and writes values, including pre-existing provider entries (reference existing and/or write new), via ESO (PushSecret for writes, ExternalSecret for reads) (FR-040, FR-046). Mechanics: Q-29. |
-| Q-7 | Console authentication | OIDC login via the IdP; admin role from a group claim configured in Helm values. (§12 "internal inbound auth" is read as agent-inbound auth, not console login.) |
-| Q-8 | Deletion | Referenced resources cannot be deleted (no cascade); deleting a console-managed Credential deletes its secret/ESO value. |
-| Q-9 | Prompt chain | No nested Prompts (no cycles); `"\n\n"` separator; system-generated GitRepository section appended; size limits 64 KiB/Prompt, 256 KiB rendered; reference latest version (no pinning). |
-| Q-10 | Invocation mode | Re-scoped 2026-12-10 (console does not invoke, inputs §13.6). *Mode part* **RESOLVED 2026-12-10 r3** (inputs §15.2): modes are served per Endpoint type (`open`, `bearer-token`: async, sync, sync-streaming; `webhook`: async only) and chosen by the caller per request (FR-186); the Worker-level setting is withdrawn (**RESOLVED 2026-12-10 r4**, inputs §16.3; FR-089, Q-40). *Still proposed:* optional max concurrency per Runtime Agent — enforced by the proxy/runtime with sync/sync-streaming → 429, async → queued or 429 (design item for the proxy). |
+| Q-7 | Console authentication | **ACCEPTED 2026-12-10 r6 (A-23)** (inputs §18.10). Was: OIDC login via the IdP; admin role from a group claim configured in Helm values. (§12 "internal inbound auth" is read as agent-inbound auth, not console login.) |
+| Q-8 | Deletion | **ACCEPTED 2026-12-10 r6 (A-24)** (inputs §18.10). Was: Referenced resources cannot be deleted (no cascade); deleting a console-managed Credential deletes its secret/ESO value. |
+| Q-9 | Prompt chain | **ACCEPTED 2026-12-10 r6 (A-26)** (inputs §18.10). No nested Prompts (no cycles); `"\n\n"` separator; system-generated GitRepository section appended; reference latest version (no pinning); rendered limit 256 KiB and distinct-Prompt cap (FR-067). Prompt size 64 KiB **decided** (inputs §18.8; FR-060). |
+| Q-10 | Invocation mode | Re-scoped 2026-12-10 (console does not invoke, inputs §13.6). *Mode part* **RESOLVED 2026-12-10 r3** (inputs §15.2): modes are served per Endpoint type (`open`, `bearer-token`: async, sync, sync-streaming; `webhook`: async only) and chosen by the caller per request (FR-186); the Worker-level setting is withdrawn (**RESOLVED 2026-12-10 r4**, inputs §16.3; FR-089, Q-40). *Concurrency part* **ACCEPTED 2026-12-10 r6 (A-18)** (inputs §18.10). optional max concurrency per Runtime Agent; `429` for all modes, no queue (FR-070). |
 | Q-11 | Webhook routing | **RESOLVED 2026-12-10 r2** (inputs §14.1): superseded by Endpoints — no Webhook ID, no `/webhooks/...` URL and no Helm default ID; the URL is the Endpoint URL `<base-url>/<endpoint-name>/<runtime-agent-id>` (FR-175; id `<worker-name>-<model-name>`). The residual question of which Runtime Agent receives a message moved to Q-34 (resolved r3: the one named in the path). |
-| Q-12 | Webhook verification | Re-scoped 2026-12-10 r2: applies to `webhook` Endpoints, whose HMAC verification is decided (inputs §14.1). Still proposed: HMAC-SHA256 over the raw body, GitHub-compatible signature header (configurable per Endpoint?), constant-time compare, optional replay window; payload passed as input message; 1 MiB limit (FR-172, FR-179). |
-| Q-13 | Credential rotation | Propagation via ESO refresh (+ Runtime Agent restart if required; the Inbound Auth Proxy reloads Endpoint secrets/tokens, FR-181); optional overlap window accepting old and new values — or, since there is one Endpoint per token/secret (inputs §14.1), rotation by temporarily subscribing to a second Endpoint. Which approach? |
+| Q-12 | Webhook verification | **ACCEPTED 2026-12-10 r6 (A-21)** (inputs §18.10). HMAC-SHA256 over the raw body, signature settings per Endpoint with GitHub-compatible defaults, constant-time compare, optional replay window; payload passed as input message; duplicate delivery → `202` with the original task ID (*r6:* conditional on the proxy fallback `04` D-Q-39, see Q-45); rate limit counts failures only (FR-172, FR-179). Payload limit 1 MiB **decided** (inputs §18.8; FR-190). |
+| Q-13 | Credential rotation | **ACCEPTED 2026-12-10 r6 (A-15)** (inputs §18.10). Overlap window via the `previous` value for webhook secrets and bearer tokens; rotation via a second Endpoint documented as the alternative (FR-044, UC-14). |
 | Q-14 | Branch rules | **RESOLVED 2026-12-10** (inputs §13.9) and **RESOLVED 2026-12-10 r2** (inputs §14.2): the console does not prescribe, assign or enforce branch names, and Workers do not get their own branches; when an admin configures a GitRepository that can write, it reminds them to configure branch rules in the repo and/or scope the token (FR-113). |
-| Q-15 | GitOps layout | Repo layout and commit message format (`05` §8); single target cluster/namespace in MVP. *Closed in part:* Runtime-Adapter output is **not** committed (ADR-001, FR-136). |
-| Q-16 | Status & concurrency | State names (Committed/Syncing/Synced/Ready/Degraded/Error, plus Deleting/Unknown); optimistic concurrency with 409 on stale version. |
+| Q-15 | GitOps layout | **ACCEPTED 2026-12-10 r6 (A-31)** (inputs §18.10). Was: Repo layout and commit message format (`05` §8); single target cluster/namespace in MVP. *Closed in part:* Runtime-Adapter output is **not** committed (ADR-001, FR-136). |
+| Q-16 | Status & concurrency | **ACCEPTED 2026-12-10 r6 (A-28)** (inputs §18.10). `Error/SyncTimeout` after 10 min (FR-134). Was: State names (Committed/Syncing/Synced/Ready/Degraded/Error, plus Deleting/Unknown); optimistic concurrency with 409 on stale version. |
 | Q-17 | Invocation history | **RESOLVED 2026-12-10** (inputs §13.6): no invocation history in the console (FR-083 withdrawn). Users follow telemetry links filtered by Worker / Runtime Agent (UC-15); retention is the telemetry backends'. |
-| Q-18 | Audit storage | Audit as structured logs to Loki (dedicated stream) plus git history; minimum retention 90 days. |
-| Q-19 | Models | *Reasoning part* **RESOLVED 2026-12-10 r3** (inputs §15.4, superseding §13.3): effort is a field of the Model chosen from a dropdown on the create/edit form, currently only `default` (no thinking/effort parameters sent) (FR-050, FR-054). *Naming* **RESOLVED 2026-12-10 r4** (inputs §16.1): Model names are free-form and chosen by the admin, never generated, and need not encode provider or effort; there is no naming convention; the Runtime Agent id stays `<worker-name>-<model-name>`; examples now `alpha`, `beta`, `fable` (FR-051). *Still proposed:* inference egress implicitly allowed with injected Credential (FR-053). |
-| Q-20 | NFR targets | Performance targets in §7.5 and single-replica 99% availability for MVP. |
-| Q-21 | Telemetry content & links | Prompt/response content off in logs, truncated in traces; telemetry UI deep links via URL templates in Helm values. |
-| Q-22 | Connection details | **RESOLVED 2026-12-10 r2** (inputs §14.2): no Connector catalog, templates, parameters or credential slots. Informational residue for whoever creates the to-do-list Connections (§4.11): which restrictions are enforced by egress rules vs by the credential's own scope (AWS SigV4, EKS short-lived tokens, SonarQube query scoping, ES multi-index endpoints, GHCR redirects; `08` I-10). |
-| Q-23 | Generated prompt sections | FR-102 Connection-usage section and FR-112 GitRepository clone instructions (one form for every GitRepository; access modes removed r2). The instructions must only use tools present in the harness image (FR-103; since r3 this project's own image with `curl` and `jq`, Q-38 resolved). |
+| Q-18 | Audit storage | **ACCEPTED 2026-12-10 r6 (A-29)** (inputs §18.10). Was: Audit as structured logs to Loki (dedicated stream) plus git history; minimum retention 90 days. |
+| Q-19 | Models | *Reasoning part* **RESOLVED 2026-12-10 r3** (inputs §15.4, superseding §13.3): effort is a field of the Model chosen from a dropdown on the create/edit form, populated per model from the Helm values since **r6** (inputs §18.1; FR-050, FR-054, FR-056). *Naming* **RESOLVED 2026-12-10 r4** (inputs §16.1): Model names are free-form and chosen by the admin, never generated, and need not encode provider or effort; there is no naming convention; the Runtime Agent id stays `<worker-name>-<model-name>`; examples now `alpha`, `beta`, `fable` (FR-051). *Inference part* **ACCEPTED 2026-12-10 r6 (A-30)** (inputs §18.10). inference egress implicitly allowed, key injected by the runtime; inference is not routed through agentgateway (decided r6, inputs §18.2; FR-053). |
+| Q-20 | NFR targets | **ACCEPTED 2026-12-10 r6 (A-20)** (inputs §18.10). Was: Performance targets in §7.5 and single-replica 99% availability for MVP. |
+| Q-21 | Telemetry content & links | **ACCEPTED 2026-12-10 r6 (A-26)** (inputs §18.10). Was: Prompt/response content off in logs, truncated in traces; telemetry UI deep links via URL templates in Helm values. |
+| Q-22 | Connection details | **RESOLVED 2026-12-10 r2** (inputs §14.2): no Connector catalog, templates, parameters or credential slots. Informational residue for whoever creates the to-do-list Connections (§4.11): which restrictions are enforced by egress rules vs by the credential's own scope (AWS SigV4, EKS short-lived tokens, SonarQube query scoping, ES multi-index endpoints, GHCR redirects; `08` I-10). Informational only (`09` A-32). |
+| Q-23 | Generated prompt sections | **ACCEPTED 2026-12-10 r6 (A-27)** (inputs §18.10). One clone-instruction form per GitRepository, default branch from `origin/HEAD`, no branch field. Was: FR-102 Connection-usage section and FR-112 GitRepository clone instructions (one form for every GitRepository; access modes removed r2). The instructions must only use tools present in the harness image (FR-103; since r3 this project's own image with `curl` and `jq`, Q-38 resolved). |
 | Q-24 | Agent capabilities | **RESOLVED 2026-12-10** (inputs §13.4), **revised 2026-12-10 r2 by verification** (kagent harness research 2026-12-10): the stock `golang-adk` image has `git` but **not** `curl`; fallback (a) does not exist; fallback (b) (custom image layer) is the available path (FR-103). Follow-ups: Q-38 (resolved r3: own harness image), Q-39 (obsolete r3). |
-| Q-25 | 404 vs 401 enumeration | **RESOLVED 2026-12-10** (inputs §13.10): accepted as proposed; applied r2 to Endpoints — the Inbound Auth Proxy answers `404` for unknown/disabled Endpoints and `401` for failed authentication on known ones (UC-10, FR-179). |
-| Q-26 | Endpoint Credential flags | Re-scoped 2026-12-10 r2: a console-generated Endpoint secret/token Credential is adminEdit by kind default (UC-19), so users cannot rotate it even on a user-editable Endpoint. Inherit flags from the Endpoint instead? (Under inputs §13.5 its reference is governed by the Endpoint's adminRelate.) |
-| Q-27 | Overlapping Connections | FR-093 rejects Workers whose Connections overlap on one origin with different Credentials. With per-Connection addressing (`06` §2.3) no runtime ambiguity exists; keep rejection or relax to a warning? |
+| Q-25 | 404 vs 401 enumeration | **RESOLVED 2026-12-10** (inputs §13.10): accepted as proposed; applied r2 to Endpoints — the Inbound Auth Proxy answers `404` for unknown/disabled Endpoints and `401` for failed authentication on known ones. Check order **ACCEPTED 2026-12-10 r6 (A-10)** (inputs §18.10). unknown/disabled Endpoint `404` → `413` → `401` → unknown Runtime Agent / not subscribed `404` → `400`/`405`, so the subscription `404` follows successful authentication (UC-10, FR-179). |
+| Q-26 | Endpoint Credential flags | **RESOLVED (withdrawn) 2026-12-10 r6** (inputs §18.7): Endpoints no longer generate Credentials; an Endpoint selects an existing Credential created as a Credential, whose flags are set at its own creation (kind defaults, FR-011, FR-145). Was: a console-generated Endpoint secret/token Credential is adminEdit by kind default, so users cannot rotate it even on a user-editable Endpoint; inherit flags from the Endpoint? (`09` A-14.) |
+| Q-27 | Overlapping Connections | **ACCEPTED 2026-12-10 r6 (A-17)** (inputs §18.10). Keep rejection. Was: FR-093 rejects Workers whose Connections overlap on one origin with different Credentials. With per-Connection addressing (`06` §2.3) no runtime ambiguity exists; keep rejection or relax to a warning? |
 | Q-28 | Contains-relation details | **RESOLVED 2026-12-10 r2** (inputs §14.6): deleting a containing object (e.g., a Worker) with adminRelate set is admin-only (FR-021). Earlier closed parts (2026-12-10, inputs §13.5): adminRelate is kept on kinds that contain nothing (Prompt, Credential) but has no effect and its checkbox is disabled (FR-018, also accepted r2); inputs §3's Credential example is superseded (UC-16); inline chain text: content by the Worker's adminEdit, chain composition by its adminRelate. |
 | Q-29 | ESO mechanics for Credentials | **RESOLVED 2026-12-10 r2** (inputs §14.6): accepted as proposed, revisit later — ExternalSecret for reads, PushSecret for writes (to new and pre-existing entries); ownership/deletion policy for pre-existing entries, required provider permissions and refresh latency to be revisited (FR-046). |
 | Q-30 | Inbound Auth Proxy ownership | **RESOLVED 2026-12-10 r2** (inputs §14.4): built by this project for the MVP as a separate deployable; replaced after the MVP by plugging into another API gateway (FR-185). Residual design item: its performance targets (streaming overhead, formerly NFR-043). |
 | Q-31 | Proxy authentication of callers | **RESOLVED 2026-12-10 r2** (inputs §14.6): superseded by the Endpoint types `open`, `webhook`, `bearer-token` and the `internal`/`external` flags (FR-172, FR-174). Keycloak/OIDC JWT remains "not yet" (inputs §12). |
 | Q-32 | Harness selection | **RESOLVED 2026-12-10 r2** (inputs §14.5): no harness override in the MVP; one harness for all Workers, set in the Helm values (FR-077). The admin-only override and its denial reason are withdrawn (FR-023). |
-| Q-33 | Reasoning enumeration | **RESOLVED 2026-12-10 r3** (inputs §15.4, superseding the r2 resolution `low`/`medium`/`high`/absent): the effort is a required Model field chosen from a dropdown whose only value for now is `default` (no thinking/effort parameters sent; provider default) (FR-050, FR-054). Future values (e.g., `low`, `medium`, `high`) are added once the kagent harness supports them upstream; their mapping per provider is specified then. |
-| Q-34 | Endpoint addressing and fan-out | **RESOLVED 2026-12-10 r3** (inputs §15.1, §15.3): no fan-out. The path `<base-url>/<endpoint-name>/<runtime-agent-id>` selects exactly one Endpoint and one Runtime Agent (id `<worker-name>-<model-name>`); `<base-url>/<endpoint-name>` alone is not an agent address; further path segments and the query string are passed to the Runtime Agent verbatim (FR-187). A Worker must subscribe to the Endpoint; otherwise `404`, identical to an unknown Endpoint or Runtime Agent (and, proposed, a disabled Endpoint), so subscriptions are not disclosed. An external webhook sender is configured with one Runtime Agent's URL per hook (FR-175, FR-178, FR-179; UC-10, UC-22, UC-23). |
+| Q-33 | Reasoning enumeration | **Superseded 2026-12-10 r6** (inputs §18.1): the effort dropdown is populated per model from the Helm values (FR-056); `default` only for models without effort choices. Was: **RESOLVED 2026-12-10 r3** (inputs §15.4, superseding the r2 resolution `low`/`medium`/`high`/absent): the effort is a required Model field chosen from a dropdown whose only value for now is `default` (no thinking/effort parameters sent; provider default) (FR-050, FR-054). Future values (e.g., `low`, `medium`, `high`) are added once the kagent harness supports them upstream; their mapping per provider is specified then. |
+| Q-34 | Endpoint addressing and fan-out | **RESOLVED 2026-12-10 r3** (inputs §15.1, §15.3): no fan-out. The path `<base-url>/<endpoint-name>/<runtime-agent-id>` selects exactly one Endpoint and one Runtime Agent (id `<worker-name>-<model-name>`); `<base-url>/<endpoint-name>` alone is not an agent address; further path segments and the query string are passed verbatim to agentgateway, not to the runtime (r6, inputs §18.3; FR-187). A Worker must subscribe to the Endpoint; otherwise `404`, identical to an unknown Endpoint or Runtime Agent (and, proposed, a disabled Endpoint), so subscriptions are not disclosed. An external webhook sender is configured with one Runtime Agent's URL per hook (FR-175, FR-178, FR-179; UC-10, UC-22, UC-23). |
 | Q-35 | Responses when duplicated | **RESOLVED 2026-12-10 r3** (inputs §15.1, §15.2): nothing is duplicated, so the caller always gets the one addressed Runtime Agent's response; modes are per Endpoint type (`open`, `bearer-token`: async, sync, sync-streaming; `webhook`: async only) (FR-180, FR-186). Residual: how the mode is requested (Q-41); the Worker-level mode setting is withdrawn (Q-40, resolved r4). |
-| Q-36 | Endpoint details (**new r2, proposed**) | (a) Kind defaults like Connection: adminEdit set, admin-only creation (FR-011, FR-012); (b) default flags on create: `internal` only; (c) name max 63, reserved proxy paths rejected (FR-171); (d) one Credential per Endpoint enforced (FR-173); (e) disabled/unknown Endpoint → `404`; (f) warning for `open` + `external`; (g) is the external-system configuration URL (former webhook field) still relevant (FR-170)? (h) deletion blocked while Workers subscribe (FR-183); (i) ingress/DNS mechanics and whether DNS entries are per Endpoint or per base URL (FR-176). |
-| Q-37 | Reasoning enablement path | **RESOLVED / re-scoped 2026-12-10 r3** (inputs §15.4): no Helm reasoning switch and no gateway-injection route; the only effort value is `default`, which sends no thinking/effort parameters (FR-054; FR-055 withdrawn). Getting effort support (and thinking-block replay) into the kagent harness **upstream** is work owned by the product owner; further effort values are added when it lands. Background (kagent harness research 2026-12-10): kagent's Anthropic provider has no thinking/effort field, the Go ADK never sets them and drops thinking blocks without replaying them; smallest upstream fix: fields in `AnthropicConfig` → translator → `applyAnthropicConfig`, plus preserving/replaying thinking blocks with signatures. |
-| Q-38 | Harness image layer | **RESOLVED 2026-12-10 r3** (inputs §15.5): this project builds and uses its own harness image, layered on the kagent Go ADK image (`golang-adk`), adding the tools agents need, e.g. `curl`, `jq`; set in the Helm values (FR-077, FR-103). Residual (proposed, design items): the exact tool list beyond `curl`/`jq` (e.g., `openssl`), and the build/publish pipeline and digest pinning. |
+| Q-36 | Endpoint details (new r2) | **ACCEPTED 2026-12-10 r6 (A-11, A-12)** (inputs §18.10). (a) kind defaults like Connection — superseded by r6 (inputs §18.6): configured per kind in the Helm values, shipped adminEdit set, no Endpoint special cases (FR-011, FR-012, FR-145); (b) default flags on create `internal` only (FR-174); (c) name ≤ 63, reserved `healthz`, `livez`, `readyz`, `metrics` (FR-171); (d) one Credential per Endpoint enforced (FR-173); (e) disabled → `404`, status `Ready` with `Enabled=False` (FR-174); (f) warning only for `open` + `external`, optional per-source rate limit off (UC-19, NFR-005); (g) external-system configuration URL kept as optional reminder link (FR-170); (h) deletion blocked while Workers subscribe, Credential not deleted with the Endpoint (FR-183); (i) one ingress route per (Endpoint, side), DNS per side hostname (FR-176). Signature settings per Endpoint with GitHub-compatible defaults (FR-172). |
+| Q-37 | Reasoning enablement path | **RESOLVED / re-scoped 2026-12-10 r3** (inputs §15.4) and **r6** (inputs §18.1, §18.2): no Helm reasoning switch and no gateway route for inference (FR-053, FR-054; FR-055 withdrawn). Effort choices per model come from the Helm values and reflect the runtime's ModelConfig capabilities (FR-056); Claude models offer only `default` until kagent supports Claude effort upstream — work owned by the product owner; **ACCEPTED 2026-12-10 r6 (A-09)** (inputs §18.10). further Claude choices are an additive Helm-values change once it lands. Background (kagent research 2026-12-10): kagent's Anthropic provider has no thinking/effort field and the Go ADK drops thinking blocks without replaying them; smallest upstream fix: fields in `AnthropicConfig` → translator → `applyAnthropicConfig`, plus preserving/replaying thinking blocks with signatures. |
+| Q-38 | Harness image layer | **RESOLVED 2026-12-10 r3** (inputs §15.5): this project builds and uses its own harness image, layered on the kagent Go ADK image (`golang-adk`), adding the tools agents need, e.g. `curl`, `jq`; set in the Helm values (FR-077, FR-103). Residual **ACCEPTED 2026-12-10 r6 (A-08)** (inputs §18.10). tools `curl`, `jq`; CI build per kagent release from the digest-pinned base; missing digest is an error in the MVP profile (FR-144). |
 | Q-39 | BusyBox wget methods | **RESOLVED (obsolete) 2026-12-10 r3** (inputs §15.5): with this project's own harness image providing `curl` (Q-38), agents do not depend on BusyBox `wget`; its PUT/PATCH/DELETE support is no longer blocking. |
 | Q-40 | Worker-level invocation mode (new r3) | **RESOLVED 2026-12-10 r4** (inputs §16.3): the Worker has no invocation-mode setting; async / sync / sync-streaming are chosen per request, constrained only by the Endpoint type (§15.2, FR-186). FR-089, the FR-070 field, UC-7 step 6 and the UI-7 selector are withdrawn (2026-12-10 r4). The per-Runtime-Agent concurrency limit (Q-10) is unaffected. |
-| Q-41 | Per-request mode selection | **RESOLVED 2026-12-10 r5** (inputs §17): accepted as proposed, assuming the kagent controller honours the A2A request form (to verify). Was: the A2A request form selects it (`message/stream` → sync-streaming; `message/send` blocking → sync; `message/send` non-blocking → async with task ID; plain webhook `POST` → async); a disallowed mode (e.g., sync on a `webhook` Endpoint) → `400` with reason `modeNotAllowedForEndpointType` (FR-179, FR-186; UC-10, UC-22, UC-23). |
+| Q-41 | Per-request mode selection | **RESOLVED 2026-12-10 r5** (inputs §17), assuming the kagent controller honours the A2A request form (to verify, `09` B-01). A2A 1.0 request form (r6, inputs §18.9; FR-189): `SendStreamingMessage` → sync-streaming; `SendMessage` → sync; `SendMessage` with `configuration.returnImmediately: true` → async with an A2A Task; plain webhook `POST` → async; a disallowed mode or task operation on a `webhook` Endpoint → `400` with reason `modeNotAllowedForEndpointType` (FR-179, FR-186; UC-10, UC-22, UC-23). |
+| Q-42 | Model list changes (new r6, proposed) | When the Helm model list (FR-056) no longer contains a Model's model or effort: Model status `Error` with a reason, its Runtime Agents keep their last configuration until the Model is edited; the Model form resets the effort to `default` when the selected model changes and the old effort is not offered. Alternatively reject the Helm upgrade. |
+| Q-43 | Webhook conversion location (new r6) | **RESOLVED 2026-12-10 r6 per inputs §18.3.** The Inbound Auth Proxy does authentication only: Endpoint / side check, 1 MiB payload limit, authentication by Endpoint type, subscription check, header stripping and verbatim forwarding (FR-088, FR-179, FR-190, FR-191). Mode / method enforcement (`400 modeNotAllowedForEndpointType`, `405`) and the webhook → A2A 1.0 `SendMessage` (`returnImmediately: true`) conversion with the `202` answer are done by agentgateway (FR-088, FR-180, FR-186; `06` §6.4). The check order of FR-179 is unchanged. If the agentgateway webhook policy fails verification (`06` GAP-38, V-32), the documented fallback is proxy-side conversion (`04` D-Q-39, `06` I-06-26), which would extend the proxy beyond authentication and needs product-owner agreement (Q-45). |
+| Q-44 | Agent card through Endpoints (new r6, proposed) | Proposed: the A2A agent card is **not exposed through Endpoints in the MVP** (FR-189): agentgateway rewrites every call to the plain kagent A2A `POST` and passes no path remainder (FR-187), so `<Endpoint URL>/.well-known/agent-card.json` answers `404` (`open`, `bearer-token`) / `405` (`webhook`); A2A clients configure the Endpoint URL directly. Later option: an agentgateway `GET` rule mapping the card path to kagent's card on `open` / `bearer-token` Endpoints (`06` I-06-23, V-19). Needs product-owner confirmation (supersedes the card sentence of A-01 / A-03 as accepted r6). |
+| Q-45 | Webhook accept timeout and duplicate handling (new r6, open) | Accepted A-02 (accept timeout 5 s with a proxy-generated delivery ID) and A-21 (duplicate delivery → `202` with the original task ID) cannot be implemented with the conversion in agentgateway (`06` GAP-38: stateless, can only time out with an error). Product owner to choose: **(a)** accept **no** accept timeout and **no** dedupe in the MVP (redeliveries create new tasks; `202` only when kagent returns the task, `06` V-25) — the design intent; or **(b)** adopt proxy-side conversion, dedupe and accept timeout (`04` D-Q-39, `06` I-06-26), which makes the proxy more than auth-only (deviation from inputs §18.3). Until decided, FR-180's accept-timeout clause, UC-10 step 5 (delivery ID) and 3f, the duplicate clause of Q-12 and the accept-timeout setting of FR-142 are conditional on D-Q-39. |
