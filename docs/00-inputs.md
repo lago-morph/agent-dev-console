@@ -30,15 +30,15 @@ Assume kagent, agentgateway and the Kubernetes cluster are provided (not built b
 
 ## 2. Terminology (console terms are canonical)
 
-| Console term | Meaning | Older note term / runtime counterpart |
+| Console term | Meaning | Runtime counterpart |
 |---|---|---|
-| **Worker** | A configured agent definition. Encapsulates the kagent `Agent` object and defaults for kagent AgentTemplates and Harnesses. | "Agent", "AgentGroup" (notes). kagent `Agent` |
-| **Model** | An inference endpoint + model + settings (reasoning level, token limit) + inference credential. Created by admins in the console (not fixed). | "ModelConfig", "Models (4 choices)". kagent `ModelConfig` |
-| **Connection** | A named external system the Worker may reach and/or be triggered by. Holds egress definition (origin, allowed outbound paths/methods, credential bindings) **plus inbound webhook config**. | "Destination", "EgressPolicy", "Webhook", "Int/ext". kagent `EgressPolicy` + agentgateway routes/policies |
-| **GitRepository** | First-class object *derived from* Connection (a Connection specialization) with additional actions, e.g. system-prompt instructions to obtain an up-to-date clone of the remote. | Bitbucket r/o git, r/w git on branch |
-| **Prompt** | First-class reusable prompt text. Worker system prompts are built by chaining Prompts. | "Shared Prompts", "System Prompt (can chain existing)". kagent: ConfigMap with a specific annotation + key name in the ConfigMap |
-| **Credential** | A reference to a secret value held in a secret provider (via "secret/ESO"). Includes inference API keys, connection credentials, **webhook shared secrets**. | "Credentials (vault, ASM, SSM)", "Shared secret" |
-| **admin** / **user** | The two security roles. admin has all rights of user plus more. | "admin", "logged in", "priv", "unpriv" |
+| **Worker** | A configured agent definition. Encapsulates the kagent `Agent` object and defaults for kagent AgentTemplates and Harnesses. | kagent `Agent` |
+| **Model** | An inference endpoint + model + settings (reasoning level, token limit) + inference credential. Created by admins in the console (not fixed). | kagent `ModelConfig` |
+| **Connection** | A named external system the Worker may reach and/or be triggered by. Holds egress definition (origin, allowed outbound paths/methods, credential bindings) **plus inbound webhook config**. | kagent `EgressPolicy` + agentgateway routes/policies |
+| **GitRepository** | First-class object *derived from* Connection (a Connection specialization) with additional actions, e.g. system-prompt instructions to obtain an up-to-date clone of the remote. | — |
+| **Prompt** | First-class reusable prompt text. Worker system prompts are built by chaining Prompts. | kagent: ConfigMap with a specific annotation + key name in the ConfigMap |
+| **Credential** | A reference to a secret value held in a secret provider (via "secret/ESO"). Includes inference API keys, connection credentials, **webhook shared secrets**. | Kubernetes Secret / ExternalSecret (secret/ESO) |
+| **admin** / **user** | The two security roles. admin has all rights of user plus more. | — |
 
 Webhook is **not** a separate object; it is part of Connection.
 
@@ -48,7 +48,7 @@ Webhook is **not** a separate object; it is part of Connection.
   User identity is recorded (e.g., audit, git commit messages) but not otherwise used
   for authorization beyond role.
 * Three per-resource permission flags (only **admin** can change them):
-  1. **adminEdit** (formerly "read only") — if set, only admin can edit/delete the
+  1. **adminEdit** — if set, only admin can edit/delete the
      resource; users can see it.
   2. **adminConnect** — if set, users can see the resource but only admin can attach
      (connect) it to a Worker. Example: users may use `haiku-low`/`haiku-high` Models,
@@ -127,17 +127,18 @@ Logs → Loki, metrics → Thanos (Prometheus-compatible remote write), traces �
 Use the simplest collectors for dev (e.g., a single OpenTelemetry Collector).
 Console, runtime agents and agentgateway must all emit correlated telemetry.
 
-## 9. Connector catalog — first set of connectors to build (MVP targets)
+## 9. Initial Connections to create (to-do list, not a product feature — see §14.2)
 
-Each is a pre-made Connection template; credential refs point to secret/ESO.
+Connections an admin will create early on using the console; credential refs point to
+secret/ESO.
 
-| Connector | Variants | MVP target |
+| Connection | Ideas / variants | First target |
 |---|---|---|
-| Git provider | r/o API; r/o git; r/w git on own branch `kagent/<agent-name>/...` with branch-create | GitHub |
+| Git provider | r/o API; r/o git; r/w git (idea: agent works on its own branch, with branch-create) | GitHub |
 | CI/CD | read-only; read-only + submit/trigger pipeline (distinction **not enforced** for now) | GitHub Actions |
 | Kubernetes cluster | read-only, no secrets | EKS |
 | Issues | read-only | GitHub Issues |
-| Observability | Loki + Tempo + Thanos together (one connector), plus Alertmanager | — |
+| Observability | Loki + Tempo + Thanos together (one Connection), plus Alertmanager | — |
 | Elasticsearch | API key; read-only keys pre-made, more on request; each key a separate Connection; esp. repo memory in an ES index (r/w per index) | — |
 | SonarQube | — | — |
 | Nexus | — | — |
@@ -146,10 +147,9 @@ Each is a pre-made Connection template; credential refs point to secret/ESO.
 
 ## 10. Models (examples, created by admin, not fixed)
 
-Note examples mapped to Claude equivalents: `luna-low`/`luna-high` → `haiku-low`/
-`haiku-high` (Claude Haiku), `astra` → `fable` (Claude Fable). `terra-medium` and
-`sol-medium` mapping to Claude Sonnet / Claude Opus is an **assumption** to confirm.
-Current model ids: `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`,
+Example Models: `haiku-low` / `haiku-high` (Claude Haiku), `fable` (Claude Fable),
+`sonnet-medium` (Claude Sonnet) and `opus-medium` (Claude Opus) — the last two decided in
+§14.6. Current model ids: `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`,
 `claude-fable-5-2`.
 
 ## 11. Git repositories / workspaces
@@ -207,3 +207,90 @@ Current model ids: `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`,
     kind carried in an annotation. The storage interface must be modular so it can be
     switched later to CRDs, or to kro / Crossplane compositions that produce the kagent
     and agentgateway objects.
+
+## 14. Decisions of 2026-12-10, round 2 (supersede anything above that conflicts)
+
+1. **Endpoint — new first-class console object (inbound).** Inbound configuration moves
+   out of Connection into **Endpoint**. Connection is now **outbound only**; Endpoint is
+   **inbound only**; they hold different data.
+   * **Types:** `open` (no authentication), `webhook` (HMAC signature; refers to a
+     Credential holding the shared secret), `bearer-token` (refers to a Credential holding
+     the token). Bearer-token Endpoints serve **sync and sync-streaming** calls.
+   * **Flags:** `internal` and `external`. Both set, or either one set, are normal. Neither
+     set **disables** the Endpoint without deleting it. The flags tell the console which
+     ingresses to configure and which DNS zones to update; the configuration needed to do
+     that (ingress classes, DNS zones/providers, base URLs, etc.) is in the Helm values.
+   * **URL:** `<base-url>/<endpoint-name>/<worker-name>-<model-name>`. Example: base
+     `https://api.example.com`, Endpoint `github`, Worker `review`, Model `sonnet-medium`
+     (Sonnet at medium effort) → `https://api.example.com/github/review-sonnet-medium`.
+     Base URLs (internal, external) come from Helm values.
+   * **Subscriptions:** a Worker subscribes to **0..n** Endpoints. *(The earlier
+     "proxy duplicates each message to every subscribed Worker" is withdrawn — see §15.1.)*
+   * A Worker that must accept several bearer tokens or several webhook shared secrets
+     needs one Endpoint per token/secret.
+   * This replaces §5 (webhook on Connection) and §13.7's URL form.
+2. **No catalog of Connection templates.** There is only the Connection object. The §9 table is a
+   **to-do list of Connections to create early on** using the console, not a product
+   feature. The branch idea in its git r/w row is a note for
+   that future Connection, **not a system requirement**; Workers do not get their own
+   branches. (Supersedes the branch convention in §13.9; the §13.9 admin reminder about
+   repository branch rules / token scope remains.)
+3. **GitRepository** stays as originally described in §2: a thin shell over a Connection
+   that adds system-prompt instructions for obtaining an up-to-date clone of the remote.
+   No access-mode variants or branch conventions beyond that.
+4. **Inbound Auth Proxy** is built by this project for now. After MVP it will be replaced
+   by plugging into another API gateway.
+5. **Harness override is not in MVP.** One harness for all Workers, set in the Helm values
+   file.
+6. **Remaining open questions — accepted as recommended:**
+   * Deleting a containing object that has adminRelate set is admin-only (Q-28).
+   * adminRelate field kept on kinds that contain nothing; it has no effect there and its
+     checkbox is disabled (DM-Q-12).
+   * Model naming examples use Claude names, e.g. `sonnet-medium`, `opus-medium` (Q-19).
+   * Reasoning effort values: `low`, `medium`, `high`; absent = reasoning off.
+   * Reasoning is behind a Helm flag, off by default until the thinking-block spike passes.
+   * ESO mechanics for reading/writing existing secret entries: as proposed (Q-29),
+     revisit later.
+   * Caller authentication (Q-31) is superseded by the Endpoint types in §14.1.
+7. **Terminology:** "invocation" and "invocation mode" are one glossary entry. Old note
+   terms are removed from the docs once no longer used.
+
+## 15. Decisions of 2026-12-10, round 3 (supersede anything above that conflicts)
+
+1. **No fan-out.** The request path selects exactly one Endpoint and one Runtime Agent:
+   `<base-url>/<endpoint-name>/<runtime-agent-id>`. A Worker must **subscribe** to an
+   Endpoint to listen on it. A path naming an Endpoint the Worker is not subscribed to
+   returns **404** (same as an unknown Endpoint or Runtime Agent, so subscriptions are not
+   disclosed).
+2. **Invocation modes per Endpoint type:** `open` and `bearer-token` serve **async, sync
+   and sync-streaming**; `webhook` serves **async only**.
+3. **Runtime Agent id** is as before: `<worker-name>-<model-name>`. Reasoning effort is
+   **not** a separate part of the id. Example: base `https://api.example.com`, Endpoint
+   `github`, Worker `review`, Model `sonnet-default` →
+   `https://api.example.com/github/review-sonnet-default`.
+   **Pass-through:** the Inbound Auth Proxy and agentgateway pass every path segment after
+   the Runtime Agent id, and the full query string, to the Runtime Agent **verbatim**.
+4. **Reasoning effort** is selected from a **dropdown** when creating/editing a Model
+   (a field of the Model object). For now the
+   only choice is **`default`** (send no thinking/effort parameters; provider default).
+   More values (e.g. `low`, `medium`, `high`) will be added when the product owner gets
+   effort support into the kagent harness upstream. The Helm reasoning flag is no longer
+   needed. (Supersedes §13.3 / §14.6 effort values.)
+5. **Harness image:** we build and use our own harness image (layered on the kagent Go ADK
+   harness image, adding the tools agents need, e.g. `curl`, `jq`). Set in Helm values.
+
+## 16. Decisions of 2026-12-10, round 4
+
+1. **Model names are free-form and chosen by the admin; never generated.** They need not
+   describe the provider or effort (e.g. `alpha`, `beta` for arbitrary capability tiers).
+2. **Worker → Models is a list.** Worker `review` with Models `alpha` and `beta` selected
+   produces two Runtime Agent ids: `review-alpha` and `review-beta`.
+3. **The Worker has no invocation-mode setting.** Async / sync / sync-streaming are chosen
+   per request, constrained only by the Endpoint type (§15.2). (Resolves Q-40.)
+
+## 17. Decisions of 2026-12-10, round 5
+
+1. **Per-request mode selection (Q-41) accepted as proposed:** the caller selects async /
+   sync / sync-streaming through the A2A request form; a mode the Endpoint type does not
+   serve returns `400` (`modeNotAllowedForEndpointType`). Assumes the kagent controller
+   honours the A2A request form — to be verified.
