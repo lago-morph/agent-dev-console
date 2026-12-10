@@ -264,11 +264,14 @@ Example Models: `haiku-low` / `haiku-high` (Claude Haiku), `fable` (Claude Fable
    disclosed).
 2. **Invocation modes per Endpoint type:** `open` and `bearer-token` serve **async, sync
    and sync-streaming**; `webhook` serves **async only**.
-3. **Runtime Agent id** includes the Model and its reasoning effort:
-   `<worker-name>-<model-name>-<effort>`. Example: base `https://api.example.com`,
-   Endpoint `github`, Worker `review`, Model `sonnet`, effort `default` →
+3. **Runtime Agent id** is as before: `<worker-name>-<model-name>`. Reasoning effort is
+   **not** a separate part of the id. Example: base `https://api.example.com`, Endpoint
+   `github`, Worker `review`, Model `sonnet-default` →
    `https://api.example.com/github/review-sonnet-default`.
-4. **Reasoning effort** is a **dropdown** on the Model (UI and object model). For now the
+   **Pass-through:** the Inbound Auth Proxy and agentgateway pass every path segment after
+   the Runtime Agent id, and the full query string, to the Runtime Agent **verbatim**.
+4. **Reasoning effort** is selected from a **dropdown** when creating/editing a Model
+   (a field of the Model object). For now the
    only choice is **`default`** (send no thinking/effort parameters; provider default).
    More values (e.g. `low`, `medium`, `high`) will be added when the product owner gets
    effort support into the kagent harness upstream. The Helm reasoning flag is no longer
