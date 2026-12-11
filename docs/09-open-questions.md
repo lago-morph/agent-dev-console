@@ -1,226 +1,134 @@
-# 09 — Consolidated Open Questions, Spikes and Risks
+# 09 — Open Questions, Spike Register and Risks (round 7)
 
-Status: **Draft — proposed, pending product-owner review.** Rewritten from scratch in the
-consistency pass after the product-owner decisions of `00-inputs.md` §18 (round 6, 2026-12-10).
+Status: **Draft — pending product-owner review.** Rewritten in the round-7 consistency pass
+(2026-12-11, after `00-inputs.md` §19 incl. §19.5); updated for the third round-7 answer set
+(`00` §19.6): every group-A question of the previous version is answered or closed with a design
+default (see "Closed in r7"); the one question that followed from the Q-50 answer (Q-58) is
+answered by `00` §19.7.
 
-This register is the single, de-duplicated list of everything still open across `01`–`08`. Rows
-cite the **stable source IDs** of the other documents: Q-n, FR/UC/UI/NFR (`02`); DM-Q-n, DM-INV-nn
-(`05`); D-Q-nn, R-nn, ASM-nn, T-nn (`04`); GAP-nn and V-n (`06`, canonical there only); SP-nn,
-A7-n (`07`); A-n of `08` §11 (written `08` A-n); issues I-n of each document (`04` §11, `05` §12,
-`06` §13 as I-06-n, `07` §8, `08` §9).
-
-Row IDs of this file (A-nn, B-nn, C-nn) are **stable**: other documents cite them (e.g. A-02,
-A-21, B-01). IDs from the previous register keep their meaning; new rows continue the numbering
-(A-39…, B-31…, C-22…). Withdrawn or resolved rows are listed in the "Resolved / accepted" section
-and are not reused.
-
-A **proposed default** is what all documents currently implement, marked "(proposed)" there.
-Nothing in groups A–C is decided until the product owner confirms it. Ordering inside each group:
-most consequential first.
+This register is the single list of what is still open across `01`–`08`. It decides nothing and
+proposes no design (`00` §19.1). Every row cites the **source IDs** of the other documents; the
+first ID of a row is its **canonical ID**, further IDs that ask the same thing are **aliases**.
+Groups: **A** open product-owner questions, **B** spike register, **C** risks. Former register
+row IDs (A-nn, B-nn, C-nn of rounds 1–6) are listed as aliases or under "Closed in r7".
 
 ---
 
-## Resolved / accepted in round 6 (`00` §18)
+## A. Open product-owner questions
 
-Items resolved in rounds 1–5 stay closed (previous registers; e.g. Q-2, Q-4, Q-6, Q-11, Q-14,
-Q-17, Q-22, Q-25, Q-28…Q-35, Q-38…Q-41; D-Q-06, D-Q-07, D-Q-09, D-Q-17, D-Q-19…D-Q-21; GAP-02,
-GAP-05, GAP-08, GAP-16, GAP-22, GAP-27; R-07, R-11, R-12).
-
-### Decisions of `00` §18
-
-| `00` | Decision (short) | Items closed or changed (source IDs) |
-|---|---|---|
-| §18.1 | Effort is a list per model from the Helm values (`models.available[].efforts[]`), reflecting kagent ModelConfig support per provider; `default` only for models without effort support; effort kept although Claude has none today. | Q-33 superseded; Q-19, Q-37 (r6 part); DM-Q-13; `05` I-25 → I-30; I-06-15 re-scoped; `06` §3.2 mapping (OpenAI `reasoningEffort`); new GAP-37, V-31 (B-33, B-34); new questions Q-42 / DM-Q-22 (A-42), GAP-37 scope (A-45). |
-| §18.2 | Inference is not routed through agentgateway; the per-Model LLM route is withdrawn also as a future option. | D-Q-18, I-06-14, V-16…V-18 (not re-openable), R-11; FR-053, FR-055 (withdrawn). |
-| §18.3 | Inbound path for every call: Inbound Auth Proxy (auth only) → agentgateway (full path/query; rewrite into a kagent A2A `POST`; Endpoint removed) → kagent controller; remainder and query go to agentgateway only; two proxies configurable, one deployed in the MVP. | Q-43 (RESOLVED); GAP-34 (resolved), V-24 (re-scoped), D-Q-31, R-18, I-06-18; `04` I-25, I-29 (resolved this pass); `07` I-63 (resolved this pass); new GAP-38, V-30, V-32 (B-31, B-32); open consequences Q-44 (A-39), Q-45 (A-40), I-06-27 (A-41). |
-| §18.4 | Webhooks are input-only and asynchronous; no result retrieval. | D-Q-30, DM-Q-18, I-06-19, `04` I-28, A-03 (as accepted); non-POST → `405` (`06` I-06-29; `04` I-32 and `07` I-57 resolved this pass). |
-| §18.5 | Open Endpoints sharing one identity is fine; differentiate callers with several Endpoints. | GAP-36 and V-29 closed, D-Q-33, R-20, I-06-21, FR-192, A-04; SP-33 no longer blocking. |
-| §18.6 | Per-kind defaults (incl. permission flags) in the Helm values; adminEdit for Model, Connection, GitRepository, Credential, Endpoint is a shipped default, not hard-coded; admin-only creation follows the configured default; no Endpoint special cases. | FR-011, FR-012, FR-145; `05` I-29; A-11 (a) superseded; ADR-011 (new); `04` I-30, I-06-24 (resolved this pass); new question DM-Q-23 (A-43). |
-| §18.7 | No inline Credential creation in the MVP. | Q-26 (withdrawn), A-14 (moot), D-Q-10, `04` I-31 (resolved this pass), `05` I-31; FR-047; open residue FR-043 "MAY generate" (A-44). |
-| §18.8 | Prompt text ≤ 64 KiB; inbound payload ≤ 1 MiB. | Q-9 (size part), Q-12 (limit part), DM-INV-20, DM-INV-40, FR-060, FR-190; `05` I-32. |
-| §18.9 | A2A 1.0 everywhere. | `04` I-26, I-06-28; FR-189; sweep in this pass: only A2A 1.0 names in `01`–`09` outside the deny-lists of tests (`07` IT-IGW-12, IT-IPG-07; `08` AC-ENDPOINT-35). |
-| §18.10 | Proposed defaults A-01…A-13 accepted except where §18 changes them (table below). | See below. |
-| §18.11 | Glossary contains definitions only. | `01` rewritten r6; trimmed again in this pass (agentgateway, Inbound Auth Proxy, Kind defaults). |
-
-### Accepted defaults A-01…A-13 (`00` §18.10) and how §18 changed them
-
-| # | Topic | Accepted as | Changed by §18 |
-|---|---|---|---|
-| A-01 | Verbatim pass-through of path remainder and query | Pass-through kept; MVP serves only the bare Endpoint URL; async results via `GetTask` on the bare URL. | §18.3: the remainder and query go to **agentgateway only**, never to kagent; the MVP defines none. The agent-card sentence is reopened as Q-44 (A-39). |
-| A-02 | `returnImmediately` / webhook acceptance | Request form enforced; `open`/`bearer-token` pass kagent's behaviour through. | §18.3: the webhook accept timeout with a proxy delivery ID is **not expressible** with the conversion in agentgateway (GAP-38) → Q-45 (A-40). |
-| A-03 | Webhook result retrieval | Not offered on `webhook` Endpoints; task operations → `400`; non-POST → `405`. | §18.4 confirms (input-only). `405` now produced by agentgateway (`06` I-06-29). |
-| A-04 | Shared principal `endpoint:<e>` | Accepted for the MVP. | §18.5 confirms. |
-| A-05 | Header stripping on every type | Accepted (FR-191). | — (header list: A-46). |
-| A-06 | Routing-table swap vs missing Endpoint Secret | Bounded wait; affected Endpoint `503`. | — |
-| A-07 | Disabled Endpoint keeps its Credential materialisation | Keep. | — |
-| A-08 | Helm validation strictness | Reject withdrawn keys naming the replacement; digest-less harness image is an error in the MVP profile; image adds `curl`, `jq`, CI build per kagent release. | — |
-| A-09 | Upstream kagent effort PR (product owner) | Claude models offer `default` until the PR lands. | §18.1/§18.2: effort choices per model from Helm (OpenAI native); LLM route withdrawn also as a future option. |
-| A-10 | Text changes in `01`/`02` (a)–(j) | Applied in r6 (`01`, `02`). | — |
-| A-11 | Endpoint details (a)–(i) | As proposed. | §18.6 replaces (a): kind defaults configured in Helm, no Endpoint special case. |
-| A-12 | DNS automation per side hostname | external-dns HTTPRoute source; otherwise `NotManaged`. | — (mechanics still verified by SP-29, B-12). |
-| A-13 | Internal-side ingress default | Internal Gateway + DNS if available, else proxy Service URL. | — |
-| A-14 | Generated Endpoint Credential flags | — | Moot (§18.7: no inline Credential creation). |
-
-### Document alignment in this pass (no product decision)
-
-| Item | Result |
-|---|---|
-| `04` I-29, `07` I-63 | `02` FR-088, FR-179, Q-43 already align with `00` §18.3 → RESOLVED. |
-| `04` I-32, `07` I-57 | `06` I-06-29 adopted (`405` for non-POST on `webhook` Endpoints); `04` §3.17, §4.2.16, §4.3.5 and `07` IT-IGW-08 / SP-35 aligned (no `404` fallback wording in `07`) → RESOLVED (proposed). |
-| `07` I-56 | `08` §2.4 aligned (check (5) and the `202` from agentgateway; delivery-ID clauses conditional on D-Q-39) → RESOLVED; product-owner part is A-40. |
-| `04` I-31, I-06-24, I-06-25, `05` I-8 | Resolved by the r6 edits of `02`/`04`/`07`/`08` (I-8: proposed default kept, confirmation in A-47). |
-| `04` I-33 / I-34, `08` I-32 / I-35, `07` I-61, I-06-23 / I-06-26 | Stay OPEN, now pointing to `02` Q-44 (A-39) and Q-45 (A-40). |
-| A2A 1.0 sweep | No pre-1.0 method or field name outside test deny-lists; `06` §7 and `03` ADR-006 wording tightened; names match `research/kagent.md` §6 (`SendMessage`, `SendStreamingMessage`, `GetTask`, `ListTasks`, `CancelTask`, `SubscribeToTask`, `GetExtendedAgentCard`, `configuration.returnImmediately`, `taskPushNotificationConfig`, `A2A-Version: 1.0`). |
-| Old-term sweep | Connector/catalog, Webhook ID, access modes, branch convention, harness override, reasoning flag, LLM route, `ReasoningDisabledByPlatform`, `generateCredential` occur only inside withdrawal markers or test absence checks; round summaries saying effort is "`default` only" now carry "superseded r6". |
-| Cross-references | All FR, UC, NFR, UI, Q, DM-INV, DM-Q, D-Q, GAP, V, SP, AC, IT, ADR, R, ASM, T, C, E, P and I- references resolve (0 dangling). |
+None open. (`02` Q-58 was answered by `00` §19.7; see "Closed in r7".)
 
 ---
 
-## A. Product-owner decisions
+## B. Spike register
 
-### A.1 Open product decisions (most consequential first)
+One row per spike. The canonical spike IDs are those of `07` §6; `04` §10.3 uses the same SP IDs
+(checked in this pass: SP-01/02, SP-05, SP-15/24, SP-32, SP-35, SP-38); `06` GAP-/V- items and
+the former register rows (B-nn) are aliases. No spike has a pre-chosen fallback: the decisions
+listed wait for its result. Abbreviations in the last column: tests of `07`, ACs of `08`.
 
-| # | Source IDs | Question | Proposed default | Docs affected | Impact if changed |
-|---|---|---|---|---|---|
-| A-40 | `02` Q-45, Q-12, FR-180, FR-142, UC-10 (5, 3f), NFR-044; `04` D-Q-39, I-34, R-19, R-24; `06` GAP-38, I-06-26; `07` I-58; `08` I-35 | **Webhook accept timeout and dedupe vs "proxy: auth only".** Accepted A-02 (accept timeout 5 s with a proxy delivery ID) and the proposed A-21 duplicate handling (`202` with the original task ID) cannot be implemented with the webhook conversion in agentgateway (stateless). Choose: **(a)** MVP with **no** accept timeout and **no** dedupe (redeliveries create new tasks; `202` only when kagent returns the task, V-25; NFR-044 then depends on kagent), or **(b)** proxy-side conversion, dedupe and accept timeout (r5 design), which makes the proxy more than auth-only (deviates from `00` §18.3). | **(a)**; (b) stays the documented fallback if V-32 (B-31) fails. If (b) is chosen, a Helm switch `inbound.proxy.webhook.fallback.enabled` is needed (`07` I-58). | 02 FR-180, UC-10, Q-12, NFR-044; 04 C17, §4.2.16, D-Q-39; 06 §6.4; 07 IT-IGW-07, IT-PROXY-52…54, IT-MODE, IT-WCONV; 08 §2.4, AC-ENDPOINT-10, -30 | (b): stateful proxy (per-replica dedupe, A-35), conditional tests become MVP tests. |
-| A-39 | `02` Q-44, FR-189, UC-18, UI-17; `04` D-Q-42, I-33; `06` §6.6, I-06-23, V-19; `07` I-61; `08` I-32 | **Agent card through Endpoints.** agentgateway rewrites every call into the plain kagent A2A `POST` and drops any remainder, so `<Endpoint URL>/.well-known/agent-card.json` is not served (`404`; `405` on `webhook`). A2A clients must be configured with the Endpoint URL directly. | Not exposed in the MVP. Later option: an agentgateway `GET` rule for the card path on `open` / `bearer-token` Endpoints (with URL rewriting, V-19). | 02 FR-189; 04 C18 (`AgentCardRouted=false`); 06 §6.6; 07 IT-IGW-08, IT-EP-02/09/11; 08 AC-INVOKE-13/15, AC-ENDPOINT-15 (f), -19 | Exposing it adds a `GET` rule and card-URL rewriting; SP-23 regains its card part. |
-| A-41 | `06` I-06-27, §6.4; `08` I-31; FR-186, UC-10 3e | **A2A-shaped bodies on `webhook` Endpoints (design change).** With the conversion in agentgateway, every signed JSON-RPC A2A body (incl. `SendMessage` + `returnImmediately`, which the r5 design forwarded) is refused with `400 modeNotAllowedForEndpointType`, so a webhook sender cannot choose a mode or register a push URL. | Refuse with `400` (input-only, `00` §18.4). Alternative: wrap such bodies as text like any other delivery. | 02 FR-186, UC-10; 04 §4.2.16; 06 §6.4; 07 IT-IPG-02, IT-IGW-03; 08 AC-ENDPOINT-14 | Wrapping: senders that post A2A bodies get them as plain input text. |
-| A-42 | `02` Q-42, FR-056, UC-3 (2c, 4b); `05` DM-Q-22, DM-INV-41; `04` D-Q-40, R-25; `08` I-33 | **Helm model list changes** (model or effort removed while a Model uses it). | Model `Valid=False` (`ModelNotAvailable` / `EffortNotAvailable`), runtime objects kept last-known-good until an admin edits the Model; the form resets an effort no longer offered to `default`. Alternative: block the Helm upgrade (start-up check). Model ids only from the list (no free text). | 02 FR-056, UC-3; 04 C2, C6, §4.2.17; 05 §3.2.1; 08 AC-MODEL-13, -17 | Blocking upgrades vs silently degraded Models. |
-| A-45 | `06` GAP-37, §3.2; `04` R-25; `03` ADR-008; SP-34 | **Effort only where kagent has a typed field.** Only OpenAI (`reasoningEffort`) maps natively; console providers are `anthropic` and `openai`. Claude via **Bedrock** could get thinking through raw `additionalModelRequestFields` (thinking blocks preserved there), but the mapping is model-specific and unverified, so Bedrock is not offered. | Not offered in the MVP; Claude effort waits for the upstream kagent PR (A-09). | 05 §3.2 (provider enum); 06 §3.2; 04 ModelCatalog | Offering Bedrock: new console provider, per-model JSON mapping, spike. |
-| A-47 | `00` §18.10; `02` §10 (Q-1, Q-3, Q-5, Q-7…Q-10, Q-12, Q-13, Q-15, Q-16, Q-18…Q-21, Q-23, Q-27), FR/NFR marks "accepted 2026-12-10 r6, A-nn"; `08` §2.4 and "promoted" ACs; `05` I-8; `07` I-42; `08` I-9 | **Scope of the r6 acceptance.** `00` §18.10 accepts A-01…A-13, but `02`–`08` also mark the proposed defaults **A-15…A-32** (rotation overlap, neutrality exemption, overlap rejection, concurrency `429`, base URLs, performance targets, webhook verification and duplicate handling, name limits, login, reveal/deletion, adminConnect on Credentials, Prompt chain and telemetry, prompt sections, status vocabulary, audit, inference egress, data-model confirmations, informational Connection note) as "accepted r6", and `08` promoted some ACs to MVP-must on that basis. Rows below. | Confirm A-15…A-32 as implemented (no document change). Otherwise their marks revert to "proposed" and the promoted ACs return to MVP-should. A-21's duplicate clause is decided with A-40 in any case. | 02 §10 and FRs; 04; 05; 07; 08 §2.4, §5 | Labels and AC priorities only; behaviour unchanged. |
-| A-43 | `05` DM-Q-23 | **Out-of-band manifests without permission flags.** | Read with the currently configured kind default and reported `Valid=True, PermissionsDefaulted` (informational); the console always writes flags explicitly. Alternative: `InvalidSpec`. | 05 §2.2.1; 04 C6; 07 IT-CODEC | A Helm default change silently changes such objects' effective flags. |
-| A-44 | `02` FR-043, UC-2, UC-14, UI-12; `08` I-30, AC-CRED-09, -21 | **Console-generated Credential values** for `webhook-shared-secret` / `bearer-token` (in the Credential form, not inline): FR-043 says MAY. | Keep MAY (≥ 256 bits from a CSPRNG, shown once, also for Regenerate); AC-CRED-21 stays MVP-should. Alternative: MUST. | 02 FR-043; 04 E4, E15; 08 AC-CRED-09, -21 | MUST makes AC-CRED-21 MVP-must. |
-| A-46 | `02` FR-191; `08` I-34; A-05 | **Client-supplied identity headers** stripped by the proxy are not enumerated. | Define as "every header the proxy itself sets for identity (`inbound.proxy.identityHeader`) plus `X-User-Id`, `X-Forwarded-User`"; tests use the latter two. | 02 FR-191; 04 §4.2.14; 08 §2.4 | Minor. |
-
-**Rows of A-47** (proposed defaults carried over unchanged from the previous register; all are
-implemented and marked "accepted r6, A-nn" in `02`–`08`):
-
-| # | Source IDs | Proposed default |
-|---|---|---|
-| A-15 | Q-13, DM-Q-6, D-Q-36, UC-14 | Rotation overlap via the `previous` value for webhook secrets and bearer tokens; a second Endpoint is the documented alternative. |
-| A-16 | `07` I-42, NFR-010, FR-079, E38 | Neutrality exemption for the admin-visible, read-only default-AgentTemplate presets panel. |
-| A-17 | Q-27, FR-093, DM-INV-18, `05` I-8 | Reject Workers whose Connections overlap on one origin with different Credentials. |
-| A-18 | Q-10, GAP-10, V-22 | Optional per-Runtime-Agent concurrency limit at agentgateway; `429` for all modes, no queue. |
-| A-19 | FR-141, FR-144, DM-INV-37 | Internal base URL required, external optional. |
-| A-20 | Q-20, `08` I-9 | `02` §7.5 targets; `T_ready`, `T_rotate`, `T_reload`, `T_edge` stay test parameters (`08` §2.4). |
-| A-21 | Q-12 | HMAC-SHA256 over the raw body, GitHub-compatible defaults, constant-time compare, optional replay window, failure-only rate limit; duplicate-delivery clause → A-40. |
-| A-22 | Q-1 | Name limits Worker 40 / Model 22 / others 63; immutable names; duplicate Runtime Agent ids rejected. |
-| A-23 | Q-7 | Console login via OIDC; admin role from a group claim in Helm. |
-| A-24 | Q-5, Q-8 | Audited reveal of non-adminEdit Credential values; no cascade delete (`409`); deleting a managed Credential deletes its value. |
-| A-25 | Q-3 | adminConnect on a Credential governs binding it; no MVP effect on Workers. |
-| A-26 | Q-9, Q-21, DM-INV-21 | No nested Prompts, `"\n\n"` separator, latest version, 256 KiB rendered, `18 − D` distinct Prompts; telemetry content off in logs, truncated in traces; deep links via Helm templates. |
-| A-27 | Q-23, DM-Q-20 | Generated prompt sections; one clone form per GitRepository, default branch from `origin/HEAD`, no branch field. |
-| A-28 | Q-16 | Status vocabulary incl. `Deleting`/`Unknown`; `409` on stale version; `Error/SyncTimeout` after 10 min. |
-| A-29 | Q-18, NFR-051, D-Q-16 | Audit in Loki (`stream=audit`) + git history; ≥ 90 days. |
-| A-30 | Q-19, FR-053 | Inference egress implicitly allowed; key injected by the runtime. |
-| A-31 | Q-15, DM-Q-2…DM-Q-5, DM-Q-11, DM-Q-15, DM-Q-16 | GitOps layout and commit format; namespaces; Credential types; Prefix/Exact rules; size caps; envelope keys; status ConfigMaps; short-lived reveal copy. |
-| A-32 | Q-22 | Informational: per to-do-list Connection, egress rules vs credential scope. |
-
-### A.2 Platform / design confirmations (platform admin; confirm with the product owner)
-
-| # | Source IDs | Question | Proposed default | Impact if changed |
+| ID | Aliases | What must be found out | Questions / decisions waiting on it | Items blocked on it |
 |---|---|---|---|---|
-| A-34 | D-Q-15, ASM-09, SP-20, R-08 | AWS API Gateway (~30 s integration timeout) vs sync / streaming calls on the external side. | Route the external Endpoint host via ALB/NLB (or a streaming-capable variant); origin-verify header. | External streaming unusable otherwise. |
-| A-33 | D-Q-04, DM-Q-1, T-07 | GitOps repo protection: only the console's git identity pushes; humans via admin-merged PRs. | Yes; optional CI check of `Console-Role` trailers. | Git writers bypass console authorization (C-19). |
-| A-36 | D-Q-19, D-Q-23, D-Q-24, `04` I-12, I-06-8 | Proxy Secret RBAC in a dedicated namespace; reveal lifecycle; overwrite guard; ESO key mapping for the Kubernetes-backed store. | As in `04` §10.1; mechanics revisited (`00` §14.6). | Exposure / ESO compatibility. |
-| A-48 | D-Q-41 | Delivery of `models.available[]` and `defaults.<kind>` to console and controller. | Rendered into `adc-config`, read at start-up; a Helm upgrade restarts the pods (checksum annotation); no live reload. | Live reload needs a watch. |
-| A-35 | D-Q-08, D-Q-38 | Per-replica state: idempotency keys (console) and authentication-failure buckets (proxy; dedupe only with the A-40 fallback). | Accept for the MVP. | Rare duplicates / uneven limits. |
-| A-37 | D-Q-05, D-Q-14 | Role changes mid-session (TTL 8 h, idle 1 h); gateway-token revocation API not in the MVP. | As stated. | Manual incident response. |
-| A-38 | D-Q-01…D-Q-03, D-Q-11…D-Q-13, D-Q-27, D-Q-28, DM-Q-8, DM-Q-10 | Low-impact design confirmations (unstructured runtime types; egress prefix `/c/<connection>/<origin>/`; one key Secret per Connection; optional admission webhook off; no browser tracing; sampling 0.2; Gateways `adc-edge`/`adc-ingress`; clone dir; audit annotations). | As in `04` §10.1 / `05` §11. | Local to the design. |
+| SP-01 | GAP-07, V-4; B-06 | Whether agentgateway `apiKeyAuthentication` per HTTPRoute authenticates per-agent gateway keys, and which Secret layout it accepts. | `04` D-Q-03; how Worker isolation on egress is achieved if it does not (R-01). | FR-106; IT-EGW-06, -07; AC-EGRESS-07 |
+| SP-02 | GAP-07, V-3; B-07 | What kagent EgressPolicy does with the placeholder header `X-ADC-Gateway-Token` (with, without, wrong value). | `04` D-Q-03; generated prompt-section text; R-01, R-02. | FR-106; IT-EGW-15; AC-EGRESS-07 |
+| SP-03 | GAP-17, V-13; B-14 | Whether a Runtime Agent with `egressPolicyRefs` still reaches its Model's API endpoint. | How inference egress is allowed for Workers with Connections (FR-053, FR-058, A-30). | FR-053; IT-EGW-17; AC-MODEL-07 |
+| SP-05 | GAP-18, V-9, V-10; B-04 | Which header and JWT claims kagent `trusted-proxy` mode accepts through agentgateway's `a2a` backend; kagent A2A Service name/port. | `inbound.proxy.identityHeader` and forwarded claims (`04` §10.3); R-03. | IT-IDF-02, IT-PROXY-23, IT-IGW-11 (identity part) |
+| SP-06 | GAP-19; B-23 | Whether agentgateway `backend.auth.aws` signs with a per-Connection credential. | Whether SigV4 Connections are offered, and their binding fields. | IT-EGW-09 (SigV4) |
+| SP-07 | GAP-20; B-10 | Whether kagent, agentgateway and the proxy use a changed Secret value without restart. | FR-044 (anything needed after a value write); R-09. | FR-044; IT-EGW-10, IT-ESO-05, IT-PROXY-11 (value part), IT-PROXY-41, IT-CTRL-17; AC-CRED-07, -08, AC-PERM-24 |
+| SP-11 | GAP-23; B-11 | Whether one trace id survives side ingress → proxy → `adc-ingress` → kagent → egress → origin. | How correlation across the egress hop is achieved (NFR-020, `00` §8). | IT-TEL-05, -06 |
+| SP-12 | GAP-24; B-25 | Which attribute carries the agent name on kagent spans/logs. | Correlation attribute (GAP-24). | — |
+| SP-13 | GAP-25; B-26 | agentgateway tracing / access-log attribute names (route, rule `sectionName`, status). | Attribution of egress telemetry to a Connection (GAP-25). | — |
+| SP-15 | V-1, `06` I-06-8; B-15 | ESO fields used by the generated manifests and the key mapping for a Kubernetes-backed store. | PushSecret / ExternalSecret field shapes (D-Q-48 answered: value in a Kubernetes Secret, PushSecret manifest in git); `04` I-12; `06` I-06-8. | goldens with ExternalSecrets |
+| SP-16 | V-2, V-10; B-20 | Service names/ports of the egress Gateway, `adc-ingress` and the kagent A2A Service; ReferenceGrant needs for inbound routes. | Default `runtime.egressGateway.baseUrl`, proxy upstream URL, `runtime.kagent.a2aHost`. | goldens |
+| SP-17 | V-11; B-22 | Effect of Agent delete/recreate on Sessions and running tasks. | Delete-confirmation text (UI-15). | UC-13 (2a) |
+| SP-18 | GAP-26, V-15; B-17 | Whether editing an included prompt-library ConfigMap reaches the running agent. | Whether the adapter must do anything on Prompt edits (FR-066). | FR-066; IT-RAG-26; AC-PROMPT-04 |
+| SP-19 | GAP-13, V-7; B-27 | The query-parameter credential-injection field of agentgateway `backend.auth`. | Whether `in: query` bindings are offered (GAP-13). | IT-RA-07 (query), IT-EGW-09 (query) |
+| SP-21 | GAP-27 (resolved), V-28; B-08 | Whether this project's harness image runs as UID 65532 with the installed kagent and lets agents use `curl` / `git` as generated. | None (confirms the image, `00` §15.5); R-23. | IT-HIMG-01…04 |
+| SP-23 | GAP-30, V-19; B-03 | Whether inbound A2A 1.0 through side ingress → proxy → `adc-ingress` → kagent streams SSE unbuffered and passes the identity header. | Whether sync-streaming works end to end per side (GAP-30). | IT-PROXY-18 (T3) |
+| SP-24 | GAP-29, V-1, V-23; B-09 | PushSecret create/update of a console-managed value in a store outside Kubernetes, and whether deletion removes the entry. | PushSecret field shapes for remote stores (D-Q-48 answered); FR-045 / DM-INV-24 for remote stores; `04` §3.5, §5.9; R-15. | IT-SW-04, -06, -13, IT-ESO-02, -08, IT-API-14, IT-FI-09 |
+| SP-27 | GAP-28; B-18 | Whether default-template Skills / MCP tools that need egress reach their targets for Workers with Connections. | GAP-28. | IT-RAG-34 (T3 part) |
+| SP-29 | GAP-33, V-26; B-12 | Whether external-dns (HTTPRoute source) publishes one record per side hostname and removes it with the last route. | FR-176 DNS mechanism; `inbound.<side>.dns` shape (`04` D-Q-34); R-22. | IT-RA-25, IT-RAG-42, IT-EDGE-02, -03, IT-FI-28 |
+| SP-30 | GAP-30, GAP-33, V-27; B-13 | Whether side Gateways, the dev tunnel and the MVP API Gateway preserve path and query and do not buffer SSE. | Usability of external sync-streaming (post-MVP note A-34, `04` D-Q-15); R-08, R-22. | IT-EDGE-06, IT-PROXY-18 (T3) |
+| SP-31 | V-24; B-02 | Whether the path remainder and query reach agentgateway byte for byte through side ingress and proxy, and what kagent receives. | Confirms FR-187 (`00` §18.3). | FR-187; IT-PROXY-17, -46 (T3), IT-IGW-01, IT-IPG-01, IT-RAG-47, IT-EDGE-01; AC-ENDPOINT-15, -31 |
+| SP-32 | GAP-35, V-25; B-01 | Whether kagent returns immediately for `SendMessage` + `returnImmediately: true`, returns the result for plain `SendMessage`, streams for `SendStreamingMessage`; what a webhook sender receives. | All webhook-response decisions waiting since A-40 (status codes are design-owned, `00` §19.6 Q-55); confirmation of `00` §17 (Q-41); R-19. | FR-180, FR-186; IT-PROXY-19, IT-IGW-02…06, -08, -09, IT-IPG-02…04, IT-RAG-48; AC-ENDPOINT-13, -14, -34, AC-INVOKE-15…17, AC-NFR-10 |
+| SP-34 | V-31 (CRD side); B-33 | Whether every shipped `models.providers.<p>.fields[]` entry exists in the installed ModelConfig CRD with the same type and values. | FR-056 shipped field set incl. the common ModelConfig fields (`00` §19.6 Q-53). | IT-MCAT-06 |
+| SP-35 | GAP-38, V-32; B-31 | Whether an agentgateway policy can wrap any webhook body (incl. A2A bodies, A-41) into a new A2A 1.0 `SendMessage`, how non-POST is answered, and what is returned to the sender. | Where the wrap runs (`06` I-06-26, `04` D-Q-30); the `202` body and task-id source (`07` I-59); non-UTF-8 bodies (`07` I-62); `405` (`06` I-06-29); whether agentgateway buffers bodies above 2 MiB now that no payload limit exists (`06` V-32, `00` §19.6); R-24. | FR-088; IT-IPG-02…04, -08, IT-IGW-03…06, -08, -09, IT-RAG-48, IT-RA-30 (webhook part), IT-FI-32; AC-ENDPOINT-10, -36, -37 |
+| SP-36 | V-30; B-32 | Whether the `:path` transformation of `<a>-inbound-rewrite` replaces path **and** query on the `a2a` backend, and its order relative to `URLRewrite`. | How the query is kept from kagent if it does not (V-30); R-26. | FR-088, FR-187; IT-IPG-01, IT-IGW-01, IT-RAG-47, IT-RA-30 (rewrite part), IT-PROXY-17, -46 (T3); AC-ENDPOINT-15, -31, AC-INVOKE-15, -17 |
+| SP-37 | V-31; B-34 | Which `openAI.*` fields (incl. `reasoningEffort`, `apiFormat`) reach the provider and under which wire name. | FR-054 for OpenAI; R-25. | IT-RAG-51 |
+| SP-38 | GAP-39, V-33 | How kagent authenticates to Bedrock (`apiKeySecret` vs AWS credentials) and whether a custom endpoint URL can be set for `BedrockConfig`. | The Bedrock mapping in ModelSync (`04` §10.3) — Bedrock fields are shown, provider-required fields get values-file defaults (`00` §19.6 Q-52). | IT-RA-05 (Bedrock), IT-RAG-57 |
 
----
-
-## B. Technical spikes and verifications
-
-Spikes are defined in `07` §6 (T3, platform-pinned versions); GAP/V IDs are canonical in `06`.
-Withdrawn: SP-04, SP-09, SP-10, SP-22. **Blocking** spikes in bold (11).
-
-| # | Spike | GAP / V / other IDs | What must be proven | Blocks |
-|---|---|---|---|---|
-| B-31 | **SP-35** (new r6) | GAP-38, V-32, R-24, D-Q-39, `06` I-06-29, `07` I-59, I-62 | agentgateway webhook policy end to end: conditional `directResponse` (`405` non-POST, `400` JSON-RPC) before the CEL body transformation; A2A 1.0 `SendMessage` built with literal-escaped preamble/headers; non-UTF-8 bodies; `202 {taskId}` from `result.task.id`; ≥ 1 MiB buffering. | Every webhook delivery; A-40, A-41; IT-IPG-02, IT-IGW-03…08. Failure → A-40 option (b). |
-| B-01 | **SP-32** | GAP-35, V-25, R-19, `08` I-26 | kagent honours the A2A 1.0 request form: `SendMessage` + `returnImmediately: true` returns a Task without waiting (also without an accepted task); `SendMessage` returns the result; `SendStreamingMessage` streams. | Per-request modes (`00` §17); webhook `202` latency (A-40, NFR-044); AC-ENDPOINT-14, AC-INVOKE-15…17. |
-| B-32 | **SP-36** (new r6) | V-30, R-26 | `:path` transformation to a literal replaces path **and** query on the `a2a` backend; order with `URLRewrite`. | `00` §18.3 (no query to kagent); IT-IGW-01. |
-| B-02 | **SP-31** | V-24 (re-scoped r6) | Remainder and query reach **agentgateway** byte for byte through side ingress and proxy; kagent receives exactly `POST /agents/adc-runtime/<a>`. | FR-187; AC-ENDPOINT-15. |
-| B-03 | **SP-23** | GAP-30, V-19, ASM-01 | Inbound A2A through `adc-ingress` to kagent: `SendMessage`, `SendStreamingMessage`, `GetTask`; SSE unbuffered; identity header pass-through (card part only if A-39 changes). | Every agent call; IT-RAG-32. |
-| B-04 | **SP-05** | GAP-18, V-9, V-10 | kagent `trusted-proxy` with the proxy-issued JWT (`sub: endpoint:<e>`): header, claims, keys; A2A Service name/port. | Identity forwarding; IT-IDF-02. |
-| B-06 | **SP-01** | GAP-07, V-4, V-5 | `apiKeyAuthentication` per HTTPRoute with one key Secret per Connection. | Isolation between Workers (T-06). |
-| B-07 | **SP-02** | GAP-07, V-3 | kagent EgressPolicy replaces the placeholder `X-ADC-Gateway-Token`. | Per-agent egress authorization. |
-| B-10 | **SP-07** | GAP-20, R-09 | Rotated Secret data reaches kagent, agentgateway and the proxy without restart. | UC-14; A-15. |
-| B-11 | **SP-11** | GAP-23 | One trace id from side ingress → proxy → `adc-ingress` → kagent → egress → origin. | `00` §8; AC-OBS-01. |
-| B-12 | **SP-29** | GAP-33, V-26, ASM-15 | external-dns publishes one record per side hostname; deletion with the last route. | A-12; IT-RA-25, IT-EDGE. |
-| B-33 | SP-34 (new r6) | GAP-37, V-31 | The installed ModelConfig CRD has only `spec.openAI.reasoningEffort` as typed effort field; its enum equals the adapter's `EffortValues["openai"]`. | Helm list validation (DM-INV-41); A-45. |
-| B-34 | SP-37 (new r6) | V-31, R-25 | Each listed OpenAI model accepts each listed effort (`reasoning_effort` / `reasoning.effort` on the wire). | `models.available[]` content. |
-| B-08 | SP-21 | GAP-27, V-28, R-23 | Own harness image (`golang-adk` + `curl`, `jq`) runs as UID 65532 with the installed kagent release. | Every Connection/GitRepository use; A-08. |
-| B-09 | SP-24 | GAP-29, V-23, V-1 | PushSecret writes one property of an existing entry; never-delete policy; reveal via short-lived ExternalSecret. | Credential read/write of existing entries (A-36). |
-| B-15 | SP-15 | V-1, ASM-04, ASM-05, `04` I-12, I-06-8 | ESO fields and Kubernetes-backed-store key mapping. | Credential materialisation. |
-| B-13 | SP-30 | GAP-30, GAP-33, V-27, ASM-16 | Side Gateways, Cloudflare tunnel, AWS API Gateway preserve path/query and do not buffer SSE. | FR-187, sync-streaming. |
-| B-14 | SP-03 | GAP-17, V-13, I-06-9 | An Agent with `egressPolicyRefs` still reaches its Model provider origin. | Inference for Workers with Connections. |
-| B-16 | SP-26 | GAP-32, V-20, V-21, ASM-10, ASM-12 | VAP CEL on the platform's Kubernetes version; ArgoCD tolerates controller finalizers on ConfigMaps. | Admission guards, deletion flow. |
-| B-17 | SP-18 | GAP-26, V-15 | Editing an included prompt-library ConfigMap triggers a new Agent revision. | FR-066. |
-| B-18 | SP-27 | GAP-28 | Default-template MCP tools / Skills reach their targets with `egressPolicyRefs` set. | `00` §13.2 presets. |
-| B-19 | SP-28 | GAP-10, V-22 | agentgateway per-route concurrency limit field and rejection status. | A-18. |
-| B-20 | SP-16 | GAP-15, V-2, V-6, V-10, V-12 | Service names/ports, `caCertificateRefs` kind, policy status fields. | Base URLs, goldens. |
-| B-35 | — (design follow-up) | `07` I-60, `04` T-28, GAP-15 | Map acceptance of the generated `AgentgatewayPolicy` objects (`<a>-inbound-rewrite`, `<a>-ep-<e>-webhook`) to a console condition (`06` §8), so a rejected webhook policy cannot let signed bodies reach kagent unconverted. | Webhook safety; IT-FI-32. |
-| B-21 | SP-14 | ASM-02, ASM-03 | ArgoCD `Application.status` fields and refresh annotation. | Lifecycle states. |
-| B-22 | SP-17 | V-11 | Agent delete/recreate vs Sessions and running tasks. | Delete-confirmation text. |
-| B-05 | SP-33 (not blocking since r6) | V-29 (closed), GAP-36 (closed) | Document task/session visibility for callers sharing `endpoint:<e>`. | Caller documentation only (A-04). |
-| B-23 | SP-06 | GAP-19 | `backend.auth.aws` signs with a per-Connection credential. | SigV4 Connections (else `NotSupported`). |
-| B-24 | SP-08 | GAP-21 | Where kagent exposes token usage. | FR-153 token metric. |
-| B-25 | SP-12 | GAP-24 | Agent-name attribute on kagent spans/logs. | Telemetry correlation. |
-| B-26 | SP-13 | GAP-25 | agentgateway tracing/access-log attribute names. | Egress metrics per Connection. |
-| B-27 | SP-19 | GAP-13, V-7 | Query-parameter credential injection field. | `in: query` bindings. |
-| B-28 | SP-20 (manual) | ASM-09 | AWS API Gateway timeout vs sync/streaming external calls. | A-34; AC-INST-10. |
-| B-36 | — (external dependency, product owner) | GAP-01, I-06-15, A-09 | Upstream kagent PR: Anthropic `thinking` / `effort` fields and thinking-block replay with signatures. | Claude effort choices beyond `default`. |
-| B-29 | SP-25 (post-MVP) | GAP-31 | kro/Crossplane compose runtime objects without double ownership. | Later storage backends. |
-| B-30 | — (platform confirmation) | ASM-06…ASM-08, ASM-11, ASM-14, A7-1…A7-14, `08` A-4, A-5, A-8, A-11, A-12, A-15 | Alerting + Grafana; Collector contrib components; kagent watches `adc-runtime` in `trusted-proxy` mode; NetworkPolicy-enforcing CNI; CI capacity; test stores and stubs. | Test environments and platform prerequisites. |
-
-Known runtime limitations accepted without a spike (`06` §10): GAP-01 (Claude effort, B-36),
-GAP-03, GAP-04 (single-repo workspaces → clone instructions), GAP-06 (inbound authentication in
-the proxy), GAP-09 (Prompt cap), GAP-11 (push callbacks are a caller concern), GAP-12 (absolute
-URLs / redirects, C-02), GAP-14 (no glob rules), GAP-37 (effort only for OpenAI, A-45).
+**27 spikes.** Not spikes (no investigation planned): GAP-01 (Anthropic thinking/effort fields —
+external dependency on the product owner's upstream kagent PR; former B-36); GAP-31 (kro /
+Crossplane backends — post-MVP; SP-25 withdrawn); known runtime limitations of `06` §10 (GAP-03,
+GAP-04, GAP-06, GAP-09, GAP-10, GAP-11, GAP-12, GAP-14, GAP-32); platform assumptions of `04` §12
+(ASM-07, ASM-08, ASM-14…ASM-17), `07` §9 and `08` §11 (former B-30).
 
 ---
 
 ## C. Risks
 
-Canonical risk IDs are `04` §10.2 (R-nn). Withdrawn since the previous register: C-01 (R-18,
-GAP-34 resolved by `00` §18.3) and C-09 (R-20, accepted by `00` §18.5).
+Canonical risk IDs are `04` §10.2 (mitigations there).
 
-| # | IDs | Risk | Impact | Likelihood | Mitigation |
-|---|---|---|---|---|---|
-| C-22 | R-24, GAP-38, V-32 | The generated agentgateway webhook policy does not behave as designed. | Webhook deliveries refused, forwarded unconverted (kagent error) or answered without `taskId`. | Medium | SP-35 before go-live (B-31); policy-acceptance condition (B-35); fallback A-40 (b). |
-| C-08 | R-19, GAP-35, V-25 | kagent does not honour `returnImmediately` / the request form as assumed. | Slow webhook acceptance, sender retries create duplicate tasks (no dedupe in the MVP); modes indistinguishable. | Medium | SP-32 early (B-01); A-40 (b) if needed. |
-| C-02 | R-02, GAP-12 | Agents do not reliably send the placeholder header / path-prefixed URLs. | Egress calls fail closed. | High | Generated usage section with examples; MCP tools per Connection later. |
-| C-03 | R-06, T-09 | Prompt injection via webhook payloads or fetched content. | Misuse of allowed Connections. | High (inherent) | Least-privilege Connections; branch protection by admins (UI-18); audit; human review. |
-| C-04 | R-05 | kagent API churn (alpha `v1alpha3`). | Adapter breakage. | High | Adapter isolation (NFR-011); contract tests per version; pinned platform. |
-| C-05 | R-01, GAP-07 | Per-agent gateway authorization cannot be expressed as designed. | Weaker isolation between Workers (T-06). | Medium | SP-01/SP-02 first (B-06, B-07); fallbacks in `04` R-01. |
-| C-06 | R-03, GAP-18, T-17 | kagent trusted-proxy trusts unverified JWTs; anything bypassing the proxy can impersonate. | Identity spoofing. | Medium | NetworkPolicies (ASM-14); kagent never public; TokenReview later. |
-| C-07 | R-14 | The Inbound Auth Proxy is on the path of every call, internal and external (`00` §18.3). | Proxy outage = no calls (MVP: one instance for both sides). | Medium | 2 replicas, PDB, stateless, last-good table; optional separate instances per side. |
-| C-10 | R-21, T-22 | `open` Endpoints on the external side invite abuse; an installer may let users create Endpoints (`00` §18.6). | Inference cost, data exposure. | Medium | Shipped default keeps Endpoint creation admin-only; UI warning; rate/concurrency limits; dashboards. |
-| C-11 | R-22, GAP-33 | Side ingress/DNS mechanics unverified. | Endpoints never ready, or streaming broken at the edge. | Medium | One DNS record per side, `NotManaged` mode, SP-29/SP-30 (B-12, B-13). |
-| C-12 | R-23, V-28 | Own harness image must be rebuilt for every kagent release. | Agent pods fail or lack tools after an upgrade. | Medium | CI build per kagent version; digest pinning (A-08). |
-| C-13 | R-15, R-16, GAP-29 | Reveal creates a plaintext Secret copy; PushSecret partial updates of shared entries unverified. | Exposure window; breaking other consumers. | Medium | Short-lived reveal copy; never-delete policy; overwrite guard (UI-20); B-09. |
-| C-14 | R-13, GAP-32 | No server-side schema validation for ConfigMap storage. | Invalid objects reach the controller. | Medium | VAP, console validation, controller `InvalidSpec`; optional webhook. |
-| C-15 | R-08, ASM-09 | API Gateway timeouts break streaming / long sync external calls. | External streaming unusable. | Medium | ALB/NLB path (A-34). |
-| C-16 | R-04 | GitOps latency exceeds NFR-042. | Slow feedback. | Medium | ArgoCD refresh annotation, push webhook, progress states, `SyncTimeout`. |
-| C-17 | R-09, GAP-20 | Rotated secrets not picked up without restart. | Stale credentials. | Medium | SP-07 (B-10); annotation bump. |
-| C-19 | T-07 | Out-of-band commits to the GitOps repo bypass console authorization. | Git admins are de facto console admins. | Medium | Branch protection, VAP writer restriction, trailer checks (A-33). |
-| C-23 | R-25, V-31, GAP-37 | The Helm model list offers an effort a given OpenAI model rejects, or an upgrade removes a model/effort in use. | Inference errors; Models `Valid=False`. | Low | SP-37 smoke test per model (B-34); start-up check; A-42. |
-| C-24 | R-26, V-30 | The `:path` transformation does not drop the query on the `a2a` backend. | Query strings reach kagent (ignored, but contradicts `00` §18.3). | Low | SP-36 (B-32); documented deviation. |
-| C-18 | GAP-26 | Prompt edits do not reach running agents until another change. | FR-066 silently unmet. | Low–Medium | SP-18 (B-17); content-hash annotation. |
-| C-20 | R-17 | Helm changes to the default AgentTemplate change every Worker on the next reconcile. | Unexpected behaviour change. | Low | Template hash annotation; `RuntimeTemplateChanged` events. |
-| C-21 | R-10 | Single-replica console is a SPOF for setup. | Setup downtime only; Endpoints unaffected. | Low | Stateless design permits 2 replicas (A-35). |
+| ID | Aliases | Risk | Related |
+|---|---|---|---|
+| R-01 | C-05 | Per-agent gateway authorization cannot be expressed as designed (weaker isolation between Workers). | SP-01, SP-02 |
+| R-02 | C-02 | Agents do not reliably send the placeholder header / path-prefixed URLs. | SP-02 |
+| R-03 | C-06 | kagent trusted-proxy trusts unverified JWTs; anything bypassing the proxy can impersonate. | SP-05 |
+| R-04 | C-16 | GitOps latency; the console shows no runtime status (A-28). | — |
+| R-05 | C-04 | kagent API churn (alpha). | — |
+| R-06 | C-03 | Prompt injection via webhook payloads or fetched content. | — |
+| R-08 | C-15 | API Gateway timeouts break streaming / long sync calls on the external side. | SP-30; A-34 |
+| R-09 | C-17 | Changed Secret values not picked up without restart. | SP-07 |
+| R-10 | C-21 | Single-replica console (setup downtime only). | — |
+| R-13 | C-14 | A malformed console object reaches git through a direct commit. | — |
+| R-14 | C-07 | The Inbound Auth Proxy is on the path of every Endpoint call. | — |
+| R-15 | C-13 | PushSecret write/delete semantics for a store outside Kubernetes unverified. | SP-15, SP-24 |
+| R-17 | C-20 | A default-AgentTemplate change reaches every Worker once its manifests are regenerated. | `02` FR-139 (Q-56 design default) |
+| R-19 | C-08 | kagent `returnImmediately` / request-form behaviour unknown. | SP-32 |
+| R-21 | C-10 | `open` Endpoints on the external side invite abuse. | — |
+| R-22 | C-11 | Side ingress / DNS mechanics unverified. | SP-29, SP-30 |
+| R-23 | C-12 | Own harness image must be rebuilt for every kagent release. | SP-21 |
+| R-24 | C-22 | The webhook body wrap cannot be generated in agentgateway as assumed. | SP-35 |
+| R-25 | C-23 | Helm `models.providers` lists a model id or field value a provider rejects. | SP-37 |
+| R-26 | C-24 | The `:path` transformation does not drop the query on the `a2a` backend. | SP-36 |
+| R-27 | — | With one console namespace, the proxy's Secret read access covers every Secret in it (noted by the product owner as not an MVP concern, `00` §19.6). | — |
+
+Former C-18 (prompt-edit propagation) is tracked as SP-18 (no `04` R-ID).
 
 ---
 
-## Counts
+## Closed in r7
 
-* **Resolved / accepted in r6:** 11 decision rows (`00` §18.1–§18.11), 14 accepted-default rows
-  (A-01…A-13 accepted, A-14 moot) and 8 document-alignment rows.
-* **A. Product-owner decisions:** 9 open product decisions (A-39…A-47, of which A-47 bundles the
-  18 carried-over defaults A-15…A-32) and 7 platform / design confirmations (A-33…A-38, A-48).
-* **B. Spikes / verifications:** 36 rows — 33 spikes (SP-01…SP-37 without the withdrawn SP-04,
-  SP-09, SP-10, SP-22; 11 blocking; SP-25 post-MVP; SP-33 non-blocking), 1 design follow-up
-  (B-35), 1 external dependency (B-36) and 1 platform-confirmation group (B-30). B-01…B-36 with
-  no gaps.
-* **C. Risks:** 22 rows (C-01 and C-09 withdrawn; C-22…C-24 new).
+IDs only; reasons are in the source documents.
+
+* **Register rows answered by `00` §19.3 / §19.5:** A-15, A-16, A-17, A-18, A-19, A-20, A-21,
+  A-22, A-23, A-24, A-25, A-26, A-27, A-28, A-29, A-30, A-31, A-32, A-33, A-34 (post-MVP note),
+  A-35, A-36, A-37, A-39, A-40, A-41, A-42, A-43, A-44, A-45 (superseded by §19.4), A-46, A-47.
+  Earlier: A-01…A-13 (accepted r6), A-14 (moot r6).
+* **Removed from the register (design-level, not product-owner questions; proposals stay in their
+  documents):** A-38, A-48 (`04` D-Q-01, D-Q-02, D-Q-27, D-Q-41; `05` DM-Q-8).
+* **`02`:** Q-1, Q-3, Q-5, Q-7, Q-8, Q-9, Q-10, Q-12, Q-13, Q-15, Q-16, Q-18, Q-19, Q-20, Q-21,
+  Q-22, Q-23, Q-27, Q-30, Q-33, Q-36, Q-37, Q-42, Q-44, Q-45.
+* **`05`:** DM-Q-1, DM-Q-2, DM-Q-3, DM-Q-4, DM-Q-5, DM-Q-6, DM-Q-10, DM-Q-11, DM-Q-13, DM-Q-15,
+  DM-Q-16, DM-Q-20, DM-Q-22, DM-Q-23; DM-INV-03.
+* **`04`:** D-Q-04, D-Q-05, D-Q-08, D-Q-11, D-Q-12, D-Q-13, D-Q-14, D-Q-15, D-Q-16, D-Q-19,
+  D-Q-23, D-Q-24, D-Q-26, D-Q-28, D-Q-32, D-Q-36, D-Q-37, D-Q-38, D-Q-39, D-Q-40, D-Q-42; R-16;
+  E15, E17, E18, E19, E28, E33; `04` I-35.
+* **`06`:** GAP-15, GAP-21, GAP-37; V-5, V-6, V-12, V-20, V-21, V-22; I-06-24.
+* **Spikes:** SP-08, SP-14, SP-20, SP-25, SP-26, SP-28 (r7); SP-33 (closed r6); SP-04, SP-09,
+  SP-10, SP-22 (earlier). Former B-05 (SP-33), B-16 (SP-26), B-19 (SP-28), B-21 (SP-14), B-24
+  (SP-08), B-28 (SP-20), B-29 (SP-25), B-35 (policy-acceptance condition; A-28).
+* **Risks:** former C-01, C-09 (r6), C-19 (A-33).
+* **Issues:** `07` I-42, I-64, I-68, I-70, I-71.
+* **Answered by `00` §19.6 (r7 third set):** `02` Q-46 (alias `07` I-65), Q-47, Q-48 (`05`
+  DM-Q-26), Q-49, Q-50 (`08` I-40; `07` I-74; `05` DM-Q-17 signature part), Q-51, Q-52 (`07`
+  I-75), Q-53, Q-54, Q-55 (`08` I-39; `04` D-Q-30 open part); `05` DM-Q-25; `04` D-Q-43,
+  D-Q-46, D-Q-48; `04` D-Q-44 (designer decision); `07` I-66 (all Endpoint payload limits
+  removed; `05` DM-INV-40 withdrawn).
+* **Answered by `00` §19.7 (r7 fourth answer):** `02` Q-58 (`07` I-78; `08` I-41).
+* **Closed with a design default (r7, not a product-owner decision):** `05` DM-Q-24 (value
+  injected exactly as stored; `basic` encoding and `basic-auth` withdrawn); `02` Q-56 (`04`
+  D-Q-45; `07` I-72; regeneration in the change commit and on start-up; the pre-upgrade hook reads
+  the cluster); `02` Q-57 (`07` I-77; `08` I-37; Credentials always console-created); `08` I-38
+  (`04` D-Q-40; `05` DM-INV-41; "option" includes allowed values); `04` D-Q-47 (validation after a
+  clean merge).

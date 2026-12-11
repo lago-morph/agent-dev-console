@@ -340,3 +340,136 @@ Example Models: `haiku-low` / `haiku-high` (Claude Haiku), `fable` (Claude Fable
     where changed above.
 11. **Glossary contains definitions only.** Requirements, design and decisions belong in
     the spec / design docs, not in the glossary.
+
+## 19. Decisions of 2026-12-11, round 7 (supersede anything above that conflicts)
+
+### 19.1 Scope discipline (applies to every document)
+1. **MVP contains only what the product owner asked for.** Features, limits, policies or
+   behaviours not requested are removed — not proposed, not designed, not tested. If
+   something seems necessary, it goes into the open-questions register as a question,
+   with no design attached. (Examples removed: rate limits, dedupe, replay windows,
+   accept timeouts, concurrency limits, performance targets, max-count limits, a separate
+   audit log, reveal time limits, overwrite protection.)
+2. **No speculative design ahead of a spike.** When something is unknown, say it is
+   unknown, define the spike, and list which open questions / decisions depend on its
+   result. Do not pre-make those decisions or design fallbacks "just in case". The spike
+   register must reference the open questions that need its result.
+3. **Authentication / authorization design is outside this effort** except what the
+   product owner states (§19.3 A-23).
+4. Terminology: "Claude" means the **Anthropic** provider; "Codex" means the **OpenAI**
+   provider.
+
+### 19.2 Credentials in any object that needs one
+Wherever a credential must be specified, the user chooses **one** of:
+* **A console Credential** — the console controls the lifecycle of the associated secret
+  and, if the value is stored outside Kubernetes, creates the manifests that make it
+  available in the cluster; or
+* **A Kubernetes Secret name + key** — the console does **not** control that secret's
+  lifecycle; if the value lives in a remote store, someone else must provide the mechanism
+  that puts it into that Kubernetes Secret.
+Specifying (by name + key) the Secret that a console Credential created is a bad idea but
+is neither checked nor prevented. Deleting a console Credential deletes its value.
+Anyone permitted to set a Credential value may display it at any time (no time limits,
+no audit-specific handling, no overwrite protection). The Credential value field is a
+text field the user may type into, with a **Generate** button that creates a random
+webhook-compatible secret.
+
+### 19.3 Answers to the open-questions register (A-items)
+* **A-15, A-16, A-17, A-18, A-19, A-20, A-21, A-26, A-29: rejected** (removed).
+  A-21: HMAC verification of webhooks stays; its extras (replay window, failure rate
+  limits, etc.) are removed.
+* **A-22:** only "duplicate names are rejected" (and duplicate Runtime Agent ids) —
+  obviously required. The rest of A-22 is rejected.
+* **A-23: accepted** — console login via OIDC; the group that grants admin is set in the
+  Helm values file.
+* **A-24:** only "deleting a Credential deletes its value"; the rest is rejected.
+* **A-25:** adminConnect works the same for every kind; no special rule for Credentials.
+* **A-27:** accepted (already decided: clone instructions for GitRepositories).
+* **A-30 — Models and egress for inference:** creating a Model requires a credential
+  (per §19.2) and an API endpoint. Where a Worker shows a Model it uses, an informational
+  message shows the URL and path set for that Model and a general note that these APIs
+  are permitted for the Worker's agents.
+* **A-32:** informational only — removed from the register.
+* **A-33, A-35:** out of scope. The console has an identity to push and merge to the
+  GitOps repo; what is done to that repo outside the console is not our concern.
+* **A-34:** recorded as a post-MVP note only (the API gateway is post-MVP).
+* **A-36:** see §19.2 (display any time with permission; no reveal copy lifetime; no
+  overwrite protection).
+* **A-37: removed** (auth decision outside this effort).
+* **A-39:** the agent card does not matter — removed.
+* **A-40:** no dedupe. No accept timeout or fallback design; whether kagent returns
+  immediately is a **spike**; decisions wait for its result.
+* **A-41:** accept A2A bodies on webhook Endpoints; they are encapsulated as the message
+  body of a new A2A message in which the correct fields are set.
+* **A-42:** a Helm upgrade **fails** if it would remove a model / option still used by a
+  Model.
+* **A-43:** accepted (out-of-band manifests without permission flags get the configured
+  kind defaults).
+* **A-44:** see §19.2 (text field + Generate).
+* **A-46:** accepted.
+* **A-28, A-31:** see §19.5.
+
+### 19.4 Model-specific fields (supersedes the effort-only list of §18.1)
+* The console supports the **Anthropic (Claude)**, **Bedrock** and **OpenAI (Codex)**
+  providers and exposes the model-specific fields that kagent ModelConfig supports for
+  each (per research of kagent @ f5926c88), including OpenAI `reasoningEffort`.
+* The set of fields per provider is **defined in the Helm chart, not hard-coded**; chart
+  defaults equal the kagent defaults found in research. An installer may remove fields
+  from the config so they are not shown.
+* A field with no value is not stored and is not sent in the inference call.
+* A Helm upgrade cannot proceed if it would remove a field that has a non-null value in
+  an existing Model.
+* When editing a Model, changing its provider/type in a way that would erase entered
+  values requires a confirmation first.
+
+### 19.5 Git-only console, edit conflicts, namespaces (round 7, second answer set)
+* **A-28 (rejected):** the console manipulates console objects and the manifests for the
+  other objects in the GitOps repo. It does **not** monitor sync, the cluster, or runtime
+  status. There are **no status ConfigMaps** (no `adc-status`) and **no sync timeout**.
+* **A-31 (edit conflicts use git, no special check):** when a page loads, the console
+  remembers the commit hash it read. On save it creates a branch from that hash, adds a
+  commit with the changes, then merges. If the merge has conflicts the edit fails with an
+  error that names the conflict detected, the commit of the change, and the commit it
+  attempted to merge into. There is no other conflict-detection logic in the console.
+  The two parts of the A-31 proposal that went beyond this (maximum counts; reveal copy)
+  are removed.
+* **Namespaces:** do not split namespaces. The runtime namespace is chosen by the
+  installer and set in the Helm chart values. Everything else is in **one** namespace.
+
+### 19.6 Answers to the r7 open questions (round 7, third answer set)
+* **Round-6 items stay:** reserved Endpoint names, one Credential per Endpoint, A-06
+  (wait then 503) were approved and remain.
+* **Console namespace:** the namespace the Helm chart is installed into.
+* **Q-46:** an object that is in use cannot be deleted.
+* **Q-47:** renaming is allowed. Every object has a stable identifier that cannot change
+  and is not shown; relations use it. The name is just an attribute.
+* **Q-48:** a newline after each prompt in the chain.
+* **Q-49:** when several egress rules match, the most specific matching criteria win.
+* **Q-50:** webhook signatures follow Standard Webhooks (standardwebhooks.com, spec v1.0.0).
+* **Q-51:** an Endpoint's flag checkbox is greyed out if that side's base URL is not
+  configured. A Helm upgrade fails if it would remove a base URL used by any Endpoint; the
+  failure message names the objects blocking the upgrade.
+* **Q-52:** if the Model is a Bedrock model, the Bedrock fields are displayed. The values
+  file must provide defaults for any fields required by the API provider.
+* **Q-53:** yes — provider-independent ModelConfig fields are included in the
+  Helm-defined Model fields.
+* **Q-54:** there is no rule that a credential can be used by only one Endpoint (the
+  FR-173 rejection was a misreading of §14.1). For MVP an Endpoint has exactly one
+  credential; a full n:n Endpoint↔credential mapping is a planned post-MVP feature.
+* **Q-55:** which 4xx is returned under which conditions is delegated to the design.
+* **DM-Q-25:** out of scope; use the trusted CA roots in the container.
+* **D-Q-43:** Generate runs on the client only; the backend does not know about it.
+* **D-Q-44:** detailed design, not a product-owner decision.
+* **Console cluster access:** the console has no cluster access except using the ESO
+  PushSecret feature and reading the values of Credentials. It does not look at values of
+  Secrets that are not Credentials.
+* **D-Q-48:** a Credential's value is stored in a Kubernetes Secret in the cluster; the
+  PushSecret manifest in git refers to that Secret.
+* **R-27:** noted; not a concern for MVP.
+* **Payload limits:** remove all Endpoint payload limits.
+* **Pending (explanation requested):** DM-Q-24 (basic encoding), FR-045 / Q-57
+  (pre-existing entries), FR-056 "option", Q-56 (subtleties), D-Q-47 (examples).
+
+### 19.7 GitHub webhook signatures (round 7, fourth answer)
+* **Q-58:** GitHub is needed as a webhook sender. `webhook` Endpoints also accept GitHub's
+  signature format (`X-Hub-Signature-256`) in addition to Standard Webhooks.

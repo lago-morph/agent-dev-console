@@ -22,6 +22,27 @@ agentgateway LLM route withdrawn entirely; inbound path proxy (auth only) → ag
 (rewrite) → kagent; webhooks input-only; shared Endpoint identity accepted; per-kind defaults
 in Helm; no inline Credential creation; limits; A2A 1.0 only; A-01…A-13 accepted except where
 §18 changes them), which supersede anything above that conflicts. ADR-011 is new in r6.
+Notes marked **Revised 2026-12-11 r7** apply `00` §19: only what the product owner asked for
+stays (unrequested features, limits, policies and fallbacks are removed and marked
+"Withdrawn (2026-12-11 r7: not requested)"); no design ahead of a spike (unknowns are stated with
+the spike that resolves them and the decisions that wait); every credential slot is a console
+Credential **or** an unmanaged Kubernetes Secret (`00` §19.2); Models have providers `anthropic`,
+`bedrock`, `openai`, a required API endpoint and model-specific fields defined in the Helm values
+(`00` §19.4); webhook A2A bodies are wrapped (A-41); the agent card is not routed (A-39).
+Notes marked **Revised 2026-12-11 r7 (§19.5)** apply `00` §19.5: A-28 is rejected — the console
+reads and writes only the GitOps repo (console objects and the manifests of the runtime objects
+generated for them) and does not monitor ArgoCD sync, the cluster or runtime status (no status
+ConfigMaps, no sync timeout); edit conflicts are detected by git alone (A-31); there is one
+runtime namespace chosen by the installer in the Helm values and everything else is in one
+namespace, called **the console namespace** below.
+Notes marked **Revised 2026-12-11 r7 (§19.6)** apply `00` §19.6: the console namespace is the Helm
+release namespace; every object has a stable hidden id used for its ConfigMap name, file path and
+relations, so renaming is allowed; an object in use cannot be deleted; webhook signatures follow
+Standard Webhooks v1 and, per `00` §19.7 Q-58, also GitHub's `X-Hub-Signature-256` format (no
+per-Endpoint signature settings); every Endpoint payload limit is removed;
+Generate runs in the browser; the Credential value is held in a Kubernetes Secret and the
+PushSecret manifest is committed. Design defaults (r7, not product-owner decisions) are marked as
+such in `02`/`04`/`05`.
 
 ## ADR-001 Console objects are ConfigMaps in the GitOps repo, behind a modular StorageBackend
 
@@ -33,8 +54,8 @@ backends below.
 
 * Every console object (Worker, Model, Connection, GitRepository, Endpoint, Prompt,
   Credential) is a **Kubernetes ConfigMap** declared as a YAML manifest in the GitOps repo and
-  synced by ArgoCD into the objects namespace (`adc-objects`). One object = one ConfigMap = one
-  file.
+  synced by ArgoCD into the console namespace (*revised 2026-12-11 r7 (§19.5):* no separate
+  objects namespace). One object = one ConfigMap = one file.
 * **Envelope** (full definition in `05` §2.0):
   * ConfigMap name `<kind-lowercase>.<object-name>` (e.g. `worker.review`). Console names are
     DNS labels without dots, so the dot makes the name unique across kinds in one namespace.
@@ -45,84 +66,90 @@ backends below.
   * Data key **`spec.yaml`**: the object's spec as typed YAML. It is the only data key.
 * **Schema validation.** The console owns one **JSON Schema per (kind, schema-version)**,
   generated from the Go types in `05` (the logical schema). The console API validates every
-  save against it; the controller re-validates what it reads from the cluster. Optional
-  in-cluster guards: a **ValidatingAdmissionPolicy** on ConfigMaps in `adc-objects` (envelope
-  shape and writer identity; CEL cannot parse the YAML in `spec.yaml`) and an optional
-  validating webhook in `adc-controller` that runs the same JSON Schema.
-* **Status is never in git and never on the spec ConfigMap.** ConfigMaps have no status
-  subresource. The controller writes one **status ConfigMap per object** into a separate
-  status namespace (`adc-status`, Helm `namespaces.status`), same name as the object
-  ConfigMap, data key `status.yaml`, label `console.adc.dev/status: "true"`. The ArgoCD
-  Application does not include that namespace, so ArgoCD neither diffs nor prunes it.
-  *Why not annotations on the object ConfigMap:* (1) ArgoCD self-heal and diffing operate on
-  the object ConfigMap; controller-written annotations would make it drift from git (or need
-  `ignoreDifferences` rules per annotation); (2) every status write would change the watched
-  object's `resourceVersion` and wake every informer on spec objects; (3) annotation size is
-  limited to 256 KiB in total and status (Runtime Agent lists, Endpoint URLs, effective
-  egress) can be large; (4) RBAC: the controller would need update rights on the spec objects,
-  which the admission policy otherwise restricts to ArgoCD. A separate namespace gives the
-  controller exclusive write rights to status and keeps spec objects write-protected.
-* **Git contains only console objects** (the ConfigMaps above), never kagent, agentgateway,
-  ingress/DNS or ESO kinds and never status. Runtime objects are derived state, regenerated
-  in-cluster by the Runtime Adapter (ADR-002). Commit rules (one commit per user change; acting
-  user's IdP subject in the message) are unchanged (`05` §8).
+  save against it. *(Re-validation by an in-cluster controller: Withdrawn (2026-12-11 r7: A-28).)* *(In-cluster
+  guards — ValidatingAdmissionPolicy and optional validating webhook: Withdrawn (2026-12-11 r7: not requested), `05` §2.5.)*
+* **Status:** Withdrawn (2026-12-11 r7: A-28). The console keeps no object status: no status
+  ConfigMaps (no `adc-status` namespace), no sync or runtime state, no sync timeout.
+* **Git contains the console objects and the manifests generated for them** (*rewritten
+  2026-12-11 r7, `00` §19.5, A-28*): the console objects (the ConfigMaps above) and the manifests
+  of the runtime objects the Runtime Adapter generates for them (ADR-002) — never secret values
+  and never status. Commit rules (one commit per user change; acting user's IdP subject in the
+  message) are unchanged (`05` §8).
+* **Edit conflicts use git only** (*new 2026-12-11 r7, `00` §19.5, A-31*): when a page loads, the
+  console remembers the commit hash it read. On save it creates a branch from that hash, adds one
+  commit with the change, then merges it into the branch it read from. If the merge has conflicts
+  the save fails with an error naming the conflict detected, the commit of the change and the
+  commit it attempted to merge into (FR-034). There is no other conflict-detection logic (no
+  object versions, ETags or `409` version checks).
 
 **Modular storage: `StorageBackend` + `ObjectCodec`** (Go interfaces in `05` §10.1). The
-console core (API, PolicyEngine, controller, Prompt Renderer) works only with the logical
+console core (API, PolicyEngine, Runtime Adapter, Prompt Renderer) works only with the logical
 console object model (the Go types of `05` §3). A storage backend supplies:
 
 1. an **ObjectCodec**: logical object ⇄ manifest file(s) in git (path, canonical YAML,
-   envelope) and ⇄ live cluster object(s);
-2. a **reader/watcher** of the live objects (informers);
-3. a **StatusStore** (where controller-written status lives);
-4. **capabilities**: server-side schema validation, native status, whether it *composes
-   runtime objects itself*.
+   envelope);
+2. Withdrawn (2026-12-11 r7: A-28) — reader/watcher of the live objects;
+3. Withdrawn (2026-12-11 r7: A-28) — StatusStore;
+4. **capabilities**: server-side schema validation, whether it *composes runtime objects
+   itself*.
 
-| Backend | Git content | Schema enforcement | Status | What moves out of the console |
-|---|---|---|---|---|
-| **`configmap` (MVP)** | ConfigMaps with the envelope above | console JSON Schema; VAP for envelope/writer | status ConfigMaps in `adc-status` | nothing |
-| `crd` | Custom resources `console.adc.dev/<v>` (the former ADR-001 design, `05` §10.3) | CRD OpenAPI + CEL | `.status` subresource | nothing; status store becomes the subresource |
-| `kro` | Instances of a kro-generated API defined by a `ResourceGraphDefinition` per console kind | the RGD's schema | the generated API's status | **parts of the Runtime Adapter move into RGD resource templates**: the per-object, one-to-one mappings (Model → ModelConfig, Prompt → prompt ConfigMap, Connection/GitRepository origin → AgentgatewayBackend/HTTPRoute/policies, Credential → ExternalSecret, Endpoint → ingress routes). Cross-object logic stays in the adapter/controller: Worker × Model fan-out, Worker × Endpoint subscriptions (inbound routes, proxy routing table), prompt rendering, gateway-token generation and the per-Connection key aggregation, permission checks. |
-| `crossplane` | Composite resources (XRs) of a `CompositeResourceDefinition` (XRD) per console kind | the XRD's schema | XR status (composed-resource readiness) | **most of the Runtime Adapter moves into Composition functions** (a function pipeline can run the adapter's Go mapping code); the console controller keeps cross-object validation and the console-side status aggregation. |
+| Backend | Git content | Schema enforcement | What moves out of the console |
+|---|---|---|---|
+| **`configmap` (MVP)** | ConfigMaps with the envelope above | console JSON Schema (console API) | nothing |
+| `crd` | Custom resources `console.adc.dev/<v>` (the former ADR-001 design, `05` §10.3) | CRD OpenAPI + CEL | nothing |
+| `kro` | Instances of a kro-generated API per console kind | the RGD's schema | unknown — not designed (`06` GAP-31) |
+| `crossplane` | Composite resources (XRs) per console kind | the XRD's schema | unknown — not designed (`06` GAP-31) |
 
-The kro and Crossplane rows are design intent only: neither project is covered by `research/`,
-so their field names and capabilities (e.g. per-item fan-out in kro) are **not verified**
-(`06` GAP-31, spike). The backend is selected per installation (Helm `storage.backend`,
-default `configmap`). Changing backends is a migration (`05` §10.3), not a runtime switch.
+*(Status column: Withdrawn (2026-12-11 r7: A-28).)*
+
+Neither kro nor Crossplane is covered by `research/`; what they could take over from the
+Runtime Adapter is **unknown** until the GAP-31 spike, and is decided only then. *(The r1–r6
+split of adapter work into RGD templates / Composition functions: Withdrawn (2026-12-11 r7: not requested) — speculative
+design ahead of a spike, `00` §19.1.2.)* The backend is selected per installation (Helm
+`storage.backend`, default `configmap`). Changing backends is a migration (`05` §10.3), not a
+runtime switch.
 
 *Alternative considered:* CRDs from the start (the earlier ADR-001). Not chosen by the product
 owner for MVP; CRDs remain the first migration target because they add server-side schema
-validation, a status subresource and per-kind RBAC.
+validation and per-kind RBAC.
 
-*Consequences:* all console kinds share ConfigMap RBAC (per-kind RBAC is not possible; only
-ArgoCD writes them, so this is acceptable); `metadata.generation` is not maintained for
-ConfigMaps, so "observed" tracking uses a hash of `spec.yaml` plus the change-id annotation
-(`05` §2.4); ConfigMap data is limited to 1 MiB, well above the largest object (Prompt
-≤ 64 KiB).
+*Consequences:* all console kinds share ConfigMap RBAC (per-kind RBAC is not possible);
+ConfigMap data is limited to 1 MiB, well above the largest object (Prompt ≤ 64 KiB). *Revised
+2026-12-11 r7 (§19.6):* ConfigMaps are named `<kind>.<id>` with a stable hidden id (`05` §2.0); the
+name is a label and can change. *("Observed"
+tracking by spec hash and change-id: Withdrawn (2026-12-11 r7: A-28).)*
 
 *Revised 2026-12-10 r2–r5:* the kind list gains **Endpoint** (`00` §14.1); the kro row no
 longer mentions an LLM route (withdrawn r3, ADR-008) and gains Endpoint → ingress routes; the
 Connector catalog is gone (`00` §14.2), so nothing outside the seven kinds is console data.
 
-## ADR-002 Runtime Adapter is an in-cluster controller
+## ADR-002 Runtime Adapter renders runtime manifests into the GitOps repo
 
-* A **Runtime Adapter** controller reconciles console objects (read through the
-  StorageBackend, ADR-001) into runtime objects (kagent
-  Agent/AgentTemplate/ModelConfig/EgressPolicy/prompt ConfigMaps; agentgateway
-  HTTPRoute/AgentgatewayBackend/AgentgatewayPolicy for egress and inbound routing; ingress
-  routes and DNS annotations for Endpoints per Helm configuration; the Inbound Auth Proxy
-  routing table; ESO ExternalSecrets) and writes runtime state into the console StatusStore.
-* The adapter is selected per installation (Helm `runtime.adapter: kagent`). The console
-  API/UI never touch runtime kinds directly. **The console does not invoke agents** (ADR-006),
-  so there is no runtime invocation client in the console.
+*Rewritten 2026-12-11 r7 (`00` §19.5, A-28 rejected):* the earlier decision ("Runtime Adapter is
+an in-cluster controller" that read console objects from the cluster, reconciled runtime objects
+and wrote runtime state into a StatusStore) is withdrawn.
+
+* The console manipulates only the GitOps repo: the console objects and the manifests of the
+  other (runtime) objects. On every save the **Runtime Adapter** translates the affected console
+  objects into runtime manifests (kagent Agent/AgentTemplate/ModelConfig/EgressPolicy/prompt
+  ConfigMaps; agentgateway HTTPRoute/AgentgatewayBackend/AgentgatewayPolicy for egress and
+  inbound routing; ingress routes and DNS annotations for Endpoints per Helm configuration; the
+  Inbound Auth Proxy routing table; ExternalSecret manifests) and the console commits them in the
+  same commit as the console-object change (ADR-001). ArgoCD syncs them; removing a console
+  object removes its generated manifests in the same commit.
+* The console does **not** monitor ArgoCD sync, the cluster or runtime status: no status, no
+  readers or watchers of runtime objects, no sync timeout.
+* The adapter is selected per installation (Helm `runtime.adapter: kagent`). Only the adapter
+  knows runtime kinds; the console API/UI and the console object model do not. **The console
+  does not invoke agents** (ADR-006), so there is no runtime invocation client in the console.
 * With the `kro` or `crossplane` storage backends (ADR-001) part of this adapter is
   implemented as compositions instead; the adapter interface stays the boundary.
 
 *Revised:* Helm key name aligned with `04` §9.1 (`runtime.adapter`). *Revised (2026-12-10):*
 the "Invocation path through an adapter-provided `RuntimeClient`" exception is withdrawn
-(`00` §13.6); status is written to the StorageBackend's StatusStore. *Revised 2026-12-10
-r2–r5:* generated objects now include the Endpoint ingress/DNS objects and the proxy routing
-table (ADR-004); the per-Model LLM route objects are withdrawn (ADR-008).
+(`00` §13.6). *Revised 2026-12-10 r2–r5:* generated objects now include the Endpoint
+ingress/DNS objects and the proxy routing table (ADR-004); the per-Model LLM route objects are
+withdrawn (ADR-008).
 
 ## ADR-003 Egress: Connection and GitRepository traffic goes only through agentgateway
 
@@ -133,8 +160,9 @@ table (ADR-004); the per-Model LLM route objects are withdrawn (ADR-008).
   GitRepositories (a GitRepository is a thin shell over a Connection and is translated
   identically, `00` §14.3). **Model inference traffic is runtime-managed by kagent** — not
   routed through agentgateway: the kagent `ModelConfig` references the Model's inference
-  Credential (materialised by ESO as a Secret in the runtime namespace) and kagent/Substrate's
-  egress gateway injects the key; credentials never enter the runtime
+  credential (a console Credential materialised by ESO, or an unmanaged Secret named by
+  `secretRef`, in the runtime namespace; `00` §19.2, §19.5) and kagent/Substrate's egress gateway
+  injects the key; credentials never enter the runtime
   (research/kagent.md §3; `06` §3.2). The Runtime Agent never sees the value (FR-053).
 * Pattern: each Runtime Agent that uses at least one outbound Connection/GitRepository gets a
   kagent EgressPolicy that allows **only** the in-cluster agentgateway egress origin (plain
@@ -146,11 +174,13 @@ table (ADR-004); the per-Model LLM route objects are withdrawn (ADR-008).
   through the Endpoint ingress and the Inbound Auth Proxy (ADR-004).
 * **Per-agent authorization**: the kagent EgressPolicy for the gateway origin injects a
   per-Runtime-Agent **gateway token** as header `X-ADC-Gateway-Token`. The token is generated
-  by the adapter and stored in secret/ESO (ADR-005), materialised by ESO into the runtime and
-  egress namespaces. agentgateway validates it with `apiKeyAuthentication` on each Connection
+  by the adapter and stored in secret/ESO (ADR-005), materialised by ESO into the runtime
+  namespace and the console namespace (*revised 2026-12-11 r7 (§19.5):* no separate egress
+  namespace). agentgateway validates it with `apiKeyAuthentication` on each Connection
   origin's route, whose key Secret contains only the tokens of Runtime Agents whose Worker
-  contains that Connection. This gives a caller identity without requiring a service mesh
-  (Istio ambient + `source.identity` is the later hardening option).
+  contains that Connection. This gives a caller identity without requiring a service mesh.
+  Whether it works as designed is unknown until `06` V-3 / V-4 (GAP-07). *(Hardening options:
+  Withdrawn (2026-12-11 r7: not requested).)*
 * **Placeholder header requirement**: kagent credential injection *replaces* a placeholder
   header that the client already sends (research/kagent.md §4: e.g.
   `Authorization: Bearer kagent-credential-injected`). Agents must therefore send
@@ -186,9 +216,9 @@ rewrites every request into kagent's A2A 1.0 `POST /agents/{ns}/{name}`; extra p
 proxy instances.
 
 * **Endpoint** (console kind, `05` §3.8): `type` `open` | `webhook` | `bearer-token`;
-  `credentialRef` (required for `webhook` — a `webhook-shared-secret` Credential — and for
-  `bearer-token` — a `bearer-token` Credential; forbidden for `open`; always an existing
-  Credential, `00` §18.7); flags `internal` and `external` (neither = disabled, kept but not
+  credential (for `webhook` and `bearer-token`: a console Credential via `credentialRef` —
+  `webhook-shared-secret` / `bearer-token`, selected, never created inline, `00` §18.7 — **or**
+  an unmanaged Secret via `secretRef`, `00` §19.2; none for `open`); flags `internal` and `external` (neither = disabled, kept but not
   callable). Workers **subscribe** to Endpoints (`Worker.spec.endpointRefs`). Connection is
   outbound only.
 * **URL:** `<base-url>/<endpoint-name>/<runtime-agent-id>`, Runtime Agent id
@@ -209,10 +239,14 @@ proxy instances.
   after the MVP by plugging into another API gateway, `00` §14.4) — **authentication only**:
   1. resolve `<endpoint-name>/<runtime-agent-id>` from the path; answer **404** — identical in
      every case — for an unknown Endpoint, a disabled Endpoint or a side not enabled on it;
-  2. reject bodies over **1 MiB** with `413` (`00` §18.8);
-  3. authenticate per type: nothing for `open`; HMAC signature over the raw body with the
-     shared secret for `webhook`; `Authorization: Bearer` compared with the token for
-     `bearer-token`; constant-time; failure on a known Endpoint → **401**; only then answer
+  2. *(reject bodies over 1 MiB with `413`: Withdrawn (2026-12-11 r7: all Endpoint payload limits
+     removed, `00` §19.6).)*
+  3. authenticate per type: nothing for `open`; a Standard Webhooks v1 signature (`webhook-id`,
+     `webhook-timestamp`, `webhook-signature`; `00` §19.6 Q-50) or a GitHub signature
+     (`X-Hub-Signature-256`; `00` §19.7 Q-58) over the raw body with the shared secret for
+     `webhook` (either one valid suffices); `Authorization: Bearer` compared with the token for
+     `bearer-token`; constant-time (no replay window or failure rate limit — A-21 extras
+     withdrawn r7); failure on a known Endpoint → **401**; only then answer
      **404** (same body as in step 1) for an unknown Runtime Agent or a Runtime Agent whose
      Worker does not subscribe to the Endpoint (authentication first; accepted 2026-12-10 r6);
   4. strip caller credentials and identity headers on every type (A-05, accepted r6), forward
@@ -225,13 +259,14 @@ proxy instances.
   1. rewrites every request to kagent `POST /agents/<ns>/<a>` and **drops** the extra path
      (`URLRewrite ReplaceFullPath`) and the query (request transformation of `:path`); the
      Endpoint is not a kagent concept and disappears in the rewrite;
-  2. for `webhook` Endpoints: refuses A2A JSON-RPC bodies with **400**
-     `modeNotAllowedForEndpointType` and **converts** every other body into an async A2A 1.0
-     `SendMessage` (`configuration.returnImmediately: true`), answering `202 {"taskId"}`
-     (CEL body transformation; design intent, verification `06` GAP-38, V-32; proxy-side
-     conversion is the documented fallback, `06` I-06-26);
-  3. adds per-route rate/concurrency limits and defence in depth (only subscribed pairs are
-     routed).
+  2. for `webhook` Endpoints: answers `405` to non-POST and **wraps** every POST body —
+     including an A2A JSON-RPC request (A-41, r7) — as the text of a new async A2A 1.0
+     `SendMessage` (`configuration.returnImmediately: true`), answering `202 {"taskId"}` (CEL
+     body transformation; design intent). Whether agentgateway can do this is **unknown until
+     `06` V-32** (GAP-38); if it cannot, where the conversion happens is an open decision
+     (`06` I-06-26). *(Proxy-side fallback, dedupe and accept timeout: Withdrawn (2026-12-11 r7: not requested) — A-40.)*
+  3. defence in depth: only subscribed pairs are routed. *(Per-route rate/concurrency limits:
+     Withdrawn (2026-12-11 r7: not requested) — A-18, A-21.)*
 * agentgateway has no HMAC verification (research/agentgateway.md §5) and kagent has no
   inbound trigger endpoint (research/kagent.md §6), which is why authentication sits in a
   proxy in front.
@@ -240,8 +275,10 @@ proxy instances.
   GAP-33); one proxy routing-table entry per (Endpoint, Runtime Agent) subscription in
   ConfigMap `adc-inbound-routes`; per Runtime Agent one agentgateway HTTPRoute with one rule per
   subscribed Endpoint plus the rewrite policy and, for webhook Endpoints, the webhook policy;
-  ExternalSecrets for Endpoint Credentials in the proxy namespace (kept while the Endpoint is
-  disabled, A-07 accepted r6). The proxy reloads its configuration when it changes.
+  ExternalSecrets for Endpoint Credentials in the console namespace (kept while the Endpoint is
+  disabled, A-07 accepted r6; a `secretRef` is referenced as-is; *revised 2026-12-11 r7 (§19.5):*
+  no separate proxy namespace). The proxy reloads its
+  configuration when it changes.
 * *Verified (code):* `ReplaceFullPath` replaces the whole path and keeps the query
   (`/tmp/agentgateway/crates/agentgateway/src/http/filters.rs:482-498`); setting `:path` in a
   request transformation replaces path and query
@@ -256,40 +293,57 @@ Endpoint kind, per-side ingress/DNS, subscription-based single-target routing, p
 authentication and per-request mode enforcement are added. *Revised 2026-12-10 r6:* verbatim
 pass-through of extra path/query **to kagent** (r3, `ReplacePrefixMatch`) is withdrawn —
 `06` GAP-34 is resolved (rewrite by design); mode enforcement and webhook conversion move from
-the proxy to agentgateway; the agent card is not routed in the MVP (`06` I-06-23).
+the proxy to agentgateway; the agent card is not routed in the MVP (`06` I-06-23). *Revised
+2026-12-11 r7:* A2A bodies on webhook Endpoints are wrapped, not refused (A-41); the agent card
+does not matter and has no later routing option (A-39); rate/concurrency limits, dedupe, accept
+timeout and the proxy-side fallback are withdrawn (A-18, A-21, A-40).
 
-## ADR-005 Credentials: values only in secret/ESO; git holds references only
+## ADR-005 Credentials: a console Credential or an unmanaged Secret; values never in git
 
-* The `Credential` object in git holds metadata + a reference (`source.remoteRef`: store,
-  remote key, properties) — never the value.
-* *Rewritten (2026-12-10, `00` §13.8):* the console **reads and writes** credential values,
-  including entries that **already exist** in the secret provider (`source.type: existing`),
-  not only entries it created (`source.type: managed`). Mechanism, through the **Credential Store**
-  (`CredentialStore` interface, `04` C5; formerly "SecretWriter"):
-  * **Write** (create, update, rotate, generate a Credential's value — e.g. a webhook shared
-    secret or bearer token, chosen when the **Credential** is created; no inline Credential
-    creation from other kinds' forms, `00` §18.7): the
-    Credential Store writes the value into a Kubernetes Secret in the console's secrets
-    namespace and an ESO **PushSecret** pushes it to the provider entry `remoteRef`. For
-    `existing` entries the push updates only the referenced properties; the console never
-    deletes an `existing` entry.
-  * **Read** (reveal, allowed only per permission rules, DM-INV-09): an ESO **ExternalSecret**
-    materialises the entry into a console-namespace Secret, which the console API reads on an
-    audited reveal request.
-  * Runtime namespaces (runtime, egress, proxy) receive values via ESO `ExternalSecret`
-    objects generated by the Runtime Adapter (never via git).
-  * **Mechanics are to be revisited** (`00` §13.8, §14.6): PushSecret update policy for
-    existing entries, avoiding a long-lived plaintext copy in the console namespace, and the
-    Kubernetes-backed-store case are open (`06` GAP-29, spike).
+*Rewritten 2026-12-11 r7 (`00` §19.2; replaces the `00` §13.8 "read and write existing provider
+entries" design).*
+
+* **Credential slot.** Wherever a credential is needed (Model, egress rule binding of a
+  Connection / GitRepository, Endpoint), the object holds **exactly one** of
+  * `credentialRef` — a console **Credential**: the console controls the lifecycle of the Secret
+    holding the value and, when the installation's secret store is outside Kubernetes, creates
+    the ESO manifests that make the value available in the cluster; or
+  * `secretRef {name, key}` — an **unmanaged Kubernetes Secret** in its consumer's namespace (the
+    runtime namespace for a Model, the console namespace otherwise; `00` §19.5): the
+    console only references it; someone else provides it (and, for a remote value, the mechanism
+    that fills it).
+  Naming a Secret that a console Credential created is neither checked nor prevented.
+* **Credential object** in git: type and where the value is kept (`source.remoteRef`: store,
+  key) — never the value (`05` §3.1).
+* **Value write** (create, or a new value): the user types the value into a text field or presses
+  **Generate** (random, Standard Webhooks format `whsec_…`, also usable as a GitHub webhook
+  secret; produced in the browser, `00` §19.6).
+  The **Credential Store** (`CredentialStore`, `04` C5)
+  writes it into the Credential's Secret in the console namespace; for a store outside
+  Kubernetes an ESO **PushSecret** pushes it to the store (the PushSecret manifest is committed to
+  git and refers to that Secret, `00` §19.6). No inline Credential creation from
+  other kinds' forms (`00` §18.7).
+* **Display:** anyone permitted to set the value may display it at any time; the console reads
+  it from the Credential's Secret. No reveal copy, no time limit, no audit-specific handling, no
+  overwrite protection (A-24, A-36).
+* **Delete:** deleting a Credential deletes its value (A-24). *Revised 2026-12-11 r7 (§19.6):* a
+  Credential (like any object) that is in use cannot be deleted (`02` FR-037).
+* The runtime namespace and the console namespace receive Credential values via ESO
+  `ExternalSecret` manifests that the Runtime Adapter generates into the GitOps repo (they hold
+  references only, never values; ADR-002); unmanaged Secrets are referenced directly.
+  *(Revised 2026-12-11 r7 (§19.5): no separate runtime/egress/proxy/secrets namespaces.)*
+* **Unknown** (`06` GAP-29, V-1, V-23): PushSecret fields and whether removing it deletes the
+  remote entry — decides how write and delete work for a store outside Kubernetes.
 * Gateway tokens (ADR-003) are written by the Runtime Adapter through the same CredentialStore
-  library and follow the same rule (never in git or status).
+  library and follow the same rule (never in git).
 
 *Revised:* gateway-token storage added (`06` §2.4 is authoritative for it). *Rewritten
 (2026-12-10):* read/write of existing entries via PushSecret/ExternalSecret. *Revised
-2026-12-10 r2–r5:* webhook shared secrets and bearer tokens belong to Endpoints (not
-Connections); per-Model gateway keys are withdrawn with the LLM route (ADR-008). *Revised
-2026-12-10 r6 (`00` §18.7):* Credentials are created only as Credentials; the "generate
-Credential while creating an Endpoint/Model" flow is withdrawn.
+2026-12-10 r2–r5:* webhook shared secrets and bearer tokens belong to Endpoints. *Revised r6
+(`00` §18.7):* no inline Credential creation. *Rewritten 2026-12-11 r7 (`00` §19.2):* existing
+provider entries (`source.type: existing`), the audited reveal through a reveal ExternalSecret,
+rotation overlap and generation policies are Withdrawn (2026-12-11 r7: not requested); pre-existing values are used
+through `secretRef`.
 
 ## ADR-006 The console is setup-only; callers choose the invocation mode per request
 
@@ -312,26 +366,28 @@ no invocation history.
   `configuration.returnImmediately: true` → **async** (task id now; result via `GetTask` on
   the same Endpoint, or a caller-supplied push URL); `SendStreamingMessage` → **sync-streaming**
   (research/kagent.md §6). The Endpoint type constrains it: `open` and `bearer-token` serve all
-  three, `webhook` async input only (`00` §15.2, §18.4); otherwise `400
-  modeNotAllowedForEndpointType`.
+  three, `webhook` async input only (`00` §15.2, §18.4). *Revised 2026-12-11 r7 (A-41):* on a
+  `webhook` Endpoint every body, including an A2A request, is wrapped as async input, so no
+  request is refused for its mode.
 * **Webhooks are input-only and asynchronous** (`00` §18.4): a `webhook` Endpoint accepts a
   delivery (converted by agentgateway into an async `SendMessage`) and answers `202`; it
   offers **no result retrieval** — no `GetTask`, no streaming, no task operations. Sync or
   streaming communication and result retrieval require an `open` or `bearer-token` Endpoint.
   A Worker may send responses by its own logic (Worker-specific, out of scope).
   **There is no Worker-level invocation-mode setting.** That the kagent controller honours the
-  request form (in particular `returnImmediately`) is a verification item (`06` V-25, GAP-35).
+  request form (in particular `returnImmediately`) is **unknown until `06` V-25** (GAP-35);
+  what, if anything, is needed if webhook acceptance is slow is decided after it (A-40).
 * **What the console does:** it generates the inbound configuration (ADR-004) and **displays
   the Endpoint URLs** of each Runtime Agent, `<base-url>/<endpoint-name>/<worker-name>-<model-name>`,
   for every subscribed Endpoint and every side (`internal` / `external`) enabled on it, with
-  the modes the Endpoint type serves. Base URLs come from Helm values (internal mandatory,
-  external optional; `04` owns the Helm schema). Example: base `https://api.example.com`,
+  the modes the Endpoint type serves. Base URLs come from Helm values (`04` owns the Helm
+  schema; *the "internal mandatory, external optional" rule: Withdrawn (2026-12-11 r7: not requested) — A-19*). Example: base `https://api.example.com`,
   Endpoint `github`, Worker `review`, Model `alpha` → `https://api.example.com/github/review-alpha`.
 * **Identity forwarding** is the proxy's job: kagent `trusted-proxy` mode ignores `X-User-Id`
   and takes the principal from a forwarded JWT whose signature it does not verify
   (research/kagent.md §6). The kagent A2A listener must therefore be reachable only from
   agentgateway (NetworkPolicy; platform), and the proxy/gateway must strip any client-supplied
-  identity header. Exact header/claims: `06` GAP-18, V-9. kagent Sessions are owned by the
+  identity header. Exact header/claims: unknown until `06` V-9 (GAP-18). kagent Sessions are owned by the
   creating principal, so async results must be fetched through the same Endpoint.
   **All callers of one Endpoint share its identity** (`endpoint:<name>`; for `open` Endpoints
   everyone): **accepted** (`00` §18.5; A-04 accepted 2026-12-10 r6) — to differentiate callers,
@@ -361,10 +417,11 @@ Endpoint identity accepted; mode enforcement for webhooks happens in agentgatewa
 * **User text is never template-evaluated.** `systemPrompt` is a Go template; it contains only
   adapter-generated `include` lines. Prompt and inline text live only in ConfigMap values,
   which kagent includes verbatim (included text is not re-rendered).
-* **Include limit.** `dataSources` has MaxItems=20, so a Worker may reference at most
-  **18 − D distinct Prompts**, where D is the number of data sources of the default
-  AgentTemplate (ADR-008; D = 0 by default) (20 − 1 per-Worker ConfigMap − 1 reserve − D),
-  declared as an adapter capability and validated on save (`05` DM-INV-21).
+* **Include limit.** *(The console-side limit of 18 − D distinct Prompts (`05` DM-INV-21):
+  Withdrawn (2026-12-11 r7: not requested) — A-26.)* kagent's own limit (`dataSources` MaxItems=20) remains a runtime fact;
+  exceeding it is reported by kagent (the console does not show runtime status, A-28).
+* **Separator.** The separator between chain items is not decided (A-26 rejected the proposed
+  `"\n\n"`; `05` DM-Q-26).
 * These runtime prompt ConfigMaps are generated in the runtime namespace and are unrelated to
   the console-object ConfigMaps of ADR-001 (different namespace, no `console.adc.dev/managed`
   label).
@@ -375,7 +432,7 @@ accounts for default-template data sources. *Revised 2026-12-10 r2–r5:* the Gi
 clone section is one key per GitRepository (identical for all Runtime Agents of a Worker); the
 per-Runtime-Agent branch-convention variant is withdrawn (`00` §14.2).
 
-## ADR-008 Worker → kagent objects; single harness and default AgentTemplate; reasoning effort
+## ADR-008 Worker → kagent objects; single harness and default AgentTemplate; Model fields
 
 * One console Worker with N Models → N kagent Agents named `<worker>-<model>` (the Runtime
   Agent ids; e.g. Worker `review` with Models `alpha`, `beta` → `review-alpha`, `review-beta`),
@@ -402,31 +459,28 @@ per-Runtime-Agent branch-convention variant is withdrawn (`00` §14.2).
   `promptTemplate` (console data sources appended after the default's). All other fields
   (`tools`, `skills`, `plugins`, `outputSchema*`) come from the default template verbatim.
   Merge rule detail in `06` §3.6.1.
-* *Revised 2026-12-10 r6 (`00` §18.1, §18.2; replaces the r2–r5 "`default` only" rule):*
-  **Reasoning effort.** The Model has a required field `effort`. The Helm values list the
-  **available models** (`models.available[]`: `provider`, `modelId`, `displayName`,
-  `efforts[]`); the Model form's effort dropdown shows `default` plus the choices listed for
-  the selected model, and the console validates `effort` against that list (`05` §3.2.1,
-  DM-INV-41). `default` is always allowed and sends **no** effort field (provider default).
-  Other values map to the kagent **ModelConfig** effort field where the provider has one; the
-  adapter declares the mappable values per provider (capability `effortValues`) and the Helm
-  list is validated against it. Verified in kagent @ 573be104 (`06` §3.2 table): only
-  **OpenAI** has a typed field, `spec.openAI.reasoningEffort` (`none|minimal|low|medium|high|xhigh`,
-  `/tmp/kagent/go/api/v1alpha3/modelconfig_types.go:267-269, 292-296`, sent as
-  `reasoning_effort` / `reasoning.effort`); Anthropic, Anthropic Vertex AI, Azure OpenAI,
-  Gemini, Gemini Vertex AI, Ollama, Mistral, SAP AI Core and Foundry have none; Bedrock has
-  only raw `additionalModelRequestFields` (not offered, `06` GAP-37). The console provider enum
-  therefore gains `openai`. Effort is kept for Claude although it maps to nothing today; the
-  Anthropic values arrive with the **upstream kagent PR** planned by the product owner
-  (fields in `AnthropicConfig` → proto `ADKAnthropic` → translator → `applyAnthropicConfig`,
-  **plus thinking-block preservation and replay with signatures**; research/kagent-harness.md
-  Q2, Q5). The Model maps to a kagent **ModelConfig** (provider, model id, max tokens,
-  sampling/caching parameters, base URL from the Model endpoint) whose `apiKeySecret` is the
-  Model's inference Credential materialised by ESO in the runtime namespace (`06` §3.2) —
-  **nothing else**: the per-Model agentgateway LLM route that injected
-  `thinking`/`output_config.effort`, the Helm flag `runtime.kagent.reasoning.enabled` and the
-  condition `ReasoningDisabledByPlatform` are withdrawn, and the LLM route is **no longer a
-  documented future option** (`00` §18.2).
+* *Rewritten 2026-12-11 r7 (`00` §19.3 A-30, A-42; §19.4; replaces the r6 effort list):*
+  **Model → kagent ModelConfig with model-specific fields.** Console providers are `anthropic`
+  (Claude), `bedrock` and `openai` (Codex) (`00` §19.1.4). A Model requires a provider, a model
+  id from the Helm list `models.providers.<provider>.models`, an **API endpoint** (`baseUrl`) and
+  a credential (ADR-005) (A-30). The **model-specific fields** offered per provider are defined in
+  the Helm values (`models.providers.<provider>.fields[]`: `name`, `type`, `values`, `default`),
+  not hard-coded; chart defaults equal what kagent ModelConfig supports
+  (research/kagent-modelconfig.md @ f5926c88: `anthropic.*`, `bedrock.*` incl.
+  `additionalModelRequestFields` JSON, `openAI.*` incl. `reasoningEffort` and `apiFormat`); an
+  installer may delete fields. A Model stores only non-empty fields and the adapter writes only
+  those into the ModelConfig provider block; `baseUrl` maps to the provider's base-URL field
+  (`06` §3.2). A Helm `pre-upgrade` hook fails the upgrade if it would remove a model id, a field
+  or an enum value still used by a Model, or a base URL used by an Endpoint (A-42, `05` §3.2.1;
+`00` §19.6 Q-51; the error names the blocking objects). *Revised 2026-12-11 r7 (§19.6):* the common
+ModelConfig fields are Helm-defined Model fields as well (`models.commonFields`, Q-53). The Worker shows each Model's
+  `baseUrl` with a note that these APIs are permitted for its agents (A-30). Nothing else is
+  added on top of the ModelConfig (no LLM route, `00` §18.2). **Unknown:** how `baseUrl` and the
+  credential reach a Bedrock ModelConfig (`06` GAP-39, V-33) — the Bedrock mapping waits for it.
+  Anthropic thinking/effort fields arrive with the product owner's **upstream kagent PR** (`06`
+  GAP-01); installers then add them to the Anthropic field list. *(Withdrawn by r7: the Model
+  `effort` field, `models.available[].efforts[]`, adapter capability `effortValues`,
+  `maxTokens` / `parameters` as fixed fields, `unappliedSettings`.)*
 
 *Revised:* separate AgentTemplate per Runtime Agent; default Harness name and Claude-harness
 restriction added; status naming aligned with `05`/`06`. *Revised (2026-12-10):* harness
@@ -436,11 +490,12 @@ and harness profiles withdrawn; the Claude-harness `maxTokens` restriction, `06`
 longer applies); effort `default` only; LLM route, Helm reasoning flag and
 `ReasoningDisabledByPlatform` withdrawn; Model mapping reverted to ModelConfig + Credential
 via ESO. *Revised 2026-12-10 r6:* effort choices per model from Helm `models.available[]`,
-mapped per provider (OpenAI native); LLM route future option withdrawn.
+mapped per provider (OpenAI native); LLM route future option withdrawn. *Rewritten 2026-12-11
+r7:* model-specific fields per provider from Helm (`00` §19.4) replace the effort list.
 
 ## ADR-009 Observability
 
-* One OpenTelemetry Collector (dev) receiving OTLP from console, controller/adapter, Inbound
+* One OpenTelemetry Collector (dev) receiving OTLP from console (incl. the Runtime Adapter), Inbound
   Auth Proxy, kagent (config.telemetry / runtimeDefaults.telemetry) and agentgateway (OTLP
   traces, access logs); exporting traces → Tempo, metrics → Prometheus remote-write → Thanos,
   logs → Loki. kagent logs are **not** exported over OTLP (research/kagent.md §7): stdout JSON
@@ -449,7 +504,7 @@ mapped per provider (OpenAI native); LLM route future option withdrawn.
 * W3C `traceparent` propagated caller → Inbound Auth Proxy → agentgateway (ingress) → kagent →
   agentgateway (egress) → origin. The console shows Grafana deep links per Runtime Agent
   (it holds no invocation records). Propagation through kagent's Substrate egress hop is
-  unverified (`06` GAP-23). The proxy labels its telemetry with the Endpoint name and type and
+  unknown until its spike runs (`06` GAP-23); how correlation across it works is decided then. The proxy labels its telemetry with the Endpoint name and type and
   the requested mode.
 
 *Revised:* kagent log export and agentgateway metrics scraping made explicit; trace-propagation
@@ -471,8 +526,9 @@ labels added.
   lowercase kind: `worker`, `prompt`, `model`, `connection`, `gitrepository`, `credential`,
   `endpoint`), including the permission flags `defaults.<kind>.permissions.{adminEdit,
   adminConnect, adminRelate}` and other create-time defaults (e.g. `defaults.endpoint.internal`
-  / `.external`, `defaults.model.effort`, `defaults.credential.rotation`,
-  `defaults.endpoint.webhook`). Full proposal: `05` §2.2.1; `04` §9.1 owns the schema.
+  / `.external`, `defaults.endpoint.webhook`). Full proposal: `05` §2.2.1; `04` §9.1 owns the
+  schema. *(`defaults.model.effort`, `defaults.credential.rotation` / `.generation`: withdrawn
+  2026-12-11 r7.)*
 * **Shipped chart defaults:** `adminEdit: true` for Model, Connection, GitRepository,
   Credential and Endpoint; `false` for Worker and Prompt; `adminConnect` and `adminRelate`
   `false` everywhere. These are defaults, **not hard-coded rules**.
@@ -481,9 +537,9 @@ labels added.
   Endpoints or Credentials by changing the default. **Endpoint has no special case.**
 * The console API (PolicyEngine) applies and enforces the configured defaults on create
   (users must create with them, DM-INV-10) and writes all flags explicitly, so changing the
-  defaults later never changes existing objects; the controller reads the same configuration
-  for out-of-band manifests (`05` DM-Q-23). The ValidatingAdmissionPolicy does not read them
-  (envelope and writer only); the optional validating webhook does.
+  defaults later never changes existing objects; the console applies the same configuration
+  when it reads out-of-band manifests from git (`05` DM-Q-23; accepted 2026-12-11 r7, A-43;
+  *revised 2026-12-11 r7 (§19.5):* no in-cluster controller, ADR-002).
 * The JSON Schema carries no per-kind permission defaults any more (`05` §2.2).
 
 *Alternative considered:* hard-coded kind defaults in the schema (previous design). Rejected by
