@@ -12,7 +12,7 @@ the generic term is **secret/ESO**.
 **Revision 2026-12-11 (round 7, `00` §19).** Scope discipline (§19.1): acceptance criteria exist
 only for what `02` requires. Every AC that verified a feature, limit or policy that was not
 requested — performance targets, timing parameters, rate limits, dedupe, retention, max counts or
-size caps other than the decided 64 KiB Prompt and 1 MiB payload limits, a separate audit log,
+size caps other than the decided 64 KiB Prompt limit (the 1 MiB payload limit is withdrawn too, `00` §19.6), a separate audit log,
 reveal timers, overwrite guards, the agent card, rotation overlap, concurrency limits, delete
 blocking, immutable names, the rendered preview, telemetry links and prescribed log/metric sets —
 is withdrawn, and such clauses were removed from the remaining ACs. Where `02` says "unknown —
@@ -32,6 +32,21 @@ status, so every AC or clause that asserted a console status, sync state or sync
 withdrawn ("Withdrawn (2026-12-11 r7: A-28)") and waits use cluster observation (§2.3); A-31 —
 edit conflicts are detected by git only (FR-034; AC-WORKER-12 rewritten); namespaces — one
 runtime namespace from the Helm values and **the console namespace** for everything else.
+**Third round-7 answer set (`00` §19.6).** Objects in use cannot be deleted (Q-46; AC-DEL-03
+reinstated); renaming is allowed, relations use a stable hidden id, and names in Endpoint URLs and
+Runtime Agent ids change with a rename (Q-47; AC-WORKER-23, AC-GITOPS-10); each chain item is
+followed by a newline (Q-48; AC-PROMPT-05); the most specific egress rule wins (Q-49; AC-EGRESS-09
+reinstated); webhook signatures follow Standard Webhooks v1 (Q-50; §2.4, AC-CRED-21,
+AC-ENDPOINT-10/11); a side's checkbox is greyed out without its base URL and a Helm upgrade that
+removes a used base URL, model id, field or allowed value fails naming the blocking objects (Q-51,
+`08` I-38; AC-INVOKE-23 reinstated, AC-MODEL-17); every Endpoint payload limit is removed
+(AC-ENDPOINT-26 withdrawn); sharing a Credential between Endpoints is no longer rejected (Q-54;
+AC-ENDPOINT-04); `400 modeNotAllowedForEndpointType` is gone (Q-55). Design defaults (r7, not
+product-owner decisions): Credentials are always console-created (Q-57; AC-CRED-02, -16, -17
+withdrawn); values are injected exactly as stored, no `basic` encoding (DM-Q-24; AC-EGRESS-15);
+generated manifests are regenerated with each change and on start-up (Q-56; AC-WORKER-19,
+AC-GITOPS-14); a clean merge is validated again (D-Q-47; AC-WORKER-12). Open: `02` Q-58 (GitHub as
+a webhook sender, §9 I-41).
 Earlier revision notes (rounds 1–6) are in the git history of this file.
 
 AC IDs are stable: removed ACs remain as one line "Withdrawn (date rN: reason)"; new ACs are
@@ -160,13 +175,13 @@ reason of FR-023. "No commit" means the GitOps repo HEAD is unchanged.
 | Endpoint ingress / DNS configuration (fixture) | internal side: ingress class `adc-internal`, DNS zone `int.adc.test`; external side: ingress class `adc-external`, DNS zone `adc.test`; DNS provider `stub-dns` (§3.3) | FR-141, FR-176 |
 | `DNS_RECORD` (record expected for an enabled side) | one address/alias record for the side's base-URL host in that side's zone, published while at least one ingress route exists on that side and removed with the last one; no Endpoint-specific DNS records | FR-176 |
 | Shipped per-kind defaults (chart) | Model, Connection, GitRepository, Credential, Endpoint: adminEdit set, adminConnect and adminRelate unset; Worker, Prompt: all unset; Endpoint flags on create: `internal` set, `external` unset | FR-011, FR-012, FR-145, FR-174 |
-| Rejections in check order | Inbound Auth Proxy: (1) unknown or disabled Endpoint → `404`; (2) payload > 1 MiB → `413`; (3) failed authentication on a known Endpoint → `401`; (4) unknown Runtime Agent or Worker not subscribed → `404`, byte-identical to (1); agentgateway: non-`POST` on a `webhook` Endpoint → `405`. Further: Runtime Agent unavailable, or an Endpoint whose Secret is still missing after reload → `503` | FR-179, FR-181, FR-190 |
+| Rejections in check order | Inbound Auth Proxy: (1) unknown or disabled Endpoint → `404`; (2) withdrawn (no payload limit, `00` §19.6); (3) failed authentication on a known Endpoint → `401`; (4) unknown Runtime Agent or Worker not subscribed → `404`, byte-identical to (1); agentgateway: non-`POST` on a `webhook` Endpoint → `405`. Further: Runtime Agent unavailable, or an Endpoint whose Secret is still missing after reload → `503` | FR-179, FR-181 |
 | `ORDER_404_401` (failed authentication on a known Endpoint that names a non-subscribed Runtime Agent) | `401` (authentication precedes the subscription check) | FR-179 |
 | A2A request form → mode (A2A 1.0, header `A2A-Version: 1.0`) | `SendMessage` → sync; `SendMessage` with `configuration.returnImmediately: true` → async (A2A Task; result via `GetTask`, cancellation via `CancelTask`, both on the **bare** Endpoint URL); `SendStreamingMessage` → sync-streaming; any `POST` body on a `webhook` Endpoint → async | FR-186, FR-189, FR-180 |
-| Webhook signature | the format decided for Q-50 (header, algorithm, encoding); until then `hook-sender` uses the format the release documents | FR-172, Q-50 |
-| Inbound payload limit (every Endpoint type) | 1 MiB; 1 MiB + 1 byte → `413` | FR-190 |
+| Webhook signature | Standard Webhooks v1 (`00` §19.6 Q-50): headers `webhook-id`, `webhook-timestamp`, `webhook-signature`; HMAC-SHA256 over `<webhook-id>.<webhook-timestamp>.<body>` keyed with the base64-decoded secret after `whsec_`; signature `v1,<base64>`, several space-separated; no timestamp tolerance and no `webhook-id` dedupe | FR-172 |
+| Inbound payload limit | Withdrawn (2026-12-11 r7 third set: all Endpoint payload limits removed, `00` §19.6) | — |
 | Prompt size limit | 64 KiB | FR-060 |
-| Headers stripped by the Inbound Auth Proxy | `Authorization`, the webhook signature header, `Cookie`, every header the proxy itself sets for identity, `X-User-Id`, `X-Forwarded-User` (tests send forged values for the last two) | FR-191 |
+| Headers stripped by the Inbound Auth Proxy | `Authorization`, `webhook-signature`, `Cookie`, every header the proxy itself sets for identity, `X-User-Id`, `X-Forwarded-User` (tests send forged values for the last two) | FR-191 |
 | Models and provider-specific fields (fixture Helm values) | §4.1 | FR-056 |
 | Harness image (fixture) | `registry.adc.test/adc-harness@sha256:<digest>` — this project's image, layered on the kagent Go ADK image, adding at least `curl` and `jq` | FR-077, FR-103 |
 | Recording A2A backend (install variant R) | `registry.adc.test/adc-agent-recorder@sha256:<digest>` (§3.3 `agent-recorder`), set as agentgateway's A2A backend through the Helm values; records what agentgateway forwards to the kagent controller | FR-088, FR-187 |
@@ -259,7 +274,7 @@ query strings and send them byte for byte, and records status codes, response bo
 arrival times and task states. It never uses the console API.
 
 **`hook-sender`** — a webhook sender: sends `POST` requests signed per §2.4 to an Endpoint URL;
-modes `valid`, `wrong-secret`, `tampered-body`, `missing-signature`, `oversize` (> payload limit),
+modes `valid`, `wrong-secret`, `tampered-body`, `missing-signature` (*`oversize` withdrawn r7 third set: no payload limit*),
 `a2a-sync` / `a2a-stream` / `a2a-gettask` / `a2a-cancel` (a validly signed body that is an A2A 1.0
 `SendMessage` without `configuration.returnImmediately` / a `SendStreamingMessage` / a `GetTask` /
 a `CancelTask` request), and `get` (a `GET` of the Endpoint URL); records response status and
@@ -339,20 +354,21 @@ create defaults inverted: Model, Connection, GitRepository default adminEdit uns
 Prompt default adminEdit set (AC-PERM-32); **F** — the installer removed `topK` from the Anthropic
 fields and `seed` from the OpenAI fields (AC-MODEL-20); **M** — upgrade attempts of AC-MODEL-17:
 (m1) model list without `stub-o2`, (m2) OpenAI fields without `reasoningEffort`, (m3) Anthropic
-fields without `topK`.
+fields without `topK`, (m4) `reasoningEffort` allowed values without `high`, (m5) no external base
+URL; **X** — a separate install without an external base URL (AC-INVOKE-23).
 
 ### 4.2 Credentials
 
 | Name | Type | Flags (E=adminEdit, C=adminConnect, R=adminRelate) | Used by |
 |---|---|---|---|
 | `stub-inference` | api-key | E | stub Models |
-| `anthropic-inference` | api-key (source `existing`: pre-existing secret/ESO entry) | E | Models `haiku`, `sonnet`, `fable` |
+| `anthropic-inference` | api-key (value: the real Anthropic API key, typed into the value field by the harness; *r7 third set:* pre-existing entries withdrawn, Q-57 design default) | E | Models `haiku`, `sonnet`, `fable` |
 | `echo-a-token`, `echo-b-token`, `echo-c-token` | bearer-token | E | echo Connections |
 | `github-ro-token`, `github-rw-token` | bearer-token | E | GitRepositories |
 | `dev-managed` | generic | none (admin unticked E) | user-managed (UC-16) |
 | `restricted-token` | bearer-token | C | adminConnect test |
 | `pinned-token` | bearer-token | R | adminRelate on a contained object (no effect, AC-PERM-30) |
-| `ep-hook-secret` | webhook-shared-secret (value filled with **Generate**, FR-043; created before the Endpoint) | E | Endpoint `ep-hook` |
+| `ep-hook-secret` | webhook-shared-secret (value filled with **Generate**, `whsec_…`, FR-043; created before the Endpoint) | E | Endpoint `ep-hook` |
 | `ep-bearer-token`, `ep-bearer-2-token` | bearer-token (value filled with **Generate**; created before the Endpoints) | E | Endpoints `ep-bearer`, `ep-bearer-2` |
 | `ep-dev-token`, `ep-dev-token-2` | bearer-token | none (admin unticked E) | Endpoints `ep-user`, `ep-user-rel` |
 
@@ -463,24 +479,24 @@ spike* lines and "Withdrawn"/"New" markers.
 | AC-INST | 12 | 1 | 1 | 0 | 11 | 8 (+1 split) | 2 | 0 |
 | AC-AUTH | 10 | 1 | 1 | 0 | 9 | 8 | 1 | 0 |
 | AC-PERM | 32 | 5 | 1 | 0 | 27 | 27 | 0 | 1 |
-| AC-CRED | 24 | 9 | 7 | 2 | 15 | 15 | 0 | 3 |
+| AC-CRED | 24 | 12 | 10 | 2 | 12 | 12 | 0 | 2 |
 | AC-MODEL | 20 | 5 | 1 | 2 | 15 | 15 | 0 | 1 |
 | AC-PROMPT | 11 | 4 | 4 | 0 | 7 | 7 | 0 | 1 |
-| AC-WORKER | 22 | 4 | 3 | 1 | 18 | 17 | 1 | 0 |
-| AC-EGRESS | 17 | 4 | 4 | 0 | 13 | 12 | 1 | 1 |
+| AC-WORKER | 23 | 4 | 3 | 2 | 19 | 18 | 1 | 0 |
+| AC-EGRESS | 17 | 3 | 3 | 0 | 14 | 13 | 1 | 1 |
 | AC-GITREPO | 15 | 6 | 0 | 0 | 9 | 8 | 1 | 0 |
 | AC-HOOK | 17 | 17 | 0 | 0 | 0 | 0 | 0 | 0 |
-| AC-INVOKE | 23 | 16 | 2 | 0 | 7 | 6 | 1 | 3 |
-| AC-GITOPS | 13 | 6 | 6 | 0 | 7 | 6 | 1 | 0 |
-| AC-DEL | 5 | 3 | 3 | 0 | 2 | 2 | 0 | 0 |
+| AC-INVOKE | 23 | 15 | 1 | 0 | 8 | 7 | 1 | 3 |
+| AC-GITOPS | 14 | 6 | 6 | 1 | 8 | 7 | 1 | 0 |
+| AC-DEL | 5 | 2 | 2 | 0 | 3 | 3 | 0 | 0 |
 | AC-CAT | 14 | 14 | 0 | 0 | 0 | 0 | 0 | 0 |
 | AC-OBS | 9 | 6 | 6 | 0 | 3 | 3 | 0 | 0 |
 | AC-AUDIT | 9 | 8 | 7 | 0 | 1 | 1 | 0 | 0 |
 | AC-NEUT | 6 | 0 | 0 | 0 | 6 | 3 | 3 | 0 |
 | AC-NFR | 14 | 8 | 6 | 0 | 6 | 4 | 2 | 1 |
 | AC-UI | 6 | 2 | 2 | 0 | 4 | 4 | 0 | 0 |
-| AC-ENDPOINT | 36 | 1 | 1 | 1 | 35 | 34 | 1 | 7 |
-| **Total** | **315** | **120** | **55** | **6** | **195** | **180 (+1 split)** | **14** | **18** |
+| AC-ENDPOINT | 36 | 2 | 2 | 1 | 34 | 33 | 1 | 7 |
+| **Total** | **317** | **121** | **56** | **8** | **196** | **181 (+1 split)** | **14** | **17** |
 
 Before round 7: 309 IDs, 244 active (202 MVP-must + 1 split, 41 MVP-should), 65 withdrawn.
 Round 7 withdrew 48 ACs, added 6 (AC-CRED-23, -24, AC-MODEL-19, -20, AC-WORKER-22,
@@ -492,6 +508,9 @@ and MVP-must (A-31), which gives the counts above; AC-CRED-21 (Generate, now req
 fails, A-42 accepted) were promoted to MVP-must. "Split" ACs are MVP-must for one part and
 MVP-should for another; they are shown as "+n split" in the MVP-must column. An MVP-must AC may
 contain a clause explicitly marked "MVP-should clause"; such clauses do not change the AC's count.
+*Third round-7 answer set (`00` §19.6):* AC-CRED-02, -16, -17 and AC-ENDPOINT-26 withdrawn;
+AC-EGRESS-09, AC-INVOKE-23 and AC-DEL-03 reinstated (MVP-must); AC-WORKER-23 and AC-GITOPS-14
+added (MVP-must); counts above include these changes.
 
 ### 5.1 Installation and bootstrap via Helm (AC-INST)
 
@@ -1001,19 +1020,13 @@ Withdrawn (2026-12-11 r7: not requested — informing the admin about existing u
 - **Then** one commit adds a Credential ConfigMap (envelope of §2.4) that contains only metadata
   and a reference to the secret/ESO entry (no value, no `kind: Secret` with `data`/`stringData`);
   the value is written through ESO (an ESO `PushSecret` for the entry is observable in the cluster,
-  inputs §13.8) and is retrievable from the secret/ESO store by the harness; the console has
+  inputs §13.8; *r7 third set, `00` §19.6 D-Q-48:* the value is held in a Kubernetes Secret in the
+  console namespace and the `PushSecret` manifest is in the GitOps repo) and is retrievable from the secret/ESO store by the harness; the console has
   created the manifests (ESO `ExternalSecret`) that make the value available as a Kubernetes Secret
   in the cluster; list/get responses contain no value.
 
-#### AC-CRED-02 Credential referencing an existing secret/ESO entry
-*On hold r7 (`02` Q-57: pre-existing entries under inputs §19.2).*
-*Trace:* UC-2 (step 2), FR-040, FR-046, Q-6, inputs §13.8 · *Priority:* MVP-must · *Verify:* automated e2e
-- **Given** an entry pre-created in the secret/ESO store by the harness (value = a fresh canary)
-- **When** `alice` creates Credential `at-cred-ref` with value source **existing**, naming that
-  entry (no value entered)
-- **Then** one commit adds the Credential ConfigMap with the reference only; its ESO
-  `ExternalSecret` becomes ready in the cluster; a Connection bound to it injects that value at
-  `echo-origin`; the pre-existing entry is unchanged.
+#### AC-CRED-02 Credential referencing an existing secret/ESO entry (withdrawn)
+Withdrawn (2026-12-11 r7 third set: Design default (r7, not a product-owner decision), Q-57 — a Credential is always console-created and owned; attaching a pre-existing secret/ESO entry is withdrawn, FR-040, FR-046)
 
 #### AC-CRED-03 Validation errors
 *Trace:* UC-2 (2a), FR-030 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -1102,28 +1115,11 @@ Withdrawn (2026-12-11 r7: not requested — commit secret scanning, FR-132)
 #### AC-CRED-15 Credential status (withdrawn)
 Withdrawn (2026-12-11 r7: A-28)
 
-#### AC-CRED-16 Displaying a pre-existing entry follows the permission rules
-*On hold r7 (`02` Q-57).*
-*Trace:* FR-016, FR-046, UC-12 (f), UI-12, inputs §13.8, §5 matrix (Credential display value) · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (audit and reveal-copy clauses removed, A-29, A-36).*
-- **Given** `at-cred-ref` (source existing, adminEdit set) and `at-cred-ref-dev` (source existing,
-  adminEdit unset, created by `alice`), each pointing at a harness-created entry
-- **When** `alice` and `bob` request the value of both
-- **Then** `alice` sees both current provider values; `bob` sees the value of `at-cred-ref-dev`
-  and receives 403 `credentialValue` for `at-cred-ref`; list/get never contain values.
+#### AC-CRED-16 Displaying a pre-existing entry follows the permission rules (withdrawn)
+Withdrawn (2026-12-11 r7 third set: Design default (r7, not a product-owner decision), Q-57 — a Credential is always console-created and owned; attaching a pre-existing secret/ESO entry is withdrawn, FR-040, FR-046)
 
-#### AC-CRED-17 Write a pre-existing entry through ESO PushSecret
-*On hold r7 (`02` Q-57).*
-*Trace:* FR-044, FR-046, UC-14 (1a), Q-29, inputs §13.8 · *Priority:* MVP-must · *Verify:* automated e2e + inspection · *Pending spike:* FR-044 (`09` group B)
-*Revised 2026-12-11 r7 (no timing parameter, no audit entry).*
-- **Given** `at-cred-ref` bound to a Connection used by `at-beta`, whose probe records the
-  original value at `echo-origin`
-- **When** `alice` changes the value of `at-cred-ref` to a new canary in the console
-- **Then** the provider entry holds the new value (read by the harness directly from the store);
-  the write is performed through an ESO `PushSecret` targeting that entry (cluster inspection) and
-  the console holds no provider credentials of its own for direct writes (inspection); other
-  properties of the entry, if any, are unchanged; any git change carries no value; once the
-  dependants have picked up the new value (FR-044, spike) the probe records it.
+#### AC-CRED-17 Write a pre-existing entry through ESO PushSecret (withdrawn)
+Withdrawn (2026-12-11 r7 third set: Design default (r7, not a product-owner decision), Q-57 — a Credential is always console-created and owned; attaching a pre-existing secret/ESO entry is withdrawn, FR-040, FR-046)
 
 #### AC-CRED-18 Force refresh for values rotated in the provider (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — "Force refresh" action)
@@ -1142,8 +1138,9 @@ Withdrawn (2026-12-11 r7: not requested — overwrite guard, UI-20, A-36)
   edits the generated text by hand; then creates `at-gen-hook` (type `webhook-shared-secret`) and
   `at-gen-tok` (type `bearer-token`) each with a value filled by **Generate**
 - **Then** the value field accepts typed text; each **Generate** fills it with a new random
-  webhook-compatible secret (printable, usable as an HMAC key and as a bearer token) that differs
-  from the previous one and can still be edited; each save makes one commit with the reference
+  secret in Standard Webhooks format (`whsec_` followed by base64 of random bytes, `00` §19.6
+  Q-50; generated in the browser, no request is sent, D-Q-43) that differs from the previous one
+  and can still be edited; each save makes one commit with the reference
   only; the stored values equal the field contents at save time and can be displayed later
   (FR-016); the two values differ; no value appears in git (canary scan after registering them).
 
@@ -1342,14 +1339,14 @@ accept; tool use on the harness is covered by AC-GITREPO-13 and AC-EGRESS-01.)
 
 #### AC-MODEL-17 A Helm upgrade fails if it would remove a used model or a field with a value
 *Trace:* FR-056, FR-144, Q-42 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (A-42 accepted: the upgrade fails; inputs §19.4).*
+*Revised 2026-12-11 r7 (A-42 accepted: the upgrade fails; inputs §19.4). Revised r7 third set (an "option" includes an allowed value of a field — Design default (r7, not a product-owner decision), §9 I-38).*
 - **Given** Ready Models `oai-high` (`reasoningEffort: high`) and `oai-plain` (model `stub-o2`)
   used by `at-oai`, and no Model with a value for the Anthropic field `topK` (after AC-MODEL-16)
 - **When** the operator runs `helm upgrade` with install variant M (§4.1): (m1) the model list
   without `stub-o2`; (m2) the OpenAI field set without `reasoningEffort`; (m3) the Anthropic field
-  set without `topK`
-- **Then** (m1) and (m2) fail: `helm upgrade` exits with an error naming the Model and the model
-  or field that is still in use, and the release, the Models and their Runtime Agents are
+  set without `topK`; (m4) the `reasoningEffort` allowed values without `high`
+- **Then** (m1), (m2) and (m4) fail: `helm upgrade` exits with an error naming the Model and the
+  model, field or allowed value that is still in use, and the release, the Models and their Runtime Agents are
   unchanged; (m3) succeeds and `topK` is no longer shown in the Anthropic Model form.
 
 #### AC-MODEL-18 Inference calls are not routed through agentgateway
@@ -1428,11 +1425,11 @@ accept; tool use on the harness is covered by AC-GITREPO-13 and AC-EGRESS-01.)
 
 #### AC-PROMPT-05 Chain rendering order
 *Trace:* FR-062, FR-063, UC-7 (step 2) · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (separator clause removed: open question Q-48).*
+*Revised 2026-12-11 r7 third set (each item is followed by a newline, `00` §19.6 Q-48).*
 - **Given** `at-alpha` with chain `[p-base, inline "INLINE-1", p-style]` and no GitRepositories
 - **When** `at-alpha-stub-a` is invoked with `#script:echo-system`
 - **Then** the effective system prompt contains the three texts in exactly that order and nothing
-  else from the chain (whatever separates them is not asserted, Q-48).
+  else from the chain; each of the three texts is followed by a newline (Q-48).
 
 #### AC-PROMPT-06 Reordering the chain
 *Trace:* FR-062, UI-7 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -1562,7 +1559,11 @@ stale-version check).*
   `C1`); `carol`'s save fails with an error that names the conflict detected (the Worker's
   manifest), the commit of her change and the commit it attempted to merge into (`C1`); the
   branch the console works on contains `bob`'s change and not `carol`'s; no object version or ETag
-  is sent with either request.
+  is sent with either request. *(r7 third set; Design default (r7, not a product-owner decision),
+  D-Q-47)* When `carol` instead adds Prompt `p-tmp` to `at-alpha`'s chain while `alice` deletes the
+  then unused `p-tmp` in a concurrent save that lands first, the merge is clean but the merged state
+  violates referential validation: `carol`'s save fails naming the violated rule, her change commit
+  and the target commit, and nothing is pushed.
 
 #### AC-WORKER-13 Referential validation
 *Trace:* FR-035, UC-7 (7b) · *Priority:* MVP-must · *Verify:* automated e2e
@@ -1611,8 +1612,9 @@ Withdrawn (2026-12-11 r7: not requested — read-only presets panel, A-16)
 - **Given** the fixture install and Ready Workers `at-harness`, `at-beta`
 - **When** the operator removes Skill `adc-test-skill` from the presets by `helm upgrade`
 - **Then** after the upgrade the generated runtime templates of all Runtime Agents no
-  longer contain the Skill, the Runtime Agents return to `Ready`, and no GitOps commit is
-  produced.
+  longer contain the Skill and the Runtime Agents return to `Ready`; no console object is changed.
+  *(Revised r7 third set; Design default (r7, not a product-owner decision), Q-56, FR-139:* the
+  console, restarted by the upgrade, makes one commit with the regenerated manifests.)
 
 #### AC-WORKER-20 The Worker has no invocation-mode setting
 *Trace:* FR-070, FR-186, UC-7, UI-7, Q-40, inputs §16.3 · *Priority:* MVP-must · *Verify:* automated e2e + inspection
@@ -1645,6 +1647,18 @@ Withdrawn (2026-12-11 r7: not requested — read-only presets panel, A-16)
   for the Worker's agents; it is informational only (no control, no confirmation); after
   `alice` changes `stub-b`'s API endpoint to `https://stub-llm.test/v2`, `at-alpha`'s page shows the
   new value for `stub-b`.
+
+#### AC-WORKER-23 Renaming keeps relations; URLs and Runtime Agent ids follow the new name
+*Trace:* FR-036, FR-175, FR-071, FR-030 · *Priority:* MVP-must · *Verify:* automated e2e
+*New 2026-12-11 r7 third set (inputs §19.6 Q-47).*
+- **Given** Worker `at-ren` (Model `stub-a`, Prompt `p-base`, Connection `echo-a-items`)
+  subscribed to `ep-open`, reachable at `<internal-base>/ep-open/at-ren-stub-a`
+- **When** `bob` renames `at-ren` to `at-ren2`; then tries to rename it to `at-alpha`
+- **Then** the first rename makes one commit; the Worker keeps its Model, Prompt, Connection and
+  subscription; its ConfigMap name and file path are unchanged and only its name label changes;
+  after sync `<internal-base>/ep-open/at-ren2-stub-a` is served and the old URL returns `404`; the
+  second rename is rejected (duplicate name) with no commit.
+
 
 ### 5.8 Connection and egress (AC-EGRESS)
 
@@ -1714,8 +1728,15 @@ is cleared before each AC.
 - **Then** (a) and (b) are clean; in (c) `echo-origin` records the injected credential, not
   `fake`.
 
-#### AC-EGRESS-09 Most specific rule wins (withdrawn)
-Withdrawn (2026-12-11 r7: not requested — rule precedence; open question Q-49)
+#### AC-EGRESS-09 Most specific rule wins
+*Trace:* FR-092, FR-090 · *Priority:* MVP-must · *Verify:* automated e2e
+*Reinstated 2026-12-11 r7 third set (inputs §19.6 Q-49).*
+- **Given** Connection `at-spec` on `echo-origin` with Prefix rule `/items` injecting
+  `echo-a-token`, Prefix rule `/items/special` injecting `echo-b-token` and Exact rule `/items/x`
+  injecting `echo-c-token` (all `GET`), used by Worker `at-spec-w`
+- **When** `at-spec-w`'s Runtime Agent probes `GET /items/1`, `GET /items/special/2` and
+  `GET /items/x`
+- **Then** `echo-origin` records `echo-a-token`, `echo-b-token` and `echo-c-token` respectively.
 
 #### AC-EGRESS-10 Ambiguous overlap across a Worker's Connections is rejected (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — rejection of overlapping Connections, A-17)
@@ -1747,7 +1768,9 @@ Withdrawn (2026-12-11 r7: not requested — "Connection has no effect" rule)
 #### AC-EGRESS-15 Credential injection methods
 *Trace:* FR-090 · *Priority:* MVP-should · *Verify:* automated e2e
 - **Given** Connections binding a Credential as `Authorization: Bearer`, as a custom header
-  `X-Api-Key`, and as basic auth
+  `X-Api-Key`, and as `Authorization: Basic {{value}}` with a Credential whose value is the
+  already-encoded `user:password` (*r7 third set:* values are injected exactly as stored; no
+  `basic` encoding, Design default (r7, not a product-owner decision), DM-Q-24)
 - **When** each is probed
 - **Then** `echo-origin` receives the correctly formatted header for each.
 
@@ -1913,7 +1936,7 @@ on Endpoints: AC-ENDPOINT-08.)
 
 #### AC-HOOK-09 (withdrawn)
 Withdrawn (2026-12-10 r2: inbound configuration moved from Connection to Endpoint; oversize payloads
-on Endpoints: AC-ENDPOINT-26.)
+on Endpoints: AC-ENDPOINT-26, itself withdrawn r7 third set.)
 
 #### AC-HOOK-10 (withdrawn)
 Withdrawn (2026-12-10 r2: inbound configuration moved from Connection to Endpoint; unavailable
@@ -2100,8 +2123,16 @@ Withdrawn (2026-12-11 r7: not requested — concurrency limit / `429`, A-18)
 Withdrawn (2026-12-10 r2: external callers use Endpoints with the `external` flag and the
 Endpoint type's authentication, inputs §14.1, Q-31 superseded; see AC-ENDPOINT-06, AC-INST-10.)
 
-#### AC-INVOKE-23 Missing external base URL: no `external` flag, internal URLs only (withdrawn)
-Withdrawn (2026-12-11 r7: not requested — base-URL policy, A-19; open question Q-51)
+#### AC-INVOKE-23 Missing base URL: the side cannot be selected; upgrade blocked while used
+*Trace:* FR-141, FR-174, FR-144, UI-21 · *Priority:* MVP-must · *Verify:* automated e2e
+*Reinstated 2026-12-11 r7 third set (inputs §19.6 Q-51; replaces the withdrawn base-URL policy).*
+- **Given** install variant X (no external base URL) and, separately, the fixture install where
+  `ep-hook` and `ep-bearer` have `External` set
+- **When** on variant X `alice` opens the Endpoint form; on the fixture install the operator runs
+  `helm upgrade` with variant M (m5) (external base URL removed)
+- **Then** on variant X the `External` checkbox is greyed out and cannot be set, and the Endpoint
+  pages show internal URLs only; the upgrade fails with an error naming `ep-hook` and `ep-bearer`,
+  and the release and the Endpoints are unchanged.
 
 ### 5.12 GitOps storage (AC-GITOPS)
 
@@ -2170,9 +2201,10 @@ Withdrawn (2026-12-11 r7: not requested — handling of out-of-band repo commits
 - **Given** fixtures of all seven kinds created through the console
 - **When** the harness parses every file under the console path of the GitOps repo outside
   `generated/`
-- **Then** each object is one file `<kind-plural>/<name>.yaml` containing exactly one
-  `apiVersion: v1`, `kind: ConfigMap` named `<kind>.<name>` in the console namespace, carrying the
-  console kind in the annotation and the managed/kind/name labels, the schema-version annotation,
+- **Then** each object is one file `<kind-plural>/<id>.yaml` containing exactly one
+  `apiVersion: v1`, `kind: ConfigMap` named `<kind>.<id>` in the console namespace, where `<id>`
+  is the object's stable hidden id (*r7 third set, `00` §19.6 Q-47*), carrying the
+  console kind in the annotation and the managed/kind/id/name labels, the schema-version annotation,
   and a single data key `spec.yaml` holding the object's fields, flags and associations (envelope
   per §2.4 / `05` §2.0; the exact keys are a test parameter, the ConfigMap-with-kind-annotation
   shape is decided); no file contains `uid`, `resourceVersion`, `managedFields` or status.
@@ -2191,6 +2223,15 @@ Withdrawn (2026-12-11 r7: A-28)
 #### AC-GITOPS-13 Out-of-band cluster edits of console ConfigMaps are blocked (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — admission blocking of out-of-band cluster edits)
 
+#### AC-GITOPS-14 Generated manifests follow out-of-band edits of console objects
+*Trace:* FR-139, FR-136 · *Priority:* MVP-must · *Verify:* automated e2e
+*New 2026-12-11 r7 third set (Design default (r7, not a product-owner decision), Q-56).*
+- **Given** Worker `at-alpha` and its generated runtime manifests in the GitOps repo
+- **When** the harness commits an out-of-band change of Prompt `p-base`'s text (used by
+  `at-alpha`) directly to git and restarts the console; then restarts it again without any change
+- **Then** after the first restart the console makes one commit that changes exactly the generated
+  manifests affected by `p-base`; after the second restart no commit is made.
+
 ### 5.13 Deletion (AC-DEL)
 
 #### AC-DEL-01 Delete a Worker
@@ -2207,8 +2248,15 @@ Withdrawn (2026-12-11 r7: not requested — admission blocking of out-of-band cl
 #### AC-DEL-02 Delete a Worker with in-flight agent tasks (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — in-flight-task warning; in-flight behaviour is a spike, UC-13 2a)
 
-#### AC-DEL-03 Referenced resources cannot be deleted (withdrawn)
-Withdrawn (2026-12-11 r7: not requested — delete blocking on references, FR-031, A-24; open question Q-46)
+#### AC-DEL-03 Objects in use cannot be deleted
+*Trace:* FR-037, FR-183, UI-15 · *Priority:* MVP-must · *Verify:* automated e2e
+*Reinstated 2026-12-11 r7 third set (inputs §19.6 Q-46).*
+- **Given** Prompt `p-style`, Model `stub-a`, Connection `echo-a-items`, Credential `echo-a-token`
+  (bound in `echo-a-items`) and Endpoint `ep-bearer` (subscribed by `at-beta`), each referenced by
+  at least one other object
+- **When** `alice` deletes each of them
+- **Then** each delete is rejected with an error that names the objects referencing it; no commit
+  is made and the objects are unchanged.
 
 #### AC-DEL-04 Unreferenced resources can be deleted (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — delete blocking on references, FR-031, A-24)
@@ -2429,7 +2477,7 @@ ArgoCD; no console status, A-28).*
   error body (HAR files), browser storage after each UI test, and all ConfigMaps in the console
   namespace and the runtime namespace
 - **Then** the only matches are the explicit value-display responses of AC-PERM-23, AC-CRED-09,
-  AC-CRED-12, AC-CRED-16 and AC-CRED-21, the contents of the value field while a user edits it,
+  AC-CRED-12 and AC-CRED-21, the contents of the value field while a user edits it,
   and the credential headers recorded by `echo-origin`/`stub-llm`; everything else is clean (in
   particular no `ep-bearer-token`, `ep-hook-secret` or `ext-creds` value in any log, span or metric
   of the call path, and no caller `Authorization` or signature value forwarded beyond the Inbound
@@ -2588,13 +2636,13 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
 
 #### AC-ENDPOINT-04 Endpoint field validation
 *Trace:* UC-19 (1a, 1b, 1c), FR-030, FR-171, FR-173, FR-035, Q-36 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (name length, Credential-type matching and immutable name removed: not requested; Kubernetes Secret references under FR-173 are Q-54).*
+*Revised 2026-12-11 r7 (name length, Credential-type matching and immutable name removed: not requested). Revised r7 third set (sharing a credential between Endpoints is not rejected, inputs §19.6 Q-54).*
 - **Given** `alice`
 - **When** she submits Endpoints with: names `GitHub`, `git_hub`, `-gh`, an existing name; each
   reserved name `healthz`, `livez`, `readyz`, `metrics`; type `webhook` or `bearer-token` without a
-  credential; type `open` with a credential; an unknown type; a non-existent Credential; a
-  Credential already referenced by another Endpoint
-- **Then** each is rejected with a field-specific error; nothing is committed.
+  credential; type `open` with a credential; an unknown type; a non-existent Credential
+- **Then** each is rejected with a field-specific error; nothing is committed. An Endpoint
+  referring to a Credential already used by another Endpoint is saved.
 
 #### AC-ENDPOINT-05 Endpoint kind permissions
 *Trace:* FR-011, FR-012, FR-014, FR-010, FR-145, UC-12 (d), UC-20, §5 matrix (Endpoint create, read, update, enable / disable, delete, change flags), Q-36 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -2668,7 +2716,7 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
   the sync call, from `at-alpha-stub-a`, and none from `at-alpha-stub-b` or `at-beta-stub-a`; the
   two requests without a Runtime Agent segment return `404` and cause no run.
 
-#### AC-ENDPOINT-10 Webhook: a valid HMAC signature starts an async run (input only)
+#### AC-ENDPOINT-10 Webhook: a valid Standard Webhooks signature starts an async run (input only)
 *Trace:* UC-10, FR-172, FR-180, FR-186, FR-192, FR-151 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-088, FR-180 (`09` group B)
 *Revised 2026-12-11 r7 (no timing figure, no delivery-ID fallback, no metric; whether kagent returns the task immediately is a spike, A-40).*
 - **Given** `at-hook` subscribed to `ep-hook`; `hook-sender` holds `ep-hook-secret`; the stub
@@ -2684,8 +2732,8 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
 #### AC-ENDPOINT-11 Webhook: missing, wrong or tampered signature → 401, no run
 *Trace:* UC-10 (3c), FR-172, FR-179 · *Priority:* MVP-must · *Verify:* automated e2e
 - **Given** `at-hook` subscribed to `ep-hook`
-- **When** `hook-sender` sends to `at-hook-stub-a`'s Endpoint URL a payload (a) without signature
-  header, (b) signed with a wrong secret, (c) whose body was modified after signing, (d) signed
+- **When** `hook-sender` sends to `at-hook-stub-a`'s Endpoint URL a payload (a) without the
+  `webhook-signature` header (§2.4), (b) signed with a wrong secret, (c) whose body was modified after signing, (d) signed
   with the secret of `at-ep-gh` (another webhook Endpoint), and (e) with a valid
   `Authorization: Bearer <ep-bearer-token>` instead of a signature
 - **Then** each returns `401` with no run; each failure is logged by the Inbound Auth
@@ -2716,7 +2764,7 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
 
 #### AC-ENDPOINT-14 Invocation modes per Endpoint type
 *Trace:* FR-186, FR-180, FR-172, FR-189, UC-22 (step 1, 3), UC-23 (step 3), Q-41, inputs §15.2, inputs §17 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* Q-41 (request form honoured by kagent), FR-180 (`09` group B)
-*Revised 2026-12-11 r7 (A-41: every `webhook` body is encapsulated as an async call; whether `400 modeNotAllowedForEndpointType` remains for any case is Q-55).*
+*Revised 2026-12-11 r7 (A-41: every `webhook` body is encapsulated as an async call; `400 modeNotAllowedForEndpointType` withdrawn, inputs §19.6 Q-55).*
 - **Given** `at-beta` subscribed to `ep-open` and `ep-bearer`, and `at-hook` subscribed to
   `ep-hook`
 - **When** for `ep-open` and `ep-bearer` each mode is requested through the A2A 1.0 request form
@@ -2837,7 +2885,7 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
 
 #### AC-ENDPOINT-23 Deleting an Endpoint keeps its credential
 *Trace:* FR-183, UI-15 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (delete blocking while Workers subscribe withdrawn, A-24; deleting a referenced object is Q-46).*
+*Revised 2026-12-11 r7 third set (an Endpoint with subscribers cannot be deleted, AC-DEL-03; inputs §19.6 Q-46).*
 - **Given** `at-ep-free` (no subscribers, referring to the existing Credential `at-free-tok`)
 - **When** `alice` deletes `at-ep-free`, confirming the dialog
 - **Then** one commit removes it; after sync its URLs return `404`; `at-free-tok` and its
@@ -2868,14 +2916,8 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
   request to the console URL is not processed as an agent call (404, or no response while scaled
   down; after restore still 404); the console's logs and traces contain none of these requests.
 
-#### AC-ENDPOINT-26 Inbound payload limit 1 MiB → 413
-*Trace:* FR-190, FR-179, UC-10 (3b), UC-22 (2b), UC-23 (1b), inputs §18.8 · *Priority:* MVP-must · *Verify:* automated e2e
-- **Given** `at-hook` on `ep-hook`, `at-beta` on `ep-open` and `ep-bearer`
-- **When** for each Endpoint a request of exactly 1 MiB (1 048 576 bytes; validly signed for
-  `ep-hook`, with the token for `ep-bearer`) and one of 1 MiB + 1 byte are sent, the latter also
-  with chunked transfer encoding (no `Content-Length`)
-- **Then** every 1 MiB + 1 byte request returns `413` with no run and is logged by the
-  proxy; no exactly-1 MiB request returns `413`.
+#### AC-ENDPOINT-26 Inbound payload limit 1 MiB → 413 (withdrawn)
+Withdrawn (2026-12-11 r7 third set: all Endpoint payload limits removed, `00` §19.6)
 
 #### AC-ENDPOINT-27 Runtime Agent unavailable → 503
 *Trace:* UC-10 (4a), UC-22 (3a), UC-23 (3a) · *Priority:* MVP-should · *Verify:* automated e2e
@@ -2939,16 +2981,15 @@ Withdrawn (2026-12-11 r7: not requested — authentication-failure and `open` ra
   finds neither the token nor the signature nor the cookie value.
 
 #### AC-ENDPOINT-33 Rejection checks run in the decided order
-*Trace:* FR-179, FR-190, UC-10 (3a–3e), UC-22 (2a–2d), UC-23 (1a, 1b), Q-25 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (the `webhook` mode case is removed: A-41, Q-55).*
+*Trace:* FR-179, UC-10 (3a–3e), UC-22 (2a–2d), UC-23 (1a, 1b), Q-25 · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-11 r7 (the `webhook` mode case is removed: A-41, Q-55). Revised r7 third set (oversize cases removed: no payload limit, `00` §19.6).*
 - **Given** `ep-bearer` (subscribed by `at-beta`, not by `at-nosub`), `ep-hook` (subscribed by
   `at-hook`), `ep-off` (disabled) and the unknown name `ep-none`
 - **When** the harness sends requests that fail several checks at once: (1) `ep-none` and `ep-off`
-  with an oversize body and no credentials; (2) `ep-bearer` / `at-nosub-stub-a` with an oversize
-  body and a wrong token; (3) `ep-bearer` / `at-nosub-stub-a` with a normal body and a wrong token;
+  with no credentials; (2) withdrawn (oversize body); (3) `ep-bearer` / `at-nosub-stub-a` with a normal body and a wrong token;
   (4) `ep-hook` / `at-nothere-stub-a` with a valid signature; (5) `GET ep-hook/at-hook-stub-a` with
   a valid signature over the empty body; (6) `ep-bearer` / `at-nosub-stub-a` with the valid token
-- **Then** the answers are (1) `404`, (2) `413`, (3) `401`, (4) `404` — from the Inbound Auth
+- **Then** the answers are (1) `404`, (3) `401`, (4) `404` — from the Inbound Auth
   Proxy — (5) `405` from agentgateway, and (6) `404` (proxy); the `404` bodies of (1), (4) and (6)
   are byte-identical (apart from request ids); none starts a run.
 
@@ -3061,10 +3102,10 @@ is not a console object; only the containing object's flags apply (spec §5 note
 | 47 | Endpoint | connect (subscribe a Worker to it) | AC-ENDPOINT-20 | AC-ENDPOINT-20, AC-PERM-10 | AC-ENDPOINT-20, AC-PERM-10 |
 | 48 | Endpoint | relate-edit (Credential reference) | AC-PERM-16, AC-ENDPOINT-22 | AC-ENDPOINT-22 (`ep-user`) | AC-PERM-16, AC-ENDPOINT-22 (`ep-user-rel`) |
 | 49 | Endpoint | change flags | AC-PERM-06 | AC-PERM-05 (`ep-user`) | AC-PERM-05 |
-| 50 | Credential | create | AC-PERM-01, AC-CRED-01, AC-CRED-02, AC-CRED-21 | AC-PERM-32 (configured default unset) | AC-PERM-03, AC-PERM-32 |
+| 50 | Credential | create | AC-PERM-01, AC-CRED-01, AC-CRED-21 | AC-PERM-32 (configured default unset) | AC-PERM-03, AC-PERM-32 |
 | 51 | Credential | read metadata | AC-PERM-07 | AC-PERM-07, AC-PERM-23 | AC-PERM-07, AC-PERM-23 |
-| 52 | Credential | display value | AC-PERM-23, AC-CRED-12, AC-CRED-16 | AC-PERM-23, AC-PERM-24, AC-CRED-16 | AC-PERM-23, AC-PERM-25, AC-CRED-16 |
-| 53 | Credential | set value | AC-CRED-07, AC-CRED-09, AC-CRED-17, AC-CRED-21 | AC-PERM-24 | AC-PERM-08, AC-PERM-25 |
+| 52 | Credential | display value | AC-PERM-23, AC-CRED-12 | AC-PERM-23, AC-PERM-24 | AC-PERM-23, AC-PERM-25 |
+| 53 | Credential | set value | AC-CRED-07, AC-CRED-09, AC-CRED-21 | AC-PERM-24 | AC-PERM-08, AC-PERM-25 |
 | 54 | Credential | delete (deletes its value) | AC-PERM-09, AC-DEL-05 | AC-PERM-09, AC-PERM-24 | AC-PERM-09 |
 | 55 | Credential | connect (bind to Model/Connection/GitRepository/Endpoint) | AC-PERM-11, AC-ENDPOINT-22 | AC-PERM-11, AC-ENDPOINT-22 | AC-PERM-11, AC-PERM-31, AC-ENDPOINT-22 |
 | 56 | Credential | relate-edit (— contains nothing) | AC-PERM-30 | AC-PERM-30 | AC-PERM-30 (no effect verified) |
@@ -3095,7 +3136,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | ID | AC IDs |
 |---|---|
 | UC-1 | AC-AUTH-03, AC-AUTH-04, AC-INST-01, AC-INST-03, AC-INST-04, AC-INST-06, AC-INST-07, AC-INST-12 |
-| UC-2 | AC-CRED-01, AC-CRED-02, AC-CRED-03, AC-CRED-04, AC-CRED-21, AC-GITOPS-05, AC-PERM-01, AC-UI-06 |
+| UC-2 | AC-CRED-01, AC-CRED-03, AC-CRED-04, AC-CRED-21, AC-GITOPS-05, AC-PERM-01, AC-UI-06 |
 | UC-3 | AC-CRED-22, AC-CRED-23, AC-MODEL-01, AC-MODEL-02, AC-MODEL-13, AC-MODEL-14, AC-MODEL-15, AC-MODEL-16, AC-MODEL-19, AC-PERM-01, AC-PERM-02, AC-UI-06 |
 | UC-4 | AC-CRED-22, AC-CRED-23, AC-EGRESS-11, AC-EGRESS-16 |
 | UC-5 | AC-CRED-22, AC-GITREPO-02, AC-GITREPO-11, AC-GITREPO-14 |
@@ -3103,11 +3144,11 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | UC-7 | AC-INVOKE-13, AC-PERM-04, AC-PERM-10, AC-PERM-13, AC-PROMPT-05, AC-WORKER-01, AC-WORKER-05, AC-WORKER-13, AC-WORKER-20, AC-WORKER-21, AC-WORKER-22 |
 | UC-8 | AC-WORKER-06, AC-WORKER-08, AC-WORKER-09 |
 | UC-9 | Withdrawn in `02`; no active AC |
-| UC-10 | AC-AUDIT-09, AC-ENDPOINT-08, AC-ENDPOINT-10, AC-ENDPOINT-11, AC-ENDPOINT-15, AC-ENDPOINT-17, AC-ENDPOINT-26, AC-ENDPOINT-27, AC-ENDPOINT-30, AC-ENDPOINT-31, AC-ENDPOINT-32, AC-ENDPOINT-33, AC-ENDPOINT-34, AC-ENDPOINT-36, AC-INST-10, AC-OBS-02 |
+| UC-10 | AC-AUDIT-09, AC-ENDPOINT-08, AC-ENDPOINT-10, AC-ENDPOINT-11, AC-ENDPOINT-15, AC-ENDPOINT-17, AC-ENDPOINT-27, AC-ENDPOINT-30, AC-ENDPOINT-31, AC-ENDPOINT-32, AC-ENDPOINT-33, AC-ENDPOINT-34, AC-ENDPOINT-36, AC-INST-10, AC-OBS-02 |
 | UC-11 | AC-PERM-06, AC-PERM-12 |
-| UC-12 | AC-CRED-16, AC-ENDPOINT-05, AC-PERM-03, AC-PERM-05, AC-PERM-07, AC-PERM-08, AC-PERM-10, AC-PERM-15, AC-PERM-23, AC-PERM-27, AC-PERM-32 |
+| UC-12 | AC-ENDPOINT-05, AC-PERM-03, AC-PERM-05, AC-PERM-07, AC-PERM-08, AC-PERM-10, AC-PERM-15, AC-PERM-23, AC-PERM-27, AC-PERM-32 |
 | UC-13 | AC-AUTH-07, AC-DEL-01, AC-PERM-20 |
-| UC-14 | AC-CRED-07, AC-CRED-08, AC-CRED-09, AC-CRED-17, AC-CRED-21, AC-CRED-23, AC-ENDPOINT-24 |
+| UC-14 | AC-CRED-07, AC-CRED-08, AC-CRED-09, AC-CRED-21, AC-CRED-23, AC-ENDPOINT-24 |
 | UC-15 | Withdrawn in `02`; no active AC |
 | UC-16 | AC-PERM-02, AC-PERM-16, AC-PERM-23, AC-PERM-24, AC-PERM-25, AC-PERM-30 |
 | UC-17 | AC-PROMPT-04 |
@@ -3115,8 +3156,8 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | UC-19 | AC-CRED-22, AC-CRED-23, AC-ENDPOINT-01, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-04, AC-ENDPOINT-06, AC-ENDPOINT-16, AC-ENDPOINT-18, AC-ENDPOINT-19, AC-ENDPOINT-24, AC-ENDPOINT-29, AC-PERM-01, AC-PERM-32, AC-UI-06 |
 | UC-20 | AC-ENDPOINT-05, AC-ENDPOINT-06, AC-ENDPOINT-07 |
 | UC-21 | AC-ENDPOINT-07, AC-ENDPOINT-08, AC-ENDPOINT-09, AC-ENDPOINT-20, AC-ENDPOINT-21, AC-ENDPOINT-24, AC-PERM-15 |
-| UC-22 | AC-AUDIT-09, AC-ENDPOINT-08, AC-ENDPOINT-12, AC-ENDPOINT-14, AC-ENDPOINT-15, AC-ENDPOINT-17, AC-ENDPOINT-26, AC-ENDPOINT-27, AC-ENDPOINT-31, AC-ENDPOINT-32, AC-ENDPOINT-33, AC-ENDPOINT-34, AC-ENDPOINT-35, AC-INST-10, AC-INVOKE-15, AC-INVOKE-16, AC-INVOKE-17 |
-| UC-23 | AC-AUDIT-09, AC-ENDPOINT-08, AC-ENDPOINT-13, AC-ENDPOINT-14, AC-ENDPOINT-15, AC-ENDPOINT-26, AC-ENDPOINT-27, AC-ENDPOINT-31, AC-ENDPOINT-32, AC-ENDPOINT-33, AC-ENDPOINT-34 |
+| UC-22 | AC-AUDIT-09, AC-ENDPOINT-08, AC-ENDPOINT-12, AC-ENDPOINT-14, AC-ENDPOINT-15, AC-ENDPOINT-17, AC-ENDPOINT-27, AC-ENDPOINT-31, AC-ENDPOINT-32, AC-ENDPOINT-33, AC-ENDPOINT-34, AC-ENDPOINT-35, AC-INST-10, AC-INVOKE-15, AC-INVOKE-16, AC-INVOKE-17 |
+| UC-23 | AC-AUDIT-09, AC-ENDPOINT-08, AC-ENDPOINT-13, AC-ENDPOINT-14, AC-ENDPOINT-15, AC-ENDPOINT-27, AC-ENDPOINT-31, AC-ENDPOINT-32, AC-ENDPOINT-33, AC-ENDPOINT-34 |
 
 #### FR
 
@@ -3133,7 +3174,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-013 | AC-PERM-07 |
 | FR-014 | AC-ENDPOINT-05, AC-PERM-08, AC-PERM-09 |
 | FR-015 | AC-ENDPOINT-20, AC-ENDPOINT-22, AC-PERM-10, AC-PERM-11, AC-PERM-12, AC-PERM-13, AC-PERM-21, AC-PERM-31 |
-| FR-016 | AC-CRED-12, AC-CRED-16, AC-PERM-23, AC-PERM-24, AC-PERM-25 |
+| FR-016 | AC-CRED-12, AC-PERM-23, AC-PERM-24, AC-PERM-25 |
 | FR-017 | AC-ENDPOINT-21, AC-ENDPOINT-22, AC-PERM-15, AC-PERM-16, AC-PERM-30, AC-PERM-31 |
 | FR-018 | AC-PERM-15, AC-PERM-16, AC-PERM-30 |
 | FR-019 | AC-ENDPOINT-20, AC-ENDPOINT-21, AC-PERM-15, AC-PERM-19, AC-PERM-31 |
@@ -3147,13 +3188,15 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-033 | AC-UI-06 |
 | FR-034 | AC-UI-03, AC-WORKER-12 |
 | FR-035 | AC-ENDPOINT-04, AC-MODEL-02, AC-WORKER-13 |
-| FR-040 | AC-CRED-01, AC-CRED-02, AC-CRED-21 |
+| FR-036 | AC-GITOPS-10, AC-WORKER-23 |
+| FR-037 | AC-DEL-03 |
+| FR-040 | AC-CRED-01, AC-CRED-21 |
 | FR-041 | AC-CRED-01, AC-CRED-12, AC-CRED-13, AC-NFR-01, AC-PERM-23 |
 | FR-042 | Withdrawn in `02`; no active AC |
 | FR-043 | AC-CRED-01, AC-CRED-04, AC-CRED-09, AC-CRED-21, AC-ENDPOINT-02, AC-ENDPOINT-03 |
-| FR-044 | AC-CRED-07, AC-CRED-08, AC-CRED-09, AC-CRED-17, AC-PERM-24 |
+| FR-044 | AC-CRED-07, AC-CRED-08, AC-CRED-09, AC-PERM-24 |
 | FR-045 | AC-DEL-05, AC-PERM-24 |
-| FR-046 | AC-CRED-01, AC-CRED-02, AC-CRED-16, AC-CRED-17 |
+| FR-046 | AC-CRED-01 |
 | FR-047 | AC-CRED-22, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-18, AC-MODEL-01 |
 | FR-048 | AC-CRED-01, AC-CRED-22, AC-CRED-23, AC-CRED-24, AC-ENDPOINT-02, AC-ENDPOINT-18, AC-MODEL-01, AC-MODEL-02 |
 | FR-050 | AC-CRED-23, AC-MODEL-01, AC-MODEL-02, AC-MODEL-08, AC-MODEL-13, AC-MODEL-14, AC-MODEL-15, AC-MODEL-16 |
@@ -3174,7 +3217,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-066 | AC-PROMPT-04 |
 | FR-067 | Withdrawn in `02`; no active AC |
 | FR-070 | AC-NEUT-05, AC-WORKER-01, AC-WORKER-11, AC-WORKER-15, AC-WORKER-17, AC-WORKER-20, AC-WORKER-21 |
-| FR-071 | AC-ENDPOINT-09, AC-WORKER-01, AC-WORKER-15, AC-WORKER-21 |
+| FR-071 | AC-ENDPOINT-09, AC-WORKER-01, AC-WORKER-15, AC-WORKER-21, AC-WORKER-23 |
 | FR-072 | AC-MODEL-03, AC-WORKER-02, AC-WORKER-05 |
 | FR-073 | AC-WORKER-06, AC-WORKER-09 |
 | FR-074 | AC-EGRESS-14, AC-GITREPO-04, AC-WORKER-07, AC-WORKER-08, AC-WORKER-09, AC-WORKER-10 |
@@ -3195,7 +3238,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-089 | Withdrawn in `02`; no active AC |
 | FR-090 | AC-CRED-23, AC-EGRESS-01, AC-EGRESS-11, AC-EGRESS-15, AC-EGRESS-16 |
 | FR-091 | AC-EGRESS-02, AC-EGRESS-04, AC-EGRESS-05, AC-EGRESS-07, AC-EGRESS-14, AC-GITREPO-15, AC-MODEL-07, AC-MODEL-18, AC-NFR-12 |
-| FR-092 | AC-EGRESS-01, AC-EGRESS-02, AC-EGRESS-03 |
+| FR-092 | AC-EGRESS-01, AC-EGRESS-02, AC-EGRESS-03, AC-EGRESS-09 |
 | FR-093 | AC-EGRESS-06 |
 | FR-094 | AC-CRED-23, AC-EGRESS-01, AC-EGRESS-06, AC-EGRESS-08, AC-GITREPO-09, AC-GITREPO-15, AC-MODEL-06 |
 | FR-095 | Withdrawn in `02`; no active AC |
@@ -3223,10 +3266,11 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-133 | Withdrawn in `02`; no active AC |
 | FR-134 | Withdrawn in `02`; no active AC |
 | FR-135 | AC-GITOPS-07, AC-GITOPS-11, AC-INST-07 |
-| FR-136 | AC-GITOPS-10, AC-NEUT-01, AC-NEUT-04 |
+| FR-136 | AC-GITOPS-10, AC-GITOPS-14, AC-NEUT-01, AC-NEUT-04 |
 | FR-137 | AC-NEUT-06 |
+| FR-139 | AC-GITOPS-14, AC-WORKER-19 |
 | FR-140 | AC-INST-01, AC-INST-02, AC-INST-08 |
-| FR-141 | AC-AUTH-03, AC-ENDPOINT-06, AC-GITOPS-09, AC-INST-01, AC-INST-04, AC-INST-09, AC-INST-12, AC-INVOKE-14, AC-MODEL-20, AC-WORKER-15 |
+| FR-141 | AC-AUTH-03, AC-ENDPOINT-06, AC-GITOPS-09, AC-INST-01, AC-INST-04, AC-INST-09, AC-INST-12, AC-INVOKE-14, AC-INVOKE-23, AC-MODEL-20, AC-WORKER-15 |
 | FR-142 | AC-INST-01, AC-NEUT-05, AC-WORKER-19 |
 | FR-143 | AC-INST-10 |
 | FR-144 | AC-INST-03, AC-INST-04, AC-INST-05, AC-MODEL-17 |
@@ -3244,23 +3288,23 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-171 | AC-ENDPOINT-04, AC-ENDPOINT-18 |
 | FR-172 | AC-CRED-23, AC-ENDPOINT-01, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-10, AC-ENDPOINT-11, AC-ENDPOINT-12, AC-ENDPOINT-13, AC-ENDPOINT-14, AC-ENDPOINT-18, AC-ENDPOINT-30, AC-ENDPOINT-31, AC-ENDPOINT-32, AC-ENDPOINT-34, AC-INVOKE-15 |
 | FR-173 | AC-CRED-22, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-04, AC-ENDPOINT-16, AC-ENDPOINT-34 |
-| FR-174 | AC-ENDPOINT-06, AC-ENDPOINT-07, AC-ENDPOINT-18, AC-ENDPOINT-29, AC-PERM-32 |
-| FR-175 | AC-ENDPOINT-09, AC-ENDPOINT-15, AC-ENDPOINT-19, AC-INVOKE-13, AC-INVOKE-14 |
+| FR-174 | AC-ENDPOINT-06, AC-ENDPOINT-07, AC-ENDPOINT-18, AC-ENDPOINT-29, AC-INVOKE-23, AC-PERM-32 |
+| FR-175 | AC-ENDPOINT-09, AC-ENDPOINT-15, AC-ENDPOINT-19, AC-INVOKE-13, AC-INVOKE-14, AC-WORKER-23 |
 | FR-176 | AC-ENDPOINT-06, AC-ENDPOINT-07, AC-ENDPOINT-19, AC-INST-10 |
 | FR-177 | AC-ENDPOINT-08, AC-ENDPOINT-16, AC-ENDPOINT-20, AC-ENDPOINT-21, AC-PERM-10, AC-PERM-15, AC-WORKER-10, AC-WORKER-11 |
 | FR-178 | AC-ENDPOINT-08, AC-ENDPOINT-09 |
-| FR-179 | AC-ENDPOINT-07, AC-ENDPOINT-08, AC-ENDPOINT-11, AC-ENDPOINT-12, AC-ENDPOINT-17, AC-ENDPOINT-26, AC-ENDPOINT-30, AC-ENDPOINT-33 |
+| FR-179 | AC-ENDPOINT-07, AC-ENDPOINT-08, AC-ENDPOINT-11, AC-ENDPOINT-12, AC-ENDPOINT-17, AC-ENDPOINT-30, AC-ENDPOINT-33 |
 | FR-180 | AC-ENDPOINT-10, AC-ENDPOINT-13, AC-ENDPOINT-14, AC-ENDPOINT-30, AC-ENDPOINT-35, AC-ENDPOINT-36, AC-INVOKE-13, AC-INVOKE-15, AC-INVOKE-16, AC-INVOKE-17 |
 | FR-181 | AC-CRED-09, AC-ENDPOINT-24 |
 | FR-182 | AC-AUTH-02, AC-ENDPOINT-25, AC-INVOKE-12 |
-| FR-183 | AC-ENDPOINT-23 |
+| FR-183 | AC-DEL-03, AC-ENDPOINT-23 |
 | FR-184 | AC-ENDPOINT-22, AC-PERM-16 |
 | FR-185 | AC-ENDPOINT-25, AC-INST-01, AC-INST-12, AC-NEUT-02 |
 | FR-186 | AC-ENDPOINT-01, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-10, AC-ENDPOINT-13, AC-ENDPOINT-14, AC-ENDPOINT-18, AC-ENDPOINT-19, AC-ENDPOINT-30, AC-ENDPOINT-35, AC-ENDPOINT-36, AC-INVOKE-13, AC-INVOKE-15, AC-INVOKE-16, AC-INVOKE-17, AC-WORKER-11, AC-WORKER-20 |
 | FR-187 | AC-ENDPOINT-15, AC-ENDPOINT-31, AC-INVOKE-16 |
 | FR-188 | AC-ENDPOINT-31, AC-INST-12 |
 | FR-189 | AC-ENDPOINT-13, AC-ENDPOINT-14, AC-ENDPOINT-15, AC-ENDPOINT-35, AC-INVOKE-13, AC-INVOKE-15, AC-INVOKE-16, AC-INVOKE-17 |
-| FR-190 | AC-ENDPOINT-26, AC-ENDPOINT-33 |
+| FR-190 | Withdrawn in `02`; no active AC |
 | FR-191 | AC-ENDPOINT-32, AC-NFR-01 |
 | FR-192 | AC-AUDIT-09, AC-ENDPOINT-10, AC-ENDPOINT-13, AC-ENDPOINT-32, AC-ENDPOINT-34 |
 
@@ -3308,16 +3352,16 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | UI-9 | Withdrawn in `02`; no active AC |
 | UI-10 | Withdrawn in `02`; no active AC |
 | UI-11 | Withdrawn in `02`; no active AC |
-| UI-12 | AC-CRED-09, AC-CRED-12, AC-CRED-16, AC-CRED-21, AC-CRED-22, AC-PERM-23 |
+| UI-12 | AC-CRED-09, AC-CRED-12, AC-CRED-21, AC-CRED-22, AC-PERM-23 |
 | UI-13 | Withdrawn in `02`; no active AC |
 | UI-14 | AC-PERM-27, AC-UI-03, AC-WORKER-12 |
-| UI-15 | AC-DEL-01, AC-DEL-05, AC-ENDPOINT-23 |
+| UI-15 | AC-DEL-01, AC-DEL-03, AC-DEL-05, AC-ENDPOINT-23 |
 | UI-16 | Withdrawn in `02`; no active AC |
 | UI-17 | AC-ENDPOINT-30, AC-ENDPOINT-35, AC-INVOKE-13, AC-INVOKE-14, AC-WORKER-06 |
 | UI-18 | AC-GITREPO-11 |
 | UI-19 | AC-CRED-22, AC-MODEL-01, AC-MODEL-13, AC-MODEL-14, AC-MODEL-19, AC-MODEL-20 |
 | UI-20 | Withdrawn in `02`; no active AC |
-| UI-21 | AC-CRED-22, AC-ENDPOINT-01, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-18, AC-ENDPOINT-29, AC-PERM-26, AC-PERM-32 |
+| UI-21 | AC-CRED-22, AC-ENDPOINT-01, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-18, AC-ENDPOINT-29, AC-INVOKE-23, AC-PERM-26, AC-PERM-32 |
 | UI-22 | AC-ENDPOINT-06, AC-ENDPOINT-19, AC-ENDPOINT-30, AC-ENDPOINT-35, AC-INVOKE-14 |
 
 ---
@@ -3333,8 +3377,8 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-134 status vocabulary and `Error/SyncTimeout` | Withdrawn in `02` (2026-12-11 r7: A-28) | The status ACs are withdrawn (AC-CRED-05, -15, AC-WORKER-14, AC-GITOPS-02…04, -12). |
 | FR-131 commit format, FR-136 repo layout, FR-040 Credential types, FR-090 Prefix/Exact rules | Accepted 2026-12-11 r7 (A-31, `00` §19.5) | Asserted: actor's IdP subject in the commit message (AC-GITOPS-01), ConfigMaps with the kind annotation (AC-GITOPS-10), generated runtime manifests committed with the console change (AC-NEUT-01); the envelope keys of §2.4 are test parameters. |
 | FR-054 / FR-050 "not sent" for fields the runtime defaults itself | Partially | Where the runtime sends its own default for an unset field (e.g. Anthropic `max_tokens`, `research/kagent-modelconfig.md`), only the runtime model configuration (no field set by the console) is asserted (AC-MODEL-14). |
-| Bedrock inference requests (FR-050, FR-054 for `bedrock`) | Form, storage and runtime configuration only | How the required API endpoint and credential relate to Bedrock authentication and `region` is open (Q-52); no AC sends a Bedrock inference request until Q-52 is answered. |
-| FR-056 "option still used by a Model" | Partially | Removal of a used model and of a field with a value is tested (AC-MODEL-17); what an "option" is beyond those (e.g. an allowed value) is not defined in `02` (§9 I-38). |
+| Bedrock inference requests (FR-050, FR-054 for `bedrock`) | Form, storage and runtime configuration only | Bedrock fields are shown and provider-required fields have defaults in the values file (inputs §19.6 Q-52); how kagent authenticates to Bedrock is a spike (`09` group B); no AC sends a Bedrock inference request until it reports. |
+| FR-056 "option still used by a Model" | Tested | Removal of a used model, a field with a value and a used allowed value (AC-MODEL-17; "option" includes allowed values — Design default (r7, not a product-owner decision), §9 I-38). |
 | FR-176 side without DNS configuration ("DNS not managed") | Partially | Only the "not managed" display is checked (AC-ENDPOINT-19). |
 | FR-188 separate internal and external proxy deployments | Configuration only | The MVP deploys one proxy; AC-INST-12 inspects that the values can configure two. |
 | FR-189 push-notification callback delivery | MVP-should clause | Delivery is done by the runtime directly to the caller; AC-ENDPOINT-35 asserts the config is accepted and passed through. |
@@ -3342,14 +3386,15 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-185 replacement of the Inbound Auth Proxy after the MVP | Not tested | Post-MVP; AC-NEUT-02 checks only that the Endpoint object model contains no proxy-specific concepts. |
 | FR-079 Skills presets | Depends on the platform | AC-WORKER-17 needs a Skill source the default AgentTemplate can reference and the agent can reach. |
 | NFR-012 (another runtime needs only a new adapter), FR-137 (switchable Storage Backend), NFR-011 | Inspection only | Cannot be demonstrated with a single runtime / backend; AC-NEUT-01…06 check the preconditions. |
-| Open questions Q-46…Q-55 | Not asserted | No AC asserts an answer: deleting referenced objects (Q-46), renaming (Q-47), chain separator (Q-48), rule precedence (Q-49), signature format (Q-50; test parameter §2.4), missing base URL (Q-51), Bedrock endpoint/credential (Q-52), common ModelConfig fields (Q-53), FR-173 with Kubernetes Secret references (Q-54), remaining `400` on `webhook` Endpoints (Q-55). |
+| Open questions Q-46…Q-57 | Answered or closed (2026-12-11 r7 third set, inputs §19.6) | Asserted where testable: AC-DEL-03 (Q-46), AC-WORKER-23 (Q-47), AC-PROMPT-05 (Q-48), AC-EGRESS-09 (Q-49), §2.4 / AC-ENDPOINT-10, -11 (Q-50), AC-INVOKE-23 (Q-51), AC-ENDPOINT-04 (Q-54), AC-ENDPOINT-14 (Q-55); Q-56 / Q-57 design defaults: AC-WORKER-19, AC-GITOPS-14, AC-CRED-02/-16/-17 withdrawn. |
+| Open question Q-58 (GitHub as a webhook sender) | Not asserted | GitHub signs with `X-Hub-Signature-256`, not Standard Webhooks; `hook-sender` signs in Standard Webhooks format; no AC uses a real GitHub delivery (§9 I-41). |
 | Initial Connections to-do list (spec §4.11) | Not acceptance scope | Informational, not a product feature. |
 
 ---
 
 ## 9. Issues found in the spec / ADRs (for resolution before MVP acceptance)
 
-Issues I-1…I-36 are kept with their IDs; those about removed features are withdrawn.
+Issues I-1…I-36 are kept with their IDs; those about removed features are withdrawn. I-37…I-40 were resolved by inputs §19.6 (r7 third set); I-41 is new.
 
 | ID | Issue | Status |
 |---|---|---|
@@ -3358,7 +3403,7 @@ Issues I-1…I-36 are kept with their IDs; those about removed features are with
 | I-3 | Agent capabilities (HTTP requests, git) were undefined. | RESOLVED — own harness image with `curl` and `jq` (FR-077, FR-103); AC-GITREPO-13. |
 | I-4 | FR-072 said creating a Model can create a duplicate Runtime Agent name. | RESOLVED. |
 | I-5 | Clone instructions for API-only GitRepositories. | SUPERSEDED r2 — GitRepository has no variants. |
-| I-6 | No status code for blocked deletes; no sync timeout. | WITHDRAWN r7 — delete blocking not requested (FR-031, Q-46); sync timeout withdrawn (A-28, `00` §19.5). |
+| I-6 | No status code for blocked deletes; no sync timeout. | WITHDRAWN r7 — sync timeout withdrawn (A-28, `00` §19.5). *r7 third set:* blocked deletes are required (inputs §19.6 Q-46, FR-037; AC-DEL-03); the error names the referencing objects. |
 | I-7 | UC-2 did not cover a commit failure after the value was written. | RESOLVED. |
 | I-8 | 404 for an unknown target vs 401 for a bad signature allows enumeration. | RESOLVED — accepted (inputs §13.10); AC-ENDPOINT-17. |
 | I-9 | No timing targets for readiness, value pick-up, reload or ingress/DNS changes. | WITHDRAWN r7 — not requested (`00` §19.1); ACs wait for conditions (§2.2). |
@@ -3368,7 +3413,7 @@ Issues I-1…I-36 are kept with their IDs; those about removed features are with
 | I-13 | A branch restriction cannot be enforced at the egress layer. | RESOLVED — reminder only (AC-GITREPO-11). |
 | I-14 | Endpoint-generated Credential flags. | RESOLVED r6 — no inline creation (FR-047). |
 | I-15 | Prompts rendered through kagent templating. | RESOLVED — AC-PROMPT-10. |
-| I-16 | FR-141 required both base URLs. | SUPERSEDED r7 — base-URL policy withdrawn (A-19); open question Q-51. |
+| I-16 | FR-141 required both base URLs. | SUPERSEDED r7 — base-URL policy withdrawn (A-19); *r7 third set:* greyed checkbox and upgrade blocked (inputs §19.6 Q-51; AC-INVOKE-23). |
 | I-17 | Caller authentication undecided. | RESOLVED r2 — Endpoint types (FR-172). |
 | I-18 | Ownership of the Inbound Auth Proxy. | RESOLVED r2 — FR-185. |
 | I-19 | Reasoning Helm flag and status condition. | SUPERSEDED r3. |
@@ -3383,16 +3428,17 @@ Issues I-1…I-36 are kept with their IDs; those about removed features are with
 | I-28 | `GetTask` / agent card on `webhook` Endpoints. | RESOLVED r7 — every `webhook` body is encapsulated (A-41), agent card removed (A-39); AC-ENDPOINT-30, -36. |
 | I-29 | Stripping of `Authorization` and the signature header. | RESOLVED — FR-191; AC-ENDPOINT-32. |
 | I-30 | Credential value generation was "MAY". | RESOLVED r7 — text field + **Generate** (FR-043, A-44); AC-CRED-21 MVP-must. |
-| I-31 | A2A `SendMessage` bodies on a `webhook` Endpoint. | RESOLVED r7 — encapsulated (A-41); AC-ENDPOINT-36. Remaining `400` cases: Q-55. |
+| I-31 | A2A `SendMessage` bodies on a `webhook` Endpoint. | RESOLVED r7 — encapsulated (A-41); AC-ENDPOINT-36. No `400` remains (inputs §19.6 Q-55). |
 | I-32 | Agent card vs FR-187. | WITHDRAWN r7 — agent card removed (A-39). |
 | I-33 | Behaviour when the Helm model list no longer contains a used model. | RESOLVED r7 — the upgrade fails (A-42, FR-056); AC-MODEL-17. |
 | I-34 | Client-supplied identity headers not enumerated. | RESOLVED r7 — A-46 accepted (FR-191); §2.4. |
 | I-35 | Webhook accept timeout and dedupe vs conversion in agentgateway. | WITHDRAWN r7 — no dedupe, no accept timeout (A-40); immediate return is a spike. |
 | I-36 | Attribution of `400`/`405`/`202` to the proxy. | RESOLVED r6 — agentgateway (FR-179). |
-| I-37 | FR-045 ("deleting a Credential deletes its value") does not say whether it also applies to a Credential that references a pre-existing secret/ESO entry (inputs §13.8). | OPEN (new r7) — part of `02` Q-57 (`09` A); AC-DEL-05 tests a value typed in the console only. |
-| I-38 | FR-056 "option still used by a Model" (A-42) does not define "option" (e.g. an allowed value of a field). | OPEN (new r7) — AC-MODEL-17 tests removed models and fields only. |
-| I-39 | With A-41 no case remains in which a test can observe `400 modeNotAllowedForEndpointType` (`open` and `bearer-token` serve every mode; `webhook` encapsulates every body). | OPEN (new r7) — `02` Q-55; no AC asserts `400`. |
-| I-40 | HMAC verification ACs (AC-ENDPOINT-10, -11, -26, -33) need a signature format. | OPEN (new r7) — `02` Q-50; §2.4 parameter. |
+| I-37 | FR-045 ("deleting a Credential deletes its value") does not say whether it also applies to a Credential that references a pre-existing secret/ESO entry (inputs §13.8). | RESOLVED (r7 third set; Design default (r7, not a product-owner decision), Q-57) — Credentials are always console-created; there is no pre-existing entry to protect; AC-DEL-05 covers the only case. |
+| I-38 | FR-056 "option still used by a Model" (A-42) does not define "option" (e.g. an allowed value of a field). | RESOLVED (r7 third set; Design default (r7, not a product-owner decision)) — an "option" includes an allowed value of a field; AC-MODEL-17 (m4). |
+| I-39 | With A-41 no case remains in which a test can observe `400 modeNotAllowedForEndpointType` (`open` and `bearer-token` serve every mode; `webhook` encapsulates every body). | RESOLVED (r7 third set) — `400 modeNotAllowedForEndpointType` withdrawn; other `4xx` owned by the design (inputs §19.6 Q-55). |
+| I-40 | HMAC verification ACs (AC-ENDPOINT-10, -11, -26, -33) need a signature format. | RESOLVED (r7 third set) — Standard Webhooks v1 (inputs §19.6 Q-50); §2.4 parameter; AC-ENDPOINT-26 withdrawn. |
+| I-41 | *(New r7 third set.)* GitHub, the sender in the inputs' examples (Endpoint `github`), signs with `X-Hub-Signature-256` and cannot produce Standard Webhooks signatures (inputs §19.6 Q-50); a real GitHub delivery would be rejected with `401`. | OPEN — `02` Q-58 (`09` A). |
 
 ---
 
@@ -3431,7 +3477,7 @@ release candidate (chart version and image digests, incl. the harness image, rec
    (AC-ENDPOINT-31), with only A2A 1.0 names in use (AC-ENDPOINT-35).
 9. **Endpoints**: every MVP-must AC-ENDPOINT AC passes — the three types, ingress routes per side
    and side DNS, disabling, subscription required (`404`), no fan-out, HMAC and bearer-token
-   authentication (`401`), the check order of §2.4, the 1 MiB payload limit, webhooks input-only
+   authentication (`401`), the check order of §2.4, webhooks input-only
    with A2A bodies encapsulated (AC-ENDPOINT-30, -36), path remainder and query verbatim to
    agentgateway (AC-ENDPOINT-15), one identity per Endpoint, one Endpoint per token, reload without
    restart, handling by the Inbound Auth Proxy with the console down.

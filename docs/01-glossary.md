@@ -28,7 +28,7 @@ third-party products and are described only as far as the console needs them.
 | **Claude** | The **Anthropic** Model provider (and its models). |
 | **Codex** | The **OpenAI** Model provider (and its models). |
 | **Connection** | Console object describing an external system that Workers may call — **outbound only**: its origin, the allowed paths and methods, and the credentials to inject. |
-| **Console namespace** | The one Kubernetes namespace that holds everything of the installation except the runtime objects: console-object ConfigMaps, console components, the Inbound Auth Proxy, agentgateway objects and the Secrets of console Credentials (`00` §19.5). |
+| **Console namespace** | The one Kubernetes namespace that holds everything of the installation except the runtime objects: console-object ConfigMaps, console components, the Inbound Auth Proxy, agentgateway objects and the Secrets of console Credentials (`00` §19.5). It is the namespace the Helm release is installed into (`00` §19.6). |
 | **Containing object** | The object in a Contains relation that holds the list of references and owns its adminRelate flag. |
 | **Contains relation** | The relation in which one object (e.g., a Worker) holds a list of references to other objects (e.g., its Prompt chain). See `02-spec.md` FR-017. |
 | **Credential** | Console object for a secret value (API key, token, shared secret, …) held in secret/ESO, whose lifecycle the console controls. Wherever a credential is needed, it is specified either as a Credential or as a **Kubernetes Secret reference**. |
@@ -36,7 +36,7 @@ third-party products and are described only as far as the console needs them.
 | **Default AgentTemplate** | The platform-configured template from which Runtime Agents are created; it may preset MCP tools and Skills. |
 | **Deny-by-default** | The egress posture in which a Runtime Agent can reach only what its configuration explicitly allows. |
 | **Egress** | Outbound network traffic from a Runtime Agent to an external system. |
-| **Endpoint** | Console object for **inbound** calls into agents. Its type is `open` (no authentication), `webhook` (HMAC-signed, input-only event delivery) or `bearer-token` (token authentication); its `internal` and `external` flags say on which sides it is exposed, and with neither set it is **disabled**. See `02-spec.md` §4.16. |
+| **Endpoint** | Console object for **inbound** calls into agents. Its type is `open` (no authentication), `webhook` (HMAC-signed per Standard Webhooks v1, `00` §19.6; input-only event delivery) or `bearer-token` (token authentication); its `internal` and `external` flags say on which sides it is exposed, and with neither set it is **disabled**. See `02-spec.md` §4.16. |
 | **Endpoint subscription** | An entry in a Worker's list of Endpoints through which its Runtime Agents can be called. |
 | **Endpoint URL** | The URL at which one Runtime Agent is called through one Endpoint on one side: `<base-url>/<endpoint-name>/<runtime-agent-id>`. See `02-spec.md` FR-175. |
 | **ESO (External Secrets Operator)** *(external)* | A Kubernetes operator that synchronises secrets between an external secret provider and Kubernetes Secrets. |

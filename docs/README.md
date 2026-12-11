@@ -44,7 +44,7 @@ Product owners can read `00` §19, `02` §1 and §3, and `09` group A only.
 ## Precedence rules (when documents disagree)
 
 1. `00-inputs.md` beats everything; within it, later sections supersede earlier ones (§19, incl.
-   §19.5, > §18 > … > §13 > §1–§12). `research/` beats any other document on kagent /
+   §19.5 and §19.6, > §18 > … > §13 > §1–§12). `research/` beats any other document on kagent /
    agentgateway runtime behaviour.
 2. `02-spec.md` and `01-glossary.md`.
 3. `03-architecture-decisions.md`.
@@ -68,5 +68,10 @@ Where documents disagree and `00` does not settle it, the disagreement is an ope
   kagent ModelConfig fields defined per provider in the Helm chart.
 * **Spike register in `09` (§19.1).** Unrequested features are removed; unknowns are spikes in
   `09` group B, each listing the questions and decisions that wait for it.
+* **Third answer set (§19.6).** Objects in use cannot be deleted; objects have a stable hidden id
+  and can be renamed; Standard Webhooks v1 signatures; most specific egress rule wins; no Endpoint
+  payload limits; the console namespace is the Helm release namespace. Remaining gaps are closed
+  with design defaults marked "Design default (r7, not a product-owner decision)"; `09` group A
+  now holds only Q-58 (GitHub as a webhook sender).
 
 Earlier rounds (r1–r6) are summarised in `00` §13–§18 and in the "Revised" notes of each document.

@@ -182,7 +182,7 @@ where older text in this document still mentions them or the D-Q-39 fallback, it
 r7", "Added r7" and "Revised r7" count only this revision. "Blocked" = active rows whose expected
 result (or part of it) waits for a spike (§6); "On hold" = active rows waiting for an open
 question of `02` (none after the r7 third set). Both are included in "Active" but are not CI gates until un-blocked.
-Counts are computed from the rows of this document.
+Counts are computed from the rows of this document (*recomputed for the r7 third set; "Revised r7" not recounted*).
 
 | Suite | Section | Component / interface | Total IDs | Withdrawn | Withdrawn r7 | Added r7 | Revised r7 | Blocked | On hold | Active |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -195,12 +195,12 @@ Counts are computed from the rows of this document.
 | IT-SB | §2.5.3 | StorageBackend (selection only) | 8 | 7 | 7 | 0 | 1 | 0 | 0 | 1 |
 | IT-SS | §2.5.4 | StatusStore (configmap) — withdrawn r7 | 11 | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
 | IT-ARGO | §2.5.5 | ArgoStatusReader — withdrawn r7 | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
-| IT-SW | §2.6 | CredentialStore (C5) | 24 | 13 | 12 | 1 | 7 | 1 | 0 | 11 |
+| IT-SW | §2.6 | CredentialStore (C5) | 24 | 14 | 13 | 1 | 7 | 1 | 0 | 10 |
 | IT-PR | §2.7 | PromptRenderer (C13) | 7 | 2 | 2 | 0 | 1 | 0 | 0 | 5 |
 | IT-RA | §2.8 | RuntimeAdapter (C7) | 31 | 12 | 8 | 1 | 16 | 1 | 0 | 19 |
 | IT-RC | §2.9 | RuntimeClient (C10) | 16 | 16 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-CAT | §2.10 | ConnectorCatalog (C12) — withdrawn | 8 | 8 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-WV | §2.11 | WebhookVerifier (C17) | 8 | 3 | 2 | 0 | 3 | 0 | 1 | 5 |
+| IT-WV | §2.11 | WebhookVerifier (C17) | 8 | 4 | 3 | 0 | 3 | 0 | 0 | 4 |
 | IT-AUD | §2.12 | AuditLogger (C14) — withdrawn r7 | 6 | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
 | IT-INV | §2.13 | InvocationService (C9) | 14 | 14 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-RT | §2.14.1 | RouteTable (C17) | 14 | 1 | 1 | 0 | 1 | 0 | 0 | 13 |
@@ -209,32 +209,32 @@ Counts are computed from the rows of this document.
 | IT-EAUTH | §2.14.4 | EndpointAuthenticator (C17) | 8 | 2 | 2 | 0 | 0 | 0 | 0 | 6 |
 | IT-MODE | §2.14.5 | ModeClassifier (C17) — withdrawn | 7 | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
 | IT-WCONV | §2.14.6 | WebhookConverter (C17) — withdrawn | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
-| IT-EP | §2.15 | EndpointResolver (C18) | 12 | 2 | 1 | 0 | 3 | 0 | 1 | 10 |
+| IT-EP | §2.15 | EndpointResolver (C18) | 12 | 2 | 1 | 0 | 3 | 0 | 0 | 10 |
 | IT-IPG | §2.16 | InboundPolicyGenerator (C18) | 8 | 0 | 0 | 0 | 5 | 5 | 0 | 8 |
 | IT-MCAT | §2.17 | ModelCatalog (models.providers) | 7 | 1 | 1 | 1 | 5 | 1 | 0 | 6 |
 | IT-PM | §3.1.1 | API ↔ PolicyEngine matrix | 16 | 1 | 0 | 0 | 6 | 0 | 0 | 15 |
-| IT-API | §3.1.2 | Mutation pipeline / REST | 53 | 17 | 15 | 8 | 19 | 1 | 1 | 36 |
+| IT-API | §3.1.2 | Mutation pipeline / REST | 56 | 17 | 15 | 11 | 19 | 1 | 0 | 39 |
 | IT-GIT | §3.2 | API ↔ GitOpsWriter ↔ git | 19 | 5 | 5 | 2 | 7 | 0 | 0 | 14 |
-| IT-ESO | §3.3 | CredentialStore ↔ ESO | 17 | 8 | 7 | 2 | 6 | 2 | 0 | 9 |
-| IT-RAG | §3.4 | Adapter goldens | 57 | 15 | 8 | 5 | 22 | 6 | 1 | 42 |
+| IT-ESO | §3.3 | CredentialStore ↔ ESO | 17 | 9 | 8 | 2 | 6 | 2 | 0 | 8 |
+| IT-RAG | §3.4 | Adapter goldens | 57 | 15 | 8 | 5 | 22 | 6 | 0 | 42 |
 | IT-CTRL | §3.5 | Change propagation (former C6) | 20 | 15 | 15 | 0 | 5 | 1 | 0 | 5 |
 | IT-SWAP | §3.5.1 | Storage-backend swap | 7 | 2 | 2 | 0 | 2 | 0 | 0 | 5 |
 | IT-ADM | §3.6 | Admission (C8) — withdrawn r7 | 18 | 18 | 17 | 0 | 0 | 0 | 0 | 0 |
-| IT-EGW | §3.7 | agentgateway egress traffic | 17 | 3 | 3 | 0 | 7 | 5 | 1 | 14 |
+| IT-EGW | §3.7 | agentgateway egress traffic | 17 | 3 | 3 | 0 | 7 | 5 | 0 | 14 |
 | IT-LLM | §3.7.1 | Per-Model LLM route traffic — withdrawn | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-A2A | §3.8 | InvocationService ↔ kagent | 15 | 15 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-WR | §3.9 | Webhook Receiver (C11) | 16 | 16 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-PROXY | §3.9.1 | Inbound Auth Proxy (C17) — auth only | 60 | 24 | 11 | 0 | 13 | 3 | 0 | 36 |
-| IT-EDGE | §3.9.2 | Side ingress, DNS, edge | 8 | 0 | 0 | 0 | 6 | 3 | 1 | 8 |
+| IT-PROXY | §3.9.1 | Inbound Auth Proxy (C17) — auth only | 60 | 26 | 13 | 0 | 13 | 3 | 0 | 34 |
+| IT-EDGE | §3.9.2 | Side ingress, DNS, edge | 8 | 1 | 1 | 0 | 6 | 3 | 0 | 7 |
 | IT-IGW | §3.9.3 | agentgateway inbound rewrite / webhook policy traffic | 12 | 1 | 1 | 0 | 10 | 8 | 0 | 11 |
 | IT-CC | §3.10 | Connector catalog — withdrawn | 13 | 13 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-PRS | §3.11 | Prompt rendering integration | 12 | 6 | 4 | 0 | 2 | 0 | 0 | 6 |
 | IT-TEL | §3.12 | Telemetry (C15) | 17 | 13 | 10 | 0 | 3 | 2 | 0 | 4 |
 | IT-UI | §3.13 | UI components (C1) | 35 | 3 | 2 | 6 | 9 | 0 | 0 | 32 |
-| IT-HELM | §3.14 | Helm values validation | 22 | 1 | 1 | 4 | 7 | 0 | 0 | 21 |
+| IT-HELM | §3.14 | Helm values validation | 22 | 2 | 2 | 4 | 7 | 0 | 0 | 20 |
 | IT-HIMG | §3.15 | Harness image | 5 | 1 | 1 | 0 | 1 | 0 | 0 | 4 |
 | IT-FI | §5 | Fault injection | 33 | 17 | 16 | 0 | 13 | 2 | 0 | 16 |
-| **Total** | | | **795** | **365** | **220** | **33** | **201** | **42** | **6** | **430** |
+| **Total** | | | **798** | **372** | **227** | **36** | **201** | **42** | **0** | **426** |
 
 Before the r7 revision the plan had 762 IDs (145 withdrawn, 602 active incl. 15 Conditional).
 Spikes: SP-01…SP-38 (§6; SP-38 added r7; SP-04, SP-08, SP-09, SP-10, SP-14, SP-20, SP-22, SP-25,
@@ -687,7 +687,7 @@ invocation modes and webhook bindings are removed from the contract; `ApplyEndpo
 | IT-RA-14 | SetupWatches re-enqueue (*Revised 2026-12-10 r2–r5*) | — | — | **Withdrawn (2026-12-11 r7: not requested — reconcile progress, watches, retries, leader election and runtime status; A-28 rejected, `00` §19.5)** | — |
 | IT-RA-15 | Retriable errors | — | — | **Withdrawn (2026-12-11 r7: not requested — reconcile progress, watches, retries, leader election and runtime status; A-28 rejected, `00` §19.5)** | — |
 | IT-RA-16 | Leader-only | — | — | **Withdrawn (2026-12-11 r7: not requested — reconcile progress, watches, retries, leader election and runtime status; A-28 rejected, `00` §19.5)** | — |
-| IT-RA-17 | ApplyInbound — routing table (*Revised 2026-12-11 r7*) | T0 | table rendered from G-ENDPOINT (Endpoints `ep-open`, `ep-hook`, `ep-bearer`, disabled `ep-off`; Workers `at-alpha` (2 Models; `ep-bearer`, `ep-off`), `at-beta` (`ep-open`, `ep-bearer`), `at-hook` (`ep-hook`), zero-Model Worker subscribed to `ep-bearer`); permuted input order | ConfigMap `adc-inbound-routes` in `<console-ns>`, committed to the GitOps repo with the change (`00` §19.5), equals golden (06 §6.5): sides, upstream, identity prefix, `maxBodyBytes: 1048576`, enabled Endpoints only with `type`, `sides`, credential Secret reference (`adc-cred-<cred>` or the `secretRef` as given; none for `open`); `routes[]` = exactly the (enabled Endpoint, Runtime Agent) pairs; permutation → byte-identical; no secret value (canary scan) | ApplyInbound; 04 §4.2.14; FR-178; DM-INV-38 |
+| IT-RA-17 | ApplyInbound — routing table (*Revised 2026-12-11 r7*) | T0 | table rendered from G-ENDPOINT (Endpoints `ep-open`, `ep-hook`, `ep-bearer`, disabled `ep-off`; Workers `at-alpha` (2 Models; `ep-bearer`, `ep-off`), `at-beta` (`ep-open`, `ep-bearer`), `at-hook` (`ep-hook`), zero-Model Worker subscribed to `ep-bearer`); permuted input order | ConfigMap `adc-inbound-routes` in `<console-ns>`, committed to the GitOps repo with the change (`00` §19.5), equals golden (06 §6.5): sides, upstream, identity prefix, enabled Endpoints only with `type`, `sides`, credential Secret reference (`adc-cred-<cred>` or the `secretRef` as given; none for `open`); `routes[]` = exactly the (enabled Endpoint, Runtime Agent) pairs; permutation → byte-identical; no secret value (canary scan) | ApplyInbound; 04 §4.2.14; FR-178; DM-INV-38 |
 | IT-RA-18 | ProxyConfigLoaded from the proxy hash (new; *Revised 2026-12-10 r2–r5*) | — | — | **Withdrawn (2026-12-11 r7: not requested — reconcile progress, watches, retries, leader election and runtime status; A-28 rejected, `00` §19.5)** | — |
 | IT-RA-19 | PlatformTemplate (*Revised 2026-12-11 r7*) | T2 | Helm-rendered Harness `adc-kagent` (image digest) and default AgentTemplate with MCP tool refs, Skills, plugins and data sources | `TemplateSummary{Harness, HarnessImage, Template, MCPTools, Skills, Plugins, DataSources}` read from the Helm values; E38 shows it read-only | PlatformTemplate; FR-077, FR-079 |
 | IT-RA-20 | Composing backend skips † sub-reconcilers (new; *Revised 2026-12-10 r2–r5*) | — | — | **Withdrawn (2026-12-11 r7: not requested — composing storage backends (post-MVP, SP-25))** | — |
@@ -1110,7 +1110,7 @@ special case exists (IT-PE-30).
 | IT-API-28 | Existing entries cannot be generated (new) | — | — | **Withdrawn (2026-12-11 r7: not requested — existing entries, pinned versions and overwrite guard, `00` §19.2, A-36)** | — |
 | IT-API-29 | Credential source change (new) | — | — | **Withdrawn (2026-12-11 r7: not requested — Credential source change (`managed` / `existing`), `00` §19.2)** | — |
 | IT-API-30 | E39 create with `generateCredential` (new r2–r5; ← IT-API-15) | — | — | **Withdrawn (2026-12-10 r6: no inline Credential creation in the MVP, `00` §18.7, FR-047; 04 I-31 — E39/E42 `generateCredential`, its DTO and the two-file commit withdrawn; Credential generation is tested on the Credential: IT-API-28, IT-SW-09/23; absence of the field: IT-API-44)** | — |
-| IT-API-31 | E39 validation (new r2–r5) (*Revised 2026-12-11 r7*) | T1 | names `GitHub`, `git_hub`, `-gh`, 64 chars, existing name, `healthz`, `metrics`; `webhook`/`bearer-token` without Credential; `open` with Credential; unknown type; missing Credential; Credential of the wrong type; Credential already referenced by another Endpoint or used as a Model key; `invocationMode` field | 422 with field codes (`DM-INV-33`, `CredentialTypeMismatch` DM-INV-34, `CredentialAlreadyUsedByEndpoint` DM-INV-35, reserved name DM-INV-39, unknown field DM-INV-36); 409 `alreadyExists` for the existing name; nothing committed; a 63-character name accepted. *(`external: true` with the external base unset: on hold, Q-51.)* | E39; FR-030, FR-171, FR-173; AC-ENDPOINT-04 (cause) |
+| IT-API-31 | E39 validation (new r2–r5) (*Revised 2026-12-11 r7*) | T1 | names `GitHub`, `git_hub`, `-gh`, 64 chars, existing name, `healthz`, `metrics`; `webhook`/`bearer-token` without Credential; `open` with Credential; unknown type; missing Credential; Credential of the wrong type; `invocationMode` field | 422 with field codes (`DM-INV-33`, `CredentialTypeMismatch` DM-INV-34, reserved name DM-INV-39, unknown field DM-INV-36); 409 `alreadyExists` for the existing name; nothing committed; a 63-character name accepted. *(r7 third set)* `external: true` with the external base unset → 422 (`00` §19.6 Q-51, IT-EDGE-04); a Credential shared with another Endpoint or a Model is accepted (Q-54). | E39; FR-030, FR-171, FR-173; AC-ENDPOINT-04 (cause) |
 | IT-API-32 | E39 defaults (new r2–r5; *Revised 2026-12-10 r6*) | T1 | create with flags and sides omitted under the shipped defaults and under variant K; `open` + `external: true` without and with `confirmExternalOpen` | shipped: `internal: true`, `external: false`, `adminEdit` set; variant K: `internal: true`, `external: true`, `adminEdit` unset — in both cases taken from `defaults.endpoint` and written **explicitly** into `spec.yaml` (accepted 2026-12-10 r6, A-11); `open` + external without confirmation → 422 `confirmationRequired` (A-11 (f)); with confirmation 201 + warning | E39; FR-145, FR-174; `00` §18.6; AC-ENDPOINT-29 (cause) |
 | IT-API-33 | E40 list and E41 read (*Revised 2026-12-11 r7*) | T1 | baseline Endpoints | E40: type, served modes, sides, enabled flag, subscriber count (from the repo), sorted; E41: spec, URLs per enabled side, subscribers; no status fields; no secret value; 404 for unknown | E40, E41; UI-2, UI-22; `00` §19.5 |
 | IT-API-34 | E42 update, disable and re-enable (new r2–r5; *Revised 2026-12-10 r6*) | T1 | `alice` on `ep-bearer` (subscribed by `at-beta`): description; `internal: false, external: false`; back to `internal: true`; type `bearer-token` → `webhook` without and with a matching `credentialRef` | one commit each; disabled Endpoint keeps its subscriptions and URLs are reported disabled (E37/E44); type change without matching Credential → 422 (DM-INV-34); with it → 200. *(Update with `generateCredential: true`: Withdrawn (2026-12-10 r6: `00` §18.7; the field is rejected, IT-API-44).)* | E42; FR-174, FR-176; UC-20; AC-ENDPOINT-07 (cause) |
@@ -1256,7 +1256,7 @@ reject.
 | IT-RAG-30 | Per-Model LLM route golden | — | — | **Withdrawn (2026-12-10 r2–r5: per-Model LLM route withdrawn, inference goes from kagent to the provider directly, `00` §14.2; reasoning effort only `default` (nothing sent), `00` §15.4 — re-homed to IT-RAG-01/02)** | — |
 | IT-RAG-31 | LLM endpoint override | — | — | **Withdrawn (2026-12-10 r2–r5: no LLM route; Model endpoint maps to `anthropic.baseUrl` — re-homed to IT-RAG-01 (G-MODEL-ENDPOINT))** | — |
 | IT-RAG-32 | Inbound A2A route golden (*Revised 2026-12-10 r6*) (*Revised 2026-12-11 r7*) | T2 | G-ENDPOINT (`at-alpha` 2 Models subscribed to `ep-bearer`, `ep-off`; `at-beta` to `ep-open`, `ep-bearer`; `at-hook` to `ep-hook`); variant `values-golden-basepath` | per Runtime Agent `HTTPRoute <a>-inbound` in `<console-ns>`: parentRef `adc-ingress`; one rule `ep-<e>` per subscribed enabled Endpoint, match `PathPrefix /<e>/<a>` with `method: POST` for `open`/`bearer-token` rules and **no** method match for `webhook` rules (06 I-06-29), filter `URLRewrite ReplaceFullPath /agents/adc-runtime/<a>` (drops `<rest>`), backendRef `AgentgatewayBackend adc-kagent-a2a`; plus the policies of IT-RAG-47/48; no rule for `ep-off`; identical in the base-path variant (the proxy strips the base path). *(r7: `<a>-inbound-limits` withdrawn, A-18; namespace `<console-ns>` = the console namespace.)* *(`ReplacePrefixMatch` keeping the remainder: Withdrawn (2026-12-10 r6: `00` §18.3, GAP-34 resolved).)* | 06 §6.3; FR-178, FR-187; GAP-30; AC-ENDPOINT-08/09 (cause) |
-| IT-RAG-33 | Routing table golden (*Revised 2026-12-10 r6*) | T2 | G-ENDPOINT; variants `values-golden-basepath`, `values-golden-no-external`, `values-golden-proxy-2inst` | ConfigMap `<console-ns>/adc-inbound-routes` key `routes.yaml` equals golden (shared with IT-RT-01/12): 06 §6.5 format (`version: 1`, `hash`, `sides.<side>.{basePath, port, instance}`, `upstream`, `maxBodyBytes: 1048576`, `identity`, `endpoints[]` without `modes`, webhook entries with `signature`, `maxBodyBytes`, `forwardHeaders` only, `routes[]`); base-path variant changes only `sides.*.basePath`; no-external variant has no `sides.external` and Endpoint `sides` without `external`; two-instance variant changes only `sides.<side>.{instance, port}` | 04 §4.2.14; 06 §6.5; FR-178, FR-181, FR-188 |
+| IT-RAG-33 | Routing table golden (*Revised 2026-12-10 r6*) | T2 | G-ENDPOINT; variants `values-golden-basepath`, `values-golden-no-external`, `values-golden-proxy-2inst` | ConfigMap `<console-ns>/adc-inbound-routes` key `routes.yaml` equals golden (shared with IT-RT-01/12): 06 §6.5 format (`version: 1`, `hash`, `sides.<side>.{basePath, port, instance}`, `upstream`, `identity`, `endpoints[]` without `modes`, webhook entries with `forwardHeaders` only (*r7 third set:* `maxBodyBytes` and `signature` withdrawn), `routes[]`); base-path variant changes only `sides.*.basePath`; no-external variant has no `sides.external` and Endpoint `sides` without `external`; two-instance variant changes only `sides.<side>.{instance, port}` | 04 §4.2.14; 06 §6.5; FR-178, FR-181, FR-188 |
 | IT-RAG-34 | Default template merge golden (*Revised 2026-12-11 r7*) | T2 | G-TEMPLATE-MERGE: Helm default template with `modelConfig`, `description`, `systemPrompt`, `dataSources`, MCP `tools`, `skills`, plugins, `outputSchema`, an unknown field | merged template: console-owned `modelConfig`, `description`, `systemPrompt` (default's values ignored); `dataSources` = default first then console; `tools`, `skills`, plugins, `outputSchema`, unknown field copied verbatim | 06 §3.6.1; FR-079; AC-WORKER-17 (cause) |
 | IT-RAG-35 | Regeneration of generated manifests (*Revised 2026-12-11 r7 third set*; Design default (r7, not a product-owner decision), Q-56) | T2 | (a) admin edits the Helm default template `adc-default-kagent` (add one MCP tool), console restarts; (b) out-of-band git edit of a Model's `spec.yaml`, console restarts; (c) console change to a Model used by two Workers; (d) restart with nothing changed | (a), (b): one commit regenerating exactly the affected generated manifests; (c): the change commit also contains the regenerated manifests of both Workers' Runtime Agents; (d): no commit | 06 §3.6.1; FR-139 |
 | IT-RAG-36 | Missing default template or Harness | — | — | **Withdrawn (2026-12-11 r7: not requested — runtime status for missing platform objects, `00` §19.5)** | — |
@@ -1368,7 +1368,7 @@ outcome. Requests are made by impersonating: `argocd-application-controller` SA,
 
 ### 3.7 Runtime Adapter ↔ agentgateway egress with real traffic — IT-EGW
 
-*Revised 2026-12-11 r7:* rows depending on SP-01, SP-02, SP-03, SP-07 and SP-19 are blocked; rule precedence (IT-EGW-04) is on hold (Q-49); gateway-token rotation, TLS options and access-log rows withdrawn.
+*Revised 2026-12-11 r7:* rows depending on SP-01, SP-02, SP-03, SP-07 and SP-19 are blocked; rule precedence (IT-EGW-04): most specific wins (`00` §19.6 Q-49); gateway-token rotation, TLS options and access-log rows withdrawn.
 
 Harness: T3. `echo-origin` (`echo-a.test`, `echo-b.test`, `echo-c.test`, served with a test CA
 trusted by the test platform — *r7:* `tls.caBundleRef` withdrawn) and the 08 §4.5 Connections. **Direct probes** use a `probe` Pod in
@@ -1564,7 +1564,7 @@ IT-PROXY-37, -59 and IT-EDGE-01.
 | IT-PROXY-52 | **Conditional (D-Q-39)** — proxy-side delivery-id dedupe (new r6; ← IT-PROXY-03, -34) | — | — | **Withdrawn (2026-12-11 r7: not requested — proxy-side dedupe / accept timeout / conversion fallback; A-40)** | — |
 | IT-PROXY-53 | **Conditional (D-Q-39)** — accept timeout (new r6; ← IT-PROXY-45) | — | — | **Withdrawn (2026-12-11 r7: not requested — proxy-side dedupe / accept timeout / conversion fallback; A-40)** | — |
 | IT-PROXY-54 | **Conditional (D-Q-39)** — proxy-side mode enforcement and conversion end to end (new r6; ← IT-PROXY-07, -44) | — | — | **Withdrawn (2026-12-11 r7: not requested — proxy-side dedupe / accept timeout / conversion fallback; A-40)** | — |
-| IT-PROXY-55 | No body parsing, body forwarded unchanged (new r6) | T0 (static) + T1 | (a) static: the proxy binary's packages import no A2A package and decode no request body (`go/analysis` check: no `json.Unmarshal`/`json.NewDecoder` on `http.Request.Body`; JSON only in the table loader and problem writer); (b) T1 with a parser spy: per type, bodies = A2A 1.0 JSON-RPC (`SendMessage`, `SendStreamingMessage`, `GetTask`, `CancelTask`, push-notification-config methods), invalid JSON, binary, empty, 1 MiB | (a) check passes; (b) spy never called; every authenticated, subscribed request is forwarded with a byte-identical body — on `ep-hook` also signed JSON-RPC bodies (the `400` comes from agentgateway, IT-IGW-03) | 04 §3.17 ("parses no JSON"), §2 (C17 libraries); `00` §18.3; ASM-01 |
+| IT-PROXY-55 | No body parsing, body forwarded unchanged (new r6) | T0 (static) + T1 | (a) static: the proxy binary's packages import no A2A package and decode no request body (`go/analysis` check: no `json.Unmarshal`/`json.NewDecoder` on `http.Request.Body`; JSON only in the table loader and problem writer); (b) T1 with a parser spy: per type, bodies = A2A 1.0 JSON-RPC (`SendMessage`, `SendStreamingMessage`, `GetTask`, `CancelTask`, push-notification-config methods), invalid JSON, binary, empty, 2 MiB | (a) check passes; (b) spy never called; every authenticated, subscribed request is forwarded with a byte-identical body — on `ep-hook` also signed JSON-RPC bodies (the `400` comes from agentgateway, IT-IGW-03) | 04 §3.17 ("parses no JSON"), §2 (C17 libraries); `00` §18.3; ASM-01 |
 | IT-PROXY-56 | Header stripping and keep list per type (new r6) (*Revised 2026-12-11 r7*) | T1 | per type, request with `Authorization` (bearer, duplicate, mixed case), `Proxy-Authorization`, `Cookie`, the Endpoint's signature header (default and custom `signature.header`), `X-User-Id`, `X-Forwarded-User`, a forged JWT in `inbound.proxy.identityHeader`, plus `traceparent`, `baggage`, `A2A-Version: 1.0`, `Content-Type`, `Accept`, `X-GitHub-Event`, `X-GitHub-Delivery`, `X-Other` | upstream request: all authentication and client identity headers absent; exactly one identity header with the proxy JWT; `X-ADC-Endpoint-Type: <type>` added; `traceparent`, `baggage`, `A2A-Version`, `Content-Type`, `Accept` kept; for `ep-hook` the headers of `forwardHeaders` (= `payload.includeHeaders`) kept for the agentgateway webhook policy; canaries of token and secret absent from the `fake-a2a` record *r7:* forwarded-header list is the Endpoint's `includeHeaders` (DM-INV-42). | FR-191 (A-05 accepted); 04 §3.17 step 5, §4.2.14 HeaderFilter; DM-INV-42; T-10 |
 | IT-PROXY-57 | Rest-of-path and query verbatim (property, new r6) | T1 (`rapid`) | random `<rest>` and query strings (percent-encoded bytes incl. `%2F`, `%00`, non-ASCII, `;`, `+`, repeated and empty keys, trailing `/`, `?` with empty query, very long query up to the header limit) on each type and side, with and without base path | upstream raw target = `/<e>/<a>` + `<rest>` + (`?` + query when present) byte for byte; authentication and subscription decisions independent of `<rest>` and query | FR-187; `00` §18.3; IT-RT-07 |
 | IT-PROXY-58 | 1 MiB limit precedes authentication on every type (new r6) | — | — | **Withdrawn (2026-12-11 r7 third set: all Endpoint payload limits removed, `00` §19.6)** | — |
@@ -1642,11 +1642,11 @@ behaviour of concrete origins is covered generically by IT-EGW and IT-RAG-09…1
 | IT-CC-13 | Template upgrade | — |
 ### 3.11 PromptRenderer (C13) integration — IT-PRS
 
-*Revised 2026-12-11 r7:* preview (FR-065) and include-limit rows withdrawn; separator open (Q-48).
+*Revised 2026-12-11 r7:* preview (FR-065) and include-limit rows withdrawn; each item is followed by a newline (`00` §19.6 Q-48).
 
 | ID | Purpose | Tier | Setup / steps | Expected | Traces-to |
 |---|---|---|---|---|---|
-| IT-PRS-01 | Ordering (*Revised 2026-12-11 r7*) | T1 | render chain `[p-style, inline A, p-base, inline B]` | segments in exactly that order, then generated sections (connections, then one per GitRepository in Worker order). Separator between items: **on hold (open question Q-48)** | FR-062, FR-063 |
+| IT-PRS-01 | Ordering (*Revised 2026-12-11 r7*) | T1 | render chain `[p-style, inline A, p-base, inline B]` | segments in exactly that order, then generated sections (connections, then one per GitRepository in Worker order). *(r7 third set)* each item, including the last, is followed by one newline (`00` §19.6 Q-48) | FR-062, FR-063 |
 | IT-PRS-02 | Inline text annotation | — | — | **Withdrawn (2026-12-11 r7: not requested — inline-text annotation for the preview, FR-065)** | — |
 | IT-PRS-03 | Template escaping end-to-end (*Revised 2026-12-11 r7*) | T2 + T3 | Worker with `p-template-literal` and inline `{{ .Values }} {{include "x/y"}}` | rendered text contains the literal bytes; generated `systemPrompt` contains include lines only (regex `^(\{\{include "[a-z0-9-]+/[a-z0-9.-]+"\}\})?$` per line); T3: `stub-llm #script:echo-system` returns the literal bytes unchanged | FR-063; AC-PROMPT-10 (cause) |
 | IT-PRS-04 | Generated-section injection safety (*Revised 2026-12-10 r2–r5*) | T1 | GitRepository or Connection description containing `{{`, backticks, newline + `## Fake section` | rendered as inert text inside its section (description); URLs validated by pattern | 06 §5.2 |
@@ -1936,13 +1936,13 @@ backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), 
 | **SP-29** | 06 GAP-33; V-26 | external-dns with the Gateway API HTTPRoute source publishes one record per side hostname from `adc-ep-*` routes; required annotations; behaviour when the last route of a hostname disappears | IT-RA-25, IT-RAG-42, IT-EDGE-02, IT-EDGE-03, IT-FI-28 | FR-176 DNS mechanism (06 GAP-33, V-26) |
 | SP-30 | 06 V-27 | the side ingress layers (side Gateways; dev tunnel; MVP API Gateway, manual) preserve path and query and do not buffer SSE | IT-EDGE-06, IT-PROXY-18 (T3) | 06 V-27 |
 | **SP-31** | 06 V-24 | `/<e>/<a>/x/%2F?b=2&a=1` passes side ingress and proxy and reaches agentgateway byte for byte; what the A2A backend (`agent-recorder`, variant R) receives | IT-PROXY-17 (T3), IT-PROXY-46 (T3), IT-IGW-01, IT-EDGE-01 (kagent part) | FR-187; 06 V-24 |
-| **SP-32** | 06 V-25; GAP-35 | whether kagent returns immediately for `SendMessage` + `configuration.returnImmediately: true`; plain `SendMessage` returns the final result; `SendStreamingMessage` streams; what a webhook sender receives | IT-PROXY-19, IT-IGW-02, IT-IGW-03…06/08/09 (with SP-35) | A-40 (whether kagent returns immediately; all webhook response decisions wait); Q-55 |
+| **SP-32** | 06 V-25; GAP-35 | whether kagent returns immediately for `SendMessage` + `configuration.returnImmediately: true`; plain `SendMessage` returns the final result; `SendStreamingMessage` streams; what a webhook sender receives | IT-PROXY-19, IT-IGW-02, IT-IGW-03…06/08/09 (with SP-35) | A-40 (whether kagent returns immediately; all webhook response decisions wait); the webhook response status is design-owned (`00` §19.6 Q-55) |
 | SP-33 | 06 V-29 | — | — | **Closed r6 (documentation only); not run** |
-| SP-34 | 06 §3.2; V-31 (CRD side) | *(Re-scoped r7.)* every field of the shipped `models.providers.<p>.fields[]` exists in the installed kagent `ModelConfig` CRD with the same type and enum values | IT-MCAT-06 | FR-056 shipped field set; Q-53 (common ModelConfig fields) |
+| SP-34 | 06 §3.2; V-31 (CRD side) | *(Re-scoped r7.)* every field of the shipped `models.providers.<p>.fields[]` exists in the installed kagent `ModelConfig` CRD with the same type and enum values | IT-MCAT-06 | FR-056 shipped field set incl. `models.commonFields` (`00` §19.6 Q-53) |
 | **SP-35** | 06 GAP-38; V-32 | whether an agentgateway policy can wrap **any** webhook body (incl. an A2A JSON-RPC body, A-41) as the message body of a new A2A 1.0 `SendMessage` with the correct fields; how non-POST requests are answered; what is returned to the sender | IT-IPG-02…04, IT-IPG-08, IT-IGW-03…06/08/09, IT-RAG-48, IT-RA-30 (webhook part), IT-FI-32 | A-41 implementation location (Q-43 resolved r6: agentgateway; feasibility open); Q-55 |
 | **SP-36** | 06 V-30 | whether `AgentgatewayPolicy <a>-inbound-rewrite` (`:path` set by `sectionName`) replaces path **and** query; order relative to `URLRewrite`; one policy with several `targetRefs` | IT-IPG-01, IT-IGW-01, IT-RAG-47, IT-RA-30 (rewrite part), IT-PROXY-17/46 (T3) | FR-187; 06 V-30 |
 | SP-37 | 06 V-31 | which `openAI.*` fields (incl. `reasoningEffort`, `apiFormat`) reach the provider and under which name (`reasoning_effort` / `reasoning.effort`) | IT-RAG-51 | FR-054 for OpenAI; 06 V-31 |
-| **SP-38** (new r7) | 06 V-33; GAP-39 | how kagent authenticates to Bedrock (`apiKeySecret` vs AWS credentials) and whether / how a custom endpoint URL can be set for `BedrockConfig` | IT-RA-05 (Bedrock), IT-RAG-57 | Q-52 (Model API endpoint and credential per provider); 06 GAP-39 |
+| **SP-38** (new r7) | 06 V-33; GAP-39 | how kagent authenticates to Bedrock (`apiKeySecret` vs AWS credentials) and whether / how a custom endpoint URL can be set for `BedrockConfig` | IT-RA-05 (Bedrock), IT-RAG-57 | Bedrock field mapping (fields shown, provider-required defaults in the values file, `00` §19.6 Q-52); 06 GAP-39 |
 
 **GAP / V coverage** (*rebuilt 2026-12-11 r7*). Every open 06 item maps to a spike or a test:
 
@@ -2169,6 +2169,17 @@ withdrawn in r7 carry their withdrawal marker in §2–§5. Current coverage of 
 | §19.5 A-28 rejected: no status, no sync monitoring | IT-SS, IT-ARGO, status rows of IT-OS/IT-RA/IT-RAG/IT-CTRL/IT-FI withdrawn; IT-GIT-16/19 |
 | §19.5 A-31 edit conflicts via git merge only | IT-OS-25; IT-GOW-02/03; IT-GIT-09/10/18; IT-API-53; IT-PM-06; IT-UI-08/35 |
 | §19.5 one runtime namespace (Helm) + one other namespace | IT-HELM-08/22; IT-RA-02; IT-ESO-10; §1.2 |
+| §19.6 Q-46 objects in use cannot be deleted | IT-API-35/38/54; IT-ESO-08 |
+| §19.6 Q-47 stable hidden id; renaming | IT-API-55; IT-CODEC-01/05/08 |
+| §19.6 Q-48 newline after each chain item | IT-PRS-01 |
+| §19.6 Q-49 most specific egress rule wins | IT-EGW-04 |
+| §19.6 Q-50 Standard Webhooks v1; Generate `whsec_` | IT-WV-01/02; IT-RT-12; IT-SW-09; IT-UI-31; IT-API-42 |
+| §19.6 Q-51 greyed side checkbox; upgrade fails on a used base URL | IT-EP-04; IT-EDGE-04; IT-UI-22; IT-HELM-19 |
+| §19.6 Q-52 / Q-53 Bedrock fields, required defaults, common ModelConfig fields | IT-HELM-16; IT-RAG-57 (blocked SP-38); SP-34 |
+| §19.6 Q-54 one credential per Endpoint, sharing not rejected | IT-API-31/38 |
+| §19.6 Q-55 no `400 modeNotAllowed…`; non-POST webhook → 405 | IT-IGW-10; IT-PROXY-43 |
+| §19.6 payload limits removed | IT-PROXY-08/58, IT-EDGE-07, IT-HELM-04 withdrawn; IT-HELM-20 |
+| §19.6 design defaults (DM-Q-24, Q-56, D-Q-47, Q-57) | IT-SW-05, IT-ESO-07 withdrawn; IT-EGW-09; IT-RAG-35; IT-API-56 |
 
 ---
 ## 8. Issues found
@@ -2183,7 +2194,8 @@ I-48…I-52 are proposals awaiting product-owner confirmation (`09` group A). *R
 (`00` §18):* I-48…I-52 resolved by the accepted defaults (`00` §18.10); I-11, I-22, I-34, I-47
 revised; I-56…I-63 are new; I-56, I-57 and I-63 were resolved in the r6 consistency pass.
 *Revised 2026-12-11 r7 (`00` §19):* issues tied to withdrawn features are marked Withdrawn; I-64…I-77
-are new. Tests that depend on open items are parameterised or assert
+are new. *Revised 2026-12-11 r7 third set (`00` §19.6):* I-64, I-65, I-72, I-74, I-75, I-77 resolved,
+I-66 withdrawn; I-78 is new. Tests that depend on open items are parameterised or assert
 the proposed behaviour stated here. Remaining runtime uncertainties are spikes (§6);
 product-owner decisions are in `09-open-questions.md`.
 
@@ -2252,20 +2264,21 @@ product-owner decisions are in `09-open-questions.md`.
 | I-61 | Agent card through Endpoints: `02` FR-189 (aligned r6) says it is not exposed through Endpoints in the MVP (proposed), as 04 D-Q-42 / I-33 and `06` §6.6. IT-IGW-08, IT-EP-02/09/11 assert "not routed"; IT-PROXY-20 withdrawn. | RESOLVED (2026-12-11 r7: A-39 — agent card does not matter; card tests withdrawn) |
 | I-62 | Conversion of non-UTF-8 webhook bodies is unspecified for the agentgateway policy (`string(request.body)`, `06` §6.4 "not verified"); the former proxy proposal was base64 with a note line (IT-WCONV-03). IT-IGW-05 records the behaviour. | OPEN — blocked on SP-35 |
 | I-63 | `02` FR-088 step 1, FR-179 check (5) and Q-43 assigned mode enforcement to the proxy (04 I-29); `00` §18.3 wins. Tests follow `00` / 04 / 06: the proxy produces no `400`/`405` (IT-PROXY-43/55/60), agentgateway does (IT-IGW-03/08/10). | RESOLVED (2026-12-10 r6) — `02` FR-088, FR-179 and Q-43 aligned (04 I-29 resolved). |
-| I-64 | `05` DM-INV-03 still states that names are immutable (FR-032), but FR-032 is withdrawn and renaming is open question Q-47. IT-API-04 is withdrawn; no test asserts immutability or renaming. | RESOLVED (2026-12-11 r7 consistency pass) — `05` DM-INV-03 withdrawn; renaming stays open as `02` Q-47 (`09` A) |
-| I-65 | Deleting a referenced object: `05` DM-INV-22 (withdrawn) says deletion is allowed and containers report `ReferencesResolved=False`, but `02` Q-46 is open and `00` §19.5 removes status. IT-API-12/35/38 (delete part) and IT-ESO-08 (consumer part) are on hold for Q-46. | OPEN — `02` Q-46 (`09` A) |
-| I-66 | `05` DM-INV-40 lets an Endpoint lower the payload limit (`webhook.payload.maxBodyBytes`) and sets Helm keys for it; only the 1 MiB limit was requested (`00` §18.8, §19.1). Tests assert only 1 MiB for every type (IT-PROXY-08/58, IT-HELM-04); per-Endpoint lowering is not tested. | OPEN — routed to `09` A (per-Endpoint lowering of the 1 MiB limit, accepted with A-11 in r6, vs `00` §19.1) |
+| I-64 | `05` DM-INV-03 still states that names are immutable (FR-032), but FR-032 is withdrawn and renaming is open question Q-47. IT-API-04 is withdrawn; no test asserts immutability or renaming. | RESOLVED (2026-12-11 r7 consistency pass) — `05` DM-INV-03 withdrawn; *r7 third set:* renaming allowed with a stable hidden id (`00` §19.6 Q-47; `05` DM-INV-43; IT-API-55) |
+| I-65 | Deleting a referenced object: `05` DM-INV-22 (withdrawn) says deletion is allowed and containers report `ReferencesResolved=False`, but `02` Q-46 is open and `00` §19.5 removes status. IT-API-12/35/38 (delete part) and IT-ESO-08 (consumer part) are on hold for Q-46. | RESOLVED (2026-12-11 r7 third set) — objects in use cannot be deleted (`00` §19.6 Q-46; `05` DM-INV-44; IT-API-35/38/54, IT-ESO-08) |
+| I-66 | `05` DM-INV-40 lets an Endpoint lower the payload limit (`webhook.payload.maxBodyBytes`) and sets Helm keys for it; only the 1 MiB limit was requested (`00` §18.8, §19.1). Tests assert only 1 MiB for every type (IT-PROXY-08/58, IT-HELM-04); per-Endpoint lowering is not tested. | WITHDRAWN (2026-12-11 r7 third set) — all Endpoint payload limits removed (`00` §19.6); DM-INV-40 withdrawn |
 | I-67 | `05` / `06` (as read on 2026-12-11) still describe status: `Valid=False` (DM-INV-14/41, `06` §8), `ReferencesResolved`, `ProxyConfigLoaded`, `Worker.status.runtimeAgents[].modelBaseUrl` (FR-058), `adc-status` (DM-INV-31), and the namespaces `adc-objects`, `adc-status`, `adc-secrets`, `adc-egress`. `00` §19.5 removes status monitoring and the namespace split. 07 follows §19.5: FR-058 is tested from the Model spec (IT-UI-33); generated objects live in the runtime namespace or `adc-system`. | RESOLVED during this revision — `05` / `06` were updated for `00` §19.5 in parallel (status, `Valid=False`, `ProxyConfigLoaded`, namespaces); 07 follows them |
 | I-68 | `06` GAP-21 / SP-08 still refer to FR-153 (token usage), which is withdrawn. SP-08 is withdrawn here. | RESOLVED (2026-12-11 r7 consistency pass) — `06` GAP-21 withdrawn |
 | I-69 | `06` V-21 (ArgoCD with controller-added finalizers) presumed a controller that `00` §19.5 removes. | RESOLVED — 06 withdrew V-21 (A-28); SP-26 withdrawn |
 | I-70 | `04` endpoint list (as read on 2026-12-11, being revised in parallel) still contains E15 rotate, E16 as "reveal", E17 refresh, E18/E19 preview, E28 sync status, E33 push hook, effort in E45. 07 treats E15/E17/E18/E19/E28/E33 as withdrawn and E16 as display (§7.3). | RESOLVED (2026-12-11 r7 consistency pass) — `04` E15, E17, E18, E19, E28, E33 withdrawn; E16 is display; E45 has no effort |
 | I-71 | `06` V-33 / GAP-39 (Bedrock `baseUrl` and authentication) had no spike; SP-38 is added here. 06 should reference SP-38. | RESOLVED (2026-12-11 r7 consistency pass) — `06` GAP-39 / V-33 reference SP-38 |
-| I-72 | After `00` §19.5 the console writes runtime manifests only when it saves a change. How generated manifests are updated after an out-of-band edit of a console object in git, or after a Helm values change (`02` Q-56), is not defined. IT-RAG-35 is on hold (Q-56); out-of-band edits are not tested. | OPEN — `02` Q-56 (`09` A) |
+| I-72 | After `00` §19.5 the console writes runtime manifests only when it saves a change. How generated manifests are updated after an out-of-band edit of a console object in git, or after a Helm values change (`02` Q-56), is not defined. IT-RAG-35 is on hold (Q-56); out-of-band edits are not tested. | RESOLVED (2026-12-11 r7 third set; Design default (r7, not a product-owner decision), Q-56) — `02` FR-139: regenerate in the change commit and on start-up; IT-RAG-35 |
 | I-73 | The Helm pre-upgrade hook (`05` §3.2.1, A-42) must read the existing Models; `05` says it compares with Models in `adc-objects` (cluster), while `00` §19.5 has the console read git. IT-HELM-19 asserts only the outcome (upgrade fails / succeeds). | RESOLVED — `05` §3.2.1: the hook Job reads the console-object ConfigMaps in the console namespace; the console itself reads git |
-| I-74 | `05` defines webhook signature defaults (header, algorithm, prefix) while `02` Q-50 (signature format) is open. IT-WV-08 is on hold; IT-WV-01/02 and IT-PROXY-01/02 use the fixture format only. | OPEN — `02` Q-50 (`09` A) |
-| I-75 | `02` FR-056 lists `baseUrl` among the provider fields for Anthropic and OpenAI, while `05` §3.2 / `06` §3.2 make `baseUrl` a separate required Model field (A-30) excluded from `fields[]`. IT-HELM-16 and IT-RAG-01 follow 05/06. | OPEN — `02` Q-52 (`09` A) |
+| I-74 | `05` defines webhook signature defaults (header, algorithm, prefix) while `02` Q-50 (signature format) is open. IT-WV-08 is on hold; IT-WV-01/02 and IT-PROXY-01/02 use the fixture format only. | RESOLVED (2026-12-11 r7 third set) — Standard Webhooks v1 (`00` §19.6 Q-50); per-Endpoint settings withdrawn (IT-WV-08); IT-WV-01/02 rewritten |
+| I-75 | `02` FR-056 lists `baseUrl` among the provider fields for Anthropic and OpenAI, while `05` §3.2 / `06` §3.2 make `baseUrl` a separate required Model field (A-30) excluded from `fields[]`. IT-HELM-16 and IT-RAG-01 follow 05/06. | RESOLVED (2026-12-11 r7 third set) — `02` FR-056: `baseUrl` is the Model's API endpoint field, not a provider field (`00` §19.6 Q-52) |
 | I-76 | `02` UI-17 still lists "readiness" in the Worker's Endpoint URL panel; `00` §19.5 removes status. IT-UI-16 / IT-API-22 assert no readiness. | RESOLVED — `02` UI-17 no longer lists readiness |
-| I-77 | `02` FR-040 ("reference to an existing secret/ESO entry") and FR-046 ("including entries that already exist") conflict with `00` §19.2 (pre-existing values via `secretRef`; no existing entries). Tests follow §19.2. | OPEN — `02` Q-57 (`09` A; pre-existing entries under `00` §19.2) |
+| I-77 | `02` FR-040 ("reference to an existing secret/ESO entry") and FR-046 ("including entries that already exist") conflict with `00` §19.2 (pre-existing values via `secretRef`; no existing entries). Tests follow §19.2. | RESOLVED (2026-12-11 r7 third set; Design default (r7, not a product-owner decision), Q-57) — a Credential is always console-created and owned; attaching an existing entry is withdrawn (`02` FR-040, FR-046) |
+| I-78 | *(New 2026-12-11 r7 third set.)* The GitHub fixtures (`test/fixtures/webhooks/github/*`, IT-IGW-04, `08` examples with Endpoint `github`) assume GitHub as a webhook sender, but GitHub signs with `X-Hub-Signature-256` (hex HMAC over the body) and cannot produce Standard Webhooks v1 signatures (`00` §19.6 Q-50). The fixtures are re-signed in Standard Webhooks format; a real GitHub delivery would fail with `401`. | OPEN — `02` Q-58 (`09` A) |
 
 ---
 

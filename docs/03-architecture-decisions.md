@@ -35,6 +35,13 @@ generated for them) and does not monitor ArgoCD sync, the cluster or runtime sta
 ConfigMaps, no sync timeout); edit conflicts are detected by git alone (A-31); there is one
 runtime namespace chosen by the installer in the Helm values and everything else is in one
 namespace, called **the console namespace** below.
+Notes marked **Revised 2026-12-11 r7 (§19.6)** apply `00` §19.6: the console namespace is the Helm
+release namespace; every object has a stable hidden id used for its ConfigMap name, file path and
+relations, so renaming is allowed; an object in use cannot be deleted; webhook signatures follow
+Standard Webhooks v1 (no per-Endpoint signature settings); every Endpoint payload limit is removed;
+Generate runs in the browser; the Credential value is held in a Kubernetes Secret and the
+PushSecret manifest is committed. Design defaults (r7, not product-owner decisions) are marked as
+such in `02`/`04`/`05`.
 
 ## ADR-001 Console objects are ConfigMaps in the GitOps repo, behind a modular StorageBackend
 
@@ -106,7 +113,9 @@ owner for MVP; CRDs remain the first migration target because they add server-si
 validation and per-kind RBAC.
 
 *Consequences:* all console kinds share ConfigMap RBAC (per-kind RBAC is not possible);
-ConfigMap data is limited to 1 MiB, well above the largest object (Prompt ≤ 64 KiB). *("Observed"
+ConfigMap data is limited to 1 MiB, well above the largest object (Prompt ≤ 64 KiB). *Revised
+2026-12-11 r7 (§19.6):* ConfigMaps are named `<kind>.<id>` with a stable hidden id (`05` §2.0); the
+name is a label and can change. *("Observed"
 tracking by spec hash and change-id: Withdrawn (2026-12-11 r7: A-28).)*
 
 *Revised 2026-12-10 r2–r5:* the kind list gains **Endpoint** (`00` §14.1); the kro row no
@@ -229,8 +238,10 @@ proxy instances.
   after the MVP by plugging into another API gateway, `00` §14.4) — **authentication only**:
   1. resolve `<endpoint-name>/<runtime-agent-id>` from the path; answer **404** — identical in
      every case — for an unknown Endpoint, a disabled Endpoint or a side not enabled on it;
-  2. reject bodies over **1 MiB** with `413` (`00` §18.8);
-  3. authenticate per type: nothing for `open`; HMAC signature over the raw body with the
+  2. *(reject bodies over 1 MiB with `413`: Withdrawn (2026-12-11 r7: all Endpoint payload limits
+     removed, `00` §19.6).)*
+  3. authenticate per type: nothing for `open`; a Standard Webhooks v1 signature (`webhook-id`,
+     `webhook-timestamp`, `webhook-signature`; `00` §19.6 Q-50) over the raw body with the
      shared secret for `webhook`; `Authorization: Bearer` compared with the token for
      `bearer-token`; constant-time (no replay window or failure rate limit — A-21 extras
      withdrawn r7); failure on a known Endpoint → **401**; only then answer
@@ -303,15 +314,17 @@ entries" design).*
 * **Credential object** in git: type and where the value is kept (`source.remoteRef`: store,
   key) — never the value (`05` §3.1).
 * **Value write** (create, or a new value): the user types the value into a text field or presses
-  **Generate** (random, webhook-compatible). The **Credential Store** (`CredentialStore`, `04` C5)
+  **Generate** (random, Standard Webhooks format `whsec_…`; produced in the browser, `00` §19.6).
+  The **Credential Store** (`CredentialStore`, `04` C5)
   writes it into the Credential's Secret in the console namespace; for a store outside
-  Kubernetes an ESO **PushSecret** pushes it to the store. No inline Credential creation from
+  Kubernetes an ESO **PushSecret** pushes it to the store (the PushSecret manifest is committed to
+  git and refers to that Secret, `00` §19.6). No inline Credential creation from
   other kinds' forms (`00` §18.7).
 * **Display:** anyone permitted to set the value may display it at any time; the console reads
   it from the Credential's Secret. No reveal copy, no time limit, no audit-specific handling, no
   overwrite protection (A-24, A-36).
-* **Delete:** deleting a Credential deletes its value (A-24); deletion is not blocked by
-  references.
+* **Delete:** deleting a Credential deletes its value (A-24). *Revised 2026-12-11 r7 (§19.6):* a
+  Credential (like any object) that is in use cannot be deleted (`02` FR-037).
 * The runtime namespace and the console namespace receive Credential values via ESO
   `ExternalSecret` manifests that the Runtime Adapter generates into the GitOps repo (they hold
   references only, never values; ADR-002); unmanaged Secrets are referenced directly.
@@ -455,7 +468,9 @@ per-Runtime-Agent branch-convention variant is withdrawn (`00` §14.2).
   installer may delete fields. A Model stores only non-empty fields and the adapter writes only
   those into the ModelConfig provider block; `baseUrl` maps to the provider's base-URL field
   (`06` §3.2). A Helm `pre-upgrade` hook fails the upgrade if it would remove a model id, a field
-  or an enum value still used by a Model (A-42, `05` §3.2.1). The Worker shows each Model's
+  or an enum value still used by a Model, or a base URL used by an Endpoint (A-42, `05` §3.2.1;
+`00` §19.6 Q-51; the error names the blocking objects). *Revised 2026-12-11 r7 (§19.6):* the common
+ModelConfig fields are Helm-defined Model fields as well (`models.commonFields`, Q-53). The Worker shows each Model's
   `baseUrl` with a note that these APIs are permitted for its agents (A-30). Nothing else is
   added on top of the ModelConfig (no LLM route, `00` §18.2). **Unknown:** how `baseUrl` and the
   credential reach a Bedrock ModelConfig (`06` GAP-39, V-33) — the Bedrock mapping waits for it.
