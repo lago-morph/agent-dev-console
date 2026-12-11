@@ -34,19 +34,25 @@ spec (`docs/`) is updated from this list in one batch later.
    (`GET …/info/refs?service=…`, `POST …/git-upload-pack`, `POST …/git-receive-pack`).
 8. **The remote URL must not be required to end in `.git`.**
 9. **No clone directory field.** A values-file setting gives the directory GitRepositories are
-   cloned into inside the agent's sandbox; each repository goes in a subdirectory of it.
+   cloned into inside the agent's sandbox; each repository is cloned into a subdirectory named
+   after the GitRepository's console name.
 10. **The console name of a GitRepository is independent of the remote repository's name**, so
     two GitRepositories can point at remotes with the same repository name.
+11. **No read-only mode by path.** The egress allows GET and POST under the remote URL's path;
+    whether the agent can push is controlled by the credential's scopes, not by egress paths.
+12. **Credential scheme.** The GitRepository credential has a scheme dropdown:
+    - Bearer — `Authorization: Bearer <token>`;
+    - Basic — plus a Username field; sends `Authorization: Basic base64(username:token)`;
+    - Custom header — header name and format (e.g. `PRIVATE-TOKEN` / `{{value}}`).
+    The dropdown carries a hint: GitHub → Basic, username `x-access-token`; GitLab → Basic,
+    username `oauth2` (or Custom header `PRIVATE-TOKEN`); Bitbucket Cloud → Basic, username
+    `x-token-auth`. No per-host auto-fill.
+    *Open for the spec:* whether agentgateway can build a Basic header (base64 of
+    `username:token`) from a stored token.
 
 ## Form inputs
 
-11. **DNS-label fields** (lowercase letters, digits, `-`) show that rule next to the field, turn
+13. **DNS-label fields** (lowercase letters, digits, `-`) show that rule next to the field, turn
     off auto-capitalisation and autocorrect, convert uppercase to lowercase as typed and drop
     other characters.
-12. **Disabled checkboxes gray out their label text** as well as the box.
-
-## Open (being discussed)
-
-- GitRepository push control (whether and how fetch-only is offered).
-- GitRepository credential schemes (Bearer, Basic with a host-specific username, other headers).
-- Which name the clone subdirectory uses.
+14. **Disabled checkboxes gray out their label text** as well as the box.
