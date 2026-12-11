@@ -1,20 +1,20 @@
 # 07 — Component Integration Test Plan
 
 Status: draft for review; revised 2026-12-10 for the product-owner decisions of `00-inputs.md`
-§13 (round 1), §14–§17 (rounds 2–5) and **§18 (round 6)**, which supersede anything that
-conflicts (§18 supersedes everything above it). Authoritative
+§13 (round 1), §14–§17 (rounds 2–5) and §18 (round 6), and **revised 2026-12-11 for §19 (round 7,
+incl. §19.5)**, which supersedes anything that conflicts. Authoritative
 inputs: `00-inputs.md`. Terminology: `01-glossary.md` (used exactly). Requirement IDs (UC, FR,
 NFR, UI, Q): `02-spec.md`. ADRs: `03-architecture-decisions.md`. Components (C1…C18; C9, C10,
 C11, C12 withdrawn), Go interfaces (§4.2, incl. **§4.2.16 InboundPolicyGenerator** and **§4.2.17
 ModelCatalog**, new r6), console REST endpoints (**E1…E45**; E20–E27, E31, E32 withdrawn; E45
 new r6), Inbound Auth Proxy surface (**P1…P5**), Helm values (§9.1, incl. the withdrawn-key
 lists), D-Q/R/I/ASM IDs: `04-detailed-design.md` (**primary input**). Logical object model incl.
-the **Endpoint** kind (§3.8), ConfigMap storage envelope, status ConfigMaps,
+the **Endpoint** kind (§3.8), ConfigMap storage envelope,
 `StorageBackend`/`ObjectCodec` and invariants (**DM-INV-01…42**), per-kind defaults (§2.2.1) and the
 models list (§3.2.1): `05-data-model.md`. Runtime
 mapping incl. the inbound path (§6), generated object names, the canonical runtime gap list
-(**GAP-01…GAP-38**, 06 §10; GAP-02, GAP-05, GAP-08, GAP-16, GAP-22 withdrawn, GAP-27 and GAP-34
-resolved, GAP-36 closed) and verification items (**V-1…V-32**, 06 §12; V-8, V-16, V-17, V-18
+(**GAP-01…GAP-39**, 06 §10; GAP-02, GAP-05, GAP-08, GAP-16, GAP-22 withdrawn, GAP-27 and GAP-34
+resolved, GAP-36 closed) and verification items (**V-1…V-33**, 06 §12; V-8, V-16, V-17, V-18
 withdrawn, V-14 resolved, V-29 closed):
 `06-runtime-mapping.md`. System-level acceptance criteria (AC-…), stubs (08 §3.3, incl.
 `stub-dns` and `agent-recorder`) and fixtures (08 §4): `08-acceptance-criteria.md`. Harness facts:
@@ -24,6 +24,43 @@ the platform; they are exercised here only as neighbours of console components.
 
 This plan **does not repeat** system ACs. Where a component test checks a lower-level cause of a
 system behaviour it cites the AC in "Traces-to"; the AC remains the acceptance evidence.
+
+**Revision 2026-12-11 r7 (summary; `00` §19; supersedes every summary below where they conflict).**
+
+* **Only what was asked (`00` §19.1).** Every test of an unrequested or withdrawn feature is kept
+  as an ID with the marker "Withdrawn (2026-12-11 r7: not requested — …)": rate, concurrency and
+  authentication-failure limits; dedupe, accept timeouts and the proxy-side fallback (IT-MODE,
+  IT-WCONV, IT-PROXY-52…54; A-40); reveal copies, existing entries, pinned versions, rotation
+  overlap, overwrite protection; the audit log (IT-AUD); count/length limits other than the 64 KiB
+  Prompt and the 1 MiB payload; admission (IT-ADM, C8); TLS options; gateway-token and key
+  rotation; agent card; preview; latency/performance bounds; authentication details beyond A-23
+  (IT-AUTHN reduced to the OIDC round trip and the Helm admin group). No replacement features.
+* **Git-only console, no status (`00` §19.5, A-28 rejected).** StatusStore (IT-SS), ArgoStatusReader
+  (IT-ARGO), StorageBackend live reads, status/condition assertions, sync timeouts, sweeps and
+  drift repair are withdrawn. The console commits console objects **and** the generated runtime
+  manifests to the GitOps repo (IT-GIT-19); runtime state is observed only by the tests.
+* **Edit conflicts via git (A-31).** Page load remembers the commit; save branches, commits,
+  merges; a merge conflict fails with an error naming the conflict, the change commit and the
+  commit merged into (IT-OS-25, IT-GIT-18, IT-API-53, IT-UI-35). If-Match/ETag, retry and
+  serialisation tests withdrawn.
+* **Two namespaces (`00` §19.5).** The runtime namespace from the Helm values and `adc-system` for
+  everything else (§1.2, IT-HELM-08/22).
+* **Credentials (`00` §19.2).** Credential slot = console Credential XOR Secret `{name, key}`; `open`
+  Endpoints take neither (IT-API-46/47, IT-PE-32, IT-UI-30, IT-RAG-53/55/56, IT-ESO-16); deleting a
+  Credential deletes its value (IT-API-51); text field + Generate, display any time by whoever may
+  set the value (IT-PE-33, IT-API-52, IT-SW-24, IT-ESO-17, IT-UI-10/31/34).
+* **Models (`00` §19.3 A-30, A-42, §19.4).** Model requires `baseUrl` and a credential (IT-API-48);
+  provider fields come from Helm `models.providers` (IT-MCAT, IT-HELM-16); unset fields are not
+  stored or sent (IT-API-49, IT-RAG-02/50/54); provider change confirmation (IT-UI-32, FR-057);
+  Worker info message (IT-UI-33, FR-058); Helm upgrade fails when it would invalidate a Model
+  (IT-HELM-19). Bedrock is blocked on the new spike SP-38 (V-33).
+* **Webhooks (A-41).** A2A bodies on `webhook` Endpoints are wrapped as the message of a new A2A
+  message (IT-IGW-03) — blocked on SP-35 / SP-32 like every other row behind agentgateway.
+* **No speculative expectations (`00` §19.1 item 2).** Rows depending on a spike are marked
+  "Blocked on SP-nn" with no expected result; §6 lists, per spike, the open questions and decisions
+  waiting for it (the fallback column is removed). Rows depending on `02` Q-46…Q-56 are "On hold".
+* **Duplicate names** and duplicate Runtime Agent ids are rejected (IT-API-50, A-22).
+* Inventory §0; new issues I-64…I-77 (§8).
 
 **Revision 2026-12-10 r6 (summary; `00` §18, 04 r6 revision; supersedes the r2–r5 summary below
 where they conflict).**
@@ -118,71 +155,69 @@ belong to the proxy-side webhook fallback: they are not part of any CI gate and 
 
 ---
 
-## 0. IT inventory (after the 2026-12-10 r6 revision)
+## 0. IT inventory (after the 2026-12-11 r7 revision)
 
 "Total IDs" includes withdrawn IDs (kept for traceability). "Withdrawn" is cumulative; "Withdrawn
-r6", "Added r6" and "Revised r6" count only this revision (rows marked *Revised 2026-12-10 r6* in
-place). "Conditional (D-Q-39)" rows run only if the proxy-side mode/conversion fallback is adopted
-(CI stage S8, tag `fallback:dq39`) and are not counted as active. Re-homing of withdrawn rows is
-listed in each suite.
+r7", "Added r7" and "Revised r7" count only this revision. "Blocked" = active rows whose expected
+result (or part of it) waits for a spike (§6); "On hold" = active rows waiting for an open
+question of `02` (Q-46…Q-56). Both are included in "Active" but are not CI gates until un-blocked.
+Counts are computed from the rows of this document.
 
-| Suite | Section | Component / interface | Total IDs | Withdrawn | Withdrawn r6 | Added r6 | Revised r6 | Conditional (D-Q-39) | Active |
-|---|---|---|---|---|---|---|---|---|---|
-| IT-AUTHN | §2.1 | Authenticator (C3) | 12 | 0 | 0 | 0 | 0 | 0 | 12 |
-| IT-PE | §2.2 | PolicyEngine (C3) | 31 | 1 | 0 | 5 | 2 | 0 | 30 |
-| IT-OS | §2.3 | ObjectStore (C4) | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| IT-GOW | §2.4 | GitOpsWriter (C4) | 13 | 0 | 0 | 0 | 0 | 0 | 13 |
-| IT-CR | §2.5.1 | ClusterReader | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
-| IT-CODEC | §2.5.2 | ObjectCodec (configmap) | 12 | 0 | 0 | 0 | 2 | 0 | 12 |
-| IT-SB | §2.5.3 | StorageBackend (configmap) | 8 | 0 | 0 | 0 | 0 | 0 | 8 |
-| IT-SS | §2.5.4 | StatusStore (configmap) | 11 | 0 | 0 | 0 | 0 | 0 | 11 |
-| IT-ARGO | §2.5.5 | ArgoStatusReader | 5 | 0 | 0 | 0 | 0 | 0 | 5 |
-| IT-SW | §2.6 | CredentialStore (C5) | 23 | 1 | 0 | 0 | 1 | 0 | 22 |
-| IT-PR | §2.7 | PromptRenderer (C13) | 7 | 0 | 0 | 0 | 0 | 0 | 7 |
-| IT-RA | §2.8 | RuntimeAdapter (C7) | 30 | 4 | 0 | 1 | 3 | 0 | 26 |
-| IT-RC | §2.9 | RuntimeClient (C10) | 16 | 16 | 0 | 0 | 0 | 0 | 0 |
-| IT-CAT | §2.10 | ConnectorCatalog (C12) — withdrawn | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
-| IT-WV | §2.11 | WebhookVerifier (C17) | 8 | 1 | 0 | 0 | 1 | 0 | 7 |
-| IT-AUD | §2.12 | AuditLogger (C14) | 6 | 0 | 0 | 0 | 1 | 0 | 6 |
-| IT-INV | §2.13 | InvocationService (C9) | 14 | 14 | 0 | 0 | 0 | 0 | 0 |
-| IT-RT | §2.14.1 | RouteTable (C17) | 14 | 0 | 0 | 3 | 0 | 0 | 14 |
-| IT-CAUTH | §2.14.2 | CallerAuthenticator (C17) | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
-| IT-IDF | §2.14.3 | IdentityForwarder (C17) | 6 | 0 | 0 | 0 | 1 | 0 | 6 |
-| IT-EAUTH | §2.14.4 | EndpointAuthenticator (C17) | 8 | 0 | 0 | 0 | 0 | 0 | 8 |
-| IT-MODE | §2.14.5 | ModeClassifier (C17) — conditional (D-Q-39) | 7 | 0 | 0 | 0 | 2 | 7 | 0 |
-| IT-WCONV | §2.14.6 | WebhookConverter (C17) — conditional (D-Q-39) | 5 | 0 | 0 | 0 | 0 | 5 | 0 |
-| IT-EP | §2.15 | EndpointResolver (C18) | 12 | 1 | 0 | 2 | 2 | 0 | 11 |
-| IT-IPG | §2.16 | InboundPolicyGenerator (C18) | 8 | 0 | 0 | 8 | 0 | 0 | 8 |
-| IT-MCAT | §2.17 | ModelCatalog (C3/C18) | 6 | 0 | 0 | 6 | 0 | 0 | 6 |
-| IT-PM | §3.1.1 | API ↔ PolicyEngine matrix | 16 | 1 | 0 | 2 | 2 | 0 | 15 |
-| IT-API | §3.1.2 | Mutation pipeline / REST | 45 | 2 | 1 | 6 | 5 | 0 | 43 |
-| IT-GIT | §3.2 | API ↔ GitOpsWriter ↔ git | 17 | 0 | 0 | 0 | 2 | 0 | 17 |
-| IT-ESO | §3.3 | CredentialStore ↔ ESO | 15 | 1 | 0 | 0 | 1 | 0 | 14 |
-| IT-RAG | §3.4 | Adapter goldens | 52 | 7 | 0 | 6 | 7 | 0 | 45 |
-| IT-CTRL | §3.5 | Controller core (C6) | 20 | 0 | 0 | 3 | 0 | 0 | 20 |
-| IT-SWAP | §3.5.1 | Storage-backend swap | 7 | 0 | 0 | 0 | 0 | 0 | 7 |
-| IT-ADM | §3.6 | Admission (C8) | 18 | 1 | 0 | 1 | 0 | 0 | 17 |
-| IT-EGW | §3.7 | agentgateway egress traffic | 17 | 0 | 0 | 0 | 1 | 0 | 17 |
-| IT-LLM | §3.7.1 | Per-Model LLM route traffic — withdrawn | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
-| IT-A2A | §3.8 | InvocationService ↔ kagent | 15 | 15 | 0 | 0 | 0 | 0 | 0 |
-| IT-WR | §3.9 | Webhook Receiver (C11) | 16 | 16 | 0 | 0 | 0 | 0 | 0 |
-| IT-PROXY | §3.9.1 | Inbound Auth Proxy (C17) — auth only | 60 | 13 | 7 | 9 | 8 | 3 | 44 |
-| IT-EDGE | §3.9.2 | Side ingress, DNS, edge | 8 | 0 | 0 | 0 | 1 | 0 | 8 |
-| IT-IGW | §3.9.3 | agentgateway inbound rewrite / webhook policy traffic | 12 | 0 | 0 | 12 | 0 | 0 | 12 |
-| IT-CC | §3.10 | Connector catalog — withdrawn | 13 | 13 | 0 | 0 | 0 | 0 | 0 |
-| IT-PRS | §3.11 | Prompt rendering integration | 12 | 2 | 0 | 0 | 0 | 0 | 10 |
-| IT-TEL | §3.12 | Telemetry (C15) | 17 | 3 | 0 | 0 | 4 | 0 | 14 |
-| IT-UI | §3.13 | UI components (C1) | 29 | 1 | 0 | 3 | 5 | 0 | 28 |
-| IT-HELM | §3.14 | Helm values validation | 18 | 0 | 0 | 8 | 2 | 0 | 18 |
-| IT-HIMG | §3.15 | Harness image | 5 | 0 | 0 | 0 | 0 | 0 | 5 |
-| IT-FI | §5 | Fault injection | 33 | 1 | 0 | 2 | 1 | 0 | 32 |
-| **Total** | | | **762** | **145** | **8** | **77** | **54** | **15** | **602** |
+| Suite | Section | Component / interface | Total IDs | Withdrawn | Withdrawn r7 | Added r7 | Revised r7 | Blocked | On hold | Active |
+|---|---|---|---|---|---|---|---|---|---|---|
+| IT-AUTHN | §2.1 | Authenticator (C3) | 12 | 10 | 10 | 0 | 2 | 0 | 0 | 2 |
+| IT-PE | §2.2 | PolicyEngine (C3) | 33 | 4 | 3 | 2 | 3 | 0 | 0 | 29 |
+| IT-OS | §2.3 | ObjectStore (C4) | 25 | 14 | 14 | 1 | 5 | 0 | 0 | 11 |
+| IT-GOW | §2.4 | GitOpsWriter (C4) | 13 | 4 | 4 | 0 | 3 | 0 | 0 | 9 |
+| IT-CR | §2.5.1 | ClusterReader | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-CODEC | §2.5.2 | ObjectCodec (configmap) | 12 | 0 | 0 | 0 | 4 | 0 | 0 | 12 |
+| IT-SB | §2.5.3 | StorageBackend (selection only) | 8 | 7 | 7 | 0 | 1 | 0 | 0 | 1 |
+| IT-SS | §2.5.4 | StatusStore (configmap) — withdrawn r7 | 11 | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
+| IT-ARGO | §2.5.5 | ArgoStatusReader — withdrawn r7 | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
+| IT-SW | §2.6 | CredentialStore (C5) | 24 | 13 | 12 | 1 | 7 | 1 | 0 | 11 |
+| IT-PR | §2.7 | PromptRenderer (C13) | 7 | 2 | 2 | 0 | 1 | 0 | 0 | 5 |
+| IT-RA | §2.8 | RuntimeAdapter (C7) | 31 | 12 | 8 | 1 | 16 | 1 | 0 | 19 |
+| IT-RC | §2.9 | RuntimeClient (C10) | 16 | 16 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-CAT | §2.10 | ConnectorCatalog (C12) — withdrawn | 8 | 8 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-WV | §2.11 | WebhookVerifier (C17) | 8 | 3 | 2 | 0 | 3 | 0 | 1 | 5 |
+| IT-AUD | §2.12 | AuditLogger (C14) — withdrawn r7 | 6 | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
+| IT-INV | §2.13 | InvocationService (C9) | 14 | 14 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-RT | §2.14.1 | RouteTable (C17) | 14 | 1 | 1 | 0 | 1 | 0 | 0 | 13 |
+| IT-CAUTH | §2.14.2 | CallerAuthenticator (C17) | 6 | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-IDF | §2.14.3 | IdentityForwarder (C17) | 6 | 1 | 1 | 0 | 1 | 1 | 0 | 5 |
+| IT-EAUTH | §2.14.4 | EndpointAuthenticator (C17) | 8 | 2 | 2 | 0 | 0 | 0 | 0 | 6 |
+| IT-MODE | §2.14.5 | ModeClassifier (C17) — withdrawn | 7 | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
+| IT-WCONV | §2.14.6 | WebhookConverter (C17) — withdrawn | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
+| IT-EP | §2.15 | EndpointResolver (C18) | 12 | 2 | 1 | 0 | 3 | 0 | 1 | 10 |
+| IT-IPG | §2.16 | InboundPolicyGenerator (C18) | 8 | 0 | 0 | 0 | 5 | 5 | 0 | 8 |
+| IT-MCAT | §2.17 | ModelCatalog (models.providers) | 7 | 1 | 1 | 1 | 5 | 1 | 0 | 6 |
+| IT-PM | §3.1.1 | API ↔ PolicyEngine matrix | 16 | 1 | 0 | 0 | 5 | 0 | 0 | 15 |
+| IT-API | §3.1.2 | Mutation pipeline / REST | 53 | 17 | 15 | 8 | 18 | 1 | 1 | 36 |
+| IT-GIT | §3.2 | API ↔ GitOpsWriter ↔ git | 19 | 5 | 5 | 2 | 7 | 0 | 0 | 14 |
+| IT-ESO | §3.3 | CredentialStore ↔ ESO | 17 | 8 | 7 | 2 | 6 | 2 | 0 | 9 |
+| IT-RAG | §3.4 | Adapter goldens | 57 | 15 | 8 | 5 | 21 | 6 | 1 | 42 |
+| IT-CTRL | §3.5 | Change propagation (former C6) | 20 | 15 | 15 | 0 | 5 | 1 | 0 | 5 |
+| IT-SWAP | §3.5.1 | Storage-backend swap | 7 | 2 | 2 | 0 | 2 | 0 | 0 | 5 |
+| IT-ADM | §3.6 | Admission (C8) — withdrawn r7 | 18 | 18 | 17 | 0 | 0 | 0 | 0 | 0 |
+| IT-EGW | §3.7 | agentgateway egress traffic | 17 | 3 | 3 | 0 | 7 | 5 | 1 | 14 |
+| IT-LLM | §3.7.1 | Per-Model LLM route traffic — withdrawn | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-A2A | §3.8 | InvocationService ↔ kagent | 15 | 15 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-WR | §3.9 | Webhook Receiver (C11) | 16 | 16 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-PROXY | §3.9.1 | Inbound Auth Proxy (C17) — auth only | 60 | 24 | 11 | 0 | 13 | 3 | 0 | 36 |
+| IT-EDGE | §3.9.2 | Side ingress, DNS, edge | 8 | 0 | 0 | 0 | 6 | 3 | 1 | 8 |
+| IT-IGW | §3.9.3 | agentgateway inbound rewrite / webhook policy traffic | 12 | 1 | 1 | 0 | 10 | 8 | 0 | 11 |
+| IT-CC | §3.10 | Connector catalog — withdrawn | 13 | 13 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-PRS | §3.11 | Prompt rendering integration | 12 | 6 | 4 | 0 | 2 | 0 | 0 | 6 |
+| IT-TEL | §3.12 | Telemetry (C15) | 17 | 13 | 10 | 0 | 3 | 2 | 0 | 4 |
+| IT-UI | §3.13 | UI components (C1) | 35 | 3 | 2 | 6 | 9 | 0 | 0 | 32 |
+| IT-HELM | §3.14 | Helm values validation | 22 | 1 | 1 | 4 | 7 | 0 | 0 | 21 |
+| IT-HIMG | §3.15 | Harness image | 5 | 1 | 1 | 0 | 1 | 0 | 0 | 4 |
+| IT-FI | §5 | Fault injection | 33 | 16 | 15 | 0 | 13 | 3 | 0 | 17 |
+| **Total** | | | **795** | **364** | **219** | **33** | **195** | **43** | **6** | **431** |
 
-Before the r6 revision the plan had 685 IDs (137 withdrawn, 548 active). New suites in r6: IT-IPG,
-IT-MCAT, IT-IGW; suites moved to Conditional (D-Q-39) in r6: IT-MODE, IT-WCONV (their default-path
-coverage is re-homed to IT-IPG goldens and IT-IGW traffic); IT-PROXY is auth-only (7 IDs withdrawn,
-3 Conditional). Before r2–r5 the plan had 566 IDs; before the first 2026-12-10 revision 371.
-Spikes: SP-01…SP-37 (§6; SP-04, SP-09, SP-10, SP-22 withdrawn; SP-34…SP-37 added in r6).
+Before the r7 revision the plan had 762 IDs (145 withdrawn, 602 active incl. 15 Conditional).
+Spikes: SP-01…SP-38 (§6; SP-38 added r7; SP-04, SP-08, SP-09, SP-10, SP-14, SP-20, SP-22, SP-25,
+SP-28 withdrawn; SP-33 closed).
 
 ---
 
@@ -192,8 +227,8 @@ Spikes: SP-01…SP-37 (§6; SP-04, SP-09, SP-10, SP-22 withdrawn; SP-34…SP-37 
 
 | Level | Scope | Neighbours | Examples | Owner / gate |
 |---|---|---|---|---|
-| **Unit (T0)** | One pure function or type; no I/O, no goroutines across packages | none (table data only) | PolicyEngine decision table and property tests (contains rules incl. the Endpoint and subscription rows); PromptRenderer pure rendering; `ObjectCodec` encode/decode of the ConfigMap envelope; name/size/rule validators (DM-INV-01/02/17/19/20/30/33/34/37/39); `WebhookVerifier` HMAC; `EndpointAuthenticator` constant-time compare; `InboundPolicyGenerator` (policy rendering, CEL literal escaping, *r6*); `ModelCatalog` and `KindDefaults` (*r6*); `EndpointResolver`; `ModeClassifier` / `WebhookConverter` only as Conditional (D-Q-39) fallback; routing-table serialisation and request-path splitting; lifecycle-state algorithm (04 §6.1) over synthetic inputs; association diff (04 §4.2.2 step 3); Problem mapping of typed errors | Every push; ≥ 90 % line coverage on `pkg/authz`, `pkg/prompt`, `pkg/inbound`, `pkg/endpoints`, `pkg/models`, `pkg/runtime/kagent/inboundpolicy`, `pkg/storage/configmap` (codec), `pkg/objectstore/lifecycle` |
-| **Component integration (T1–T3, this document)** | One console component (or a small group behind one interface) against **real or emulated** neighbours | real git server, envtest API server, real kagent/agentgateway/ESO/ArgoCD/external-dns in kind, stubs | GitOpsWriter against a real git smart-HTTP server; StorageBackend/StatusStore and CredentialStore against envtest + ESO CRDs; Runtime Adapter golden output (incl. Endpoint ingress routes per side, per-Runtime-Agent inbound rules, routing table) in envtest and accepted by real kagent/agentgateway; agentgateway egress traffic with `echo-origin`; Inbound Auth Proxy behind real side ingress Gateways and `adc-ingress` → kagent A2A (or `agent-recorder` as the A2A backend); generated agentgateway inbound policies (rewrite, webhook mode enforcement and conversion) with real traffic (*r6*); external-dns → `stub-dns`; this project's harness image | Per PR (T1/T2), merge queue + nightly (T3) |
+| **Unit (T0)** | One pure function or type; no I/O, no goroutines across packages | none (table data only) | PolicyEngine decision table and property tests (contains rules incl. the Endpoint and subscription rows); PromptRenderer pure rendering; `ObjectCodec` encode/decode of the ConfigMap envelope; name/size/rule validators (DM-INV-01/02/04/17/19/20/30/33/34/39/41); `WebhookVerifier` HMAC; `EndpointAuthenticator`; `InboundPolicyGenerator` (policy rendering, CEL literal escaping, *r6*); `ModelCatalog` and `KindDefaults` (*r6*); `EndpointResolver`; routing-table serialisation and request-path splitting; Runtime Adapter rendering; association diff (04 §4.2.2 step 3); Problem mapping of typed errors | Every push; ≥ 90 % line coverage on `pkg/authz`, `pkg/prompt`, `pkg/inbound`, `pkg/endpoints`, `pkg/models`, `pkg/runtime/kagent/inboundpolicy`, `pkg/storage/configmap` (codec) |
+| **Component integration (T1–T3, this document)** | One console component (or a small group behind one interface) against **real or emulated** neighbours | real git server, envtest API server, real kagent/agentgateway/ESO/ArgoCD/external-dns in kind, stubs | GitOpsWriter against a real git smart-HTTP server; CredentialStore against envtest + ESO CRDs; Runtime Adapter golden output (incl. Endpoint ingress routes per side, per-Runtime-Agent inbound rules, routing table) in envtest and accepted by real kagent/agentgateway; agentgateway egress traffic with `echo-origin`; Inbound Auth Proxy behind real side ingress Gateways and `adc-ingress` → kagent A2A (or `agent-recorder` as the A2A backend); generated agentgateway inbound policies with real traffic (blocked on SP-35/SP-36, r7); external-dns → `stub-dns`; this project's harness image | Per PR (T1/T2), merge queue + nightly (T3) |
 | **System (08)** | Whole Helm release, black-box via UI/API/git/cluster/telemetry/Endpoint URLs | full platform + real IdP/GitHub/Anthropic | AC-… | Release candidate |
 
 Rules:
@@ -204,10 +239,10 @@ Rules:
   pinned before neighbours are built.
 * Contract tests (§2) run against the **real implementation** of the interface. Where the same
   interface is also used by callers through a fake (e.g. `fake.CredentialStore`,
-  `memstore.StorageBackend`, `fake.ArgoStatusReader`, `fakeadapter.RuntimeAdapter` in API and
+  `fakeadapter.RuntimeAdapter` in API and
   controller tests), the fake must pass the same contract suite (shared `contracttest` package,
   run with both implementations) so fakes cannot drift. The `StorageBackend`/`ObjectCodec`/
-  `StatusStore` contract suite additionally runs against the test-only `crdfake` backend (§3.5.1)
+  contract suite additionally runs against the test-only `crdfake` backend (§3.5.1)
   to prove that the console core does not depend on ConfigMap storage (`00` §13.11).
 * Every typed error of 04 §4.1 is asserted with `errors.As` **and** at the HTTP boundary as the
   RFC 7807 `code`/status of 04 §4.3.3 (one mapping table test, IT-API-01); proxy problems are
@@ -215,6 +250,7 @@ Rules:
   `traceId` only; *r6:* the proxy produces no 400, statuses produced by agentgateway are passed
   through unchanged, IT-PROXY-60). Withdrawn error types (`*NotReadyError`,
   `*ExternallyManagedError`) must no longer be returned by any method (static check + IT-API-01).
+* *Revised 2026-12-11 r7 (`00` §19.1, §19.5):* no test asserts a performance target, rate limit, audit event, console status or sync state; a test whose expected result depends on a spike is marked **Blocked on SP-nn** and has none until the spike reports; a test whose expected result depends on an open question is marked **On hold (Q-nn)**.
 * No test depends on wall-clock sleeps: fake clocks (`k8s.io/utils/clock/testing`) at T0/T1;
   `Eventually` with explicit bounds at T2/T3 (bounds in §1.5).
 * Withdrawn console behaviour is tested **by absence** where it could regress silently: no
@@ -229,52 +265,50 @@ Rules:
 
 | Tier | Contents | Start-up | Used for |
 |---|---|---|---|
-| **T1 in-process with fakes** | Go test process hosting the component(s) under test; neighbours as fakes: **`git-http`** (bare repo served by `git http-backend` via `httptest`, with fault hooks: reject push, stall, drop connection after receive-pack, inject concurrent commit), **`mock-oidc`** (in-process OIDC provider: discovery, JWKS with rotating keys, configurable claims/groups, outage switch), **`fake-a2a`** (A2A 1.0 JSON-RPC + SSE server standing in for `adc-ingress` → kagent behind the proxy: records method, the **raw request target** (path and query byte for byte), headers incl. the identity JWT, body; scripted responses: complete, return-immediately Task, stream n events, delay, fail, busy-session, refuse connection and (*r6*) agentgateway-like answers (`400` mode error, `202 {taskId}`, `404`, `405`, `429`) to prove pass-through; Task id delayed beyond an accept timeout only for Conditional IT-PROXY-53. *(Kagent-router mode answering 404 for remainders: Withdrawn (2026-12-10 r6: remainders never reach kagent, GAP-34 resolved).)*), **`memstore`** (in-memory `StorageBackend` + `StatusStore` passing the IT-SB/IT-SS contract suites), **`fake-argo`** (`ArgoStatusReader` from fixtures), **`fake-informers`** for the proxy (routing-table ConfigMap `adc-inbound-routes` and `adc-cred-*` Secrets fed from fixtures), **`fake-proxy-status`** (P5 responder with a configurable table hash and per-Endpoint hashes, for `ProxyConfigLoaded`), **`fake-dns-check`** (DNS state per side hostname for `ApplyEndpoint`), controller-runtime **fake client** only for pure wiring tests, `tracetest.SpanRecorder` + `sdkmetric.ManualReader` + slog capture handler for telemetry, fake clock | < 1 s per package | Contract tests of C3, C4 (ObjectStore, GitOpsWriter, ObjectCodec), C13, C14, C17 (WebhookVerifier, RouteTable, EndpointAuthenticator, HeaderFilter, IdentityForwarder; ModeClassifier / WebhookConverter Conditional), C18, C7 `InboundPolicyGenerator` and C2/C6 `ModelCatalog` (*r6*); API pipeline with PolicyEngine and configured `KindDefaults`; proxy request handling |
-| **T2 envtest** | `sigs.k8s.io/controller-runtime/pkg/envtest` kube-apiserver + etcd (Kubernetes ≥ 1.30 so ValidatingAdmissionPolicy is GA; version pinned to the platform's for V-20). **No console CRDs** (ConfigMap storage): namespaces `adc-system`, `adc-objects`, `adc-status`, `adc-secrets`, `adc-runtime`, `adc-egress`; Helm-rendered ValidatingAdmissionPolicy `adc-console-objects` + binding (05 §2.5) and, in the `webhook-on` variant, the optional validating webhook served from the test process (`envtest.WebhookInstallOptions`). Installed foreign CRDs: kagent `api.kagent.dev/v1alpha3` (Agent, AgentTemplate, ModelConfig, EgressPolicy, Harness), agentgateway `agentgateway.dev/v1alpha1` (AgentgatewayBackend, AgentgatewayPolicy) + Gateway API v1 (Gateway, HTTPRoute, ReferenceGrant), ESO `external-secrets.io/v1` (ExternalSecret, ClusterSecretStore, SecretStore, PushSecret), ArgoCD `argoproj.io/v1alpha1` Application. **No foreign controllers**: status of foreign objects (incl. HTTPRoute parent conditions of ingress and inbound routes) is written by the test from fixtures (`test/fixtures/runtime-status/**`). Helm-rendered static objects applied from `helm template`: Gateways `adc-egress` (listener `http` only), `adc-ingress`, side ingress Gateways `adc-edge` (external) and `adc-internal` (internal); `AgentgatewayBackend adc-kagent-a2a`; the single Harness `adc-kagent` (this project's image) and the default AgentTemplate `adc-default-kagent`. Impersonation users/SAs for RBAC and writer-identity tests. **Variant `crdfake`:** additionally installs the test-only console CRDs `test/crds/console-crdfake/` (never shipped) for IT-SWAP | ~ 8 s per suite (shared per package) | C4 StorageBackend/StatusStore/ArgoStatusReader, C5 CredentialStore, C6 controller core, C7 Runtime Adapter golden tests (incl. EndpointSync, InboundSync), C8 admission, RBAC (SubjectAccessReview against Helm-rendered Roles), storage swap, Helm render checks |
-| **T3 kind** | kind (single node, Kubernetes version pinned to the platform's) with a **NetworkPolicy-enforcing CNI** (Calico; ASM-14) and **real**: kagent (version under test, `adc-runtime` watched, `trusted-proxy` mode), agentgateway with four Gateways — **`adc-edge`** (external side ingress; also routes the console host to `adc-console`), **`adc-internal`** (internal side ingress), **`adc-ingress`** (behind the proxy, `AgentgatewayBackend adc-kagent-a2a`) and **`adc-egress`** (listener `http` 8080) — **external-dns** (Gateway API HTTPRoute source, RFC 2136 provider) writing into **`stub-dns`** (authoritative for `adc.test` and `int.adc.test`, 08 §3.3), ESO with two stores — a **Kubernetes-backed ClusterSecretStore** (`adc-store`) and a **PushSecret-capable fake provider** store (`ext-fake`, standing in for a remote provider with pre-existing entries; A7-2) — ArgoCD (Application `adc-objects`, automated prune/selfHeal, AppProject restricted to ConfigMaps in `adc-objects`), **Gitea** as local git server (HTTP, branch protection, push webhooks; a bare repo over `git http-backend` is the fallback), OpenTelemetry Collector (config of 04 §8.6 plus a **file exporter** for all signals used for assertions and canary scans), **Dex** (or `mock-oidc` as a Pod) as IdP with users `alice` (group `adc-admins`), `bob`, `carol`; **toxiproxy** in front of git, IdP, the Kubernetes API (console side), `adc-ingress` (proxy side), kagent A2A, `stub-llm` (Runtime Agent inference side), `stub-dns` (external-dns side) and the OTLP endpoint. Stubs from 08 §3.3 reused unchanged: **`echo-origin`**, **`stub-llm`**, **`hook-sender`**, **`a2a-caller`**, **`stub-mcp`**, **`adc-test-skill`**, **`stub-dns`**, **`agent-recorder`**. Harness image: **this project's `adc-harness`** built in CI from the pinned kagent `golang-adk` digest (IT-HIMG). The console Helm chart (incl. sub-chart `adc-inbound-proxy`) installed with `test/fixtures/helm/values-kind.yaml`. **Install variants:** standard; **R** (recorder backend: `runtime.kagent.a2aHost`/`a2aPort` point `AgentgatewayBackend adc-kagent-a2a` at a standalone `agent-recorder` Service so the request *after* agentgateway's rewrite and policies is recorded byte for byte — *revised r6:* expected `POST /agents/adc-runtime/<a>` without remainder or query, and converted webhook bodies; the remainder and query are observed in the `adc-ingress` access log); **X** (no external base URL); **N** (internal side without ingress: internal base URL = proxy Service); *new r6:* **I2** (two proxy instances `adc-inbound-internal` / `adc-inbound-external`), **K** / **K2** (per-kind defaults changed as in 08 §4.1), **M** (reduced models list, 08 §4.1) | ~ 8 min cluster + platform (cached images, `kind load`); console install ~ 60 s | Real traffic: agentgateway egress, the inbound path (side ingress → proxy → `adc-ingress` → kagent A2A), ingress routes and DNS records per Endpoint side, ESO materialisation/PushSecret/reveal, ArgoCD sync of ConfigMaps, trace continuity, harness image, fault injection, spikes |
+| **T1 in-process with fakes** | Go test process hosting the component(s) under test; neighbours as fakes: **`git-http`** (bare repo served by `git http-backend` via `httptest`, with fault hooks: reject push, stall, drop connection, inject a concurrent — conflicting or non-conflicting — commit for A-31 merge tests), **`mock-oidc`** (in-process OIDC provider: discovery, JWKS, configurable claims/groups), **`fake-a2a`** (A2A 1.0 JSON-RPC + SSE server standing in for `adc-ingress` behind the proxy: records method, the raw request target, headers incl. the identity JWT, body; scripted responses incl. arbitrary statuses to prove pass-through), **`fake-informers`** for the proxy (routing-table ConfigMap and Endpoint credential Secrets fed from fixtures), `tracetest.SpanRecorder` + slog capture handler, fake clock. *(Withdrawn r7: `memstore` StatusStore, `fake-argo`, `fake-proxy-status`, `fake-dns-check` — `00` §19.5.)* | < 1 s per package | Contract tests of C3, C4 (ObjectStore, GitOpsWriter, ObjectCodec), C13, C17 (WebhookVerifier, RouteTable, EndpointAuthenticator, HeaderFilter, IdentityForwarder), C18, C7 rendering incl. `InboundPolicyGenerator`, `ModelCatalog`; API pipeline with PolicyEngine and configured `KindDefaults`; change propagation in the commit; proxy request handling |
+| **T2 envtest** | `sigs.k8s.io/controller-runtime/pkg/envtest` kube-apiserver + etcd (version pinned to the platform's). **Two namespaces** (`00` §19.5): the runtime namespace from the Helm values (fixture value `adc-runtime`) and the console namespace `adc-system` (everything else: console-object ConfigMaps, Credential Secrets `adc-push-*`, Endpoint credential ExternalSecrets, routing table, egress objects). Installed foreign CRDs: kagent `api.kagent.dev/v1alpha3`, agentgateway `agentgateway.dev/v1alpha1` + Gateway API v1, ESO `external-secrets.io/v1`. **No foreign controllers.** Rendered runtime manifests are checked by server-side dry-run against the CRDs. Helm-rendered static objects applied from `helm template`. Impersonation SAs for RBAC tests. *(Withdrawn r7: `adc-objects`, `adc-status`, `adc-secrets`, `adc-egress` namespaces; ValidatingAdmissionPolicy and the `webhook-on` variant; ArgoCD CRDs; foreign-status fixtures.)* **Variant `crdfake`:** test-only console CRDs for IT-SWAP | ~ 8 s per suite | C5 CredentialStore, C7 Runtime Adapter goldens (dry-run), RBAC (SubjectAccessReview), storage swap, Helm render checks |
+| **T3 kind** | kind (Kubernetes version pinned to the platform's) with a NetworkPolicy-enforcing CNI (Calico; ASM-14) and **real**: kagent (`trusted-proxy` mode, watching the runtime namespace), agentgateway with Gateways `adc-edge`, `adc-internal`, `adc-ingress` and `adc-egress`, external-dns → `stub-dns`, ESO with **one** Kubernetes-backed ClusterSecretStore `adc-store`, **Gitea** as the GitOps repo and **ArgoCD** as the platform's sync of that repo into the cluster (the console never reads ArgoCD or cluster status, `00` §19.5), OpenTelemetry Collector with a file exporter, **Dex** (or `mock-oidc` as a Pod) as IdP with `alice` (group `adc-admins`), `bob`, `carol`; toxiproxy in front of git, the Kubernetes API (console side), `adc-ingress` (proxy side) and `stub-llm`. Stubs from 08 §3.3: `echo-origin`, `stub-llm`, `hook-sender`, `a2a-caller`, `stub-mcp`, `adc-test-skill`, `stub-dns`, `agent-recorder`. Harness image: this project's `adc-harness` (IT-HIMG). Console chart installed with `test/fixtures/helm/values-kind.yaml`. **Install variants:** standard; **R** (`agent-recorder` behind `adc-ingress`; used by spikes SP-31/SP-35/SP-36 and the rows blocked on them); **N** (internal side without ingress); **I2** (two proxy instances); **K** / **K2** (per-kind defaults, 08 §4.1); **M** (reduced `models.providers` for the upgrade test IT-HELM-19). *(Withdrawn r7: the `ext-fake` store, variant X, Gitea branch protection and push webhooks, IdP toxiproxy.)* | ~ 8 min cluster + platform; console install ~ 60 s | Real traffic: egress, the inbound path, ingress per side, ESO materialisation, harness image, fault injection, spikes |
 
 Differences from the 08 system environment: Gitea instead of GitHub; Dex/mock-oidc instead of
-the real IdP; `stub-llm` only (no real Anthropic at component level); no AWS API Gateway or
-Cloudflare tunnel in front of the side ingress Gateways (the `adc-edge` origin-verify check is
-exercised with a test header; edge pass-through and SSE behaviour of those products is SP-30);
-ESO stores limited to the Kubernetes-backed and fake providers; DNS through external-dns into
-`stub-dns` (08 uses `stub-dns` as the configured DNS provider; the mechanism is SP-29).
+the real IdP; `stub-llm` only; no AWS API Gateway or tunnel in front of the side ingress
+Gateways (SP-30); one Kubernetes-backed ESO store (a store outside Kubernetes only in SP-24);
+DNS through external-dns into `stub-dns` (mechanism: SP-29).
 
 ### 1.3 Tooling
 
 | Concern | Tool |
 |---|---|
 | Go tests | `go test` + **testify** (`require`/`assert`) for T0–T2; **Ginkgo v2/Gomega** for T3 suites (`Eventually`, ordered containers, labels `tier:t3`, `suite:egress`, `suite:proxy`, `suite:edge`, …); `go test -race` on T1/T2; `go.uber.org/goleak` in T1 packages with goroutines (proxy streams, informers) |
-| Property / fuzz | `pgregory.net/rapid` (PolicyEngine, codec round trip, renderer, verifier, resolver, routing table ↔ subscriptions); native Go fuzzing (`FuzzAuthorizeChange`, `FuzzVerify`, `FuzzRender`, `FuzzDecodeEnvelope`, `FuzzRouteTable`, `FuzzSplitPath`, `FuzzBearerAuth`, `FuzzGeneratePolicy` (*r6*); `FuzzClassify`, `FuzzConvert` Conditional (D-Q-39)) with corpus in `test/fixtures/fuzz/**` (`FuzzCallerHeader`: Withdrawn (2026-12-10 r2–r5: with IT-CAUTH)); `cel-go` parser for the generated CEL (IT-IPG-04) |
+| Property / fuzz | `pgregory.net/rapid` (PolicyEngine, codec round trip, renderer, verifier, resolver, routing table ↔ subscriptions); native Go fuzzing (`FuzzAuthorizeChange`, `FuzzVerify`, `FuzzRender`, `FuzzDecodeEnvelope`, `FuzzRouteTable`, `FuzzSplitPath`, `FuzzBearerAuth`, `FuzzGeneratePolicy`; *r7:* `FuzzClassify`, `FuzzConvert` withdrawn) with corpus in `test/fixtures/fuzz/**` (`FuzzCallerHeader`: Withdrawn (2026-12-10 r2–r5: with IT-CAUTH)); `cel-go` parser for the generated CEL (IT-IPG-04) |
 | Kubernetes | `controller-runtime/pkg/envtest` + `setup-envtest` (pinned binaries); `sigs.k8s.io/e2e-framework` or plain client-go for T3; `kind` CLI + `test/kind/cluster.yaml` |
-| Helm | `helm template` with `test/fixtures/helm/values-*.yaml` feeding T2 (static objects, VAP, RBAC); **`helm-unittest`** for rendered names (`adc-edge`, `adc-internal`, `adc-ingress`, `adc-egress`, `adc-inbound`, `adc-kagent`, `adc-default-kagent`); **values-schema tests** (`helm lint --strict` and `helm template` with `test/fixtures/helm/invalid/*.yaml`, expecting an error that names the key) for IT-HELM |
-| Containers | **testcontainers-go** for Gitea and Dex when the in-process fakes are insufficient (e.g. branch protection); **container-structure-test** for the harness image (IT-HIMG) |
+| Helm | `helm template` with `test/fixtures/helm/values-*.yaml` feeding T2 (static objects, RBAC); **`helm-unittest`** for rendered names (`adc-edge`, `adc-internal`, `adc-ingress`, `adc-egress`, `adc-inbound`, `adc-kagent`, `adc-default-kagent`); **values-schema tests** (`helm lint --strict` and `helm template` with `test/fixtures/helm/invalid/*.yaml`, expecting an error that names the key) for IT-HELM |
+| Containers | **testcontainers-go** for Gitea and Dex when the in-process fakes are insufficient (e.g. real merge conflicts, IT-GIT-18); **container-structure-test** for the harness image (IT-HIMG) |
 | Golden files | `-update` flag (`go test ./pkg/runtime/kagent/... -update`, `./pkg/storage/... -update`, `./pkg/inbound/... -update`, `./pkg/runtime/kagent/inboundpolicy/... -update`), canonical YAML (sorted keys for runtime objects; envelope order of 05 §2.0 for console ConfigMaps; routing table sorted by Endpoint, then Runtime Agent; normalised `change-id`, timestamps, UIDs, table and per-Endpoint hashes, generated tokens replaced by `<redacted:token>`), `github.com/google/go-cmp` diffs |
 | HTTP fault injection | toxiproxy (latency, timeout, reset_peer, bandwidth); `git-http` fault hooks; Kubernetes `NetworkPolicy`, RBAC removal and `kubectl scale`; `stub-dns` write rejection (08 A-8) |
 | DNS assertions | `stub-dns` record listing (`GET /_zones/<zone>/records`) and `dig @stub-dns <host>` from the test pod |
 | Telemetry assertions | OTel `tracetest`/`metricdata` (T1); collector file exporter JSON parsed by `test/telemetry` helpers (T3) |
-| Secret hygiene | `test/canary` scanner: canaries `CANARY-<name>-<32 hex>` (08 §2.3), incl. Endpoint bearer tokens and webhook shared secrets, in raw, base64, base64url, hex, URL-encoded; scans git (all blobs + commit messages), logs (console, controller, proxy), telemetry export, events, API responses, ConfigMaps in `adc-objects`/`adc-status`/`adc-system` (routing table), requests recorded by `fake-a2a`/`agent-recorder` (forwarded headers) |
+| Secret hygiene | `test/canary` scanner: canaries `CANARY-<name>-<32 hex>` (08 §2.3), incl. Endpoint bearer tokens and webhook shared secrets, in raw, base64, base64url, hex, URL-encoded; scans git (all blobs + commit messages), logs (console, controller, proxy), telemetry export, events, API responses, ConfigMaps in `adc-system` (console objects, routing table), requests recorded by `fake-a2a`/`agent-recorder` (forwarded headers) |
 | UI component tests | **Playwright Component Testing** (`@playwright/experimental-ct-react`) with **MSW** handlers generated from `api/openapi.yaml` examples; **Vitest** + Testing Library for hooks/reducers; `@axe-core/playwright` |
 | API contract | OpenAPI 3.1 validation of every T1 API response with `kin-openapi` (response validator middleware in tests); proxy problem bodies validated against the proxy error model of 04 §4.3.5 (P1–P5) |
-| Import rules | `depguard`: runtime types only in `pkg/runtime/kagent`; ConfigMap storage specifics (`adc-status`, `spec.yaml`, envelope keys) only in `pkg/storage/configmap` (IT-SWAP-06); `pkg/inbound` imports neither `pkg/authz` nor console API packages (calls to Endpoints are never authorised by the PolicyEngine, 04 §4.2.2); *r6:* the proxy binary imports no A2A package and does not decode request bodies (IT-PROXY-55); `pkg/runtime/kagent/inboundpolicy` imported only by the kagent adapter; a static A2A-name check (IT-IGW-12) |
+| Import rules | `depguard`: runtime types only in `pkg/runtime/kagent`; ConfigMap storage specifics (`spec.yaml`, envelope keys) only in `pkg/storage/configmap` (IT-SWAP-06); `pkg/inbound` imports neither `pkg/authz` nor console API packages (calls to Endpoints are never authorised by the PolicyEngine, 04 §4.2.2); *r6:* the proxy binary imports no A2A package and does not decode request bodies (IT-PROXY-55); `pkg/runtime/kagent/inboundpolicy` imported only by the kagent adapter; a static A2A-name check (IT-IGW-12) |
 
 ### 1.4 CI stages and runtime budgets
 
 | Stage | Contents | Trigger | Budget (wall clock, p95) | Parallelism |
 |---|---|---|---|---|
-| S0 lint + unit | `golangci-lint` (+ depguard), `go vet`, T0 (+ `-race`) incl. IT-IPG, IT-MCAT, IT-PE-27…31, short fuzz (10 s per target), UI Vitest, `helm-unittest`, IT-HELM values-schema rows, static checks IT-PROXY-55 and IT-IGW-12 (*r6*) | every push | ≤ 6 min | 4 shards |
+| S0 lint + unit | `golangci-lint` (+ depguard), `go vet`, T0 (+ `-race`) incl. IT-MCAT, IT-PE, IT-IPG (active rows), short fuzz, UI Vitest, `helm-unittest`, IT-HELM values-schema rows, static checks IT-PROXY-55 and IT-IGW-12 | every push | ≤ 6 min | 4 shards |
 | S0b harness image | build `adc-harness` from the pinned `golang-adk` digest; container-structure-test (IT-HIMG-01/02/04) | every PR touching `images/harness/**`; on kagent version bump | ≤ 10 min | 1 |
-| S1 T1 integration | all T1 contract and suite tests (`-tags=t1`) incl. IT-PROXY T1 rows, IT-EAUTH, IT-RT, IT-MCAT-05, IT-PM with the shipped / K / K2 defaults and the `memstore` contract run (*r6:* IT-MODE, IT-WCONV and IT-PROXY-52…54 only in S8) | every push | ≤ 8 min | 4 shards |
-| S2 T2 envtest | admission (VAP; `webhook-off` and `webhook-on` variants), RBAC, CredentialStore, StorageBackend/StatusStore/ArgoStatusReader, controller core, Runtime Adapter goldens (Endpoint ingress routes per side, inbound rules, generated rewrite and webhook policies, routing table incl. two instances, default-template merge, effort `default`, OpenAI `reasoningEffort`), IT-IPG-08, IT-MCAT-06, IT-SWAP on `crdfake` (`-tags=t2`) | every PR | ≤ 15 min | 4 shards |
+| S1 T1 integration | all T1 contract and suite tests incl. IT-PROXY T1 rows, IT-EAUTH, IT-RT, IT-OS-25 / IT-API-53 (A-31 merge), IT-PM with the shipped / K / K2 defaults | every push | ≤ 8 min | 4 shards |
+| S2 T2 envtest | RBAC, CredentialStore, Runtime Adapter goldens (dry-run against the CRDs; Model fields, credential slots, Endpoint ingress routes, routing table incl. two instances), IT-SWAP on `crdfake` | every PR | ≤ 15 min | 4 shards |
 | S3 UI component | Playwright CT (Chromium; Firefox nightly) + axe | every PR touching `web/` or `api/` | ≤ 8 min | 2 shards |
-| S4a T3 smoke | IT-EGW-01/06/07, IT-PROXY-01/17/18/38/40/46, IT-IGW-01/03/04 (*r6*), IT-EDGE-01/03, IT-RAG-27/28/51, IT-ESO-01, IT-TEL-05, IT-HIMG-03 | every PR touching `pkg/runtime`, `pkg/inbound`, `pkg/endpoints`, `cmd/adc-inbound-proxy`, `pkg/credentials`, `charts/`, `images/harness/` | ≤ 20 min | 1 cluster |
-| S4b T3 full | all T3 suites of §3, incl. install variants R, X, N and (*r6*) I2, K, K2, M | merge queue + nightly | ≤ 65 min | 2 clusters (suites partitioned: egress/ESO/edge+DNS vs proxy/agentgateway inbound/telemetry/GitOps) |
+| S4a T3 smoke | IT-EGW-01, IT-PROXY-01/40, IT-EDGE-01 (proxy part), IT-RAG-27/28 (accepted parts), IT-ESO-01, IT-HIMG-03 | every PR touching `pkg/runtime`, `pkg/inbound`, `pkg/endpoints`, `cmd/adc-inbound-proxy`, `pkg/credentials`, `charts/`, `images/harness/` | ≤ 20 min | 1 cluster |
+| S4b T3 full | all active T3 suites of §3, incl. install variants R, N, I2, K, K2, M | merge queue + nightly | ≤ 65 min | 2 clusters |
 | S5 fault injection | §5 | nightly | ≤ 60 min | 1 cluster (destructive) |
-| S6 spikes / compatibility | §6 spike suites against the platform's kagent, agentgateway, ESO, ArgoCD, external-dns and Kubernetes versions (+ next candidate versions) | on platform version bump; weekly | ≤ 45 min | 1 cluster per version |
+| S6 spikes / compatibility | §6 spike suites against the platform's versions (+ next candidates); a spike result un-blocks rows only after the dependent decisions are recorded | on platform version bump; weekly | ≤ 45 min | 1 cluster per version |
 | S7 long fuzz | 30 min per fuzz target | nightly | ≤ 60 min | 8 shards |
-| S8 fallback (Conditional, new r6) | rows tagged `fallback:dq39`: IT-MODE, IT-WCONV, IT-PROXY-52…54 against a fallback build of the proxy | only if D-Q-39 selects the proxy-side fallback (manual trigger otherwise) | ≤ 20 min | 1 cluster |
+| S8 fallback | **Withdrawn (2026-12-11 r7: no fallback design, A-40)** | — | — | — |
 
-Gate: S0–S3 required for PR merge (S0b when triggered); S4b required in the merge queue; S8 is a gate only if D-Q-39 selects the fallback; S5–S7
+Gate: S0–S3 required for PR merge (S0b when triggered); S4b required in the merge queue; S5–S7
 failures open severity-ranked tickets and block the next release candidate. Flaky tests are
 quarantined only with a ticket and an owner; quarantine > 14 days fails S4b.
 
@@ -282,29 +316,30 @@ quarantined only with a ticket and an owner; quarantine > 14 days fails S4b.
 
 | Parameter | Value (component tests) | Note |
 |---|---|---|
-| `Tc_sync` (commit → ArgoCD Synced, T3, refresh annotation used) | 60 s | NFR-042 target; 08 uses 120 s |
+| `Tc_sync` (commit → manifests present in the cluster, T3; observed by the test only) | 120 s | test bound only; the console does not monitor sync (`00` §19.5) |
 | `Tc_ready` (Synced → Runtime Agent Ready with `stub-llm`) | 120 s | 08 `T_ready` 300 s |
-| `Tc_route` (gateway route/policy/rule change effective in agentgateway — egress and `adc-ingress` rules) | 15 s | bound to be confirmed by SP-01 |
-| `Tc_rotate` (value write → consumer uses it) | ESO `refreshInterval` of fixture (`30s`) + `force-sync` + 30 s | confirmed by SP-07 |
-| `Tc_reload` (routing-table or Endpoint Credential Secret change effective at the proxy) | 10 s after the controller writes it / ESO materialises it | FR-181; 08 `T_reload` |
-| `Tc_edge` (side flag change → ingress route `Accepted` and the side hostname record present / absent in `stub-dns`) | `Tc_sync` + 60 s | FR-176; 08 `T_edge` (`T_sync` + 120 s); bound confirmed by SP-29 |
-| Reveal timeout | 10 s (`secrets.reveal.timeout`) | 04 §4.2.6 |
-| Proxy streaming idle timeout (override) | 5 s | default 300 s (`inbound.proxy.streaming.idleTimeout`) |
-| Authentication-failure rate limit | 10 / min per (Endpoint, source IP) (`inbound.proxy.authFailureRateLimitPerMinute`) | NFR-005; D-Q-38 |
-| `open`-Endpoint request limit | off (`inbound.proxy.openEndpointRateLimitPerMinute: 0`); 30 / min in variant `values-t1-openlimit.yaml` | D-Q-37 |
-| Webhook dedupe window / accept timeout | **Conditional (D-Q-39) only:** 10 min / 5 s (`inbound.proxy.webhook.dedupeWindow`, `acceptTimeout`, fallback-only keys); not used by the MVP design | 04 §9.1 (r6); D-Q-39 (supersedes D-Q-32) |
-| Body limit | 1 MiB for **every** Endpoint type (`inbound.proxy.maxBodyBytes` ≤ 1 048 576; Endpoint `webhook.payload.maxBodyBytes` ≤ it) | FR-190; `00` §18.8; DM-INV-40 |
-| Prompt limit | 64 KiB = 65 536 B per Prompt text and inline item (`limits.promptBytes`); rendered prompt 256 KiB | `00` §18.8; DM-INV-20 |
+| `Tc_route` (route/policy change effective in agentgateway) | 15 s | test bound only; SP-01 / SP-36 |
+| `Tc_rotate` (value change → consumer uses it) | **blocked on SP-07** | FR-044 |
+| `Tc_reload` (routing-table change effective at the proxy) | 10 s after the synced ConfigMap is visible | test bound only |
+| `Tc_edge` (side flag change → ingress route present; DNS record: **blocked on SP-29**) | `Tc_sync` + 60 s | test bound only |
+| Reveal timeout | — | **Withdrawn (2026-12-11 r7: not requested)** |
+| Proxy streaming idle timeout (override) | — | **Withdrawn (2026-12-11 r7: not requested)** |
+| Authentication-failure rate limit | — | **Withdrawn (2026-12-11 r7: not requested)** |
+| `open`-Endpoint request limit | — | **Withdrawn (2026-12-11 r7: not requested)** |
+| Webhook dedupe window / accept timeout | — | **Withdrawn (2026-12-11 r7: not requested)** |
+| Body limit | 1 MiB (1 048 576 B) for **every** Endpoint type | FR-190; `00` §18.8 |
+| Prompt limit | 64 KiB = 65 536 B per Prompt text | `00` §18.8; DM-INV-20 |
+| Namespaces (*r7*) | runtime namespace from Helm `runtime.namespace` (fixture `adc-runtime`; variant value `team-agents` in IT-HELM-08/22) and the console namespace `adc-system` for everything else | `00` §19.5 |
 | Proxy instances (*r6*) | standard: one `adc-inbound` (ports 8080 internal, 8081 external, 9090 ops); variant I2: `adc-inbound-internal` (8080) and `adc-inbound-external` (8081) | `00` §18.3; FR-188 |
-| Models list (*r6*) | 08 §4.1: `anthropic stub-1` (`default` only), `openai stub-o1` (`default`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`), `openai stub-o2` (`default` only), Claude models; variant M without `stub-o2` and without `high` for `stub-o1` | `00` §18.1; FR-056 |
+| Models configuration (*r7*) | 08 §4.1 `models.providers`: `anthropic` and `openai` with fixture model ids and the shipped field definitions (incl. OpenAI `reasoningEffort` enum, `topK`); `bedrock` listed but every Bedrock row blocked on SP-38; variant M removes one model id, one enum value and one field (IT-HELM-19) | `00` §19.4; FR-056 |
 | Per-kind defaults (*r6*) | shipped chart defaults; variant K (Endpoint, Credential adminEdit unset; Endpoint sides internal + external); variant K2 (Model, Connection, GitRepository unset; Worker, Prompt set) | `00` §18.6; 08 §4.1 |
-| Endpoint base URLs (T3, as 08 §2.4) | internal `https://agents.int.adc.test` (via `adc-internal`), external `https://agents.adc.test` (via `adc-edge`); variant N: internal `http://adc-inbound.adc-system.svc.cluster.local:8080`; variant X: no external | FR-141, FR-175; D-Q-35 |
+| Endpoint base URLs (T3, as 08 §2.4) | internal `https://agents.int.adc.test` (via `adc-internal`), external `https://agents.adc.test` (via `adc-edge`); variant N: internal `http://adc-inbound.adc-system.svc.cluster.local:8080` *(variant X withdrawn r7: unset base URL is Q-51)* | FR-141, FR-175 |
 | Base paths (T1/T2 variant `values-golden-basepath.yaml`) | internal `/int`, external `/ext/v1` (different per side) | 04 §3.18; D-Q-25 withdrawn |
 | Endpoint URL | `<base-url>/<endpoint>/<worker>-<model>[<rest>][?<query>]` | `00` §14.1, §15.1, §15.3; FR-175, FR-187 |
-| Endpoint fixtures (08 §4.6) | `ep-open` (open, internal), `ep-hook` (webhook, both), `ep-bearer` (bearer-token, both), `ep-bearer-2` (bearer-token, internal), `ep-off` (disabled), `ep-locked` (adminConnect), `ep-user` (adminEdit cleared), `ep-user-rel` (adminRelate), `ep-pinned` | 08 §4.6 |
+| Endpoint fixtures (08 §4.6) | `ep-open` (open, internal), `ep-hook` (webhook, both), `ep-bearer` (bearer-token, both), `ep-bearer-2` (bearer-token, internal), `ep-off` (disabled), `ep-locked` (adminConnect), `ep-user` (adminEdit cleared), `ep-user-rel` (adminRelate), `ep-ext-secret` (bearer-token with `secretRef`, *r7*) | 08 §4.6 |
 | Identity forwarded to kagent | JWT `sub: endpoint:<e>` in `inbound.proxy.identityHeader` (default `Authorization`, V-9) | 04 §3.17 step 5 |
 | Canary format | `CANARY-<credential>-<32 hex>` fresh per run | 08 §2.3 |
-| Test identities | `alice` (admin), `bob`, `carol` (users); Endpoint callers are not console principals (`hook-sender`, `a2a-caller`) | 08 §3.2 |
+| Test identities | `alice` (admin via the Helm admin group `adc-admins`), `bob`, `carol` (users); Endpoint callers are not console principals (`hook-sender`, `a2a-caller`) | 08 §3.2; `00` §19.3 A-23 |
 
 Parameters withdrawn: the reasoning flag (Withdrawn (2026-12-10 r3: `runtime.kagent.reasoning.enabled`
 withdrawn)); the webhook base URL, the agent path prefix `/agent` and the internal caller header
@@ -2120,7 +2155,9 @@ features they concerned; I-11 and I-22 moved to Endpoints; I-45 resolved by `00`
 remains open; I-46…I-55 are new; I-46, I-47, I-53, I-54, I-55 were resolved in the final pass,
 I-48…I-52 are proposals awaiting product-owner confirmation (`09` group A). *Revised 2026-12-10 r6
 (`00` §18):* I-48…I-52 resolved by the accepted defaults (`00` §18.10); I-11, I-22, I-34, I-47
-revised; I-56…I-63 are new; I-56, I-57 and I-63 were resolved in the r6 consistency pass. Tests that depend on open items are parameterised or assert
+revised; I-56…I-63 are new; I-56, I-57 and I-63 were resolved in the r6 consistency pass.
+*Revised 2026-12-11 r7 (`00` §19):* issues tied to withdrawn features are marked Withdrawn; I-64…I-77
+are new. Tests that depend on open items are parameterised or assert
 the proposed behaviour stated here. Remaining runtime uncertainties are spikes (§6);
 product-owner decisions are in `09-open-questions.md`.
 
@@ -2129,47 +2166,47 @@ product-owner decisions are in `09-open-questions.md`.
 | I-1 | Runtime namespace is `adc-runtime` in all documents (04 renamed). | RESOLVED |
 | I-2 | Per-agent gateway authorisation follows 06 §2.4 in 04 §3.7/§7.4 (header `X-ADC-Gateway-Token`, `<a>-gw-token`, `adc-gwkeys-<c>`, `<a>-egress`, port 8080, `/c/<connection>/<origin>/<path>`); SP-01 still records the fallback layout. | RESOLVED |
 | I-3 | 04 now uses a separate AgentTemplate `<a>`, ConfigMap key `prompt`, alias = ConfigMap name, per-origin access policy. | RESOLVED |
-| I-4 | Max distinct Prompts per Worker = 18 − D (D = data sources of the profile's default template; `MaxDistinctPromptRefs(profile)`). | RESOLVED (revised 2026-12-10) |
+| I-4 | Max distinct Prompts per Worker = 18 − D (D = data sources of the profile's default template; `MaxDistinctPromptRefs(profile)`). | Withdrawn (2026-12-11 r7: distinct-Prompt cap withdrawn, A-26) |
 | I-5 | EgressPolicy only for Runtime Agents with outbound Connections/GitRepositories (04 aligned to 06); inference reachability without it is 06 GAP-17 / SP-03. | RESOLVED |
-| I-6 | Stale `If-Match` → 409 `conflict` (04 §4.1/§4.3/§6.2 changed; FR-034). | RESOLVED |
+| I-6 | Stale `If-Match` → 409 `conflict` (04 §4.1/§4.3/§6.2 changed; FR-034). | Superseded (2026-12-11 r7: A-31 — git merge conflicts only, no If-Match) |
 | I-7 | `*NotReadyError` → 409 `runtimeAgentNotReady`. | Withdrawn (2026-12-10: error type withdrawn with C9) |
 | I-8 | In-memory invocation queue (FR-086, Q-10). | Withdrawn (2026-12-10: no console invocation) |
 | I-9 | Canonical YAML = 05 §8.1 (Go struct order); 04 §4.2.4 changed. | RESOLVED |
 | I-10 | Connector IDs and catalog Helm keys. | Withdrawn (2026-12-10 r2–r5: Connector catalog withdrawn, `00` §14.2) |
 | I-11 | Webhook message built from the Endpoint `spec.webhook.payload` (`preamble`, `includeHeaders`, raw body; 05 §3.8, 06 §6.4). | RESOLVED (*moved r2–r5:* from `Connection.spec.inbound.payload` to Endpoints; *moved r6:* built by the generated agentgateway webhook policy, IT-IPG-02 / IT-IGW-04, not by the proxy's `WebhookConverter`, which is Conditional, D-Q-39) |
 | I-12 | `inv_…` id and state `InputRequired` in 06 §7. | Withdrawn (2026-12-10: no invocation ids) |
-| I-13 | Admission: VAP for envelope/writer rules; optional webhook for spec validation and DM-INV-05. | RESOLVED (revised 2026-12-10) |
+| I-13 | Admission: VAP for envelope/writer rules; optional webhook for spec validation and DM-INV-05. | Withdrawn (2026-12-11 r7: C8 admission withdrawn) |
 | I-14 | `flags` mirrors `spec.permissions`; conflicting write → 422 (04 §4.3.1). | RESOLVED |
 | I-15 | Reasoning status `ReasoningDisabledByPlatform`. | Withdrawn (2026-12-10 r2–r5: Helm reasoning flag withdrawn, `00` §15.4) |
 | I-16 | Commit subjects use lowercase kind (04 §5 changed to 05 §8.3). | RESOLVED |
-| I-17 | 04 §4.1 adds `*CSRFError`, `*AuditWriteError`; `CompleteLogin` → `*UnauthenticatedError{loginFailed}`; caller-input precondition violations → `*ValidationError`. | RESOLVED |
+| I-17 | 04 §4.1 adds `*CSRFError`, `*AuditWriteError`; `CompleteLogin` → `*UnauthenticatedError{loginFailed}`; caller-input precondition violations → `*ValidationError`. | REVISED (2026-12-11 r7) — `*CSRFError`, `*AuditWriteError` withdrawn with the authentication-design and audit scope (IT-API-01) |
 | I-18 | PolicyEngine precondition violation → `Allowed=false` (04 §4.2.2). | RESOLVED |
-| I-19 | `CredentialStore.Put` replay semantics defined (read-back compare) (04 §4.2.6). | RESOLVED |
-| I-20 | Commit scan covers raw, base64, base64url, hex, URL-encoded (04 §4.2.4). | RESOLVED |
+| I-19 | `CredentialStore.Put` replay semantics defined (read-back compare) (04 §4.2.6). | Withdrawn (2026-12-11 r7: replay idempotency not requested) |
+| I-20 | Commit scan covers raw, base64, base64url, hex, URL-encoded (04 §4.2.4). | Withdrawn (2026-12-11 r7: commit secret scan, FR-132, withdrawn) |
 | I-21 | Webhook path `<webhookExternalURL>/<connection>/<webhookId>`. | Withdrawn (2026-12-10 r2–r5: webhooks are `webhook` Endpoints at `<side base>/<e>/<w>-<m>`, `00` §14.1) |
-| I-22 | Duplicate delivery → 202 with original task id; rate limit counts failures only, per (Endpoint, source) (C17; D-Q-38). | REVISED (2026-12-10 r6) — failure-only rate limit unchanged (IT-PROXY-09); delivery-id dedupe withdrawn from the MVP (`06` GAP-38; 04 I-34): redelivery creates a new task (IT-IGW-07); proxy dedupe only in the D-Q-39 fallback (IT-PROXY-52) |
+| I-22 | Duplicate delivery → 202 with original task id; rate limit counts failures only, per (Endpoint, source) (C17; D-Q-38). | Withdrawn (2026-12-11 r7: dedupe and rate limits not requested) |
 | I-23 | One Helm schema: 04 keys, 06 values. *Revised r2–r5:* keys of 04 §9.1 (`inbound.*`, `runtime.kagent.harness`, `defaultTemplate`); withdrawn keys tested by IT-HELM-06. | RESOLVED |
 | I-24 | Prompt ConfigMaps only while referenced (04 PromptSync aligned to 06). | RESOLVED |
 | I-25 | Added as 06 GAP-26 / V-15; spike SP-18 remains. | RESOLVED (spike open) |
 | I-26 | GAP IDs are canonical in 06 (`GAP-01`…`GAP-32`); this plan uses the 06 IDs. | RESOLVED |
 | I-27 | `ro-api` API-usage instructions (FR-112). | Withdrawn (2026-12-10 r2–r5: GitRepository access modes withdrawn, `00` §14.3) |
 | I-28 | FR-072 and DM-INV-05 check collisions on Worker save only. | RESOLVED |
-| I-29 | `Deleting`/`Unknown` added to FR-134, 02 §8, 05 §2.4 (proposed, Q-16). | RESOLVED |
+| I-29 | `Deleting`/`Unknown` added to FR-134, 02 §8, 05 §2.4 (proposed, Q-16). | Withdrawn (2026-12-11 r7: status vocabulary withdrawn, A-28) |
 | I-30 | Gateway tokens written by the CredentialStore library linked into `adc-controller` (`WriteSystemValue`); RBAC in 04 §7.5. *(Per-Model gateway keys: withdrawn r2–r5.)* | RESOLVED (revised 2026-12-10 r2–r5) |
 | I-31 | `adc-controller` may manage adapter-labelled ExternalSecrets in `adc-system` (04 §7.5). | RESOLVED |
-| I-32 | 04 D-Q-24 cited UI requirement "UI-20", which 02 lacked. | RESOLVED — 02 UI-20 added (overwrite confirmation for existing entries); IT-UI-20 cites it. |
-| I-33 | E4 for an `existing` Credential with a value but without `overwriteExisting` has no specified status/code in 04 §4.3.5. | RESOLVED — 409 `existingEntryOverwriteRequired` (04 §4.1 `*OverwriteRequiredError`, §4.3.3, §4.3.5); IT-API-26 updated. |
+| I-32 | 04 D-Q-24 cited UI requirement "UI-20", which 02 lacked. | Withdrawn (2026-12-11 r7: UI-20 withdrawn) |
+| I-33 | E4 for an `existing` Credential with a value but without `overwriteExisting` has no specified status/code in 04 §4.3.5. | Withdrawn (2026-12-11 r7: existing entries withdrawn, `00` §19.2) |
 | I-34 | Proxy problem body and 202 body. | REVISED (2026-12-10 r6) — 04 §4.3.5: proxy problems carry `type`, `title`, `status`, `traceId` only (the proxy produces no 400 any more, so no `reason`); `202 {taskId}` and `400 {"error":"modeNotAllowedForEndpointType"}` are produced by agentgateway (IT-PROXY-60, IT-IGW-03/04); *r2–r5:* `externalAgentAuthNotConfigured` withdrawn with D-Q-21. |
-| I-35 | Behaviour when status writes fail (status namespace unavailable) is not specified. | RESOLVED — 04 §6.4 row "Status namespace" and §4.2.5 `PutStatus`: runtime apply continues, status degraded, metric + warning. |
-| I-36 | `StatusStore.GetStatus` representation of "absent" is not defined (05 §10.1). | RESOLVED — `(nil, nil)` (04 §4.2.5, 05 §10.1 comment). |
-| I-37 | Namespace of reveal ExternalSecrets (`adc-secrets` assumed) is listed as open in 04 I-13. | RESOLVED — `adc-secrets` (04 I-13 closed; 06 §1.1, §3.1.1). |
+| I-35 | Behaviour when status writes fail (status namespace unavailable) is not specified. | Withdrawn (2026-12-11 r7: no status namespace, `00` §19.5) |
+| I-36 | `StatusStore.GetStatus` representation of "absent" is not defined (05 §10.1). | Withdrawn (2026-12-11 r7: StatusStore withdrawn) |
+| I-37 | Namespace of reveal ExternalSecrets (`adc-secrets` assumed) is listed as open in 04 I-13. | Withdrawn (2026-12-11 r7: reveal copies withdrawn, A-36) |
 | I-38 | Component C5 was named "Credential Store" in 04 but by its former name in parts of 03/05 (04 I-16). | RESOLVED — `CredentialStore` in all documents (this plan included); suite ID IT-SW kept for ID stability. |
 | I-39 | Routing-table ConfigMap key and format. | RESOLVED — 06 §6.5 defines `adc-inbound-routes` key `routes.yaml` (`version: 1`); IT-RT/IT-RA-17 follow it. |
 | I-40 | 08 `stub-llm` thinking-block mode. | Withdrawn (2026-12-10 r2–r5: IT-LLM withdrawn; mode no longer needed) |
-| I-41 | T3 needs an ESO store that supports PushSecret and per-property writes to emulate an external provider (`ext-fake`); ESO's fake provider does not support PushSecret property semantics fully. | RESOLVED — store requirement stated in §3.3 (IT-ESO) and 08 §3.1; `ext-fake` = second Kubernetes-backed store (A7-2); provider behaviour still verified by SP-24. |
+| I-41 | T3 needs an ESO store that supports PushSecret and per-property writes to emulate an external provider (`ext-fake`); ESO's fake provider does not support PushSecret property semantics fully. | Withdrawn (2026-12-11 r7: `ext-fake` no longer needed — existing entries withdrawn) |
 | I-42 | E38 and the Worker form expose harness/default-template details (MCP tools, Skills) whose names may be runtime-specific; NFR-010 neutrality scope for E38 is not stated. IT-UI-15 exempts the E38 panel. | OPEN — product decision (09 group A). |
-| I-43 | `Mutation.Verb` has no `rotate`/`writeValue`; commit verb for value writes is ambiguous between 04 §4.2.4 and 05 §8.3. | RESOLVED — verbs `write-value` (E13/E14) and `rotate` (E15) in 05 §8.3 and 04 `Mutation.Verb`; IT-GIT-04 updated. |
-| I-44 | 04 §7.5 relies on admission policies (annotation-only patch of the ArgoCD Application by `adc-console`; name restrictions for `adc-console` Secrets in `adc-secrets`) that 05 §2.5 does not specify. | RESOLVED — 05 §2.5 "Additional guard policies" (`adc-console-secrets`, `adc-controller-secrets`, `adc-controller-system`, `adc-console-argo-refresh`, `adc-status-writer`). |
+| I-43 | `Mutation.Verb` has no `rotate`/`writeValue`; commit verb for value writes is ambiguous between 04 §4.2.4 and 05 §8.3. | REVISED (2026-12-11 r7) — verb `write-value` only; `rotate` withdrawn (`05` §8.3) |
+| I-44 | 04 §7.5 relies on admission policies (annotation-only patch of the ArgoCD Application by `adc-console`; name restrictions for `adc-console` Secrets in `adc-secrets`) that 05 §2.5 does not specify. | Withdrawn (2026-12-11 r7: C8 admission withdrawn) |
 | I-45 | Q-31 caller authentication. | RESOLVED (r2–r5) — `00` §14.1: authentication by Endpoint type on both sides; IT-CAUTH and IT-PROXY-21/36 withdrawn. |
 | I-46 | 08 `ORDER_404_401` (08 I-23) proposes 404 for a failed authentication on a known Endpoint naming a non-subscribed Runtime Agent; 04 §3.17 / 06 §6.4 authenticate first (401; 04 I-24, D-Q-29). IT-PROXY-39/43 are parameterised and pinned to 04. | RESOLVED by design (proposed; final pass) — 08 `ORDER_404_401` = `401` (08 I-23); 04 D-Q-29 and I-24 closed; confirmation in `09` group A. |
 | I-47 | 08 AC-ENDPOINT-15 expected `agent-recorder` (as harness image, variant P) to record remainders such as `/tasks/42`. | RESOLVED (final pass; *revised r6*) — 08 AC-ENDPOINT-15 uses install variant R; *r6 (`00` §18.3):* the remainder and query are observed in agentgateway's inbound access log and the recorder (agentgateway's A2A backend) receives the bare `POST /agents/adc-runtime/<a>` (IT-PROXY-46, IT-IGW-01); kagent never sees remainders (GAP-34 resolved; IT-PROXY-47 withdrawn). |
@@ -2183,12 +2220,26 @@ product-owner decisions are in `09-open-questions.md`.
 | I-55 | 06 §8 does not state the `IngressReady` condition for a side without chart-managed ingress (`inbound.<side>.ingress.create: false`, D-Q-35). IT-RAG-40 asserts the proposal. | RESOLVED (final pass) — 06 §8 row added (proposed): the side does not count towards `IngressReady`; no enabled side with chart ingress → `IngressReady=Unknown, ExternallyManaged`; 04 C7 failure modes and 05 §3.8 aligned. |
 | I-56 | 08 §2.4 still lists the proxy as producing (5) `400 modeNotAllowedForEndpointType` / `405`, and the "Webhook accepted response" with an accept timeout (proxy delivery id) and duplicate-delivery `202` with the original id (A-02, A-21); with `00` §18.3 these come from agentgateway, and dedupe / accept timeout are not expressible there (04 I-34, D-Q-39, `06` GAP-38). This plan tests the r6 design (IT-IGW-03/04/07/08) and keeps the r5 behaviour only as Conditional rows (IT-PROXY-52…54). | RESOLVED (2026-12-10 r6) — 08 §2.4 aligned: check (5) `400` / `405` from agentgateway; "Webhook accepted response" = `202` from agentgateway, delivery-ID / duplicate clauses only with the D-Q-39 fallback. The product-owner choice (MVP without dedupe / accept timeout) is `02` Q-45 (`09` A-40). |
 | I-57 | Non-POST on `webhook` Endpoints: `06` I-06-29 (proposed r6) answers `405` from the webhook policy; 04 I-32 / §4.3.5 said `404`. | RESOLVED (2026-12-10 r6) — 04 adopted `06` I-06-29 (§3.17, §4.2.16, §4.3.5; I-32 resolved); IT-IPG-02, IT-IGW-08/10 assert `405` (`Allow: POST`); SP-35 (4) verifies it. |
-| I-58 | The D-Q-39 fallback has no enabling switch: 04 §9.1 says `inbound.proxy.webhook.*` is "ignored unless the fallback is enabled" but names no key, and C7 must then stop generating `<a>-ep-<e>-webhook` (IT-PROXY-54). Conditional rows assume a key `inbound.proxy.webhook.fallback.enabled` (proposed). | OPEN — 04 owner (only if D-Q-39 selects the fallback). |
-| I-59 | The webhook policy takes the task id from `result.task.id` of kagent's A2A 1.0 `SendMessage` response (assumed, `06` V-32). IT-IPG-02 (golden) and IT-IGW-04 depend on it. | OPEN — SP-35 records the path; goldens regenerated then. |
-| I-60 | Acceptance of the generated `AgentgatewayPolicy` objects (`<a>-inbound-rewrite`, `<a>-ep-<e>-webhook`) is not mapped to a console condition in `06` §8 (only HTTPRoute parent conditions feed `routed`); a rejected webhook policy would let signed bodies reach kagent unconverted (04 T-28). IT-FI-32 asserts `routed=false` for the pair (proposed). | OPEN — `06` §8 owner. |
-| I-61 | Agent card through Endpoints: `02` FR-189 (aligned r6) says it is not exposed through Endpoints in the MVP (proposed), as 04 D-Q-42 / I-33 and `06` §6.6. IT-IGW-08, IT-EP-02/09/11 assert "not routed"; IT-PROXY-20 withdrawn. | OPEN — product owner, `02` Q-44 (`09` A-39). |
-| I-62 | Conversion of non-UTF-8 webhook bodies is unspecified for the agentgateway policy (`string(request.body)`, `06` §6.4 "not verified"); the former proxy proposal was base64 with a note line (IT-WCONV-03). IT-IGW-05 records the behaviour. | OPEN — SP-35; `06` owner to specify. |
+| I-58 | The D-Q-39 fallback has no enabling switch: 04 §9.1 says `inbound.proxy.webhook.*` is "ignored unless the fallback is enabled" but names no key, and C7 must then stop generating `<a>-ep-<e>-webhook` (IT-PROXY-54). Conditional rows assume a key `inbound.proxy.webhook.fallback.enabled` (proposed). | Withdrawn (2026-12-11 r7: no fallback design, A-40) |
+| I-59 | The webhook policy takes the task id from `result.task.id` of kagent's A2A 1.0 `SendMessage` response (assumed, `06` V-32). IT-IPG-02 (golden) and IT-IGW-04 depend on it. | OPEN — blocked on SP-35 / SP-32 (what is returned to the webhook sender is not fixed; A-41, Q-55) |
+| I-60 | Acceptance of the generated `AgentgatewayPolicy` objects (`<a>-inbound-rewrite`, `<a>-ep-<e>-webhook`) is not mapped to a console condition in `06` §8 (only HTTPRoute parent conditions feed `routed`); a rejected webhook policy would let signed bodies reach kagent unconverted (04 T-28). IT-FI-32 asserts `routed=false` for the pair (proposed). | Withdrawn (2026-12-11 r7: no console conditions, `00` §19.5) |
+| I-61 | Agent card through Endpoints: `02` FR-189 (aligned r6) says it is not exposed through Endpoints in the MVP (proposed), as 04 D-Q-42 / I-33 and `06` §6.6. IT-IGW-08, IT-EP-02/09/11 assert "not routed"; IT-PROXY-20 withdrawn. | RESOLVED (2026-12-11 r7: A-39 — agent card does not matter; card tests withdrawn) |
+| I-62 | Conversion of non-UTF-8 webhook bodies is unspecified for the agentgateway policy (`string(request.body)`, `06` §6.4 "not verified"); the former proxy proposal was base64 with a note line (IT-WCONV-03). IT-IGW-05 records the behaviour. | OPEN — blocked on SP-35 |
 | I-63 | `02` FR-088 step 1, FR-179 check (5) and Q-43 assigned mode enforcement to the proxy (04 I-29); `00` §18.3 wins. Tests follow `00` / 04 / 06: the proxy produces no `400`/`405` (IT-PROXY-43/55/60), agentgateway does (IT-IGW-03/08/10). | RESOLVED (2026-12-10 r6) — `02` FR-088, FR-179 and Q-43 aligned (04 I-29 resolved). |
+| I-64 | `05` DM-INV-03 still states that names are immutable (FR-032), but FR-032 is withdrawn and renaming is open question Q-47. IT-API-04 is withdrawn; no test asserts immutability or renaming. | OPEN — owner 05 / product owner (Q-47) |
+| I-65 | Deleting a referenced object: `05` DM-INV-22 (withdrawn) says deletion is allowed and containers report `ReferencesResolved=False`, but `02` Q-46 is open and `00` §19.5 removes status. IT-API-12/35/38 (delete part) and IT-ESO-08 (consumer part) are on hold for Q-46. | OPEN — Q-46 |
+| I-66 | `05` DM-INV-40 lets an Endpoint lower the payload limit (`webhook.payload.maxBodyBytes`) and sets Helm keys for it; only the 1 MiB limit was requested (`00` §18.8, §19.1). Tests assert only 1 MiB for every type (IT-PROXY-08/58, IT-HELM-04); per-Endpoint lowering is not tested. | OPEN — owner 05 |
+| I-67 | `05` / `06` (as read on 2026-12-11) still describe status: `Valid=False` (DM-INV-14/41, `06` §8), `ReferencesResolved`, `ProxyConfigLoaded`, `Worker.status.runtimeAgents[].modelBaseUrl` (FR-058), `adc-status` (DM-INV-31), and the namespaces `adc-objects`, `adc-status`, `adc-secrets`, `adc-egress`. `00` §19.5 removes status monitoring and the namespace split. 07 follows §19.5: FR-058 is tested from the Model spec (IT-UI-33); generated objects live in the runtime namespace or `adc-system`. | OPEN — owners 05, 06 |
+| I-68 | `06` GAP-21 / SP-08 still refer to FR-153 (token usage), which is withdrawn. SP-08 is withdrawn here. | OPEN — owner 06 |
+| I-69 | `06` V-21 (ArgoCD with controller-added finalizers on console-object ConfigMaps) presumes a controller that `00` §19.5 removes; SP-26 is kept re-scoped to V-21 until 06 decides whether V-21 still applies. | OPEN — owner 06 |
+| I-70 | `04` endpoint list (as read on 2026-12-11, being revised in parallel) still contains E15 rotate, E16 as "reveal", E17 refresh, E18/E19 preview, E28 sync status, E33 push hook, effort in E45. 07 treats E15/E17/E18/E19/E28/E33 as withdrawn and E16 as display (§7.3). | OPEN — owner 04 |
+| I-71 | `06` V-33 / GAP-39 (Bedrock `baseUrl` and authentication) had no spike; SP-38 is added here. 06 should reference SP-38. | OPEN — owner 06 |
+| I-72 | After `00` §19.5 the console writes runtime manifests only when it saves a change. How generated manifests are updated after an out-of-band edit of a console object in git, or after a Helm values change (`02` Q-56), is not defined. IT-RAG-35 is on hold (Q-56); out-of-band edits are not tested. | OPEN — Q-56 / owner 04 |
+| I-73 | The Helm pre-upgrade hook (`05` §3.2.1, A-42) must read the existing Models; `05` says it compares with Models in `adc-objects` (cluster), while `00` §19.5 has the console read git. IT-HELM-19 asserts only the outcome (upgrade fails / succeeds). | OPEN — owner 05 |
+| I-74 | `05` defines webhook signature defaults (header, algorithm, prefix) while `02` Q-50 (signature format) is open. IT-WV-08 is on hold; IT-WV-01/02 and IT-PROXY-01/02 use the fixture format only. | OPEN — Q-50 |
+| I-75 | `02` FR-056 lists `baseUrl` among the provider fields for Anthropic and OpenAI, while `05` §3.2 / `06` §3.2 make `baseUrl` a separate required Model field (A-30) excluded from `fields[]`. IT-HELM-16 and IT-RAG-01 follow 05/06. | OPEN — owner 02 (Q-52) |
+| I-76 | `02` UI-17 still lists "readiness" in the Worker's Endpoint URL panel; `00` §19.5 removes status. IT-UI-16 / IT-API-22 assert no readiness. | OPEN — owner 02 |
+| I-77 | `02` FR-040 ("reference to an existing secret/ESO entry") and FR-046 ("including entries that already exist") conflict with `00` §19.2 (pre-existing values via `secretRef`; no existing entries). Tests follow §19.2. | OPEN — owner 02 |
 
 ---
 
@@ -2197,16 +2248,17 @@ product-owner decisions are in `09-open-questions.md`.
 | ID | Assumption |
 |---|---|
 | A7-1 | kind can run the platform's pinned kagent, agentgateway (Gateways `adc-egress`, `adc-ingress` and the side Gateways `adc-internal`/`adc-edge`), external-dns, ESO and ArgoCD versions on a CI runner (8 vCPU, 16 GiB); otherwise S4/S5 move to a long-lived test cluster with per-run namespaces. |
-| A7-2 | A second Kubernetes-backed ClusterSecretStore (`ext-fake`) is an acceptable stand-in for an external provider for `existing` entries, PushSecret writes and reveals (I-41); no named external secret provider is needed at component level. |
+| A7-2 | **Withdrawn (2026-12-11 r7: existing entries and `ext-fake` withdrawn, `00` §19.2.)** |
 | A7-3 | `stub-llm` (08 §3.3) serves as the Model endpoint directly in Anthropic mode (ModelConfig `anthropic.baseUrl`) and in OpenAI mode (`openAI.baseUrl`, *r6*); inference never passes agentgateway (`00` §18.2); the real Anthropic API is not used at component level (*revised r2–r5:* SP-22 withdrawn). |
 | A7-4 | Test-only RBAC may let the `probe` Pod read gateway-token Secrets in T3 (never shipped in the chart). |
 | A7-5 | kagent and agentgateway CRD manifests for envtest are vendored from the pinned platform versions (`test/crds/<component>/<version>/`); a version bump re-runs S2 and S6. |
-| A7-6 | Gitea branch protection and push-webhook semantics are close enough to GitHub for component tests; GitHub-specific behaviour is covered by 08. |
+| A7-6 | *Revised 2026-12-11 r7:* Gitea branch-and-merge semantics (merge conflicts, A-31) are close enough to GitHub for component tests; branch protection is not tested (A-33). |
 | A7-7 | The T3 kind cluster uses Calico (NetworkPolicy enforcement) so proxy-bypass tests (IT-PROXY-25, IT-FI-21) are meaningful. |
 | A7-8 | The test-only `crdfake` storage backend is never shipped and exists only to prove modularity (IT-SWAP); a production `crd` backend will reuse the same contract suites. |
 | A7-9 | The Inbound Auth Proxy is built by this project (`00` §14.4) as a separate binary `adc-inbound-proxy`; when it is replaced by another gateway after the MVP (FR-185), IT-RT/IT-EAUTH/IT-IDF become configuration tests and IT-PROXY keeps its black-box rows (*r6:* IT-MODE/IT-WCONV are Conditional fallback tests only; IT-IPG/IT-IGW are unaffected by the replacement). |
-| A7-10 | The envtest API server version supports ValidatingAdmissionPolicy (GA) with the CEL functions used by C8 (SP-26). |
+| A7-10 | **Withdrawn (2026-12-11 r7: C8 admission withdrawn.)** |
 | A7-11 | external-dns with the RFC2136 provider against `stub-dns` is a faithful stand-in for the platform DNS automation for component tests; provider-specific behaviour (AWS API Gateway custom domains, Cloudflare tunnel hostnames) is checked by SP-29/SP-30 and 08. |
 | A7-12 | The harness image can be built in CI (S0b) from the pinned `golang-adk` base for each supported kagent version without network access beyond the registry mirror. |
 | A7-13 | `cel-go` with declared stand-ins for agentgateway's CEL functions (`json`, `toJson`, `default`, `uuid`, `string`) is precise enough to check that Endpoint data appears only as string literals (IT-IPG-04); the real evaluation is covered by IT-IGW on the pinned agentgateway (new r6). |
-| A7-14 | `agent-recorder` can answer the converted `SendMessage` with a scripted A2A 1.0 Task result in the shape kagent returns, so the webhook policy's response transformation is exercised in variant R (IT-IGW-04/06); the shape is taken from the SP-35 recording (new r6). |
+| A7-14 | *Revised 2026-12-11 r7:* whether `agent-recorder` must mimic kagent's answer to the wrapped webhook message is decided after SP-35 / SP-32; until then no row depends on it. |
+| A7-15 | *(New 2026-12-11 r7.)* In T3 the generated manifests reach the cluster only through the platform's sync of the GitOps repo (ArgoCD from Gitea); tests observe runtime and ESO state themselves — the console never reads it (`00` §19.5). |
