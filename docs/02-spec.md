@@ -361,7 +361,8 @@ The console's part of this use case is configuration only (UC-19, UC-21); the re
 entirely by the Inbound Auth Proxy, agentgateway and the runtime (inputs §15.1, §15.2, §18.3,
 §18.4).
 
-* **Actor:** external system that signs per Standard Webhooks (FR-172; GitHub: Q-58).
+* **Actor:** external system that signs per Standard Webhooks or in GitHub's format (FR-172;
+  inputs §19.7 Q-58).
 * **Preconditions:** a `webhook` Endpoint exists with the flag for the caller's side set
   (`external` for GitHub); the Worker to be triggered subscribes to it and has a running Runtime
   Agent; the external system is configured with that Runtime Agent's Endpoint URL
@@ -369,8 +370,8 @@ entirely by the Inbound Auth Proxy, agentgateway and the runtime (inputs §15.1,
   `https://api.example.com/github/review-alpha`) and the shared secret. To trigger several
   Workers, the external system is configured with several URLs.
 * **Main flow:**
-  1. External system sends `POST` to the Endpoint URL signed per Standard Webhooks v1 with the
-     shared secret (FR-172).
+  1. External system sends `POST` to the Endpoint URL signed per Standard Webhooks v1 or in
+     GitHub's format (`X-Hub-Signature-256`) with the shared secret (FR-172).
   2. Ingress routes the request to the **Inbound Auth Proxy**.
   3. The Inbound Auth Proxy resolves the Endpoint from the path, verifies
      the signature with the Endpoint's credential, then checks that the Runtime Agent named
@@ -774,7 +775,8 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 * **FR-042** Withdrawn (2026-12-11 r7: superseded by inputs §19.2, FR-016).
 * **FR-043 Value entry (inputs §19.2, A-44).** The Credential value field is a text field the user
   may type into, with a **Generate** button that fills it with a random webhook-compatible secret
-  in the Standard Webhooks format (FR-172). Generate runs in the browser only; the console API
+  in the Standard Webhooks format (FR-172); the same value is usable as a GitHub webhook secret,
+  which GitHub uses as the key unchanged (FR-172). Generate runs in the browser only; the console API
   does not know about it (inputs §19.6 D-Q-43).
 * **FR-044 Changing the value.** A Credential's value can be changed by anyone permitted to edit
   it (UC-14). Whether dependants pick up a changed value without restart is unknown — spike
@@ -1132,7 +1134,12 @@ fan-out (inputs §14.1, §15.1–§15.3, §18.3–§18.9).
     secret after `whsec_`; signature `v1,<base64>`, several signatures separated by spaces, the
     call is authenticated if one matches; shared secret `whsec_` + base64 of 24–64 random bytes.
     The timestamp-tolerance check and the `webhook-id` deduplication of that spec are not adopted
-    (A-21, A-40). Serves **async** calls only and is input-only (FR-180);
+    (A-21, A-40). **GitHub format (inputs §19.7 Q-58):** alternatively, header
+    `X-Hub-Signature-256: sha256=<hex>` where `<hex>` is the lowercase hex HMAC-SHA256 of the raw
+    body keyed with the shared secret exactly as stored (the whole string, `whsec_` prefix
+    included). The call is authenticated if it carries a valid signature in **either** format,
+    both verified with the Endpoint's one credential, with constant-time comparison; there is no
+    per-Endpoint format setting (designer's choice, r7). Serves **async** calls only and is input-only (FR-180);
   * `bearer-token` — `Authorization: Bearer <token>` compared with the token held in the
     Endpoint's credential; serves **async**, **sync** and **sync-streaming** calls.
   All three types identify callers at the same level — per Endpoint (FR-192). (Replay window,
@@ -1237,7 +1244,7 @@ fan-out (inputs §14.1, §15.1–§15.3, §18.3–§18.9).
 * **FR-190** Withdrawn (2026-12-11 r7: all Endpoint payload limits removed, inputs §19.6).
 * **FR-191 Header stripping (accepted 2026-12-10 r6, A-05; 2026-12-11 r7, A-46).** On every
   Endpoint type the Inbound Auth Proxy removes `Authorization`, the webhook signature header
-  (`webhook-signature`, FR-172),
+  (`webhook-signature` and `X-Hub-Signature-256`, FR-172),
   `Cookie` and client-supplied identity headers (every header the proxy itself sets for identity,
   plus `X-User-Id` and `X-Forwarded-User`) before forwarding.
 * **FR-192 Caller identity per Endpoint (inputs §18.5; accepted 2026-12-10 r6, A-04).** The proxy
@@ -1548,6 +1555,7 @@ status (inputs §19.5).
 | §19.6 Q-54 one credential per Endpoint, no uniqueness rule; Q-55 4xx to design | FR-173, UC-19 1c; FR-179, FR-186 |
 | §19.6 D-Q-43 Generate client-only; D-Q-48 value Secret + PushSecret in git; payload limits removed | FR-043, UI-12; FR-041, FR-046, UC-2, UC-14; FR-088, FR-179, FR-190, UC-10, UC-22, UC-23 |
 | §19.6 pending items, design defaults (r7) | FR-049 (DM-Q-24); FR-040, FR-046 (Q-57); FR-056 (`08` I-38); FR-139, FR-144 (Q-56); FR-034 (D-Q-47) |
+| §19.7 Q-58 GitHub signature format on `webhook` Endpoints | FR-172, FR-043, FR-191, UC-10 |
 
 ---
 
@@ -1617,4 +1625,4 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | Q-55 | `400` on `webhook` Endpoints after A-41 (new r7) | **RESOLVED r7** (inputs §19.6): `4xx` codes are owned by the design; no `400 modeNotAllowedForEndpointType`; non-`POST` on `webhook` → `405` (FR-179, FR-186). |
 | Q-56 | Generated manifests after a Helm values change (new r7, inputs §19.5) | **CLOSED r7 — Design default (r7, not a product-owner decision):** console changes regenerate affected manifests in the same commit; on startup the console regenerates all generated manifests and commits any difference; the pre-upgrade hook reads the console-object ConfigMaps from the cluster (FR-139, FR-144). |
 | Q-57 | Pre-existing secret/ESO entries as Credentials (new r7, consistency pass) | **CLOSED r7 — Design default (r7, not a product-owner decision):** a console Credential is always created and owned by the console; attaching a pre-existing entry is withdrawn; externally managed values use a Kubernetes Secret name + key (FR-040, FR-046, FR-048). |
-| Q-58 | GitHub as a `webhook` sender (new r7, after inputs §19.6 Q-50) | **OPEN.** GitHub signs webhook deliveries with `X-Hub-Signature-256` (HMAC-SHA256 of the body, hex), not with Standard Webhooks signatures (FR-172). A GitHub webhook therefore cannot be verified by a `webhook` Endpoint as specified. Is GitHub needed as a webhook sender in the MVP (the examples of inputs §14.1 / §15.3 use an Endpoint `github`), and if so, how is it verified? |
+| Q-58 | GitHub as a `webhook` sender (new r7, after inputs §19.6 Q-50) | **RESOLVED r7** (inputs §19.7): `webhook` Endpoints also accept GitHub's `X-Hub-Signature-256` signature, verified with the same credential; a call is authenticated by a valid signature in either format; no per-Endpoint format setting (FR-172, FR-191). |

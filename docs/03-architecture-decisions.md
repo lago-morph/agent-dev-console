@@ -38,7 +38,8 @@ namespace, called **the console namespace** below.
 Notes marked **Revised 2026-12-11 r7 (§19.6)** apply `00` §19.6: the console namespace is the Helm
 release namespace; every object has a stable hidden id used for its ConfigMap name, file path and
 relations, so renaming is allowed; an object in use cannot be deleted; webhook signatures follow
-Standard Webhooks v1 (no per-Endpoint signature settings); every Endpoint payload limit is removed;
+Standard Webhooks v1 and, per `00` §19.7 Q-58, also GitHub's `X-Hub-Signature-256` format (no
+per-Endpoint signature settings); every Endpoint payload limit is removed;
 Generate runs in the browser; the Credential value is held in a Kubernetes Secret and the
 PushSecret manifest is committed. Design defaults (r7, not product-owner decisions) are marked as
 such in `02`/`04`/`05`.
@@ -241,8 +242,9 @@ proxy instances.
   2. *(reject bodies over 1 MiB with `413`: Withdrawn (2026-12-11 r7: all Endpoint payload limits
      removed, `00` §19.6).)*
   3. authenticate per type: nothing for `open`; a Standard Webhooks v1 signature (`webhook-id`,
-     `webhook-timestamp`, `webhook-signature`; `00` §19.6 Q-50) over the raw body with the
-     shared secret for `webhook`; `Authorization: Bearer` compared with the token for
+     `webhook-timestamp`, `webhook-signature`; `00` §19.6 Q-50) or a GitHub signature
+     (`X-Hub-Signature-256`; `00` §19.7 Q-58) over the raw body with the shared secret for
+     `webhook` (either one valid suffices); `Authorization: Bearer` compared with the token for
      `bearer-token`; constant-time (no replay window or failure rate limit — A-21 extras
      withdrawn r7); failure on a known Endpoint → **401**; only then answer
      **404** (same body as in step 1) for an unknown Runtime Agent or a Runtime Agent whose
@@ -314,7 +316,8 @@ entries" design).*
 * **Credential object** in git: type and where the value is kept (`source.remoteRef`: store,
   key) — never the value (`05` §3.1).
 * **Value write** (create, or a new value): the user types the value into a text field or presses
-  **Generate** (random, Standard Webhooks format `whsec_…`; produced in the browser, `00` §19.6).
+  **Generate** (random, Standard Webhooks format `whsec_…`, also usable as a GitHub webhook
+  secret; produced in the browser, `00` §19.6).
   The **Credential Store** (`CredentialStore`, `04` C5)
   writes it into the Credential's Secret in the console namespace; for a store outside
   Kubernetes an ESO **PushSecret** pushes it to the store (the PushSecret manifest is committed to

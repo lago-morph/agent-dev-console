@@ -68,8 +68,9 @@ console on create; ConfigMap names, git file paths and every relation field use 
 is a mutable attribute (still unique per kind) and renaming is allowed (§2.0, §2.1, §2.3,
 DM-INV-03, DM-INV-43); examples write the id of the object named `x` as `<id:x>`; (2) an object
 in use cannot be deleted (Q-46, DM-INV-44); (3) a newline after each chain item (Q-48, §4);
-(4) webhook signatures follow Standard Webhooks v1 — the per-Endpoint signature settings are
-withdrawn (Q-50, §3.8); (5) all Endpoint payload limits are removed (`maxBodyBytes`, DM-INV-40);
+(4) webhook signatures follow Standard Webhooks v1 or GitHub's `X-Hub-Signature-256` format
+(`00` §19.7 Q-58), both checked with the Endpoint's one credential — the per-Endpoint signature
+settings are withdrawn (Q-50, §3.8); (5) all Endpoint payload limits are removed (`maxBodyBytes`, DM-INV-40);
 (6) one credential per Endpoint stays, but a Credential may be used by several Endpoints
 (Q-54, DM-INV-35 withdrawn); (7) Helm-defined Model fields include the provider-independent
 ModelConfig fields, provider-required fields must have a default, and the pre-upgrade hook also
@@ -531,7 +532,8 @@ design):*
 * **Value entry.** The value field is a **text field** the user types into, with a **Generate**
   button that fills it with a random value usable as a webhook shared secret in the Standard
   Webhooks format (`00` §19.6 Q-50): `whsec_` followed by the base64 encoding of 32 random bytes
-  from the browser's CSPRNG (the format allows 24–64 bytes). Generate runs in the browser only; the
+  from the browser's CSPRNG (the format allows 24–64 bytes). The same value also works as a
+  GitHub webhook secret: GitHub keys its HMAC with the whole string (`00` §19.7 Q-58). Generate runs in the browser only; the
   console API does not know about it (`00` §19.6 D-Q-43). A generated value is saved like a typed
   one. (FR-043, A-44.)
   **Withdrawn (2026-12-11 r7: not requested):** `spec.generation` (generation policy), DM-INV-29
@@ -1426,8 +1428,8 @@ the proxy can be replaced by another API gateway after the MVP without changing 
 NFR-010).
 
 * **Type** (`00` §14.1, §15.2): `open` (no authentication), `webhook` (Standard Webhooks v1
-  signature with the shared secret held in the Endpoint's credential, `00` §19.6 Q-50; `02`
-  FR-172), `bearer-token`
+  signature or GitHub `X-Hub-Signature-256` signature — either one valid suffices — with the
+  shared secret held in the Endpoint's credential, `00` §19.6 Q-50, §19.7 Q-58; `02` FR-172), `bearer-token`
   (`Authorization: Bearer <token>` compared with the token held in the Endpoint's
   Credential). Served invocation modes are **derived from the type**, never stored: `open`,
   `bearer-token` → async, sync, sync-streaming; `webhook` → async only. The caller selects the
@@ -1517,7 +1519,8 @@ type EndpointSpec struct {
     // webhook only: how the delivery becomes the input message of the async A2A 1.0
     // SendMessage built on the inbound path (by agentgateway since 2026-12-10 r6, 06 §6.4; the
     // proxy only authenticates) (A-11, DM-Q-17, accepted 2026-12-10 r6). The signature format
-    // is fixed by Standard Webhooks v1 (00 §19.6 Q-50) and has no settings.
+    // is fixed — Standard Webhooks v1 (00 §19.6 Q-50) or GitHub X-Hub-Signature-256
+    // (00 §19.7 Q-58), either accepted — and has no settings.
     // Absent on a webhook Endpoint = defaults below.
     // +optional
     Webhook *WebhookEndpointSpec `json:"webhook,omitempty"`
@@ -1543,14 +1546,17 @@ type WebhookEndpointSpec struct {
 // WebhookSignature (algorithm, header, prefix) — Withdrawn (2026-12-11 r7: 00 §19.6 Q-50; the
 // signature is always Standard Webhooks v1: headers webhook-id, webhook-timestamp,
 // webhook-signature; HMAC-SHA256 over "<webhook-id>.<webhook-timestamp>.<body>" keyed with the
-// base64-decoded secret after "whsec_"; "v1,<base64>", space-separated; 02 FR-172). Not part
+// base64-decoded secret after "whsec_"; "v1,<base64>", space-separated; or, per 00 §19.7 Q-58,
+// GitHub X-Hub-Signature-256 "sha256=<hex HMAC-SHA256 of the body>" keyed with the secret as
+// stored; either valid signature suffices; 02 FR-172). Not part
 // of the JSON Schema; manifests containing it are rejected as InvalidSpec.
 
 // A-05 (accepted 2026-12-10 r6): includeHeaders never copies authentication material.
-// +kubebuilder:validation:XValidation:rule="!has(self.includeHeaders) || self.includeHeaders.all(h, !(h.lowerAscii() in ['authorization','cookie','proxy-authorization','webhook-signature']))",message="Authorization, Cookie and signature headers cannot be copied into the message (A-05)"
+// +kubebuilder:validation:XValidation:rule="!has(self.includeHeaders) || self.includeHeaders.all(h, !(h.lowerAscii() in ['authorization','cookie','proxy-authorization','webhook-signature','x-hub-signature-256']))",message="Authorization, Cookie and signature headers cannot be copied into the message (A-05)"
 type WebhookPayload struct {
-    // Request headers copied into the input message (e.g. webhook-id). Never the
-    // Authorization or Cookie headers nor the signature header webhook-signature (CEL above;
+    // Request headers copied into the input message (e.g. X-GitHub-Event). Never the
+    // Authorization or Cookie headers nor the signature headers webhook-signature and
+    // X-Hub-Signature-256 (CEL above;
     // DM-INV-42).
     // +optional
     IncludeHeaders []string `json:"includeHeaders,omitempty"`
@@ -1594,7 +1600,7 @@ data:
     webhook:
       externalConfigUrl: https://github.com/acme/widgets/settings/hooks
       payload:
-        includeHeaders: [webhook-id]
+        includeHeaders: [X-GitHub-Event, X-GitHub-Delivery]
         preamble: "A webhook event was received. Review it according to your instructions."
 ```
 
@@ -1738,7 +1744,7 @@ controller re-check reported as a condition: Withdrawn (2026-12-11 r7: A-28).)*
 | DM-INV-39 | *(New 2026-12-10 r2; accepted 2026-12-10 r6, A-11 (c).)* **Reserved Endpoint names:** names that collide with paths of the Inbound Auth Proxy (`healthz`, `livez`, `readyz`, `metrics`) are rejected. | FR-171, Q-36 c | SCH (CEL), API |
 | DM-INV-40 | **Inbound payload ≤ 1 MiB.** **Withdrawn (2026-12-11 r7: all Endpoint payload limits removed, `00` §19.6)** — with it `maxBodyBytes` (Endpoint, Helm defaults, `inbound.proxy`) and the `413` response. | — | — |
 | DM-INV-41 | *(Rewritten 2026-12-11 r7, `00` §19.4, A-30, A-42.)* **Model from the configured providers:** `provider` ∈ {`anthropic`, `bedrock`, `openai`}; `modelId` is listed in Helm `models.providers.<provider>.models`; `baseUrl` and exactly one of `credentialRef` / `secretRef` are set; every key of `fields` is a field defined in `models.providers.<provider>.fields[]`, its value matches the field `type`, an enum value is in `values`; empty values are not stored; `required` fields are set (`00` §19.6 Q-52); `commonFields` are allowed for every provider (Q-53). A Helm upgrade that would remove a model id, a field or an allowed enum value a Model uses, or a base URL an Endpoint uses, fails and names the blocking objects (pre-upgrade hook, §3.2.1; `00` §19.6 Q-51; I-38 Design default (r7, not a product-owner decision)). | `00` §19.3 A-30, A-42, §19.4, §19.6 | API (422 `ModelNotAvailable` / `FieldNotAvailable`), Helm pre-upgrade hook |
-| DM-INV-42 | *(New 2026-12-10 r6; A-05 accepted; revised 2026-12-11 r7, Q-50.)* **No authentication headers copied:** `webhook.payload.includeHeaders` contains neither `Authorization`, `Proxy-Authorization`, `Cookie` nor `webhook-signature` (case-insensitive). | A-05, NFR-001 | SCH (CEL) |
+| DM-INV-42 | *(New 2026-12-10 r6; A-05 accepted; revised 2026-12-11 r7, Q-50, Q-58.)* **No authentication headers copied:** `webhook.payload.includeHeaders` contains neither `Authorization`, `Proxy-Authorization`, `Cookie`, `webhook-signature` nor `X-Hub-Signature-256` (case-insensitive). | A-05, NFR-001 | SCH (CEL) |
 | DM-INV-43 | *(New 2026-12-11 r7, `00` §19.6 Q-47.)* **Stable id, renamable name:** the id (label `console.adc.dev/id`, ConfigMap name suffix, file name) is set on create and never changes; every relation stores the id (§2.3). A rename changes only label `console.adc.dev/name` and is validated like a create name (DM-INV-01, -02, -04, -05, -39). Stated consequence: Runtime Agent ids and Endpoint URLs are built from names, so renaming a Worker, Model or Endpoint changes them in the same commit's generated manifests; the old URLs answer `404`. | FR-036 | API |
 | DM-INV-44 | *(New 2026-12-11 r7, `00` §19.6 Q-46.)* **Objects in use cannot be deleted:** a delete is rejected while any other object references the object (any relation of §1.3: a Prompt, Model, Connection, GitRepository or Endpoint referenced by a Worker; a Credential referenced by a Model, egress binding or Endpoint). The error names the referencing objects. | FR-037 | API (409 `inUse`) |
 

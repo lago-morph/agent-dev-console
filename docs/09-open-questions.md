@@ -3,7 +3,8 @@
 Status: **Draft — pending product-owner review.** Rewritten in the round-7 consistency pass
 (2026-12-11, after `00-inputs.md` §19 incl. §19.5); updated for the third round-7 answer set
 (`00` §19.6): every group-A question of the previous version is answered or closed with a design
-default (see "Closed in r7"); one new question (Q-58) follows from the Q-50 answer.
+default (see "Closed in r7"); the one question that followed from the Q-50 answer (Q-58) is
+answered by `00` §19.7.
 
 This register is the single list of what is still open across `01`–`08`. It decides nothing and
 proposes no design (`00` §19.1). Every row cites the **source IDs** of the other documents; the
@@ -15,9 +16,7 @@ row IDs (A-nn, B-nn, C-nn of rounds 1–6) are listed as aliases or under "Close
 
 ## A. Open product-owner questions
 
-| Canonical ID | Aliases | Question | Waits on spike |
-|---|---|---|---|
-| `02` Q-58 | `07` I-78; `08` I-41 | GitHub signs webhook deliveries with `X-Hub-Signature-256` (hex HMAC-SHA256 of the body), not with Standard Webhooks signatures (`00` §19.6 Q-50, FR-172), so a GitHub webhook cannot be verified by a `webhook` Endpoint as specified. Is GitHub needed as a webhook sender in the MVP (the examples of `00` §14.1 / §15.3 use an Endpoint named `github`), and if so, how are its deliveries verified? | — |
+None open. (`02` Q-58 was answered by `00` §19.7; see "Closed in r7".)
 
 ---
 
@@ -53,7 +52,7 @@ listed wait for its result. Abbreviations in the last column: tests of `07`, ACs
 | SP-31 | V-24; B-02 | Whether the path remainder and query reach agentgateway byte for byte through side ingress and proxy, and what kagent receives. | Confirms FR-187 (`00` §18.3). | FR-187; IT-PROXY-17, -46 (T3), IT-IGW-01, IT-IPG-01, IT-RAG-47, IT-EDGE-01; AC-ENDPOINT-15, -31 |
 | SP-32 | GAP-35, V-25; B-01 | Whether kagent returns immediately for `SendMessage` + `returnImmediately: true`, returns the result for plain `SendMessage`, streams for `SendStreamingMessage`; what a webhook sender receives. | All webhook-response decisions waiting since A-40 (status codes are design-owned, `00` §19.6 Q-55); confirmation of `00` §17 (Q-41); R-19. | FR-180, FR-186; IT-PROXY-19, IT-IGW-02…06, -08, -09, IT-IPG-02…04, IT-RAG-48; AC-ENDPOINT-13, -14, -34, AC-INVOKE-15…17, AC-NFR-10 |
 | SP-34 | V-31 (CRD side); B-33 | Whether every shipped `models.providers.<p>.fields[]` entry exists in the installed ModelConfig CRD with the same type and values. | FR-056 shipped field set incl. the common ModelConfig fields (`00` §19.6 Q-53). | IT-MCAT-06 |
-| SP-35 | GAP-38, V-32; B-31 | Whether an agentgateway policy can wrap any webhook body (incl. A2A bodies, A-41) into a new A2A 1.0 `SendMessage`, how non-POST is answered, and what is returned to the sender. | Where the wrap runs (`06` I-06-26, `04` D-Q-30); the `202` body and task-id source (`07` I-59); non-UTF-8 bodies (`07` I-62); `405` (`06` I-06-29); whether agentgateway buffers bodies above 2 MiB now that no payload limit exists (`06` V-32, `00` §19.6); R-24. | FR-088; IT-IPG-02…04, -08, IT-IGW-03…06, -08, -09, IT-RAG-48, IT-RA-30 (webhook part), IT-FI-32; AC-ENDPOINT-10, -36 |
+| SP-35 | GAP-38, V-32; B-31 | Whether an agentgateway policy can wrap any webhook body (incl. A2A bodies, A-41) into a new A2A 1.0 `SendMessage`, how non-POST is answered, and what is returned to the sender. | Where the wrap runs (`06` I-06-26, `04` D-Q-30); the `202` body and task-id source (`07` I-59); non-UTF-8 bodies (`07` I-62); `405` (`06` I-06-29); whether agentgateway buffers bodies above 2 MiB now that no payload limit exists (`06` V-32, `00` §19.6); R-24. | FR-088; IT-IPG-02…04, -08, IT-IGW-03…06, -08, -09, IT-RAG-48, IT-RA-30 (webhook part), IT-FI-32; AC-ENDPOINT-10, -36, -37 |
 | SP-36 | V-30; B-32 | Whether the `:path` transformation of `<a>-inbound-rewrite` replaces path **and** query on the `a2a` backend, and its order relative to `URLRewrite`. | How the query is kept from kagent if it does not (V-30); R-26. | FR-088, FR-187; IT-IPG-01, IT-IGW-01, IT-RAG-47, IT-RA-30 (rewrite part), IT-PROXY-17, -46 (T3); AC-ENDPOINT-15, -31, AC-INVOKE-15, -17 |
 | SP-37 | V-31; B-34 | Which `openAI.*` fields (incl. `reasoningEffort`, `apiFormat`) reach the provider and under which wire name. | FR-054 for OpenAI; R-25. | IT-RAG-51 |
 | SP-38 | GAP-39, V-33 | How kagent authenticates to Bedrock (`apiKeySecret` vs AWS credentials) and whether a custom endpoint URL can be set for `BedrockConfig`. | The Bedrock mapping in ModelSync (`04` §10.3) — Bedrock fields are shown, provider-required fields get values-file defaults (`00` §19.6 Q-52). | IT-RA-05 (Bedrock), IT-RAG-57 |
@@ -126,6 +125,7 @@ IDs only; reasons are in the source documents.
   I-75), Q-53, Q-54, Q-55 (`08` I-39; `04` D-Q-30 open part); `05` DM-Q-25; `04` D-Q-43,
   D-Q-46, D-Q-48; `04` D-Q-44 (designer decision); `07` I-66 (all Endpoint payload limits
   removed; `05` DM-INV-40 withdrawn).
+* **Answered by `00` §19.7 (r7 fourth answer):** `02` Q-58 (`07` I-78; `08` I-41).
 * **Closed with a design default (r7, not a product-owner decision):** `05` DM-Q-24 (value
   injected exactly as stored; `basic` encoding and `basic-auth` withdrawn); `02` Q-56 (`04`
   D-Q-45; `07` I-72; regeneration in the change commit and on start-up; the pre-upgrade hook reads

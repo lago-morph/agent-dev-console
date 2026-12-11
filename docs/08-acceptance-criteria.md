@@ -45,8 +45,9 @@ AC-ENDPOINT-04); `400 modeNotAllowedForEndpointType` is gone (Q-55). Design defa
 product-owner decisions): Credentials are always console-created (Q-57; AC-CRED-02, -16, -17
 withdrawn); values are injected exactly as stored, no `basic` encoding (DM-Q-24; AC-EGRESS-15);
 generated manifests are regenerated with each change and on start-up (Q-56; AC-WORKER-19,
-AC-GITOPS-14); a clean merge is validated again (D-Q-47; AC-WORKER-12). Open: `02` Q-58 (GitHub as
-a webhook sender, §9 I-41).
+AC-GITOPS-14); a clean merge is validated again (D-Q-47; AC-WORKER-12). **Fourth round-7 answer
+(`00` §19.7 Q-58):** `webhook` Endpoints also accept GitHub's `X-Hub-Signature-256` signature
+(§2.4; new AC-ENDPOINT-37; §9 I-41 resolved).
 Earlier revision notes (rounds 1–6) are in the git history of this file.
 
 AC IDs are stable: removed ACs remain as one line "Withdrawn (date rN: reason)"; new ACs are
@@ -178,10 +179,10 @@ reason of FR-023. "No commit" means the GitOps repo HEAD is unchanged.
 | Rejections in check order | Inbound Auth Proxy: (1) unknown or disabled Endpoint → `404`; (2) withdrawn (no payload limit, `00` §19.6); (3) failed authentication on a known Endpoint → `401`; (4) unknown Runtime Agent or Worker not subscribed → `404`, byte-identical to (1); agentgateway: non-`POST` on a `webhook` Endpoint → `405`. Further: Runtime Agent unavailable, or an Endpoint whose Secret is still missing after reload → `503` | FR-179, FR-181 |
 | `ORDER_404_401` (failed authentication on a known Endpoint that names a non-subscribed Runtime Agent) | `401` (authentication precedes the subscription check) | FR-179 |
 | A2A request form → mode (A2A 1.0, header `A2A-Version: 1.0`) | `SendMessage` → sync; `SendMessage` with `configuration.returnImmediately: true` → async (A2A Task; result via `GetTask`, cancellation via `CancelTask`, both on the **bare** Endpoint URL); `SendStreamingMessage` → sync-streaming; any `POST` body on a `webhook` Endpoint → async | FR-186, FR-189, FR-180 |
-| Webhook signature | Standard Webhooks v1 (`00` §19.6 Q-50): headers `webhook-id`, `webhook-timestamp`, `webhook-signature`; HMAC-SHA256 over `<webhook-id>.<webhook-timestamp>.<body>` keyed with the base64-decoded secret after `whsec_`; signature `v1,<base64>`, several space-separated; no timestamp tolerance and no `webhook-id` dedupe | FR-172 |
+| Webhook signature | Standard Webhooks v1 (`00` §19.6 Q-50): headers `webhook-id`, `webhook-timestamp`, `webhook-signature`; HMAC-SHA256 over `<webhook-id>.<webhook-timestamp>.<body>` keyed with the base64-decoded secret after `whsec_`; signature `v1,<base64>`, several space-separated; no timestamp tolerance and no `webhook-id` dedupe. **Or** GitHub format (`00` §19.7 Q-58): `X-Hub-Signature-256: sha256=<hex HMAC-SHA256 of the body>` keyed with the secret string exactly as stored (`whsec_` included). A valid signature in either format authenticates | FR-172 |
 | Inbound payload limit | Withdrawn (2026-12-11 r7 third set: all Endpoint payload limits removed, `00` §19.6) | — |
 | Prompt size limit | 64 KiB | FR-060 |
-| Headers stripped by the Inbound Auth Proxy | `Authorization`, `webhook-signature`, `Cookie`, every header the proxy itself sets for identity, `X-User-Id`, `X-Forwarded-User` (tests send forged values for the last two) | FR-191 |
+| Headers stripped by the Inbound Auth Proxy | `Authorization`, `webhook-signature`, `X-Hub-Signature-256`, `Cookie`, every header the proxy itself sets for identity, `X-User-Id`, `X-Forwarded-User` (tests send forged values for the last two) | FR-191 |
 | Models and provider-specific fields (fixture Helm values) | §4.1 | FR-056 |
 | Harness image (fixture) | `registry.adc.test/adc-harness@sha256:<digest>` — this project's image, layered on the kagent Go ADK image, adding at least `curl` and `jq` | FR-077, FR-103 |
 | Recording A2A backend (install variant R) | `registry.adc.test/adc-agent-recorder@sha256:<digest>` (§3.3 `agent-recorder`), set as agentgateway's A2A backend through the Helm values; records what agentgateway forwards to the kagent controller | FR-088, FR-187 |
@@ -275,6 +276,8 @@ arrival times and task states. It never uses the console API.
 
 **`hook-sender`** — a webhook sender: sends `POST` requests signed per §2.4 to an Endpoint URL;
 modes `valid`, `wrong-secret`, `tampered-body`, `missing-signature` (*`oversize` withdrawn r7 third set: no payload limit*),
+`github-valid` / `github-wrong-secret` / `github-tampered-body` (signed only with GitHub's
+`X-Hub-Signature-256`, §2.4; new r7, `00` §19.7 Q-58),
 `a2a-sync` / `a2a-stream` / `a2a-gettask` / `a2a-cancel` (a validly signed body that is an A2A 1.0
 `SendMessage` without `configuration.returnImmediately` / a `SendStreamingMessage` / a `GetTask` /
 a `CancelTask` request), and `get` (a `GET` of the Endpoint URL); records response status and
@@ -495,8 +498,8 @@ spike* lines and "Withdrawn"/"New" markers.
 | AC-NEUT | 6 | 0 | 0 | 0 | 6 | 3 | 3 | 0 |
 | AC-NFR | 14 | 8 | 6 | 0 | 6 | 4 | 2 | 1 |
 | AC-UI | 6 | 2 | 2 | 0 | 4 | 4 | 0 | 0 |
-| AC-ENDPOINT | 36 | 2 | 2 | 1 | 34 | 33 | 1 | 7 |
-| **Total** | **317** | **121** | **56** | **8** | **196** | **181 (+1 split)** | **14** | **17** |
+| AC-ENDPOINT | 37 | 2 | 2 | 2 | 35 | 34 | 1 | 8 |
+| **Total** | **318** | **121** | **56** | **9** | **197** | **182 (+1 split)** | **14** | **18** |
 
 Before round 7: 309 IDs, 244 active (202 MVP-must + 1 split, 41 MVP-should), 65 withdrawn.
 Round 7 withdrew 48 ACs, added 6 (AC-CRED-23, -24, AC-MODEL-19, -20, AC-WORKER-22,
@@ -505,7 +508,8 @@ product-owner review (A-28, A-31) were moved to MVP-should (AC-CRED-15, AC-WORKE
 AC-GITOPS-02, -03, -04, -12); after the second round-7 answer set (`00` §19.5) AC-CRED-05, -15,
 AC-WORKER-14 and AC-GITOPS-02, -03, -04, -12 are withdrawn (A-28) and AC-WORKER-12 is rewritten
 and MVP-must (A-31), which gives the counts above; AC-CRED-21 (Generate, now required) and AC-MODEL-17 (upgrade
-fails, A-42 accepted) were promoted to MVP-must. "Split" ACs are MVP-must for one part and
+fails, A-42 accepted) were promoted to MVP-must; AC-ENDPOINT-37 (GitHub-format signature, `00`
+§19.7 Q-58) was added as MVP-must. "Split" ACs are MVP-must for one part and
 MVP-should for another; they are shown as "+n split" in the MVP-must column. An MVP-must AC may
 contain a clause explicitly marked "MVP-should clause"; such clauses do not change the AC's count.
 *Third round-7 answer set (`00` §19.6):* AC-CRED-02, -16, -17 and AC-ENDPOINT-26 withdrawn;
@@ -3038,6 +3042,18 @@ Withdrawn (2026-12-11 r7: not requested — authentication-failure and `open` ra
   install `stub-llm` receives from `at-hook-stub-a` an input message containing the received A2A
   request; no existing task is read or cancelled.
 
+#### AC-ENDPOINT-37 Webhook: a GitHub-format signature is verified with the same credential
+*Trace:* UC-10, FR-172, FR-179, FR-191 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-088 (the `202` and the run behind agentgateway, `09` group B)
+*New 2026-12-11 r7 (inputs §19.7 Q-58).*
+- **Given** `at-hook` subscribed to `ep-hook`; `hook-sender` holds `ep-hook-secret` (the
+  `whsec_…` value produced by **Generate**); stub script `#script:echo-input`
+- **When** `hook-sender` sends to `at-hook-stub-a`'s external Endpoint URL (a) mode
+  `github-valid` with a unique marker, (b) `github-wrong-secret`, (c) `github-tampered-body`
+- **Then** (a) gets the same response as a valid Standard Webhooks delivery (AC-ENDPOINT-10) and
+  `stub-llm` receives from `at-hook-stub-a` an input message containing the marker, with no
+  `X-Hub-Signature-256` reaching the runtime; (b) and (c) return the same `401` as
+  AC-ENDPOINT-11, with no run. No Endpoint setting selects the signature format.
+
 
 ---
 
@@ -3144,7 +3160,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | UC-7 | AC-INVOKE-13, AC-PERM-04, AC-PERM-10, AC-PERM-13, AC-PROMPT-05, AC-WORKER-01, AC-WORKER-05, AC-WORKER-13, AC-WORKER-20, AC-WORKER-21, AC-WORKER-22 |
 | UC-8 | AC-WORKER-06, AC-WORKER-08, AC-WORKER-09 |
 | UC-9 | Withdrawn in `02`; no active AC |
-| UC-10 | AC-AUDIT-09, AC-ENDPOINT-08, AC-ENDPOINT-10, AC-ENDPOINT-11, AC-ENDPOINT-15, AC-ENDPOINT-17, AC-ENDPOINT-27, AC-ENDPOINT-30, AC-ENDPOINT-31, AC-ENDPOINT-32, AC-ENDPOINT-33, AC-ENDPOINT-34, AC-ENDPOINT-36, AC-INST-10, AC-OBS-02 |
+| UC-10 | AC-AUDIT-09, AC-ENDPOINT-08, AC-ENDPOINT-10, AC-ENDPOINT-11, AC-ENDPOINT-15, AC-ENDPOINT-17, AC-ENDPOINT-27, AC-ENDPOINT-30, AC-ENDPOINT-31, AC-ENDPOINT-32, AC-ENDPOINT-33, AC-ENDPOINT-34, AC-ENDPOINT-36, AC-ENDPOINT-37, AC-INST-10, AC-OBS-02 |
 | UC-11 | AC-PERM-06, AC-PERM-12 |
 | UC-12 | AC-ENDPOINT-05, AC-PERM-03, AC-PERM-05, AC-PERM-07, AC-PERM-08, AC-PERM-10, AC-PERM-15, AC-PERM-23, AC-PERM-27, AC-PERM-32 |
 | UC-13 | AC-AUTH-07, AC-DEL-01, AC-PERM-20 |
@@ -3286,14 +3302,14 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-162 | Withdrawn in `02`; no active AC |
 | FR-170 | AC-CRED-23, AC-ENDPOINT-01, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-18 |
 | FR-171 | AC-ENDPOINT-04, AC-ENDPOINT-18 |
-| FR-172 | AC-CRED-23, AC-ENDPOINT-01, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-10, AC-ENDPOINT-11, AC-ENDPOINT-12, AC-ENDPOINT-13, AC-ENDPOINT-14, AC-ENDPOINT-18, AC-ENDPOINT-30, AC-ENDPOINT-31, AC-ENDPOINT-32, AC-ENDPOINT-34, AC-INVOKE-15 |
+| FR-172 | AC-CRED-23, AC-ENDPOINT-01, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-10, AC-ENDPOINT-11, AC-ENDPOINT-12, AC-ENDPOINT-13, AC-ENDPOINT-14, AC-ENDPOINT-18, AC-ENDPOINT-30, AC-ENDPOINT-31, AC-ENDPOINT-32, AC-ENDPOINT-34, AC-ENDPOINT-37, AC-INVOKE-15 |
 | FR-173 | AC-CRED-22, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-04, AC-ENDPOINT-16, AC-ENDPOINT-34 |
 | FR-174 | AC-ENDPOINT-06, AC-ENDPOINT-07, AC-ENDPOINT-18, AC-ENDPOINT-29, AC-INVOKE-23, AC-PERM-32 |
 | FR-175 | AC-ENDPOINT-09, AC-ENDPOINT-15, AC-ENDPOINT-19, AC-INVOKE-13, AC-INVOKE-14, AC-WORKER-23 |
 | FR-176 | AC-ENDPOINT-06, AC-ENDPOINT-07, AC-ENDPOINT-19, AC-INST-10 |
 | FR-177 | AC-ENDPOINT-08, AC-ENDPOINT-16, AC-ENDPOINT-20, AC-ENDPOINT-21, AC-PERM-10, AC-PERM-15, AC-WORKER-10, AC-WORKER-11 |
 | FR-178 | AC-ENDPOINT-08, AC-ENDPOINT-09 |
-| FR-179 | AC-ENDPOINT-07, AC-ENDPOINT-08, AC-ENDPOINT-11, AC-ENDPOINT-12, AC-ENDPOINT-17, AC-ENDPOINT-30, AC-ENDPOINT-33 |
+| FR-179 | AC-ENDPOINT-07, AC-ENDPOINT-08, AC-ENDPOINT-11, AC-ENDPOINT-12, AC-ENDPOINT-17, AC-ENDPOINT-30, AC-ENDPOINT-33, AC-ENDPOINT-37 |
 | FR-180 | AC-ENDPOINT-10, AC-ENDPOINT-13, AC-ENDPOINT-14, AC-ENDPOINT-30, AC-ENDPOINT-35, AC-ENDPOINT-36, AC-INVOKE-13, AC-INVOKE-15, AC-INVOKE-16, AC-INVOKE-17 |
 | FR-181 | AC-CRED-09, AC-ENDPOINT-24 |
 | FR-182 | AC-AUTH-02, AC-ENDPOINT-25, AC-INVOKE-12 |
@@ -3305,7 +3321,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-188 | AC-ENDPOINT-31, AC-INST-12 |
 | FR-189 | AC-ENDPOINT-13, AC-ENDPOINT-14, AC-ENDPOINT-15, AC-ENDPOINT-35, AC-INVOKE-13, AC-INVOKE-15, AC-INVOKE-16, AC-INVOKE-17 |
 | FR-190 | Withdrawn in `02`; no active AC |
-| FR-191 | AC-ENDPOINT-32, AC-NFR-01 |
+| FR-191 | AC-ENDPOINT-32, AC-ENDPOINT-37, AC-NFR-01 |
 | FR-192 | AC-AUDIT-09, AC-ENDPOINT-10, AC-ENDPOINT-13, AC-ENDPOINT-32, AC-ENDPOINT-34 |
 
 #### NFR
@@ -3387,14 +3403,14 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-079 Skills presets | Depends on the platform | AC-WORKER-17 needs a Skill source the default AgentTemplate can reference and the agent can reach. |
 | NFR-012 (another runtime needs only a new adapter), FR-137 (switchable Storage Backend), NFR-011 | Inspection only | Cannot be demonstrated with a single runtime / backend; AC-NEUT-01…06 check the preconditions. |
 | Open questions Q-46…Q-57 | Answered or closed (2026-12-11 r7 third set, inputs §19.6) | Asserted where testable: AC-DEL-03 (Q-46), AC-WORKER-23 (Q-47), AC-PROMPT-05 (Q-48), AC-EGRESS-09 (Q-49), §2.4 / AC-ENDPOINT-10, -11 (Q-50), AC-INVOKE-23 (Q-51), AC-ENDPOINT-04 (Q-54), AC-ENDPOINT-14 (Q-55); Q-56 / Q-57 design defaults: AC-WORKER-19, AC-GITOPS-14, AC-CRED-02/-16/-17 withdrawn. |
-| Open question Q-58 (GitHub as a webhook sender) | Not asserted | GitHub signs with `X-Hub-Signature-256`, not Standard Webhooks; `hook-sender` signs in Standard Webhooks format; no AC uses a real GitHub delivery (§9 I-41). |
+| Open question Q-58 (GitHub as a webhook sender) | Answered (2026-12-11 r7, inputs §19.7) | Asserted with `hook-sender` GitHub-format modes: §2.4, AC-ENDPOINT-37; no AC uses a real GitHub delivery. |
 | Initial Connections to-do list (spec §4.11) | Not acceptance scope | Informational, not a product feature. |
 
 ---
 
 ## 9. Issues found in the spec / ADRs (for resolution before MVP acceptance)
 
-Issues I-1…I-36 are kept with their IDs; those about removed features are withdrawn. I-37…I-40 were resolved by inputs §19.6 (r7 third set); I-41 is new.
+Issues I-1…I-36 are kept with their IDs; those about removed features are withdrawn. I-37…I-40 were resolved by inputs §19.6 (r7 third set); I-41 by inputs §19.7.
 
 | ID | Issue | Status |
 |---|---|---|
@@ -3438,7 +3454,7 @@ Issues I-1…I-36 are kept with their IDs; those about removed features are with
 | I-38 | FR-056 "option still used by a Model" (A-42) does not define "option" (e.g. an allowed value of a field). | RESOLVED (r7 third set; Design default (r7, not a product-owner decision)) — an "option" includes an allowed value of a field; AC-MODEL-17 (m4). |
 | I-39 | With A-41 no case remains in which a test can observe `400 modeNotAllowedForEndpointType` (`open` and `bearer-token` serve every mode; `webhook` encapsulates every body). | RESOLVED (r7 third set) — `400 modeNotAllowedForEndpointType` withdrawn; other `4xx` owned by the design (inputs §19.6 Q-55). |
 | I-40 | HMAC verification ACs (AC-ENDPOINT-10, -11, -26, -33) need a signature format. | RESOLVED (r7 third set) — Standard Webhooks v1 (inputs §19.6 Q-50); §2.4 parameter; AC-ENDPOINT-26 withdrawn. |
-| I-41 | *(New r7 third set.)* GitHub, the sender in the inputs' examples (Endpoint `github`), signs with `X-Hub-Signature-256` and cannot produce Standard Webhooks signatures (inputs §19.6 Q-50); a real GitHub delivery would be rejected with `401`. | OPEN — `02` Q-58 (`09` A). |
+| I-41 | *(New r7 third set.)* GitHub, the sender in the inputs' examples (Endpoint `github`), signs with `X-Hub-Signature-256` and cannot produce Standard Webhooks signatures (inputs §19.6 Q-50); a real GitHub delivery would be rejected with `401`. | RESOLVED (r7, inputs §19.7 Q-58) — `X-Hub-Signature-256` is accepted as well; §2.4, AC-ENDPOINT-37. |
 
 ---
 

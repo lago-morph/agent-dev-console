@@ -71,7 +71,8 @@ Where documents disagree and `00` does not settle it, the disagreement is an ope
 * **Third answer set (§19.6).** Objects in use cannot be deleted; objects have a stable hidden id
   and can be renamed; Standard Webhooks v1 signatures; most specific egress rule wins; no Endpoint
   payload limits; the console namespace is the Helm release namespace. Remaining gaps are closed
-  with design defaults marked "Design default (r7, not a product-owner decision)"; `09` group A
-  now holds only Q-58 (GitHub as a webhook sender).
+  with design defaults marked "Design default (r7, not a product-owner decision)".
+* **GitHub webhook signatures (§19.7).** `webhook` Endpoints also accept GitHub's
+  `X-Hub-Signature-256`, verified with the same credential (Q-58 closed); `09` group A is empty.
 
 Earlier rounds (r1–r6) are summarised in `00` §13–§18 and in the "Revised" notes of each document.

@@ -36,7 +36,7 @@ third-party products and are described only as far as the console needs them.
 | **Default AgentTemplate** | The platform-configured template from which Runtime Agents are created; it may preset MCP tools and Skills. |
 | **Deny-by-default** | The egress posture in which a Runtime Agent can reach only what its configuration explicitly allows. |
 | **Egress** | Outbound network traffic from a Runtime Agent to an external system. |
-| **Endpoint** | Console object for **inbound** calls into agents. Its type is `open` (no authentication), `webhook` (HMAC-signed per Standard Webhooks v1, `00` §19.6; input-only event delivery) or `bearer-token` (token authentication); its `internal` and `external` flags say on which sides it is exposed, and with neither set it is **disabled**. See `02-spec.md` §4.16. |
+| **Endpoint** | Console object for **inbound** calls into agents. Its type is `open` (no authentication), `webhook` (HMAC-signed per Standard Webhooks v1 or in GitHub's `X-Hub-Signature-256` format, `00` §19.6, §19.7; input-only event delivery) or `bearer-token` (token authentication); its `internal` and `external` flags say on which sides it is exposed, and with neither set it is **disabled**. See `02-spec.md` §4.16. |
 | **Endpoint subscription** | An entry in a Worker's list of Endpoints through which its Runtime Agents can be called. |
 | **Endpoint URL** | The URL at which one Runtime Agent is called through one Endpoint on one side: `<base-url>/<endpoint-name>/<runtime-agent-id>`. See `02-spec.md` FR-175. |
 | **ESO (External Secrets Operator)** *(external)* | A Kubernetes operator that synchronises secrets between an external secret provider and Kubernetes Secrets. |

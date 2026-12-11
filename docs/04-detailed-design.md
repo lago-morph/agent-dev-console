@@ -133,8 +133,9 @@ conflict):*
   `404`).
 * **Prompt chain:** a newline after each item (Q-48, C13). **Egress:** the most specific
   matching rule wins (Q-49, `06` §2.3).
-* **Webhooks:** Standard Webhooks v1 symmetric signatures (Q-50, §4.2.11); per-Endpoint signature
-  settings withdrawn; Generate produces `whsec_` + base64 of 32 random bytes in the browser only
+* **Webhooks:** Standard Webhooks v1 symmetric signatures (Q-50, §4.2.11) or GitHub's
+  `X-Hub-Signature-256` (`00` §19.7 Q-58, §4.2.11); per-Endpoint signature settings withdrawn;
+  Generate produces `whsec_` + base64 of 32 random bytes in the browser only
   (D-Q-43). The spec's timestamp tolerance and `webhook-id` dedupe are not adopted (A-21, A-40).
 * **Endpoints:** side checkbox greyed out without that side's base URL; a Helm upgrade that
   removes a base URL an Endpoint uses fails naming the Endpoints (Q-51); a Credential may serve
@@ -501,7 +502,8 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
     description, type (pending A-31), permission flags, and the value as a **text field** the
     user may type into, with a **Generate** button that fills it with a random
     webhook-compatible secret — `whsec_` + base64 of 32 random bytes from the browser's
-    `crypto.getRandomValues`, produced in the browser only (`00` §19.6 Q-50, D-Q-43). Type
+    `crypto.getRandomValues`, produced in the browser only (`00` §19.6 Q-50, D-Q-43); the same
+    string also serves as a GitHub webhook secret (`00` §19.7 Q-58). Type
     `basic-auth` withdrawn (Design default (r7, not a product-owner decision), DM-Q-24). Users permitted to set the value can display it at any time
     (E16); for others it is masked. The delete confirmation states that the value is deleted
     (UI-15, FR-045). *(Existing-entry source, properties, pinned versions, overwrite
@@ -1091,9 +1093,9 @@ rate limits, the `open`-Endpoint request rate limit, the concurrency limit and t
   | 1 | Strip the side's `basePath` (from `routes.yaml` `sides`); split `/<e>/<a><rest>`, keeping `<rest>` and the raw query **as received** (no decoding, re-encoding, reordering or trailing-slash normalisation). Fewer than two segments → not an agent address. | 404 `notFound` |
   | 2 | `<e>` is a loaded, **enabled** Endpoint with `<side>` in its `sides` (unknown, disabled or side not enabled look the same). | 404 `notFound` (identical body for steps 1, 2, 4b) |
   | 3 | **Withdrawn (2026-12-11 r7: all Endpoint payload limits removed, `00` §19.6; FR-190)** — no size check and no `413`. | — |
-  | 4a | Authenticate per Endpoint type (`EndpointAuthenticator`, §4.2.14), constant-time comparison: `open` — none; `bearer-token` — `Authorization: Bearer <t>` equals the credential value (Secret and key from the routing table: `adc-cred-<cred>` / `value` for a `credentialRef`, the named Secret / key for a `secretRef`); `webhook` — Standard Webhooks v1 signature over `<webhook-id>.<webhook-timestamp>.<raw body>` (`WebhookVerifier`, §4.2.11; HMAC kept, A-21; `00` §19.6 Q-50). | 401 `unauthenticated` |
+  | 4a | Authenticate per Endpoint type (`EndpointAuthenticator`, §4.2.14), constant-time comparison: `open` — none; `bearer-token` — `Authorization: Bearer <t>` equals the credential value (Secret and key from the routing table: `adc-cred-<cred>` / `value` for a `credentialRef`, the named Secret / key for a `secretRef`); `webhook` — Standard Webhooks v1 signature over `<webhook-id>.<webhook-timestamp>.<raw body>` or GitHub `X-Hub-Signature-256` over the raw body; either valid suffices (`WebhookVerifier`, §4.2.11; HMAC kept, A-21; `00` §19.6 Q-50, §19.7 Q-58). | 401 `unauthenticated` |
   | 4b | `(<e>, <a>)` is a route in the table (unknown Runtime Agent and non-subscribed Worker look the same; no fan-out). | 404 `notFound` |
-  | 5 | **Forward** to `<routes.yaml upstream><basePath-stripped path>` = `/<e>/<a><rest>?<query>` (the `adc-ingress` Service, VERIFY `06` V-2) **verbatim** — the rest of the path and the full query string reach agentgateway unchanged (FR-187; agentgateway does not pass them to kagent, `06` §6.3) — with the body unchanged. **Header stripping on every Endpoint type** (FR-191; accepted 2026-12-10 r6, A-05): remove `Authorization`, the webhook signature header `webhook-signature`, `Cookie`, `Proxy-Authorization`, `X-User-Id`, `X-Forwarded-User` and any client-supplied identity header (incl. `inbound.proxy.identityHeader`); add the identity JWT (`IdentityForwarder`, principal `endpoint:<e>`); keep `traceparent`, `baggage`, `A2A-Version`, `Content-Type`, `Accept` and, for `webhook`, the headers in `endpoints[].webhook.forwardHeaders` (= `payload.includeHeaders`, used by the agentgateway webhook policy; never authentication headers, DM-INV-42). Stream the response back without buffering (SSE). | upstream status and body passed on unchanged (incl. agentgateway's `405` / `202` / `404` for webhook Endpoints and kagent's JSON-RPC errors); upstream unreachable → 503 `unavailable` |
+  | 5 | **Forward** to `<routes.yaml upstream><basePath-stripped path>` = `/<e>/<a><rest>?<query>` (the `adc-ingress` Service, VERIFY `06` V-2) **verbatim** — the rest of the path and the full query string reach agentgateway unchanged (FR-187; agentgateway does not pass them to kagent, `06` §6.3) — with the body unchanged. **Header stripping on every Endpoint type** (FR-191; accepted 2026-12-10 r6, A-05): remove `Authorization`, the webhook signature headers `webhook-signature` and `X-Hub-Signature-256`, `Cookie`, `Proxy-Authorization`, `X-User-Id`, `X-Forwarded-User` and any client-supplied identity header (incl. `inbound.proxy.identityHeader`); add the identity JWT (`IdentityForwarder`, principal `endpoint:<e>`); keep `traceparent`, `baggage`, `A2A-Version`, `Content-Type`, `Accept` and, for `webhook`, the headers in `endpoints[].webhook.forwardHeaders` (= `payload.includeHeaders`, used by the agentgateway webhook policy; never authentication headers, DM-INV-42). Stream the response back without buffering (SSE). | upstream status and body passed on unchanged (incl. agentgateway's `405` / `202` / `404` for webhook Endpoints and kagent's JSON-RPC errors); upstream unreachable → 503 `unavailable` |
 
 * **What happens behind the proxy** (agentgateway, generated by C7, `06` §6.3–§6.4; not proxy
   logic): `open` / `bearer-token` rules — rewrite to kagent `POST /agents/<runtime-ns>/<a>`
@@ -1903,7 +1905,7 @@ full spec (`05` §3.3, §3.4).
 
 #### 4.2.11 WebhookVerifier (C17 Inbound Auth Proxy; formerly C11)
 
-*Revised (2026-12-10 r2, r6; 2026-12-11 r7, `00` §19.6 Q-50):* the `webhook` implementation of
+*Revised (2026-12-10 r2, r6; 2026-12-11 r7, `00` §19.6 Q-50, §19.7 Q-58):* the `webhook` implementation of
 `EndpointAuthenticator` (§4.2.14); the secret is the Endpoint's credential Secret and key
 (`adc-cred-<cred>` / `value`, or the `secretRef` Secret / key). The signature follows **Standard
 Webhooks v1.0.0** (symmetric): headers `webhook-id`, `webhook-timestamp`, `webhook-signature`;
@@ -1911,7 +1913,12 @@ signed content `<webhook-id>.<webhook-timestamp>.<raw body>`; HMAC-SHA256 keyed 
 base64-decoded part of the secret after `whsec_`; `webhook-signature` is a space-separated list of
 `v1,<base64>` entries. HMAC verification stays (A-21); it runs over the raw body before anything
 else reads it. Not adopted (A-21, A-40): the spec's timestamp-tolerance (replay) check and
-`webhook-id` deduplication — `webhook-timestamp` is used only as signed content. **Withdrawn
+`webhook-id` deduplication — `webhook-timestamp` is used only as signed content. **GitHub format
+(`00` §19.7 Q-58):** header `X-Hub-Signature-256: sha256=<hex>`, `<hex>` = hex HMAC-SHA256 of the
+raw body keyed with the secret bytes exactly as stored (the whole `whsec_…` string; no decoding).
+A delivery is accepted if it carries a valid signature in **either** format, both checked with
+the Endpoint's one credential; no format selector on the Endpoint (designer's choice, r7). Where
+the check runs is unchanged: in the proxy, before forwarding. **Withdrawn
 (2026-12-11 r7):** `VerifyConfig` (algorithm / header / prefix per Endpoint, Q-50),
 `DeliveryHeader`, `TimestampHeader` / `ReplayWindow`, the `Previous` secret and `UsedPrevious`
 (A-15, A-21, A-40).
@@ -1926,14 +1933,14 @@ type Result struct {
 
 type WebhookVerifier interface {
     // secret is the stored value ("whsec_<base64>"); h carries webhook-id, webhook-timestamp,
-    // webhook-signature.
+    // webhook-signature (Standard Webhooks) and/or X-Hub-Signature-256 (GitHub).
     Verify(ctx context.Context, secret []byte, h http.Header, rawBody []byte) Result
 }
 ```
 
 | Method | Preconditions | Postconditions | Errors |
 |---|---|---|---|
-| Verify | `rawBody` is the exact received body (read in full before any parsing); secret loaded | `OK` iff the three headers are present, the secret has the prefix `whsec_` and a valid base64 remainder, and one `v1,<sig>` entry of `webhook-signature` equals `base64(HMAC-SHA256(key, id + "." + timestamp + "." + rawBody))`; comparison via `hmac.Equal`; other version tags are ignored | none — failures are `Result{OK:false}` |
+| Verify | `rawBody` is the exact received body (read in full before any parsing); secret loaded | `OK` iff **(a)** Standard Webhooks: the three headers are present, the secret has the prefix `whsec_` and a valid base64 remainder, and one `v1,<sig>` entry of `webhook-signature` equals `base64(HMAC-SHA256(key, id + "." + timestamp + "." + rawBody))` (other version tags are ignored), **or (b)** GitHub: `X-Hub-Signature-256` is `sha256=<hex>` and the hex-decoded `<hex>` equals `HMAC-SHA256(secret, rawBody)` with `secret` the stored bytes unchanged; comparisons via `hmac.Equal` | none — failures are `Result{OK:false}` |
 
 #### 4.2.12 AuditLogger (C14) — Withdrawn (2026-12-11 r7: not requested)
 
@@ -2024,7 +2031,7 @@ type AuthResult struct {
 // HeaderFilter removes authentication and client identity headers on every Endpoint type
 // (FR-191; accepted 2026-12-10 r6, A-05) and keeps the allow-listed ones.
 type HeaderFilter interface {
-    Filter(out *http.Request, e EndpointEntry) // strips Authorization, webhook-signature, Cookie, Proxy-Authorization, X-User-Id, X-Forwarded-User, identity header; keeps traceparent, baggage, A2A-Version, Content-Type, Accept, forwardHeaders
+    Filter(out *http.Request, e EndpointEntry) // strips Authorization, webhook-signature, X-Hub-Signature-256, Cookie, Proxy-Authorization, X-User-Id, X-Forwarded-User, identity header; keeps traceparent, baggage, A2A-Version, Content-Type, Accept, forwardHeaders
 }
 
 // IdentityForwarder produces the identity header kagent trusted-proxy mode reads (06 §6.4, V-9).
@@ -2692,7 +2699,8 @@ a Helm upgrade. Saving a Model re-checks server-side (422 `ModelNotAvailable` /
 **P1 Webhook delivery (Inbound Auth Proxy → agentgateway; revised r7).** `POST
 <base>/<e>/<a>[<rest>][?<query>]` on a `webhook` Endpoint. Request: any content type, any body
 size (payload limits removed, `00` §19.6), Standard Webhooks v1 headers `webhook-id`,
-`webhook-timestamp`, `webhook-signature` (`00` §19.6 Q-50). Guarantees: proxy processing order
+`webhook-timestamp`, `webhook-signature` (`00` §19.6 Q-50) or GitHub's `X-Hub-Signature-256`
+(`00` §19.7 Q-58); either valid signature authenticates. Guarantees: proxy processing order
 of §3.17 (404 → 401 → 404); verification before any other reading of the body; the proxy
 forwards the body unchanged. Behind the proxy (unverified, V-32): agentgateway wraps **every**
 body — including a JSON-RPC A2A body (A-41) — into a new async `SendMessage` to exactly the
@@ -2832,21 +2840,21 @@ sequenceDiagram
   participant AGWI as agentgateway adc-ingress
   participant KAG as kagent A2A (:8083)
   participant RA as Runtime Agent review-alpha
-  GH->>ING: POST https://api.example.com/github/review-alpha (webhook-id, webhook-timestamp, webhook-signature)
+  GH->>ING: POST https://api.example.com/github/review-alpha (X-Hub-Signature-256, X-GitHub-Event, X-GitHub-Delivery)
   ING->>ING: TLS, HTTPRoute adc-ep-github-external (PathPrefix /github, no rewrite)
   ING->>IAP: forward path and query unchanged to adc-inbound:8081
   IAP->>IAP: [1] strip base path, split /github + /review-alpha + rest
   alt [2] github unknown, disabled or not enabled on external
     IAP-->>GH: 404
-  else [4a] Standard Webhooks v1 signature invalid (hmac.Equal)
+  else [4a] neither a valid GitHub nor a valid Standard Webhooks v1 signature (hmac.Equal)
     IAP-->>GH: 401
   else [4b] review-alpha unknown or review not subscribed to github
     IAP-->>GH: 404 (same body as [2])
   else authenticated and routed
-    IAP->>IAP: [5] strip webhook-signature, Authorization, Cookie, X-User-Id, X-Forwarded-User; keep webhook-id (forwardHeaders); identity JWT sub=endpoint:github
+    IAP->>IAP: [5] strip X-Hub-Signature-256, webhook-signature, Authorization, Cookie, X-User-Id, X-Forwarded-User; keep X-GitHub-Event, X-GitHub-Delivery (forwardHeaders); identity JWT sub=endpoint:github
     IAP->>AGWI: POST /github/review-alpha<rest>?<query> verbatim, body unchanged (traceparent)
     AGWI->>AGWI: HTTPRoute review-alpha-inbound rule ep-github (POST)
-    AGWI->>AGWI: wrap ANY body (incl. an A2A JSON-RPC body, A-41): new SendMessage, returnImmediately true, message = preamble + webhook-id line + raw body; A2A-Version 1.0 (V-32)
+    AGWI->>AGWI: wrap ANY body (incl. an A2A JSON-RPC body, A-41): new SendMessage, returnImmediately true, message = preamble + X-GitHub-Event / X-GitHub-Delivery lines + raw body; A2A-Version 1.0 (V-32)
     AGWI->>KAG: POST /agents/<runtime-ns>/review-alpha (rest and query dropped; a2a backend adc-kagent-a2a)
     KAG->>RA: start task (trusted-proxy principal endpoint:github)
     KAG-->>AGWI: Task (whether returned immediately: unknown, GAP-35 / V-25)
@@ -3241,7 +3249,7 @@ sequenceDiagram
 | *Commit transaction re-evaluation (TOCTOU)* | **Withdrawn (2026-12-11 r7, A-31)** — git merge only (§6.2) | — |
 | *Admission (C8)* | **Withdrawn (2026-12-11 r7: not requested)** | — |
 | Side ingress (Helm `inbound.<side>.ingress`) | Only paths `<basePath>/<e>` of **enabled** Endpoints on that side are routed to the proxy (generated `adc-ep-<e>-<side>`) | FR-174, FR-176 (the proxy re-checks the side, step 2) |
-| Inbound Auth Proxy (C17) — **authentication only** | Per Endpoint: enabled on this side; authentication by type (`open` none, `webhook` Standard Webhooks v1 HMAC, `bearer-token` token); subscription of the named Runtime Agent's Worker; strips authentication and client identity headers (FR-191); forwards one identity JWT `endpoint:<e>` | `00` §13.6, §14.1, §15.1, §18.3; agentgateway has no HMAC verification (ADR-004, `06` GAP-06) |
+| Inbound Auth Proxy (C17) — **authentication only** | Per Endpoint: enabled on this side; authentication by type (`open` none, `webhook` Standard Webhooks v1 or GitHub `X-Hub-Signature-256` HMAC, `bearer-token` token); subscription of the named Runtime Agent's Worker; strips authentication and client identity headers (FR-191); forwards one identity JWT `endpoint:<e>` | `00` §13.6, §14.1, §15.1, §18.3; agentgateway has no HMAC verification (ADR-004, `06` GAP-06) |
 | agentgateway `adc-ingress` | Only (Endpoint, Runtime Agent) pairs with an `ep-<e>` rule are routed; `POST` only; rewrite to the kagent path; `webhook` rules wrap every body into a new async `SendMessage` (A-41; unverified V-32) | ADR-004, `06` §6.3–§6.4 |
 | agentgateway egress | Deny-by-default routes; per-agent gateway token checked against the Connection's key Secret `adc-gwkeys-<c>`; credential injection | FR-091…FR-094, NFR-003 |
 | kagent EgressPolicy | Runtime Agent can reach only the egress gateway origin (+ the model origin kagent derives itself, `06` GAP-17) | ADR-003 |
