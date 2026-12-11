@@ -1,10 +1,11 @@
 # 04 — Detailed Design (component level)
 
 Status: **draft, proposed**. Every design choice here is a proposal that implements
-`00-inputs.md` (authoritative; its §13–§18 "Decisions of 2026-12-10", rounds 1–6, supersede
-anything earlier — §18 supersedes everything above it), `02-spec.md` (FR/UC/NFR/UI/Q IDs),
+`00-inputs.md` (authoritative; its §13–§18 "Decisions of 2026-12-10", rounds 1–6, and §19
+"Decisions of 2026-12-11", round 7, supersede anything earlier — §19 supersedes everything above
+it), `02-spec.md` (FR/UC/NFR/UI/Q IDs),
 `05-data-model.md` (console object model and storage), `06-runtime-mapping.md` (generated
-runtime objects, Helm keys it introduced, canonical GAP-01…GAP-38 and V-1…V-32 lists) and the
+runtime objects, Helm keys it introduced, canonical GAP-01…GAP-39 and V-1…V-33 lists) and the
 proposed ADRs (ADR-001…ADR-011) in
 `03-architecture-decisions.md`. Terminology follows `01-glossary.md` exactly. Runtime facts are
 taken only from `docs/research/kagent.md` (kagent `main` @ a7a377f2, `api.kagent.dev/v1alpha3`),
@@ -16,7 +17,8 @@ C9, RuntimeClient C10, all invocation REST endpoints, sequences and telemetry wi
 **Inbound Auth Proxy** (C17, ADR-004) replaces the former Webhook Receiver (C11); console objects
 are **ConfigMaps** behind `StorageBackend` / `ObjectCodec` / `StatusStore` (`05` §10.1, ADR-001);
 associations are **contains** relations (`00` §13.5); Credentials are **read and written**,
-including existing provider entries (C5 **Credential Store**, `00` §13.8).
+including existing provider entries (C5 **Credential Store**, `00` §13.8; *existing entries
+superseded 2026-12-11 r7 by the `secretRef` slot, `00` §19.2*).
 
 *Revised (2026-12-10 r2–r5, `00` §14–§17):* this document was reworked again. Main changes:
 
@@ -69,16 +71,49 @@ including existing provider entries (C5 **Credential Store**, `00` §13.8).
 * **Accepted A-01…A-13** of `09` (`00` §18.10), marked "(accepted 2026-12-10 r6, A-nn)"; A-01
   and A-09 as changed by §18.3 / §18.1–§18.2.
 
+*Revised (2026-12-11 r7, `00` §19; supersedes everything above where they conflict):*
+
+* **Scope discipline** (`00` §19.1): the MVP contains only what the product owner asked for.
+  Every unrequested feature was removed from this document and its ID marked **Withdrawn
+  (2026-12-11 r7: not requested)**: rate limits, concurrency limits, dedupe / delivery-id
+  windows, replay windows, accept timeouts and proxy-side fallbacks, reveal copies and their
+  lifetime, overwrite protection, the audit logger and created-by annotations, count / length
+  limits other than the 64 KiB Prompt and 1 MiB payload limits, the admission policy (VAP /
+  validating webhook, C8), TLS options, gateway-token rotation, versioning / migration design,
+  agent-card routing, the L2/L3 permission layers, live preview, secret scanning of commits,
+  ArgoCD refresh, telemetry deep links, prescribed metrics and performance targets, deletion
+  blocking of referenced objects and Model effort.
+* **No design ahead of spikes** (`00` §19.1.2): where behaviour depends on unverified kagent /
+  agentgateway behaviour (`returnImmediately` — `06` GAP-35 / V-25; webhook → A2A conversion
+  in agentgateway — GAP-38 / V-32; Bedrock endpoint / credential — GAP-39 / V-33) this document
+  states that it is unknown, names the spike and lists the waiting decisions (§10.3). No
+  fallback is pre-designed.
+* **Authentication / authorization** (`00` §19.1.3): only OIDC login with the admin group set in
+  the Helm values (A-23) is designed; everything else about authn/authz is outside this effort.
+* **Credential slots** (`00` §19.2): wherever a credential is needed (Model, Connection /
+  GitRepository binding, Endpoint) the user chooses exactly one of `credentialRef` (console
+  Credential; the console controls the value's lifecycle) or `secretRef {name, key}` (a
+  Kubernetes Secret the console does not manage). Credential value: text field + **Generate**;
+  anyone permitted to set it may display it; deleting a Credential deletes its value.
+* **Models** (`00` §19.3 A-30, A-42, §19.4): provider `anthropic` | `bedrock` | `openai`,
+  `modelId`, required `baseUrl` and credential, provider-specific `fields` defined in Helm
+  `models.providers.<provider>` (`05` §3.2.1); unset fields are not stored or sent; changing the
+  provider asks for confirmation when it would erase values; a Helm upgrade that would remove a
+  model id, field or enum value still used by a Model fails (pre-upgrade hook). A Worker shows
+  each Model's URL and path with a general note that these APIs are permitted for its agents.
+* **Webhook Endpoints** (A-41): every POST body is wrapped as the message body of a new A2A
+  message; no `400` for A2A bodies.
+* **Duplicate names** (and duplicate Runtime Agent ids) are rejected (A-22).
+
 Withdrawn components, interfaces, endpoints and questions keep their IDs with the marker
-**Withdrawn (2026-12-10)** or **Withdrawn (2026-12-10 rN: reason)** (N = 2…6); new items get new
-IDs.
+**Withdrawn (2026-12-10)**, **Withdrawn (2026-12-10 rN: reason)** (N = 2…6) or **Withdrawn
+(2026-12-11 r7: not requested)**; new items get new IDs.
 
 Companion documents (not part of this file):
 
 * `05-data-model.md` — the console's logical object model (Go types of Worker, Model,
   Connection, GitRepository, Prompt, Credential, Endpoint; schema version `v1alpha1`), the
-  ConfigMap storage envelope (§2.0), status ConfigMaps (§2.4), the admission policy (§2.5),
-  invariants DM-INV-xx, GitOps layout (§8) and the `StorageBackend` / `ObjectCodec` interfaces
+  ConfigMap storage envelope (§2.0), status ConfigMaps (§2.4), invariants DM-INV-xx, GitOps layout (§8) and the `StorageBackend` / `ObjectCodec` interfaces
   (§10.1). This document refers to those kinds by name and defines only API DTOs, component
   wiring and internal Go interfaces.
 * `06-runtime-mapping.md` — field-level mapping of console kinds to kagent / agentgateway / ESO
@@ -93,11 +128,12 @@ Markers used in this document:
 | Marker | Meaning |
 |---|---|
 | **(proposed)** | Design choice not decided by inputs; needs confirmation. |
-| **06 GAP-xx** / **06 V-n** | Runtime gap or verification item, numbered canonically in `06-runtime-mapping.md` §10 (GAP-01…GAP-38) and §12 (V-1…V-32); spikes SP-xx in `07` §6. Must be verified by spike before implementation of the dependent part. Former IDs of this document are mapped in §12. |
+| **06 GAP-xx** / **06 V-n** | Runtime gap or verification item, numbered canonically in `06-runtime-mapping.md` §10 (GAP-01…GAP-39) and §12 (V-1…V-33); spikes SP-xx in `07` §6. Must be verified by spike before implementation of the dependent part. Former IDs of this document are mapped in §12. |
 | **ASM-nn** | Assumption about an external system not covered by the research (e.g. ArgoCD, ESO, IdP, external-dns behaviour). |
 | **D-Q-nn** | Open design question (§10). |
 | **Withdrawn (2026-12-10)** / **Withdrawn (2026-12-10 rN: …)** | Item removed by the 2026-12-10 decisions (round N = 2…6 given); ID kept for traceability. |
-| **(accepted 2026-12-10 r6, A-nn)** | Formerly proposed default of the `09` register accepted by the product owner (`00` §18.10). |
+| **Withdrawn (2026-12-11 r7: not requested)** | Item removed by `00` §19 (scope discipline); ID kept for traceability. |
+| **(accepted 2026-12-10 r6, A-nn)** / **(accepted 2026-12-11 r7, A-nn)** | Formerly proposed default of the `09` register accepted by the product owner (`00` §18.10, §19.3). |
 
 ---
 
