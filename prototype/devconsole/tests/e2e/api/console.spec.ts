@@ -76,7 +76,7 @@ async function listObjects(request: APIRequestContext): Promise<ObjectList> {
 }
 
 const credentialSpec = { permissions: flags(true), type: "api-key" };
-const promptSpec = (text: string): Record<string, unknown> => ({ permissions: flags(false), text, format: "markdown" });
+const promptSpec = (text: string): Record<string, unknown> => ({ permissions: flags(false), text });
 const modelSpec = (credentialId: string): Record<string, unknown> => ({
   permissions: flags(true),
   provider: "anthropic",

@@ -1,7 +1,7 @@
 import { ENDPOINT_CREDENTIAL_TYPE, ENDPOINT_DEFAULT_SIDES, ENDPOINT_MODES, INBOUND_BASE_URLS } from "../../shared/config";
 import { ENDPOINT_TYPES, type EndpointType, type ObjectOf } from "../../shared/model";
 import { endpointSubscriberRows } from "../../shared/rules";
-import { badge, box, card, checkbox, el, hint, httpsInput, link, row, select, textArea, textInput } from "../dom";
+import { badge, box, card, checkbox, el, hint, httpsInput, link, requiredNote, row, select, textArea, textInput } from "../dom";
 import { hrefObject, ofKind } from "../state";
 import { credentialSlot, isRelateLocked, slotStateFrom, slotValue, type FormContext, type KindForm } from "../widgets";
 import { urlTable } from "./urls";
@@ -41,7 +41,7 @@ export function endpointForm(obj: ObjectOf<"Endpoint"> | null, ctx: FormContext)
       slotHolder.replaceChildren(row("Credential", hint("An open Endpoint has no credential.")));
     } else {
       const want = ENDPOINT_CREDENTIAL_TYPE[type];
-      slotHolder.replaceChildren(row("Credential *", credentialSlot(slot, { ctx, allowedTypes: [want], originalId: originalCredential })));
+      slotHolder.replaceChildren(row("Credential *", credentialSlot(slot, { ctx, allowedTypes: [want], originalId: originalCredential })), requiredNote());
     }
     webhookSection.hidden = type !== "webhook";
     renderStatus();
@@ -85,7 +85,11 @@ export function endpointForm(obj: ObjectOf<"Endpoint"> | null, ctx: FormContext)
     el("h4", "Webhook"),
     row("External system config page URL", configField.field),
     row("Include headers", headersInput, hint("Comma-separated header names passed to the agent with the payload.")),
-    row("Preamble", preambleArea),
+    row(
+      "Preamble",
+      preambleArea,
+      hint("Text placed before the webhook payload in the message the agent receives, e.g. \"A GitHub webhook event was received for acme/widgets.\" Optional."),
+    ),
   );
 
   renderType();

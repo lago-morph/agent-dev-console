@@ -15,6 +15,7 @@ import {
   RESERVED_ENDPOINT_NAMES,
   specSchemas,
   type ConsoleObject,
+  type CredentialBinding,
   type EgressOrigin,
   type Flags,
   type Group,
@@ -111,7 +112,7 @@ export function relationsOf(o: Candidate | ConsoleObject): Relation[] {
     case "Endpoint":
       return o.spec.credentialRef === undefined ? [] : [{ slot: "credential", targetId: o.spec.credentialRef.id }];
     case "Connection":
-      return bindingsOf(o.spec.egress.origins).flatMap((b) => (b.credentialId === null ? [] : [{ slot: `binding ${b.key}`, targetId: b.credentialId }]));
+      return o.spec.credential?.credentialRef === undefined ? [] : [{ slot: "credential", targetId: o.spec.credential.credentialRef.id }];
     case "GitRepository":
       return o.spec.auth?.credentialRef === undefined ? [] : [{ slot: "credential", targetId: o.spec.auth.credentialRef.id }];
     case "Prompt":
@@ -120,24 +121,10 @@ export function relationsOf(o: Candidate | ConsoleObject): Relation[] {
   }
 }
 
-interface BindingView {
-  readonly key: string;
-  readonly credentialId: string | null;
-}
-
-function bindingsOf(origins: readonly EgressOrigin[]): BindingView[] {
-  return origins.flatMap((o) =>
-    o.rules.flatMap((r) => {
-      const b = r.credentialBinding;
-      if (b === undefined) return [];
-      return [{ key: `${o.name}/${r.name}`, credentialId: b.credentialRef?.id ?? null }];
-    }),
-  );
-}
-
 /**
  * The relationships of an object that have Admin relate set, each as a signature of everything a
- * user may not change about it. Prompt chain entries keep their order; other lists are sorted.
+ * user may not change about it. Every list is compared as a set, so a user may reorder entries.
+ * On a credential relationship only the credential and how it is sent are locked, not where to.
  */
 export function lockedRelations(o: Candidate | ConsoleObject): string[] {
   switch (o.kind) {
@@ -151,21 +138,15 @@ export function lockedRelations(o: Candidate | ConsoleObject): string[] {
         ["endpoints", s.endpointRefs],
       ];
       const refs = lists.flatMap(([slot, list]) => list.filter((r) => r.adminRelate === true).map((r) => `${slot} ${r.id}`));
-      return [...chain, ...refs.sort()];
+      return [...chain, ...refs].sort();
     }
     case "Model":
     case "Endpoint":
       return o.spec.credentialAdminRelate === true ? [`credential ${JSON.stringify([o.spec.credentialRef ?? null, o.spec.secretRef ?? null])}`] : [];
     case "Connection":
-      return o.spec.egress.origins
-        .flatMap((origin) =>
-          origin.rules.flatMap((r) =>
-            r.credentialBinding?.adminRelate === true ? [`binding ${JSON.stringify([origin.name, origin.origin, r.name, r.pathMatch, r.path, r.methods, r.credentialBinding])}`] : [],
-          ),
-        )
-        .sort();
+      return o.spec.credential?.adminRelate === true ? [`credential ${JSON.stringify(o.spec.credential)}`] : [];
     case "GitRepository":
-      return o.spec.auth?.adminRelate === true ? [`credential ${JSON.stringify([o.spec.url, o.spec.auth])}`] : [];
+      return o.spec.auth?.adminRelate === true ? [`credential ${JSON.stringify(o.spec.auth)}`] : [];
     case "Prompt":
     case "Credential":
       return [];
@@ -266,28 +247,20 @@ function checkUnique(errors: string[], where: string, ids: readonly string[]): v
   if (new Set(ids).size !== ids.length) errors.push(`${where}: an entry appears more than once`);
 }
 
-function checkEgress(errors: string[], objects: Map<string, ConsoleObject>, origins: readonly EgressOrigin[]): void {
+function checkEgress(errors: string[], objects: Map<string, ConsoleObject>, origins: readonly EgressOrigin[], credential: CredentialBinding | undefined): void {
   checkUnique(errors, "egress origins", origins.map((o) => o.name));
+  checkUnique(errors, "egress origin URLs", origins.map((o) => o.origin));
   for (const o of origins) {
-    checkUnique(errors, `origin '${o.name}' rules`, o.rules.map((r) => r.name));
-    const seen = new Map<string, string>();
-    for (const r of o.rules) {
-      const where = `origin '${o.name}' rule '${r.name}'`;
-      if (r.pathMatch === "Prefix" && r.path !== "/" && r.path.endsWith("/")) errors.push(`${where}: a Prefix path must not end with '/'`);
+    checkUnique(errors, `origin '${o.name}' rules`, o.rules.flatMap((r) => (r.id === undefined ? [] : [r.id])));
+    o.rules.forEach((r, i) => {
+      const where = `origin '${o.name}' rule ${i + 1}`;
+      if (r.path !== "/" && r.path.endsWith("/")) errors.push(`${where}: a path prefix must not end with '/' (it already covers everything below it)`);
       checkUnique(errors, `${where} methods`, r.methods);
-      const b = r.credentialBinding;
-      if (b !== undefined) {
-        checkSlot(errors, `${where} binding`, b.credentialRef, b.secretRef, true);
-        if (b.credentialRef !== undefined) checkRef(errors, objects, `${where} binding`, b.credentialRef.id, "Credential");
-      }
-      const bindingKey = JSON.stringify(b ?? null);
-      for (const m of r.methods) {
-        const k = `${r.pathMatch} ${r.path} ${m}`;
-        const prev = seen.get(k);
-        if (prev !== undefined && prev !== bindingKey) errors.push(`${where}: another rule matches ${k} with a different credential binding`);
-        seen.set(k, bindingKey);
-      }
-    }
+    });
+  }
+  if (credential !== undefined) {
+    checkSlot(errors, "credential", credential.credentialRef, credential.secretRef, true);
+    if (credential.credentialRef !== undefined) checkRef(errors, objects, "credential", credential.credentialRef.id, "Credential");
   }
 }
 
@@ -340,7 +313,7 @@ export function validate(c: Candidate, all: readonly ConsoleObject[]): string[] 
       break;
     }
     case "Connection":
-      checkEgress(errors, objects, c.spec.egress.origins);
+      checkEgress(errors, objects, c.spec.egress.origins, c.spec.credential);
       break;
     case "GitRepository": {
       const a = c.spec.auth;

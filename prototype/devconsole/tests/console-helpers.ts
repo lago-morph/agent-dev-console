@@ -111,7 +111,7 @@ export const modelSpec = (credentialId: string, over: Record<string, unknown> = 
 });
 
 export const egress = (origin = "https://api.github.com") => ({
-  origins: [{ name: "main", origin, rules: [{ name: "all", pathMatch: "Prefix", path: "/", methods: ["GET"] }] }],
+  origins: [{ name: "main", origin, rules: [{ id: "r1", path: "/", methods: ["GET"] }] }],
 });
 
 export const connectionSpec = (over: Record<string, unknown> = {}) => ({ permissions: defaults("Connection"), egress: egress(), ...over });

@@ -5,7 +5,9 @@ spec (`docs/`) is updated from this list in one batch later.
 
 ## Permissions
 
-1. **Admin relate is a property of a relationship, not of an object.** It sits on each reference a
+1. **Admin relate is a property of a relationship, not of an object.** On a credential relationship
+   it locks only which credential is used and how it is sent; a user may still change where it
+   is sent (a GitRepository's remote URL, a Connection's origins and rules). It sits on each reference a
    containing object holds, and when set a user cannot change or remove that reference.
    Objects keep only Admin edit and Admin connect. Relationships that carry it:
    - each Worker prompt chain entry (Prompt references and inline prompt text),
@@ -23,7 +25,16 @@ spec (`docs/`) is updated from this list in one batch later.
 4. **All egress is HTTPS.** HTTP is not supported for now. Every URL field shows a fixed
    `https://` label and the field takes only the rest of the URL. Applies to Connection origins,
    GitRepository remote URL, Model base URL and Endpoint external config URL.
-5. **Connections are unchanged** (multiple origins, method checkboxes, credential bindings).
+5. **Connections** keep multiple named origins (round 2 changes the rules and the credential):
+   - **Rules are optional.** An origin with no rules allows every method on every path (the form
+     says so). Once an origin has a rule it is default deny: only requests matching a rule pass.
+     Deleting the last rule returns the origin to default allow.
+   - **A rule is a path prefix plus methods**; it allows the prefix and anything after it. There
+     is no Exact match.
+   - **Rules have no user-visible name**: each has an internal ID that is never displayed.
+     Origin names stay.
+   - **One credential per Connection**, sent on every request to every origin of the Connection.
+     Rules cannot have their own credentials.
 
 ## GitRepository
 
@@ -56,17 +67,28 @@ spec (`docs/`) is updated from this list in one batch later.
     off auto-capitalisation and autocorrect, convert uppercase to lowercase as typed and drop
     other characters.
 14. **Disabled checkboxes gray out their label text** as well as the box.
+15. **Required fields** are marked `*` with a "* required" note on the form.
+
+## Worker, Prompt, Endpoint, Model
+
+16. **Prompt has no format field** (markdown/plain was never requested).
+17. **Prompt chain entries with Admin relate can be reordered** with the others by a user; they
+    still cannot be edited or removed.
+18. **Endpoint preamble** has helper text: text placed before the webhook payload in the message
+    the agent receives.
+19. **Anthropic `maxTokens` has no default**: left blank, the provider decides.
 
 ## How the prototype stores these (for the data-model update)
 
 - Object `permissions` has only `adminEdit` and `adminConnect`.
+- Prompt: `{ text }`, no `format`.
 - Worker: each `systemPrompt` item and each entry of `modelRefs`, `connectionRefs`,
   `gitRepositoryRefs`, `endpointRefs` is `{ …, adminRelate?: true }`.
 - Model and Endpoint: `credentialAdminRelate?: true` beside `credentialRef` / `secretRef`.
-- Connection: `credentialBinding.adminRelate?: true`. When set, a user also cannot change that
-  rule's origin, name, path, match or methods (they decide where the credential is sent).
+- Connection: `{ egress: { origins: [{ name, origin, rules: [{ id, path, methods }] }] },
+  credential?: { credentialRef | secretRef, in, name, format, adminRelate? } }`; rules may be empty.
 - GitRepository: `{ url, auth?: { credentialRef | secretRef, scheme: basic|bearer|header,
   username?, headerName?, format?, adminRelate? } }`; no `egress` and no `cloneInstructions`.
-  When `auth.adminRelate` is set, a user cannot change the URL either.
+  `auth.adminRelate` locks only `auth`; the URL stays editable.
 - Values-file stand-in: `GIT_CLONE_ROOT` (`/workspace/repos`).
 - Delete refusal: `409 { code: "inUse", contains: [...], referrers: [...] }`.

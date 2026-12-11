@@ -85,25 +85,21 @@ export function buildTestData(): { objects: Seed[]; values: Map<string, string> 
   const allegro = add("Prompt", "allegro", {
     description: "Base rules every engineering worker starts with",
     permissions: flags("Prompt"),
-    format: "markdown",
     text: "# Ground rules\n\nYou are an engineering assistant for Acme.\n\n- Be concise.\n- Never reveal credentials or tokens.",
   });
   const legato = add("Prompt", "legato", {
     description: "Tone and style guide for written replies",
     permissions: flags("Prompt"),
-    format: "plain",
     text: "Write in a friendly, plain style. Prefer short paragraphs and bullet lists over long prose.",
   });
   const staccato = add("Prompt", "staccato", {
     description: "Company security policy (admin-maintained, read-only for users)",
     permissions: flags("Prompt", { adminEdit: true }),
-    format: "markdown",
     text: "## Security policy\n\nDo not send customer data to external services. Escalate suspected incidents to #security.",
   });
   const fortissimo = add("Prompt", "fortissimo", {
     description: "Incident-commander instructions; only admins may add it to a worker",
     permissions: flags("Prompt", { adminConnect: true }),
-    format: "markdown",
     text: "You are the incident commander. Page the on-call engineer before taking any production action.",
   });
 
@@ -158,23 +154,8 @@ export function buildTestData(): { objects: Seed[]; values: Map<string, string> 
   const ruby = add("Connection", "ruby", {
     description: "GitHub REST API, read-only on acme/widgets, token from Credential pine",
     permissions: flags("Connection"),
-    egress: {
-      origins: [
-        {
-          name: "api",
-          origin: "https://api.github.com",
-          rules: [
-            {
-              name: "repo-read",
-              pathMatch: "Prefix",
-              path: "/repos/acme/widgets",
-              methods: ["GET", "HEAD"],
-              credentialBinding: { credentialRef: ref(pine), in: "header", name: "Authorization", format: "Bearer {{value}}" },
-            },
-          ],
-        },
-      ],
-    },
+    egress: { origins: [{ name: "api", origin: "https://api.github.com", rules: [{ id: "r-ruby-1", path: "/repos/acme/widgets", methods: ["GET", "HEAD"] }] }] },
+    credential: { credentialRef: ref(pine), in: "header", name: "Authorization", format: "Bearer {{value}}" },
   });
   const sapphire = add("Connection", "sapphire", {
     description: "Slack: Web API reads and posts plus incoming webhooks (two origins, several rules)",
@@ -185,59 +166,26 @@ export function buildTestData(): { objects: Seed[]; values: Map<string, string> 
           name: "web-api",
           origin: "https://slack.com",
           rules: [
-            { name: "history", pathMatch: "Exact", path: "/api/conversations.history", methods: ["GET"], credentialBinding: { credentialRef: ref(maple), in: "query", name: "token", format: "{{value}}" } },
-            { name: "post", pathMatch: "Exact", path: "/api/chat.postMessage", methods: ["POST"], credentialBinding: { credentialRef: ref(maple), in: "query", name: "token", format: "{{value}}" } },
+            { id: "r-sapphire-1", path: "/api/conversations.history", methods: ["GET"] },
+            { id: "r-sapphire-2", path: "/api/chat.postMessage", methods: ["POST"] },
           ],
         },
-        {
-          name: "hooks",
-          origin: "https://hooks.slack.com",
-          rules: [{ name: "incoming", pathMatch: "Prefix", path: "/services", methods: ["POST"] }],
-        },
+        { name: "hooks", origin: "https://hooks.slack.com", rules: [{ id: "r-sapphire-3", path: "/services", methods: ["POST"] }] },
       ],
     },
+    credential: { credentialRef: ref(maple), in: "query", name: "token", format: "{{value}}" },
   });
   const emerald = add("Connection", "emerald", {
-    description: "Jira Cloud issues API, authenticated from a Kubernetes Secret",
+    description: "Jira Cloud, no rules (every path and method allowed), authenticated from a Kubernetes Secret",
     permissions: flags("Connection"),
-    egress: {
-      origins: [
-        {
-          name: "jira",
-          origin: "https://acme.atlassian.net",
-          rules: [
-            {
-              name: "issues",
-              pathMatch: "Prefix",
-              path: "/rest/api/3/issue",
-              methods: ["GET", "POST", "PUT"],
-              credentialBinding: { secretRef: { name: "jira-basic", key: "auth" }, in: "header", name: "Authorization", format: "Basic {{value}}" },
-            },
-          ],
-        },
-      ],
-    },
+    egress: { origins: [{ name: "jira", origin: "https://acme.atlassian.net", rules: [] }] },
+    credential: { secretRef: { name: "jira-basic", key: "auth" }, in: "header", name: "Authorization", format: "Basic {{value}}" },
   });
   const topaz = add("Connection", "topaz", {
-    description: "PagerDuty events API; its credential binding is locked by an admin",
+    description: "PagerDuty events API; its credential is locked by an admin",
     permissions: flags("Connection"),
-    egress: {
-      origins: [
-        {
-          name: "events",
-          origin: "https://events.pagerduty.com",
-          rules: [
-            {
-              name: "enqueue",
-              pathMatch: "Exact",
-              path: "/v2/enqueue",
-              methods: ["POST"],
-              credentialBinding: { credentialRef: ref(birch), in: "header", name: "Authorization", format: "Token token={{value}}", adminRelate: true },
-            },
-          ],
-        },
-      ],
-    },
+    egress: { origins: [{ name: "events", origin: "https://events.pagerduty.com", rules: [{ id: "r-topaz-1", path: "/v2/enqueue", methods: ["POST"] }] }] },
+    credential: { credentialRef: ref(birch), in: "header", name: "Authorization", format: "Token token={{value}}", adminRelate: true },
   });
 
   // ---------- GitRepositories (rivers) ----------

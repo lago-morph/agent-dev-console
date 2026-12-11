@@ -159,6 +159,17 @@ test.describe("console page", () => {
     await expect(page.getByRole("button", { name: "Delete" })).toBeEnabled();
   });
 
+  test("as admin, Connection emerald explains default allow; adding a rule switches to default deny", async () => {
+    await openObject("Connections", "emerald");
+    await expect(page.getByText("No rules: every method on every path of this origin is allowed.", { exact: false })).toBeVisible();
+    await page.getByRole("button", { name: "Add rule" }).click();
+    await expect(page.getByText("Only requests matching a rule are allowed.", { exact: false })).toBeVisible();
+    await expect(page.getByLabel("Rule 1 path prefix")).toHaveValue("/");
+    await page.getByRole("button", { name: "Remove rule" }).click();
+    await expect(page.getByText("No rules: every method on every path of this origin is allowed.", { exact: false })).toBeVisible();
+    await expect(page.getByText("Sent on every request to every origin of this Connection.", { exact: false })).toBeVisible();
+  });
+
   test("switching to user flips the header, hides New on Models and makes Model alpha read-only", async () => {
     await switchTo("user");
     await openList("Models");
@@ -194,6 +205,10 @@ test.describe("console page", () => {
     expect(color).toBe("rgb(152, 162, 179)");
     await expect(page.getByRole("button", { name: "Delete" })).toBeDisabled();
     await expect(page.getByText("Cannot be deleted while it has relationships", { exact: false })).toBeVisible();
+    // The locked first prompt entry cannot be removed but can be moved down.
+    const firstEntry = page.locator(".chain-item").first();
+    await expect(firstEntry.getByRole("button", { name: "Remove" })).toBeDisabled();
+    await expect(firstEntry.getByRole("button", { name: "↓" })).toBeEnabled();
   });
 
   test("as user, creating a Prompt through the form shows it in the list", async () => {

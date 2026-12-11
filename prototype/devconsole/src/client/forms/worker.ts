@@ -83,8 +83,9 @@ export function workerForm(obj: ObjectOf<"Worker"> | null, ctx: FormContext): Ki
         chain.splice(i, 1);
         renderChain();
       }, "small danger");
-      up.disabled = locked || i === 0;
-      down.disabled = locked || i === chain.length - 1;
+      // Locked entries can still be moved; they cannot be edited or removed.
+      up.disabled = i === 0;
+      down.disabled = i === chain.length - 1;
       remove.disabled = locked;
       up.title = "Move up";
       down.title = "Move down";

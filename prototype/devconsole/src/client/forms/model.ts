@@ -1,6 +1,6 @@
 import { MODEL_CREDENTIAL_TYPES, PROVIDER_CONFIG, modelFieldDefs, type FieldDef } from "../../shared/config";
 import { PROVIDERS, type ObjectOf, type Provider } from "../../shared/model";
-import { box, el, hint, httpsInput, row, select, textArea, textInput } from "../dom";
+import { box, el, hint, httpsInput, requiredNote, row, select, textArea, textInput } from "../dom";
 import { credentialSlot, slotStateFrom, slotValue, type FormContext, type KindForm } from "../widgets";
 
 /** Suggested API endpoints per provider (prototype values). */
@@ -143,6 +143,7 @@ export function modelForm(obj: ObjectOf<"Model"> | null, ctx: FormContext): Kind
     row("API endpoint *", baseUrlField.field),
     row("Credential *", credentialSlot(slot, { ctx, allowedTypes: MODEL_CREDENTIAL_TYPES, originalId: obj?.spec.credentialRef?.id ?? null })),
     fieldsHolder,
+    requiredNote(),
   );
   return {
     fields,

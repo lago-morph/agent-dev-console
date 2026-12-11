@@ -153,6 +153,11 @@ export function hint(text: string, className = ""): HTMLParagraphElement {
   return el("p", text, `hint ${className}`.trim());
 }
 
+/** The footnote for labels marked with "*". */
+export function requiredNote(): HTMLParagraphElement {
+  return hint("* required", "required-note");
+}
+
 export function card(title: string, ...children: (Node | string)[]): HTMLElement {
   return box("section", "card", el("h3", title), ...children);
 }

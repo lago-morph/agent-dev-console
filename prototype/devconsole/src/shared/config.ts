@@ -38,7 +38,7 @@ export const PROVIDER_CONFIG: Readonly<Record<Provider, { readonly label: string
     label: "Anthropic",
     models: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"],
     fields: [
-      { name: "maxTokens", type: "integer", default: 8192 },
+      { name: "maxTokens", type: "integer" },
       { name: "temperature", type: "decimal" },
       { name: "topP", type: "decimal" },
       { name: "topK", type: "integer" },

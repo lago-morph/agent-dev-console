@@ -117,12 +117,12 @@ describe("coverage", () => {
     for (const m of models.filter((x) => x.spec.provider === "bedrock")) expect(m.spec.fields?.region).toBeTypeOf("string");
   });
 
-  it("Connections: credential binding, multiple origins/rules, secretRef binding, adminRelate", () => {
+  it("Connections: credential kinds, multiple origins/rules, an origin without rules, a locked credential", () => {
     const conns = ofKind("Connection");
-    const bindings = (c: ObjectOf<"Connection">) => c.spec.egress.origins.flatMap((o) => o.rules.flatMap((r) => (r.credentialBinding ? [r.credentialBinding] : [])));
-    expect(conns.some((c) => bindings(c).some((b) => b.credentialRef !== undefined))).toBe(true);
-    expect(conns.some((c) => bindings(c).some((b) => b.secretRef !== undefined))).toBe(true);
-    expect(conns.some((c) => bindings(c).some((b) => b.in === "query"))).toBe(true);
+    expect(conns.some((c) => c.spec.credential?.credentialRef !== undefined)).toBe(true);
+    expect(conns.some((c) => c.spec.credential?.secretRef !== undefined)).toBe(true);
+    expect(conns.some((c) => c.spec.credential?.in === "query")).toBe(true);
+    expect(conns.some((c) => c.spec.egress.origins.some((o) => o.rules.length === 0))).toBe(true);
     expect(conns.some((c) => c.spec.egress.origins.length > 1 && c.spec.egress.origins.reduce((n, o) => n + o.rules.length, 0) > 2)).toBe(true);
     expect(conns.some((c) => lockedRelations(c).length > 0)).toBe(true);
   });

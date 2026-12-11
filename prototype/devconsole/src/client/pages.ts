@@ -33,7 +33,7 @@ function summary(o: ConsoleObject): (Node | string)[] {
     case "Worker":
       return [`${o.spec.modelRefs.length} model(s), ${o.spec.endpointRefs.length} endpoint(s)`];
     case "Prompt":
-      return [o.spec.format ?? "markdown"];
+      return [`${o.spec.text.length} characters`];
     case "Model":
       return [el("code", `${o.spec.provider}/${o.spec.modelId}`)];
     case "Connection":

@@ -1,79 +1,46 @@
 import { GIT_CLONE_ROOT } from "../../shared/config";
 import { GIT_AUTH_SCHEMES, HTTP_METHODS, type EgressOrigin, type GitAuthScheme, type ObjectOf } from "../../shared/model";
 import { cloneDirectory, gitEgress } from "../../shared/rules";
-import { box, button, checkbox, dnsLabelInput, el, hint, httpsInput, row, select, textInput } from "../dom";
+import { box, button, checkbox, dnsLabelInput, el, hint, httpsInput, requiredNote, row, select, textInput } from "../dom";
 import { credentialSlot, isRelateLocked, slotStateFrom, slotValue, type FormContext, type KindForm, type SlotState } from "../widgets";
 
 type Method = (typeof HTTP_METHODS)[number];
 
-interface BindingDraft {
-  slot: SlotState;
-  in: "header" | "query";
-  name: string;
-  format: string;
-  readonly originalId: string | null;
-}
 interface RuleDraft {
-  name: string;
-  pathMatch: "Prefix" | "Exact";
+  readonly id: string;
   path: string;
   methods: Method[];
-  binding: BindingDraft | null;
 }
 interface OriginDraft {
   name: string;
   origin: string;
   rules: RuleDraft[];
 }
+interface CredentialDraft {
+  slot: SlotState;
+  in: "header" | "query";
+  name: string;
+  format: string;
+}
 
-const newRule = (): RuleDraft => ({ name: "", pathMatch: "Prefix", path: "/", methods: ["GET"], binding: null });
-const newBinding = (): BindingDraft => ({ slot: slotStateFrom(undefined, undefined), in: "header", name: "Authorization", format: "Bearer {{value}}", originalId: null });
+const newRule = (): RuleDraft => ({ id: crypto.randomUUID(), path: "/", methods: ["GET"] });
 
 function toDrafts(origins: readonly EgressOrigin[] | undefined): OriginDraft[] {
-  if (origins === undefined) return [{ name: "", origin: "", rules: [newRule()] }];
-  return origins.map((o) => ({
-    name: o.name,
-    origin: o.origin,
-    rules: o.rules.map((r) => {
-      const b = r.credentialBinding;
-      return {
-        name: r.name,
-        pathMatch: r.pathMatch,
-        path: r.path,
-        methods: [...r.methods],
-        binding: b === undefined ? null : { slot: slotStateFrom(b.credentialRef, b.secretRef, b.adminRelate), in: b.in, name: b.name, format: b.format, originalId: b.credentialRef?.id ?? null },
-      };
-    }),
-  }));
+  if (origins === undefined) return [{ name: "", origin: "", rules: [] }];
+  return origins.map((o) => ({ name: o.name, origin: o.origin, rules: o.rules.map((r) => ({ id: r.id ?? crypto.randomUUID(), path: r.path, methods: [...r.methods] })) }));
 }
 
 function fromDrafts(drafts: readonly OriginDraft[]): EgressOrigin[] {
-  return drafts.map((o) => ({
-    name: o.name,
-    origin: o.origin,
-    rules: o.rules.map((r) => ({
-      name: r.name,
-      pathMatch: r.pathMatch,
-      path: r.path,
-      methods: HTTP_METHODS.filter((m) => r.methods.includes(m)),
-      credentialBinding:
-        r.binding === null
-          ? undefined
-          : { ...slotValue(r.binding.slot), in: r.binding.in, name: r.binding.name, format: r.binding.format, adminRelate: r.binding.slot.adminRelate ? true : undefined },
-    })),
-  }));
+  return drafts.map((o) => ({ name: o.name, origin: o.origin, rules: o.rules.map((r) => ({ id: r.id, path: r.path, methods: HTTP_METHODS.filter((m) => r.methods.includes(m)) })) }));
 }
 
-/** Editable origins → rules → optional credential binding (Connection only). */
-function egressEditor(drafts: OriginDraft[], ctx: FormContext): HTMLElement {
+/** Editable origins, each with optional prefix rules (Connection only). */
+function egressEditor(drafts: OriginDraft[]): HTMLElement {
   const holder = el("div", "", "egress");
-  const bindingLocked = (r: RuleDraft): boolean => r.binding !== null && isRelateLocked(ctx, r.binding.slot.adminRelate);
   const render = (): void => {
     holder.replaceChildren();
     drafts.forEach((o, oi) => {
       const originBox = el("div", "", "origin");
-      // A user may not change an origin that holds a binding locked by Admin relate.
-      const originLocked = o.rules.some(bindingLocked);
       const nameIn = dnsLabelInput(o.name, "e.g. api", (v) => {
         o.name = v;
       });
@@ -81,108 +48,54 @@ function egressEditor(drafts: OriginDraft[], ctx: FormContext): HTMLElement {
         o.origin = v;
       });
       urlIn.input.classList.add("wide");
-      nameIn.input.disabled = originLocked;
-      urlIn.input.disabled = originLocked;
       const removeOrigin = button("Remove origin", () => {
         drafts.splice(oi, 1);
         render();
       }, "small danger");
-      removeOrigin.disabled = drafts.length <= 1 || originLocked;
+      removeOrigin.disabled = drafts.length <= 1;
       originBox.append(
         box("div", "origin-head", el("strong", `Origin ${oi + 1}`), " ", removeOrigin),
         row("Name", nameIn.input, nameIn.rule),
         row("Origin", urlIn.field, el("span", "host name and optional :port, no path", "muted small-text type-note")),
       );
 
+      const rules = box("div", "rules", el("h5", "Rules"));
+      if (o.rules.length === 0) {
+        rules.append(hint("No rules: every method on every path of this origin is allowed. Add a rule to allow only some paths and methods; everything else is then denied."));
+      } else {
+        rules.append(hint("Only requests matching a rule are allowed. Each rule allows its path and anything after it. Removing the last rule allows everything again."));
+      }
       o.rules.forEach((r, ri) => {
-        const ruleBox = el("div", "", "rule");
-        const locked = bindingLocked(r);
-        const ruleName = dnsLabelInput(r.name, "e.g. repo-read", (v) => {
-          r.name = v;
-        });
-        ruleName.input.disabled = locked;
-        const match = select(
-          [
-            { value: "Prefix", label: "Prefix" },
-            { value: "Exact", label: "Exact" },
-          ],
-          r.pathMatch,
-          (v) => {
-            r.pathMatch = v === "Exact" ? "Exact" : "Prefix";
-          },
-        );
-        match.disabled = locked;
         const path = textInput(r.path, "/path", (v) => {
           r.path = v;
         });
         path.classList.add("mono", "wide");
-        path.disabled = locked;
+        path.setAttribute("aria-label", `Rule ${ri + 1} path prefix`);
         const methods = el("div", "", "methods");
         for (const m of HTTP_METHODS) {
           const c = checkbox(m, r.methods.includes(m), (v) => {
             r.methods = v ? [...r.methods, m] : r.methods.filter((x) => x !== m);
           });
-          c.input.disabled = locked;
           methods.append(c.label);
         }
         const removeRule = button("Remove rule", () => {
           o.rules.splice(ri, 1);
           render();
         }, "small danger");
-        removeRule.disabled = o.rules.length <= 1 || locked;
-        ruleBox.append(
-          box("div", "origin-head", el("strong", `Rule ${ri + 1}`), " ", removeRule),
-          row("Name", ruleName.input, ruleName.rule),
-          row("Path", match, " ", path),
-          row("Methods", methods),
-        );
-
-        const bindToggle = checkbox("Inject a credential", r.binding !== null, (v) => {
-          r.binding = v ? newBinding() : null;
-          render();
-        });
-        bindToggle.input.disabled = locked;
-        const bindingBox = box("div", "binding", bindToggle.label);
-        const b = r.binding;
-        if (b !== null) {
-          const inSel = select(
-            [
-              { value: "header", label: "header" },
-              { value: "query", label: "query" },
-            ],
-            b.in,
-            (v) => {
-              b.in = v === "query" ? "query" : "header";
-            },
-          );
-          const nameIn2 = textInput(b.name, "Authorization", (v) => {
-            b.name = v;
-          });
-          const formatIn = textInput(b.format, "Bearer {{value}}", (v) => {
-            b.format = v;
-          });
-          formatIn.classList.add("mono");
-          for (const c of [inSel, nameIn2, formatIn]) c.disabled = locked;
-          bindingBox.append(
-            row("Credential", credentialSlot(b.slot, { ctx, allowedTypes: null, originalId: b.originalId })),
-            row("Inject in", inSel, " name ", nameIn2, " format ", formatIn),
-            hint("The format must end with exactly one {{value}}."),
-          );
-        }
-        ruleBox.append(bindingBox);
-        originBox.append(ruleBox);
+        rules.append(box("div", "rule", row("Path prefix", path, " ", removeRule), row("Methods", methods)));
       });
-      originBox.append(
+      rules.append(
         button("Add rule", () => {
           o.rules.push(newRule());
           render();
         }, "small"),
       );
+      originBox.append(rules);
       holder.append(originBox);
     });
     holder.append(
       button("Add origin", () => {
-        drafts.push({ name: "", origin: "", rules: [newRule()] });
+        drafts.push({ name: "", origin: "", rules: [] });
         render();
       }, "small"),
     );
@@ -191,11 +104,67 @@ function egressEditor(drafts: OriginDraft[], ctx: FormContext): HTMLElement {
   return holder;
 }
 
-/** Connection (FR-090): outbound egress origins and rules. */
+/** Connection (FR-090): outbound origins with optional rules, and one credential for all of them. */
 export function connectionForm(obj: ObjectOf<"Connection"> | null, ctx: FormContext): KindForm {
   const drafts = toDrafts(obj?.spec.egress.origins);
-  const fields = box("div", "", el("h4", "Egress (outbound only)"), egressEditor(drafts, ctx));
-  return { fields, collect: () => ({ egress: { origins: fromDrafts(drafts) } }) };
+  const cred = obj?.spec.credential;
+  let useCredential = cred !== undefined;
+  const draft: CredentialDraft = {
+    slot: slotStateFrom(cred?.credentialRef, cred?.secretRef, cred?.adminRelate),
+    in: cred?.in ?? "header",
+    name: cred?.name ?? "Authorization",
+    format: cred?.format ?? "Bearer {{value}}",
+  };
+  // Admin relate locks the credential and how it is sent, not the origins or rules.
+  const locked = isRelateLocked(ctx, draft.slot.adminRelate);
+  const credBody = el("div");
+  const renderCredential = (): void => {
+    credBody.replaceChildren();
+    if (!useCredential) return;
+    const inSel = select(
+      [
+        { value: "header", label: "header" },
+        { value: "query", label: "query" },
+      ],
+      draft.in,
+      (v) => {
+        draft.in = v === "query" ? "query" : "header";
+      },
+    );
+    const nameIn = textInput(draft.name, "Authorization", (v) => {
+      draft.name = v;
+    });
+    const formatIn = textInput(draft.format, "Bearer {{value}}", (v) => {
+      draft.format = v;
+    });
+    formatIn.classList.add("mono");
+    for (const c of [inSel, nameIn, formatIn]) c.disabled = locked;
+    credBody.append(
+      row("Credential", credentialSlot(draft.slot, { ctx, allowedTypes: null, originalId: cred?.credentialRef?.id ?? null })),
+      row("Inject in", inSel, " name ", nameIn, " format ", formatIn),
+      hint("Sent on every request to every origin of this Connection. The format must end with exactly one {{value}}."),
+    );
+  };
+  const toggle = checkbox("Inject a credential", useCredential, (v) => {
+    useCredential = v;
+    renderCredential();
+  });
+  toggle.input.disabled = locked;
+  renderCredential();
+  const fields = box(
+    "div",
+    "",
+    el("h4", "Egress (outbound only)"),
+    egressEditor(drafts),
+    box("div", "subsection", el("h4", "Credential"), toggle.label, credBody),
+  );
+  return {
+    fields,
+    collect: () => ({
+      egress: { origins: fromDrafts(drafts) },
+      credential: useCredential ? { ...slotValue(draft.slot), in: draft.in, name: draft.name, format: draft.format, adminRelate: draft.slot.adminRelate ? true : undefined } : undefined,
+    }),
+  };
 }
 
 const SCHEME_LABELS: Readonly<Record<GitAuthScheme, string>> = {
@@ -221,7 +190,7 @@ export function gitRepositoryForm(obj: ObjectOf<"GitRepository"> | null, ctx: Fo
   let format = auth?.format ?? "{{value}}";
   const slot = slotStateFrom(auth?.credentialRef, auth?.secretRef, auth?.adminRelate);
   const originalCredential = auth?.credentialRef?.id ?? null;
-  // A user may not change the remote or the credential when the credential relationship is locked.
+  // Admin relate locks the credential and how it is sent; the remote URL stays editable.
   const locked = isRelateLocked(ctx, slot.adminRelate);
 
   const egressView = el("p", "", "hint");
@@ -237,7 +206,6 @@ export function gitRepositoryForm(obj: ObjectOf<"GitRepository"> | null, ctx: Fo
     renderEgress();
   });
   urlField.input.classList.add("wide");
-  urlField.input.disabled = locked;
   renderEgress();
 
   const cloneView = el("code", "");
@@ -307,6 +275,7 @@ export function gitRepositoryForm(obj: ObjectOf<"GitRepository"> | null, ctx: Fo
     egressView,
     el("p", "Reminder: configure branch protection on the remote and/or scope the token to what agents need (for example read-only if agents must not push).", "reminder"),
     box("div", "subsection", el("h4", "Credential"), authToggle.label, authBody),
+    requiredNote(),
   );
   return {
     fields,

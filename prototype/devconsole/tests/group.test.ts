@@ -254,11 +254,21 @@ describe("Admin relate on credential relationships", () => {
     expect(r.status, JSON.stringify(r.body)).toBe(200);
   });
 
-  it("blocks a user changing the remote of a GitRepository whose credential is locked", async () => {
+  it("lets a user change the remote of a GitRepository whose credential is locked, but not the credential", async () => {
     const { a, u } = await pair();
     const g = await a.must("GitRepository", "g", gitRepositorySpec({ permissions: flags(false), auth: { secretRef: { name: "s", key: "k" }, scheme: "bearer", adminRelate: true } }));
-    expectForbidden(await u.update("GitRepository", g.id, "g", { ...g.spec, url: "https://evil.example.com/acme/repo" }), "adminRelate");
-    expect((await u.update("GitRepository", g.id, "g", { ...g.spec, description: "ok" })).status).toBe(200);
+    expect((await u.update("GitRepository", g.id, "g", { ...g.spec, url: "https://gitlab.com/acme/repo" })).status).toBe(200);
+    expectForbidden(await u.update("GitRepository", g.id, "g", { ...g.spec, auth: { secretRef: { name: "other", key: "k" }, scheme: "bearer", adminRelate: true } }), "adminRelate");
+  });
+
+  it("lets a user change a Connection's origins and rules when its credential is locked, but not the credential", async () => {
+    const { a, u } = await pair();
+    const credential = { secretRef: { name: "s", key: "k" }, in: "header", name: "Authorization", format: "Bearer {{value}}", adminRelate: true };
+    const c = await a.must("Connection", "c", connectionSpec({ permissions: flags(false), credential }));
+    const moved = { ...c.spec, egress: { origins: [{ name: "other", origin: "https://other.example.com", rules: [] }] } };
+    expect((await u.update("Connection", c.id, "c", moved)).status).toBe(200);
+    expectForbidden(await u.update("Connection", c.id, "c", { ...moved, credential: { ...credential, format: "Token {{value}}" } }), "adminRelate");
+    expectForbidden(await u.update("Connection", c.id, "c", { ...moved, credential: undefined }), "adminRelate");
   });
 });
 

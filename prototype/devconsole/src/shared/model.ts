@@ -85,23 +85,24 @@ export const credentialBindingSchema = z.object({
   adminRelate,
 });
 export type CredentialBinding = z.infer<typeof credentialBindingSchema>;
+/** A rule allows its methods on the path prefix and anything after it. The id is internal, never shown. */
 export const egressRuleSchema = z.object({
-  name: nameSchema,
-  pathMatch: z.enum(["Prefix", "Exact"]),
+  id: z.string().min(1).max(64).optional(),
   path: z.string().max(2000).regex(/^\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$/, "must start with / and use URL path characters"),
   methods: z.array(z.enum(HTTP_METHODS)).min(1).max(9),
-  credentialBinding: credentialBindingSchema.optional(),
 });
 export type EgressRule = z.infer<typeof egressRuleSchema>;
+/** An origin with no rules allows every method on every path; with rules, only what they allow. */
 export const egressOriginSchema = z.object({
   name: nameSchema,
   origin: z.string().max(300).regex(/^https:\/\/[a-z0-9]([-a-z0-9.]*[a-z0-9])?(:[0-9]{1,5})?$/, "must be https:// followed by a lowercase host name and optional :port, with no path"),
-  rules: z.array(egressRuleSchema).min(1).max(50),
+  rules: z.array(egressRuleSchema).max(50),
 });
 export type EgressOrigin = z.infer<typeof egressOriginSchema>;
 export const egressSchema = z.object({ origins: z.array(egressOriginSchema).min(1).max(20) });
 
-export const connectionSpecSchema = z.object({ description, permissions: flagsSchema, egress: egressSchema });
+/** One credential per Connection, sent on every request to every origin. */
+export const connectionSpecSchema = z.object({ description, permissions: flagsSchema, egress: egressSchema, credential: credentialBindingSchema.optional() });
 export type ConnectionSpec = z.infer<typeof connectionSpecSchema>;
 
 /** How the token is sent to the Git remote. */
@@ -140,7 +141,6 @@ export const promptSpecSchema = z.object({
   description,
   permissions: flagsSchema,
   text: z.string().min(1).max(PROMPT_MAX_BYTES),
-  format: z.enum(["markdown", "plain"]).optional(),
 });
 export type PromptSpec = z.infer<typeof promptSpecSchema>;
 

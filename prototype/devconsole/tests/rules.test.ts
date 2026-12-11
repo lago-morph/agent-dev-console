@@ -202,7 +202,8 @@ describe("permission functions", () => {
     const base = worker("w", { modelRefs: [{ id: a.id, adminRelate: true }, { id: b.id }], systemPrompt: [{ promptRef: { id: p.id }, adminRelate: true }, { text: "free" }] });
     const change = (over: Partial<SpecByKind["Worker"]>): ObjectOf<"Worker"> => ({ ...base, spec: { ...base.spec, ...over } });
     const reasons = (after: ObjectOf<"Worker">, group: "admin" | "user" = "user"): string[] => writeDenials(group, base, after, [...all, base], false).map((d) => d.reason);
-    // Unlocked entries stay free for a user.
+    // Unlocked entries stay free for a user, and every entry may be reordered.
+    expect(reasons(change({ systemPrompt: [{ text: "free" }, { promptRef: { id: p.id }, adminRelate: true }] }))).toEqual([]);
     expect(reasons(change({ modelRefs: [{ id: a.id, adminRelate: true }] }))).toEqual([]);
     expect(reasons(change({ systemPrompt: [{ promptRef: { id: p.id }, adminRelate: true }, { text: "edited" }] }))).toEqual([]);
     // Locked entries cannot be removed, unlocked or edited by a user.
@@ -220,24 +221,15 @@ describe("permission functions", () => {
     expect(lockedRelations(m)).toHaveLength(1);
     const g = obj("GitRepository", "g", { permissions: F(true), url: "https://github.com/a/b", auth: { secretRef: { name: "s", key: "k" }, scheme: "basic", username: "x-access-token", adminRelate: true } });
     expect(lockedRelations(g)).toHaveLength(1);
-    // Changing the URL of a GitRepository with a locked credential changes the locked relationship.
-    expect(lockedRelations({ ...g, spec: { ...g.spec, url: "https://evil.example.com/a/b" } })).not.toEqual(lockedRelations(g));
+    // The lock covers the credential, not where it is sent: the URL may change.
+    expect(lockedRelations({ ...g, spec: { ...g.spec, url: "https://gitlab.com/a/b" } })).toEqual(lockedRelations(g));
     const c = obj("Connection", "c", {
       permissions: F(true),
-      egress: {
-        origins: [
-          {
-            name: "api",
-            origin: "https://api.example.com",
-            rules: [
-              { name: "r1", pathMatch: "Prefix", path: "/", methods: ["GET"], credentialBinding: { secretRef: { name: "s", key: "k" }, in: "header", name: "Authorization", format: "Bearer {{value}}", adminRelate: true } },
-              { name: "r2", pathMatch: "Prefix", path: "/x", methods: ["GET"] },
-            ],
-          },
-        ],
-      },
+      egress: { origins: [{ name: "api", origin: "https://api.example.com", rules: [{ id: "r1", path: "/x", methods: ["GET"] }] }] },
+      credential: { secretRef: { name: "s", key: "k" }, in: "header", name: "Authorization", format: "Bearer {{value}}", adminRelate: true },
     });
     expect(lockedRelations(c)).toHaveLength(1);
+    expect(lockedRelations({ ...c, spec: { ...c.spec, egress: { origins: [{ name: "other", origin: "https://other.example.com", rules: [] }] } } })).toEqual(lockedRelations(c));
     expect(lockedRelations(endpoint("e"))).toEqual([]);
   });
 

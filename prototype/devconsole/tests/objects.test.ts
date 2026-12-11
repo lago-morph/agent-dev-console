@@ -346,6 +346,15 @@ describe("validation", () => {
     expect((await make({ ...cred, scheme: "basic", username: "x-access-token" })).status).toBe(201);
   });
 
+  it("accepts a Connection origin without rules and checks rule paths and the credential", async () => {
+    const a = await adminSetup();
+    expect((await a.create("Connection", "open", connectionSpec({ egress: { origins: [{ name: "api", origin: "https://api.example.com", rules: [] }] } }))).status).toBe(201);
+    const slash = await a.create("Connection", "slash", connectionSpec({ egress: { origins: [{ name: "api", origin: "https://api.example.com", rules: [{ id: "r", path: "/repos/", methods: ["GET"] }] }] } }));
+    expect(errorsOf(slash)).toMatch(/must not end with '\/'/);
+    const noCred = await a.create("Connection", "nocred", connectionSpec({ credential: { in: "header", name: "Authorization", format: "Bearer {{value}}" } }));
+    expect(errorsOf(noCred)).toMatch(/credential: a credential is required/);
+  });
+
   it("refuses http:// URLs (all egress is HTTPS)", async () => {
     const a = await adminSetup();
     const c = await a.must("Credential", "key", credentialSpec(), "v");
