@@ -1,0 +1,4 @@
+{
+  "postgres/0000_schema.sql": "9399e54dbb82a76f6b2bc9e3adba54c7ef5d62f3712b4d68c1ee8d38172e4b34",
+  "sqlite/0000_schema.sql": "acd91a1a92ebc2c46f19c926f27a8d717c60e702ba3f790a8674c033d075cd10"
+}
