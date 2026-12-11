@@ -1,7 +1,7 @@
 import { AppError, FrameworkError, atomic, eq, jsonBody, newId, now, requireUser, type PortableDb, type WriteStep } from "@lago-morph/prototype-framework";
 import type { Hono } from "hono";
 import { kindSchema, writeRequestSchema, type ConsoleObject, type Group, type Kind } from "../../shared/model";
-import { canDisplayValue, deleteDenials, parseObject, referrersOf, renameClashes, validate, writeDenials, type Candidate, type Denial } from "../../shared/rules";
+import { canDisplayValue, deleteBlockers, deleteDenials, parseObject, renameClashes, validate, writeDenials, type Candidate, type Denial } from "../../shared/rules";
 import type { CredentialValue, ForbiddenBody, InUseBody, InvalidBody, ObjectList, ObjectResult } from "../../shared/types";
 import type { Env } from "../env";
 import { getGroup } from "../group";
@@ -111,9 +111,9 @@ export function objectRoutes(api: Hono<Env>): void {
     const target = findObject(all, kind, c.req.param("id"));
     const denials = deleteDenials(group, target);
     if (denials.length > 0) forbid(denials);
-    const referrers = referrersOf(target.id, all);
-    if (referrers.length > 0) {
-      const body: InUseBody = { code: "inUse", referrers };
+    const { contains, referrers } = deleteBlockers(target, all);
+    if (contains.length > 0 || referrers.length > 0) {
+      const body: InUseBody = { code: "inUse", contains, referrers };
       throw new AppError(409, body);
     }
     await atomic(c.var.sql, [(w) => w.delete(credentialValues).where(eq(credentialValues.credentialId, target.id)), (w) => w.delete(consoleObjects).where(eq(consoleObjects.id, target.id))]);

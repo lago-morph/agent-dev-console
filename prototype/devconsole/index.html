@@ -49,8 +49,13 @@
       .check { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; }
       label:has(input:disabled) { color: #98a2b3; cursor: not-allowed; }
       .picker { display: flex; flex-direction: column; gap: 4px; }
-      .picker > .check { display: block; margin-right: 0; }
-      .picker > .check > input { vertical-align: -2px; margin: 0 6px 0 0; }
+      .picker-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+      .picker-row > .check:first-child { margin-right: 0; }
+      .picker-row > .check:first-child > input { vertical-align: -2px; margin: 0 6px 0 0; }
+      .check.relate { font-size: 12px; }
+      .url-field { display: inline-flex; align-items: stretch; max-width: 100%; }
+      .url-field > .url-prefix { padding: 4px 6px; border: 1px solid var(--border); border-right: 0; border-radius: 5px 0 0 5px; background: #f2f4f7; color: #475467; }
+      .url-field > input { border-top-left-radius: 0; border-bottom-left-radius: 0; min-width: 0; }
       .table-scroll { overflow-x: auto; }
       table.urls td.muted { min-width: 120px; }
       .unavailable { opacity: 0.55; }

@@ -99,8 +99,7 @@ describe("user create rights", () => {
   it("denies a user non-default flags on create (flagsAdminOnly)", async () => {
     const { a, u } = await pair();
     expectForbidden(await u.create("Prompt", "p", promptSpec("t", flags(true))), "flagsAdminOnly");
-    expectForbidden(await u.create("Worker", "w", workerSpec({ permissions: flags(false, false, true) })), "flagsAdminOnly");
-    expectForbidden(await u.create("Worker", "w", workerSpec({ permissions: flags(false, true, false) })), "flagsAdminOnly");
+    expectForbidden(await u.create("Worker", "w", workerSpec({ permissions: flags(false, true) })), "flagsAdminOnly");
     // an admin may override them
     expect((await a.create("Prompt", "p", promptSpec("t", flags(true, true)))).status).toBe(201);
   });
@@ -108,7 +107,7 @@ describe("user create rights", () => {
   it("denies a user changing the flags on update (flagsAdminOnly)", async () => {
     const { u } = await pair();
     const w = await u.must("Worker", "w", workerSpec());
-    expectForbidden(await u.update("Worker", w.id, "w", workerSpec({ permissions: flags(false, false, true) })), "flagsAdminOnly");
+    expectForbidden(await u.update("Worker", w.id, "w", workerSpec({ permissions: flags(false, true) })), "flagsAdminOnly");
   });
 });
 
@@ -190,63 +189,102 @@ describe("adminConnect", () => {
   });
 });
 
-describe("adminRelate on a Worker", () => {
+describe("Admin relate on a Worker's relationships", () => {
   async function relatedWorker(a: Actor) {
     const p1 = await a.must("Prompt", "p1", promptSpec("one"));
     const p2 = await a.must("Prompt", "p2", promptSpec("two"));
     const m = await makeModel(a, "alpha");
-    const parts = { permissions: flags(false, false, true), systemPrompt: [{ promptRef: { id: p1.id } }, { text: "inline" }], models: [m.id] };
+    const m2 = await makeModel(a, "beta");
+    const parts = {
+      systemPrompt: [{ promptRef: { id: p1.id }, adminRelate: true }, { text: "inline" }],
+      models: [{ id: m.id, adminRelate: true }, m2.id],
+    };
     const w = await a.must("Worker", "w", workerSpec(parts));
-    return { p1, p2, m, w, parts };
+    return { p1, p2, m, m2, w, parts };
   }
 
-  it("blocks a user adding, removing, replacing or reordering contained items", async () => {
+  it("blocks a user removing, replacing or unlocking a locked entry, or locking one", async () => {
     const { a, u } = await pair();
-    const { p1, p2, w, parts } = await relatedWorker(a);
+    const { p2, m, m2, w, parts } = await relatedWorker(a);
     const attempts = [
-      { ...parts, systemPrompt: [...parts.systemPrompt, { promptRef: { id: p2.id } }] }, // add
-      { ...parts, systemPrompt: [{ promptRef: { id: p1.id } }] }, // remove inline text
-      { ...parts, systemPrompt: [{ promptRef: { id: p2.id } }, { text: "inline" }] }, // replace
-      { ...parts, systemPrompt: [{ text: "inline" }, { promptRef: { id: p1.id } }] }, // reorder
-      { ...parts, models: [] }, // remove a Model
+      { ...parts, systemPrompt: [{ text: "inline" }] }, // remove the locked Prompt
+      { ...parts, systemPrompt: [{ promptRef: { id: p2.id }, adminRelate: true }, { text: "inline" }] }, // replace it
+      { ...parts, models: [m2.id] }, // remove the locked Model
+      { ...parts, models: [m.id, m2.id] }, // clear its Admin relate
+      { ...parts, models: [{ id: m.id, adminRelate: true }, { id: m2.id, adminRelate: true }] }, // lock another
     ];
     for (const p of attempts) expectForbidden(await u.update("Worker", w.id, "w", workerSpec(p)), "adminRelate");
   });
 
-  it("allows a user to edit the description and inline text in place", async () => {
+  it("lets a user change the unlocked entries and the description", async () => {
     const { a, u } = await pair();
-    const { p1, w, parts } = await relatedWorker(a);
-    const r = await u.update("Worker", w.id, "w", workerSpec({ ...parts, description: "new description", systemPrompt: [{ promptRef: { id: p1.id } }, { text: "edited inline" }] }));
+    const { p1, p2, m, w, parts } = await relatedWorker(a);
+    const changed = workerSpec({
+      description: "new description",
+      systemPrompt: [{ promptRef: { id: p1.id }, adminRelate: true }, { text: "edited inline" }, { promptRef: { id: p2.id } }],
+      models: [{ id: m.id, adminRelate: true }],
+    });
+    const r = await u.update("Worker", w.id, "w", changed);
     expect(r.status, JSON.stringify(r.body)).toBe(200);
-    expect(r.body.object?.spec).toMatchObject({ description: "new description", systemPrompt: [{ promptRef: { id: p1.id } }, { text: "edited inline" }] });
+    expect(r.body.object?.spec).toMatchObject({ description: "new description", modelRefs: [{ id: m.id, adminRelate: true }] });
+    expect(parts.models).toHaveLength(2);
   });
 
-  it("denies a user deleting a Worker with adminRelate that contains objects, but allows an empty one", async () => {
+  it("blocks a user creating a Worker with a locked entry", async () => {
     const { a, u } = await pair();
-    const { w } = await relatedWorker(a);
-    expectForbidden(await u.remove("Worker", w.id), "adminRelate");
-    const empty = await a.must("Worker", "empty", workerSpec({ permissions: flags(false, false, true), systemPrompt: [{ text: "only text" }] }));
-    // inline text is not a relation, so the Worker contains no objects (DM-INV-23 reading)
-    expect((await u.remove("Worker", empty.id)).status).toBe(204);
-    expect((await a.remove("Worker", w.id)).status).toBe(204);
+    const p = await a.must("Prompt", "p", promptSpec());
+    expectForbidden(await u.create("Worker", "w", workerSpec({ systemPrompt: [{ promptRef: { id: p.id }, adminRelate: true }] })), "adminRelate");
   });
 
-  it("lets an admin change the lists", async () => {
+  it("lets an admin lock, unlock and remove entries", async () => {
     const { a } = await pair();
-    const { w, parts } = await relatedWorker(a);
-    expect((await a.update("Worker", w.id, "w", workerSpec({ ...parts, models: [] }))).status).toBe(200);
+    const { w, m2 } = await relatedWorker(a);
+    expect((await a.update("Worker", w.id, "w", workerSpec({ models: [{ id: m2.id, adminRelate: true }] }))).status).toBe(200);
   });
 });
 
-describe("adminRelate on other containers", () => {
-  it("blocks a user changing an Endpoint's credential when the Endpoint has adminRelate but not adminEdit", async () => {
+describe("Admin relate on credential relationships", () => {
+  it("blocks a user changing a locked Endpoint credential; other fields stay editable", async () => {
     const { a, u } = await pair();
     const c1 = await a.must("Credential", "b1", credentialSpec("bearer-token"), "v");
     const c2 = await a.must("Credential", "b2", credentialSpec("bearer-token"), "v");
-    const e = await a.must("Endpoint", "e", endpointSpec({ permissions: flags(false, false, true), type: "bearer-token", credentialRef: { id: c1.id } }));
+    const e = await a.must("Endpoint", "e", endpointSpec({ permissions: flags(false), type: "bearer-token", credentialRef: { id: c1.id }, credentialAdminRelate: true }));
     expectForbidden(await u.update("Endpoint", e.id, "e", { ...e.spec, credentialRef: { id: c2.id } }), "adminRelate");
-    // enabling the external side is a plain update
     const r = await u.update("Endpoint", e.id, "e", { ...e.spec, external: true });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
+  });
+
+  it("blocks a user changing the remote of a GitRepository whose credential is locked", async () => {
+    const { a, u } = await pair();
+    const g = await a.must("GitRepository", "g", gitRepositorySpec({ permissions: flags(false), auth: { secretRef: { name: "s", key: "k" }, scheme: "bearer", adminRelate: true } }));
+    expectForbidden(await u.update("GitRepository", g.id, "g", { ...g.spec, url: "https://evil.example.com/acme/repo" }), "adminRelate");
+    expect((await u.update("GitRepository", g.id, "g", { ...g.spec, description: "ok" })).status).toBe(200);
+  });
+});
+
+describe("deleting is refused while relationships exist (any group)", () => {
+  it("refuses a Worker that holds objects and an object a Worker holds, then allows both once removed", async () => {
+    const { a, u } = await pair();
+    const p = await a.must("Prompt", "p", promptSpec());
+    const w = await u.must("Worker", "w", workerSpec({ systemPrompt: [{ promptRef: { id: p.id } }, { text: "x" }] }));
+    for (const actorUnderTest of [a, u]) {
+      const rw = await actorUnderTest.remove("Worker", w.id);
+      expect(rw.status).toBe(409);
+      expect(rw.body).toMatchObject({ code: "inUse", contains: ["Prompt 'p'"], referrers: [] });
+      const rp = await actorUnderTest.remove("Prompt", p.id);
+      expect(rp.status).toBe(409);
+      expect(rp.body).toMatchObject({ code: "inUse", contains: [], referrers: ["Worker 'w'"] });
+    }
+    expect((await u.update("Worker", w.id, "w", workerSpec({ systemPrompt: [{ text: "x" }] }))).status).toBe(200);
+    expect((await u.remove("Worker", w.id)).status).toBe(204);
+    expect((await u.remove("Prompt", p.id)).status).toBe(204);
+  });
+
+  it("leaves a user unable to delete a Worker with a locked entry, since the entry cannot be removed", async () => {
+    const { a, u } = await pair();
+    const p = await a.must("Prompt", "p", promptSpec());
+    const w = await a.must("Worker", "w", workerSpec({ systemPrompt: [{ promptRef: { id: p.id }, adminRelate: true }] }));
+    expectForbidden(await u.update("Worker", w.id, "w", workerSpec()), "adminRelate");
+    expect((await u.remove("Worker", w.id)).status).toBe(409);
   });
 });

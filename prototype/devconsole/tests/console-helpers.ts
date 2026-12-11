@@ -48,6 +48,7 @@ export const bodySchema = z.looseObject({
   object: wireObjectSchema.optional(),
   objects: z.array(wireObjectSchema).optional(),
   referrers: z.array(z.string()).optional(),
+  contains: z.array(z.string()).optional(),
   value: z.string().optional(),
   error: z.looseObject({ code: z.string().optional() }).optional(),
 });
@@ -69,7 +70,7 @@ async function call(c: Client, path: string, init?: RequestInit): Promise<Res> {
 /** The id of a `{ id }` reference held in a loosely typed spec field. */
 export const refId = (v: unknown): string => refSchema.parse(v).id;
 
-export const flags = (adminEdit = false, adminConnect = false, adminRelate = false): Flags => ({ adminEdit, adminConnect, adminRelate });
+export const flags = (adminEdit = false, adminConnect = false): Flags => ({ adminEdit, adminConnect });
 export const defaults = (kind: Kind): Flags => ({ ...KIND_DEFAULT_FLAGS[kind] });
 
 /** A signed-in person with helpers for the console API. */
@@ -117,8 +118,7 @@ export const connectionSpec = (over: Record<string, unknown> = {}) => ({ permiss
 
 export const gitRepositorySpec = (over: Record<string, unknown> = {}) => ({
   permissions: defaults("GitRepository"),
-  url: "https://github.com/acme/repo.git",
-  egress: egress("https://github.com"),
+  url: "https://github.com/acme/repo",
   ...over,
 });
 
@@ -126,23 +126,26 @@ export const endpointSpec = (over: Record<string, unknown> = {}) => ({ permissio
 
 export const promptSpec = (text = "Be helpful.", permissions: Flags = defaults("Prompt")) => ({ permissions, text });
 
+/** A Worker entry: an object id, or an id with the relationship's Admin relate flag. */
+export type Entry = string | { id: string; adminRelate?: boolean };
 export interface WorkerParts {
   permissions?: Flags;
   description?: string;
-  systemPrompt?: ({ promptRef: { id: string } } | { text: string })[];
-  models?: string[];
-  connections?: string[];
-  gitRepositories?: string[];
-  endpoints?: string[];
+  systemPrompt?: (({ promptRef: { id: string } } | { text: string }) & { adminRelate?: boolean })[];
+  models?: Entry[];
+  connections?: Entry[];
+  gitRepositories?: Entry[];
+  endpoints?: Entry[];
 }
+const refs = (list: Entry[] | undefined) => (list ?? []).map((e) => (typeof e === "string" ? { id: e } : e));
 export const workerSpec = (p: WorkerParts = {}) => ({
   ...(p.description === undefined ? {} : { description: p.description }),
   permissions: p.permissions ?? defaults("Worker"),
   systemPrompt: p.systemPrompt ?? [],
-  modelRefs: (p.models ?? []).map((id) => ({ id })),
-  connectionRefs: (p.connections ?? []).map((id) => ({ id })),
-  gitRepositoryRefs: (p.gitRepositories ?? []).map((id) => ({ id })),
-  endpointRefs: (p.endpoints ?? []).map((id) => ({ id })),
+  modelRefs: refs(p.models),
+  connectionRefs: refs(p.connections),
+  gitRepositoryRefs: refs(p.gitRepositories),
+  endpointRefs: refs(p.endpoints),
 });
 
 /** An admin-created api-key Credential plus a Model using it. */

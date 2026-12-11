@@ -56,3 +56,17 @@ spec (`docs/`) is updated from this list in one batch later.
     off auto-capitalisation and autocorrect, convert uppercase to lowercase as typed and drop
     other characters.
 14. **Disabled checkboxes gray out their label text** as well as the box.
+
+## How the prototype stores these (for the data-model update)
+
+- Object `permissions` has only `adminEdit` and `adminConnect`.
+- Worker: each `systemPrompt` item and each entry of `modelRefs`, `connectionRefs`,
+  `gitRepositoryRefs`, `endpointRefs` is `{ …, adminRelate?: true }`.
+- Model and Endpoint: `credentialAdminRelate?: true` beside `credentialRef` / `secretRef`.
+- Connection: `credentialBinding.adminRelate?: true`. When set, a user also cannot change that
+  rule's origin, name, path, match or methods (they decide where the credential is sent).
+- GitRepository: `{ url, auth?: { credentialRef | secretRef, scheme: basic|bearer|header,
+  username?, headerName?, format?, adminRelate? } }`; no `egress` and no `cloneInstructions`.
+  When `auth.adminRelate` is set, a user cannot change the URL either.
+- Values-file stand-in: `GIT_CLONE_ROOT` (`/workspace/repos`).
+- Delete refusal: `409 { code: "inUse", contains: [...], referrers: [...] }`.
