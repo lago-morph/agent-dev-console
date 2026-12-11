@@ -1,0 +1,37 @@
+# What the framework does not do
+
+Read this when you plan an app, before you build it, especially one built to an existing specification (fixed URLs, set response headers), or when a requirement seems to need something the references do not describe. Each entry says what the framework cannot do, what to do instead, and whether that will change.
+
+**When a requirement hits a limit**, tell the user before you build it, so they can decide early. If you are already building, it is a blocked requirement: add an entry to `FRAMEWORK-ISSUE.md` naming the limit's ID, then follow hard rules 6 and 7 in `SKILL.md`. Only the owner may approve an adapted outcome (the app does something close to the requirement instead); never adapt a requirement yourself.
+
+## LIM-11 No fakes for outside services
+
+<!-- limit: LIM-11 · later: ca-cbp.11 -->
+
+- **Cannot:** replace a service the app calls (an outside API) with a fake the framework provides.
+- **Instead:** keep calls to outside services behind a small function of your own and test the rest; a test that needs the real service runs only where it is reachable.
+- **Status:** not planned for 0.2.0.
+
+## LIM-14 App names have no dashes
+
+<!-- limit: LIM-14 · permanent -->
+
+- **Cannot:** use a dash in the app's name: lowercase letters and digits only, at most 20 characters ([local-development.md](local-development.md)).
+- **Instead:** choose a name without dashes; the page title the user sees can say anything.
+- **Status:** permanent. Cloud resources are named `<app>-<stage>`, and stage names may contain dashes, so a dash in the app name would make two apps' names collide.
+
+## LIM-15 Portable SQL only
+
+<!-- limit: LIM-15 · permanent -->
+
+- **Cannot:** use transactions, dialect-specific SQL or your own ID scheme ([sql-and-migrations.md](sql-and-migrations.md)).
+- **Instead:** follow the patterns in `sql-and-migrations.md`; `verify` reports what is not allowed.
+- **Status:** permanent. The same code runs unchanged on every supported database.
+
+## Examples
+
+- [examples/endpoint-and-page.md](../examples/endpoint-and-page.md): an app within these limits, with its endpoints under `/api` and one page.
+
+## Stopping condition
+
+Stop reading when you know which of your requirements hit a limit, and for each one you have told the user, or recorded it in `FRAMEWORK-ISSUE.md` as hard rules 6 and 7 say.

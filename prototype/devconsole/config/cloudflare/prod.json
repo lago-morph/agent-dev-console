@@ -1,0 +1,6 @@
+{
+  "values": {},
+  "framework": {
+    "domains": { "hostnames": ["dev-console.shareplay.com"], "canonical": "dev-console.shareplay.com" }
+  }
+}
