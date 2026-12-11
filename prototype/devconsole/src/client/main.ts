@@ -4,6 +4,7 @@ import type { DataResult, SimState } from "../shared/types";
 import { box, button, el, errorView, link } from "./dom";
 import { detailPage, listPage, type Shell } from "./pages";
 import { KIND_LABELS, NAV_KINDS, findById, hrefList, loadState, ofKind, parseRoute, type AppState } from "./state";
+import { initTheme, themeSwitch } from "./theme";
 
 const BANNER = "Prototype — simulated data only; nothing is deployed and credential values are fake.";
 
@@ -28,7 +29,7 @@ function signInScreen(root: HTMLElement): void {
     const id = params.get("requestId");
     card.append(el("p", `Sign-in failed${id === null ? "" : ` (request ${id})`}. Try again.`, "error"));
   }
-  root.replaceChildren(el("p", BANNER, "banner"), card, footer());
+  root.replaceChildren(box("div", "signin-top", themeSwitch()), el("p", BANNER, "banner"), card, footer());
 }
 
 /** Runs a header action, then reloads the data and re-renders (on `hash` when given). */
@@ -73,6 +74,8 @@ function header(root: HTMLElement, user: CurrentUser, group: Group): HTMLElement
   const account = box(
     "div",
     "account",
+    themeSwitch(),
+    " ",
     el("span", who, "muted"),
     " ",
     button("Sign out", () => {
@@ -139,6 +142,7 @@ async function start(root: HTMLElement): Promise<void> {
   await render(root, user);
 }
 
+initTheme();
 const root = document.querySelector<HTMLElement>("#app");
 if (root !== null) {
   void start(root).catch((error: unknown) => {

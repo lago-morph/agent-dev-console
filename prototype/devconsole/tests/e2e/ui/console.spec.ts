@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /*
  * What the console page shows, in a real browser: sign-in, the prototype header (simulated group,
- * switch, Clear database, Load test data), the themed test data in lists and detail pages, the
+ * switch, Clear database, Load test data, Dark mode switch), the themed test data in lists and detail pages, the
  * read-only and Credential-value behaviour for the "user" group, a user creating a Prompt, the
  * GitRepository form (https:// label, name filtering, derived egress, clone directory), and Admin
  * relate on a Worker's entries plus the delete rule for objects with relationships.
@@ -116,6 +116,19 @@ test.describe("console page", () => {
     await expect(page.getByRole("main").getByRole("link", { name: "birch", exact: true })).toBeVisible();
     // Values are never shown in lists.
     await expect(page.getByText("fake-bearer-birch", { exact: false })).toHaveCount(0);
+  });
+
+  test("the Dark mode switch at the top changes the theme and is remembered after a reload", async () => {
+    const toggle = header().getByRole("switch", { name: "Dark mode" });
+    await toggle.check();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    const bg = await page.locator("body").evaluate((n) => getComputedStyle(n).backgroundColor);
+    expect(bg).toBe("rgb(15, 20, 26)");
+    await page.reload();
+    await expect(header().getByRole("switch", { name: "Dark mode" })).toBeChecked();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await header().getByRole("switch", { name: "Dark mode" }).uncheck();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   });
 
   test("Worker otter shows its Runtime Agents and Endpoint URLs", async () => {

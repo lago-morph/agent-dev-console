@@ -77,6 +77,8 @@ spec (`docs/`) is updated from this list in one batch later.
 18. **Endpoint preamble** has helper text: text placed before the webhook payload in the message
     the agent receives.
 19. **Anthropic `maxTokens` has no default**: left blank, the provider decides.
+20. **Dark mode**: a "Dark mode" switch at the top of every screen (also before sign-in); the
+    choice is remembered per browser and starts from the system preference.
 
 ## How the prototype stores these (for the data-model update)
 
