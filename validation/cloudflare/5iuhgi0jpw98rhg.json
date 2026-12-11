@@ -1,0 +1,24 @@
+{
+  "runId": "5iuhgi0jpw98rhg",
+  "commit": "5a43c46dcd32c9fbe9835470fce5e9b1b72fea4c",
+  "target": "cloudflare",
+  "stage": "prod",
+  "command": "check-login --target cloudflare --stage prod",
+  "startedAt": "2026-12-11T15:36:43.705Z",
+  "finishedAt": "2026-12-11T15:36:45.017Z",
+  "exitStatus": 0,
+  "results": [
+    {
+      "id": "AUTH-AC-011",
+      "status": "passed"
+    },
+    {
+      "id": "E2E-008",
+      "status": "passed"
+    }
+  ],
+  "versions": {
+    "node": "v22.23.5",
+    "@lago-morph/prototype-framework": "0.2.0-rc03"
+  }
+}

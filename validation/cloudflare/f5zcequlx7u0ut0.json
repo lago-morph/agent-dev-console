@@ -1,0 +1,26 @@
+{
+  "runId": "f5zcequlx7u0ut0",
+  "commit": "5a43c46dcd32c9fbe9835470fce5e9b1b72fea4c",
+  "target": "cloudflare",
+  "stage": "prod",
+  "command": "probe --target cloudflare --stage prod",
+  "startedAt": "2026-12-11T15:36:53.740Z",
+  "finishedAt": "2026-12-11T15:36:57.318Z",
+  "exitStatus": 0,
+  "results": [
+    {
+      "id": "probe: tests/probe/probe.test.ts > the app is healthy",
+      "status": "passed"
+    },
+    {
+      "id": "probe: tests/probe/probe.test.ts > a signed-out visitor cannot read console objects",
+      "status": "passed"
+    }
+  ],
+  "versions": {
+    "node": "v22.23.5",
+    "@lago-morph/prototype-framework": "0.2.0-rc03",
+    "vitest": "5.0.5",
+    "wrangler": "4.149.0"
+  }
+}
