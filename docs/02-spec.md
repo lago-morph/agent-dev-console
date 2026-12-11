@@ -1022,7 +1022,7 @@ create early on (inputs §9), each as an ordinary Connection (or GitRepository).
   endpoint and credential reference (k8s Secret or ExternalSecret); cloud credentials
   (ExternalSecret); GitOps repo URL and git credentials (ExternalSecret); the **internal** and
   **external** base URLs for Endpoint URLs (FR-175); the **runtime namespace**, chosen by the
-  installer (inputs §19.5; everything else is in one other namespace); the ingress and DNS configuration for
+  installer (inputs §19.5; everything else is in one namespace, the console namespace); the ingress and DNS configuration for
   Endpoints (FR-176); the inbound proxy configuration (FR-188); the harness image (FR-077,
   FR-103); the models and provider-specific Model fields (FR-056); the per-kind defaults (FR-145);
   OIDC settings and the admin group (A-23).

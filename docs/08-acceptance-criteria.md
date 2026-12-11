@@ -26,6 +26,12 @@ provider-specific fields defined in the Helm chart (FR-050, FR-054, FR-056, FR-0
 A2A bodies on `webhook` Endpoints encapsulated rather than rejected (A-41; AC-ENDPOINT-36), OIDC
 with the admin group in the Helm values (A-23; AC-AUTH-03), kind defaults for out-of-band
 manifests (A-43; AC-GITOPS-07) and duplicate names rejected for every kind (A-22; AC-UI-06).
+**Second round-7 answer set (`00` §19.5):** A-28 is rejected — the console reads and writes only
+the GitOps repo (console objects and the runtime manifests generated for them) and shows no
+status, so every AC or clause that asserted a console status, sync state or sync timeout is
+withdrawn ("Withdrawn (2026-12-11 r7: A-28)") and waits use cluster observation (§2.3); A-31 —
+edit conflicts are detected by git only (FR-034; AC-WORKER-12 rewritten); namespaces — one
+runtime namespace from the Helm values and **the console namespace** for everything else.
 Earlier revision notes (rounds 1–6) are in the git history of this file.
 
 AC IDs are stable: removed ACs remain as one line "Withdrawn (date rN: reason)"; new ACs are
@@ -95,8 +101,9 @@ reason of FR-023. "No commit" means the GitOps repo HEAD is unchanged.
 
 * An AC whose behaviour is required by `02` is **MVP-must**.
 * An AC (or a clause marked "MVP-should clause") that depends on a `02` item marked "pending
-  product-owner review" (A-28, A-31) is **MVP-should** and cites the A-item; it is promoted when
-  the product owner confirms the item, or revised to the answer.
+  product-owner review" is **MVP-should** and cites the A-item; it is promoted when the product
+  owner confirms the item, or revised to the answer. *(Revised 2026-12-11 r7: A-28 and A-31 are
+  decided, `00` §19.5; no AC depends on them as pending any more.)*
 * An AC marked **Pending spike** asserts the requirement exactly as `02` states it and nothing
   else; it cannot be passed or waived until the spike result is known. If the spike shows that
   the requirement cannot be met as stated, the product owner decides and the AC is revised to that
@@ -139,8 +146,10 @@ reason of FR-023. "No commit" means the GitOps repo HEAD is unchanged.
   every canary and the real Anthropic API key in raw, base64, base64url, URL-encoded and hex
   encodings. A clean scan has zero matches. Values filled by **Generate** (FR-043) are registered
   with the scanner when they are first displayed.
-* **Synced/Ready wait** — after a mutation, the test waits until the object's status is `Ready`
-  (spec §8).
+* **Synced/Ready wait** — after a mutation, the harness waits until ArgoCD has applied the commit
+  and the affected runtime objects are ready, as observed in the cluster (observation surface 4).
+  *(Revised 2026-12-11 r7: the console shows no status, `00` §19.5, A-28; spec §8 is withdrawn.)*
+  "`Ready`" of a Runtime Agent or runtime object in an AC means this cluster observation.
 
 ### 2.4 Test parameters
 
@@ -162,8 +171,9 @@ reason of FR-023. "No commit" means the GitOps repo HEAD is unchanged.
 | Harness image (fixture) | `registry.adc.test/adc-harness@sha256:<digest>` — this project's image, layered on the kagent Go ADK image, adding at least `curl` and `jq` | FR-077, FR-103 |
 | Recording A2A backend (install variant R) | `registry.adc.test/adc-agent-recorder@sha256:<digest>` (§3.3 `agent-recorder`), set as agentgateway's A2A backend through the Helm values; records what agentgateway forwards to the kagent controller | FR-088, FR-187 |
 | agentgateway inbound access log | the access log of the agentgateway instance behind the Inbound Auth Proxy, with the raw request target (path incl. percent-encoding and raw query) as received, queried in Loki | FR-187 |
-| ConfigMap envelope keys | annotation `console.adc.dev/kind`, labels `console.adc.dev/{managed,kind,name}`, name `<kind>.<name>`, data key `spec.yaml`, namespace `adc-objects` (pending product-owner review, A-31) | FR-130, `05` §2.0 |
-| Stale-version status code | 409 (pending product-owner review, A-28) | FR-034 |
+| ConfigMap envelope keys | annotation `console.adc.dev/kind`, labels `console.adc.dev/{managed,kind,name}`, name `<kind>.<name>`, data key `spec.yaml`, namespace: the console namespace (accepted 2026-12-11 r7, A-31; `00` §19.5) | FR-130, `05` §2.0 |
+| Stale-version status code | Withdrawn (2026-12-11 r7: A-31 — no version check; conflicts are git merge conflicts, FR-034) | — |
+| Namespaces (fixture) | the runtime namespace set in the Helm values (`<runtime-ns>`); everything else in the console namespace | FR-141, `00` §19.5 |
 
 ---
 
@@ -268,7 +278,7 @@ request target, all headers and the body of every request it receives, answers l
 A2A 1.0 server (`SendMessage`), and exposes the records to the harness. In variant R the Helm
 values point agentgateway's A2A backend at it instead of the kagent controller, so it sees each
 request exactly as agentgateway forwards it to kagent: expected is a plain
-`POST /agents/adc-runtime/<runtime-agent-id>` without the Endpoint name, the path remainder or the
+`POST /agents/<runtime-ns>/<runtime-agent-id>` without the Endpoint name, the path remainder or the
 query string (FR-187).
 
 **Real models**: the Anthropic API is reachable from the runtime; the Anthropic API key exists in
@@ -453,15 +463,15 @@ spike* lines and "Withdrawn"/"New" markers.
 | AC-INST | 12 | 1 | 1 | 0 | 11 | 8 (+1 split) | 2 | 0 |
 | AC-AUTH | 10 | 1 | 1 | 0 | 9 | 8 | 1 | 0 |
 | AC-PERM | 32 | 5 | 1 | 0 | 27 | 27 | 0 | 1 |
-| AC-CRED | 24 | 7 | 5 | 2 | 17 | 16 | 1 | 3 |
+| AC-CRED | 24 | 9 | 7 | 2 | 15 | 15 | 0 | 3 |
 | AC-MODEL | 20 | 5 | 1 | 2 | 15 | 15 | 0 | 1 |
 | AC-PROMPT | 11 | 4 | 4 | 0 | 7 | 7 | 0 | 1 |
-| AC-WORKER | 22 | 3 | 2 | 1 | 19 | 16 | 3 | 0 |
+| AC-WORKER | 22 | 4 | 3 | 1 | 18 | 17 | 1 | 0 |
 | AC-EGRESS | 17 | 4 | 4 | 0 | 13 | 12 | 1 | 1 |
 | AC-GITREPO | 15 | 6 | 0 | 0 | 9 | 8 | 1 | 0 |
 | AC-HOOK | 17 | 17 | 0 | 0 | 0 | 0 | 0 | 0 |
 | AC-INVOKE | 23 | 16 | 2 | 0 | 7 | 6 | 1 | 3 |
-| AC-GITOPS | 13 | 2 | 2 | 0 | 11 | 6 | 5 | 0 |
+| AC-GITOPS | 13 | 6 | 6 | 0 | 7 | 6 | 1 | 0 |
 | AC-DEL | 5 | 3 | 3 | 0 | 2 | 2 | 0 | 0 |
 | AC-CAT | 14 | 14 | 0 | 0 | 0 | 0 | 0 | 0 |
 | AC-OBS | 9 | 6 | 6 | 0 | 3 | 3 | 0 | 0 |
@@ -470,13 +480,15 @@ spike* lines and "Withdrawn"/"New" markers.
 | AC-NFR | 14 | 8 | 6 | 0 | 6 | 4 | 2 | 1 |
 | AC-UI | 6 | 2 | 2 | 0 | 4 | 4 | 0 | 0 |
 | AC-ENDPOINT | 36 | 1 | 1 | 1 | 35 | 34 | 1 | 7 |
-| **Total** | **315** | **113** | **48** | **6** | **202** | **180 (+1 split)** | **21** | **18** |
+| **Total** | **315** | **120** | **55** | **6** | **195** | **180 (+1 split)** | **14** | **18** |
 
 Before round 7: 309 IDs, 244 active (202 MVP-must + 1 split, 41 MVP-should), 65 withdrawn.
 Round 7 withdrew 48 ACs, added 6 (AC-CRED-23, -24, AC-MODEL-19, -20, AC-WORKER-22,
 AC-ENDPOINT-36) and revised the others in place; ACs that depend only on items pending
 product-owner review (A-28, A-31) were moved to MVP-should (AC-CRED-15, AC-WORKER-12,
-AC-GITOPS-02, -03, -04, -12), and AC-CRED-21 (Generate, now required) and AC-MODEL-17 (upgrade
+AC-GITOPS-02, -03, -04, -12); after the second round-7 answer set (`00` §19.5) AC-CRED-05, -15,
+AC-WORKER-14 and AC-GITOPS-02, -03, -04, -12 are withdrawn (A-28) and AC-WORKER-12 is rewritten
+and MVP-must (A-31), which gives the counts above; AC-CRED-21 (Generate, now required) and AC-MODEL-17 (upgrade
 fails, A-42 accepted) were promoted to MVP-must. "Split" ACs are MVP-must for one part and
 MVP-should for another; they are shown as "+n split" in the MVP-must column. An MVP-must AC may
 contain a clause explicitly marked "MVP-should clause"; such clauses do not change the AC's count.
@@ -740,7 +752,7 @@ server-side enforcement (FR-005); every UI assertion uses the browser.
 *Trace:* FR-013, UC-12 · *Priority:* MVP-must · *Verify:* automated e2e
 - **Given** all fixtures, including objects with every flag set
 - **When** `bob` lists and gets every kind
-- **Then** every object is returned with its fields, flags, associations and status; the only
+- **Then** every object is returned with its fields, flags and associations; the only
   withheld data are Credential values (AC-PERM-23).
 
 #### AC-PERM-08 adminEdit governs update
@@ -991,15 +1003,15 @@ Withdrawn (2026-12-11 r7: not requested — informing the admin about existing u
   the value is written through ESO (an ESO `PushSecret` for the entry is observable in the cluster,
   inputs §13.8) and is retrievable from the secret/ESO store by the harness; the console has
   created the manifests (ESO `ExternalSecret`) that make the value available as a Kubernetes Secret
-  in the cluster; the Credential becomes `Ready`; list/get responses contain no value.
+  in the cluster; list/get responses contain no value.
 
 #### AC-CRED-02 Credential referencing an existing secret/ESO entry
 *Trace:* UC-2 (step 2), FR-040, FR-046, Q-6, inputs §13.8 · *Priority:* MVP-must · *Verify:* automated e2e
 - **Given** an entry pre-created in the secret/ESO store by the harness (value = a fresh canary)
 - **When** `alice` creates Credential `at-cred-ref` with value source **existing**, naming that
   entry (no value entered)
-- **Then** one commit adds the Credential ConfigMap with the reference only; the Credential
-  resolves (`Ready`) via ESO (`ExternalSecret`); a Connection bound to it injects that value at
+- **Then** one commit adds the Credential ConfigMap with the reference only; its ESO
+  `ExternalSecret` becomes ready in the cluster; a Connection bound to it injects that value at
   `echo-origin`; the pre-existing entry is unchanged.
 
 #### AC-CRED-03 Validation errors
@@ -1016,12 +1028,8 @@ Withdrawn (2026-12-11 r7: not requested — informing the admin about existing u
 - **Then** both saves fail with an error that names the store problem and contains no value; no
   commit is made; no Credential appears in the console.
 
-#### AC-CRED-05 Unresolvable reference surfaces an error status
-*Trace:* UC-2 (4b), UC-14 (3a), FR-040 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (warnings on dependants removed: not requested).*
-- **Given** a Credential referencing a secret/ESO entry that the harness then deletes
-- **When** ESO next refreshes
-- **Then** the Credential status becomes `Error` with ESO's message (no value).
+#### AC-CRED-05 Unresolvable reference surfaces an error status (withdrawn)
+Withdrawn (2026-12-11 r7: A-28)
 
 #### AC-CRED-06 (withdrawn)
 Withdrawn (2026-12-10 r6: no inline Credential creation — the Endpoint form no longer generates a
@@ -1090,13 +1098,8 @@ AC-CRED-16…AC-CRED-19.)
 #### AC-CRED-14 Outgoing commits are scanned for known secrets (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — commit secret scanning, FR-132)
 
-#### AC-CRED-15 Credential status
-*Trace:* FR-040, FR-134, UI-9 · *Priority:* MVP-should (pending product-owner review, A-28) · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (last-refresh time removed: not requested; status vocabulary pending A-28).*
-- **Given** fixtures resolved by ESO
-- **When** any user gets a Credential
-- **Then** the status shows the state of §8 of `02` (e.g., `Ready`, or `Error` with a reason) and
-  the GitOps status of AC-GITOPS-03.
+#### AC-CRED-15 Credential status (withdrawn)
+Withdrawn (2026-12-11 r7: A-28)
 
 #### AC-CRED-16 Displaying a pre-existing entry follows the permission rules
 *Trace:* FR-016, FR-046, UC-12 (f), UI-12, inputs §13.8, §5 matrix (Credential display value) · *Priority:* MVP-must · *Verify:* automated e2e
@@ -1160,7 +1163,8 @@ Withdrawn (2026-12-11 r7: not requested — overwrite guard, UI-20, A-36)
 *Trace:* FR-048, FR-090, FR-094, FR-050, FR-170, FR-172, UC-3, UC-4, UC-14 (postcondition), UC-19, UI-5, §5 note 5 · *Priority:* MVP-must · *Verify:* automated e2e + inspection
 *New 2026-12-11 r7 (inputs §19.2).*
 - **Given** Kubernetes Secret `ext-creds` created by the harness (not through the console) in the
-  namespace documented for Kubernetes Secret references, with keys `echo` (a canary),
+  runtime namespace and, identically, in the console namespace (each consumer reads it from its
+  own namespace, `00` §19.5), with keys `echo` (a canary),
   `inference` (a canary accepted by `stub-llm`) and `token` (a canary)
 - **When** `alice` creates Connection `at-echo-k8s` (origin `https://echo-a.test`, `GET /k8s/**`
   bound to `ext-creds`/`echo` as `Authorization: Bearer`), Model `stub-k8s` (credential
@@ -1196,7 +1200,7 @@ Withdrawn (2026-12-11 r7: not requested — overwrite guard, UI-20, A-36)
   enters API endpoint `https://api.anthropic.com`, selects Credential `anthropic-inference`, sets
   `maxTokens` 8192, leaves every other field empty, and ticks Admin connect
 - **Then** one commit adds it with the provider, model id, API endpoint, credential reference and
-  `maxTokens` only; it becomes `Ready`; it appears in every user's Model picker, greyed out for
+  `maxTokens` only; it appears in every user's Model picker, greyed out for
   users (AC-PERM-10).
 
 #### AC-MODEL-02 Model field validation
@@ -1448,7 +1452,7 @@ Withdrawn (2026-12-11 r7: not requested — rendered-prompt size cap, FR-067, A-
 *Trace:* FR-063 · *Priority:* MVP-must · *Verify:* automated e2e
 - **Given** `p-template-literal` and an inline segment `{{ .AgentTemplateName }}`
 - **When** both are chained into Worker `at-literal` and it is invoked with `#script:echo-system`
-- **Then** the Worker becomes `Ready` and the effective system prompt contains both texts byte for
+- **Then** after the Synced/Ready wait the effective system prompt contains both texts byte for
   byte (no substitution, no include, no error).
 
 #### AC-PROMPT-11 Prompts cannot reference Prompts (withdrawn)
@@ -1457,14 +1461,15 @@ Withdrawn (2026-12-11 r7: not requested — prompt nesting rule, FR-061, A-26)
 ### 5.7 Worker CRUD and fan-out (AC-WORKER)
 
 #### AC-WORKER-01 Create a Worker and fan out to Runtime Agents
-*Trace:* UC-7, FR-070, FR-071, FR-075, UI-7, UI-9, inputs §4, inputs §16.2 · *Priority:* MVP-must · *Verify:* automated e2e
+*Trace:* UC-7, FR-070, FR-071, UI-7, inputs §4, inputs §16.2 · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-11 r7 (no Worker status, A-28).*
 - **Given** `bob` opens Workers → New
 - **When** he enters name `at-fan`, chain `[p-base]`, Models `stub-a`, `stub-b`, `haiku`,
   Connection `echo-a-items`, GitRepository `gh-test-ro`, Endpoint subscription `ep-bearer`, and
   saves
 - **Then** before saving the form lists `at-fan-stub-a`, `at-fan-stub-b`, `at-fan-haiku`;
-  exactly one commit is made; after sync the Worker status shows one row per
-  Runtime Agent, each `Ready` and with its Endpoint URLs (AC-INVOKE-13); the cluster contains
+  exactly one commit is made; after sync the Worker page shows one row per
+  Runtime Agent with its Endpoint URLs (AC-INVOKE-13); the cluster contains
   exactly three runtime agent objects with those names and no other runtime agent derived from
   `at-fan`; each answers an agent call using its own Model (`stub-llm` records requests from the
   two stub Runtime Agents with their own `maxTokens` as `max_tokens`).
@@ -1515,8 +1520,8 @@ Withdrawn (2026-12-11 r7: not requested — immutable names, FR-032, A-22; renam
 *Trace:* FR-074, UC-8 (postcondition) · *Priority:* MVP-must · *Verify:* automated e2e
 - **Given** `at-beta` with `stub-a` and `stub-b`
 - **When** `bob` removes `stub-b`
-- **Then** one commit; after sync `at-beta-stub-b` no longer exists in the cluster or the Worker
-  status, its Endpoint URLs are no longer shown, and agent calls to its former Endpoint URLs on
+- **Then** one commit; after sync `at-beta-stub-b` no longer exists in the cluster or on the Worker
+  page, its Endpoint URLs are no longer shown, and agent calls to its former Endpoint URLs on
   `ep-open` and `ep-bearer` return 404 at the Inbound Auth Proxy.
 
 #### AC-WORKER-09 Removing all Models
@@ -1543,12 +1548,18 @@ Withdrawn (2026-12-11 r7: not requested — immutable names, FR-032, A-22; renam
   sync, sync-streaming; `webhook`: async only) and its enabled sides, marks `ep-off` as disabled
   and greys out `ep-locked` (adminConnect).
 
-#### AC-WORKER-12 Stale update is rejected
-*Trace:* FR-034, UI-14, Q-16 · *Priority:* MVP-should (pending product-owner review, A-28) · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (FR-034 is pending product-owner review, A-28).*
-- **Given** `bob` and `carol` load `at-alpha`
-- **When** `bob` saves a change, then `carol` saves a different change
-- **Then** `carol` receives 409 and the UI offers reload; only `bob`'s commit exists.
+#### AC-WORKER-12 Conflicting edit fails on the git merge
+*Trace:* FR-034, UI-14, Q-16 · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-11 r7 (inputs §19.5, A-31: edit conflicts use git only; replaces the `409`
+stale-version check).*
+- **Given** `bob` and `carol` load `at-alpha`; both pages were read at the same GitOps commit `C0`
+- **When** `bob` changes the description and saves; then `carol` changes the description to a
+  different text and saves
+- **Then** `bob`'s save produces one commit (branched from `C0`, merged; the branch head is now
+  `C1`); `carol`'s save fails with an error that names the conflict detected (the Worker's
+  manifest), the commit of her change and the commit it attempted to merge into (`C1`); the
+  branch the console works on contains `bob`'s change and not `carol`'s; no object version or ETag
+  is sent with either request.
 
 #### AC-WORKER-13 Referential validation
 *Trace:* FR-035, UC-7 (7b) · *Priority:* MVP-must · *Verify:* automated e2e
@@ -1557,12 +1568,8 @@ Withdrawn (2026-12-11 r7: not requested — immutable names, FR-032, A-22; renam
   request references a non-existent Model
 - **Then** both saves are rejected naming the missing object; no commit.
 
-#### AC-WORKER-14 Degraded status
-*Trace:* FR-075, FR-134 · *Priority:* MVP-should · *Verify:* automated e2e
-- **Given** Worker `at-deg` with `stub-a` and Model `at-badmodel` whose Credential is unresolved
-- **When** sync completes
-- **Then** the Worker status is `Degraded`, with `at-deg-stub-a` `Ready` and `at-deg-at-badmodel`
-  `Error` with a reason.
+#### AC-WORKER-14 Degraded status (withdrawn)
+Withdrawn (2026-12-11 r7: A-28)
 
 #### AC-WORKER-15 Single harness from the Helm values
 *Trace:* FR-070, FR-071, FR-077, FR-103, FR-141, UI-7, inputs §14.5, inputs §15.5 · *Priority:* MVP-must · *Verify:* automated e2e + inspection
@@ -1619,7 +1626,7 @@ Withdrawn (2026-12-11 r7: not requested — read-only presets panel, A-16)
 - **When** `bob` creates Worker `review` with Models `alpha` and `beta`
 - **Then** before saving the form lists exactly the Runtime Agent ids `review-alpha` and
   `review-beta`; after sync the cluster contains exactly those two runtime agent objects for
-  `review`; the Worker status has one row for each; no other id (e.g., one containing a model id
+  `review`; the Worker page has one row for each; no other id (e.g., one containing a model id
   or a provider-specific field) is derived.
 
 #### AC-WORKER-22 The Worker shows each Model's API URL and path with a note that these APIs are permitted
@@ -1848,7 +1855,7 @@ branch names, inputs §14.2; FR-113.)
 - **Given** `alice` opens GitRepositories → New
 - **When** she enters name `at-repo`, remote URL of `adc-acceptance-fixture`, origin
   `https://github.com`, git fetch rules and Credential binding `github-ro-token`, and saves
-- **Then** one commit adds it and it becomes `Ready`; its fields are exactly the Connection fields
+- **Then** one commit adds it; its fields are exactly the Connection fields
   (origin, egress rules, Credential bindings — editable as for any Connection) plus the remote
   URL; the form offers no variant, access-mode or branch field; it is selectable in the Worker
   GitRepositories picker (separate from Connections).
@@ -1998,20 +2005,19 @@ Withdrawn (2026-12-10: the console relays no streams.)
 
 #### AC-INVOKE-13 Worker page shows Endpoint URLs per Runtime Agent and subscribed Endpoint
 *Trace:* UC-18, UC-7 (postcondition), FR-078, FR-175, FR-180, FR-186, FR-189, UI-17, §5 matrix (Worker view Endpoint URLs) · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (agent-card text and subscription hint removed, A-39).*
+*Revised 2026-12-11 r7 (agent-card text and subscription hint removed, A-39; readiness and status
+reason removed, A-28).*
 - **Given** the fixture base URLs (§2.4); `at-alpha` (two Ready Runtime Agents, subscribed to
   `ep-bearer` with both sides enabled and to the disabled `ep-off`); `at-locked` (adminEdit set);
-  `at-nosub` (no subscriptions); and a Runtime Agent that is not yet `Ready` (new Worker `at-new`
-  subscribed to `ep-bearer`, observed during initial deployment)
+  `at-nosub` (no subscriptions)
 - **When** `bob` and `alice` open each Worker page and get each Worker via the API
 - **Then** for each Runtime Agent and subscribed Endpoint the page lists the Endpoint name, type,
-  enabled sides and served modes (`ep-bearer`: async, sync, sync-streaming), the readiness, the
+  enabled sides and served modes (`ep-bearer`: async, sync, sync-streaming), the
   internal URL `https://agents.int.adc.test/ep-bearer/<worker-name>-<model-name>` and the external
   URL `https://agents.adc.test/ep-bearer/<worker-name>-<model-name>` (e.g.
   `…/ep-bearer/at-alpha-stub-b`), each with a copy button that copies exactly that string; `ep-off`
   is listed as "disabled" with no URLs; no Worker-level invocation mode is shown; the API returns
-  the same URLs; `bob` sees them for `at-locked` too; `at-nosub` shows no URLs; for `at-new` the
-  URLs are shown together with the status reason until it is `Ready` (UC-18 1e); for `at-hook`'s
+  the same URLs; `bob` sees them for `at-locked` too; `at-nosub` shows no URLs; for `at-hook`'s
   URLs on `ep-hook` the page states "input only, async"; no text uses a pre-1.0 A2A method name.
 
 #### AC-INVOKE-14 Endpoint URLs are composed from the Helm base URLs
@@ -2094,42 +2100,26 @@ Endpoint type's authentication, inputs §14.1, Q-31 superseded; see AC-ENDPOINT-
 #### AC-INVOKE-23 Missing external base URL: no `external` flag, internal URLs only (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — base-URL policy, A-19; open question Q-51)
 
-### 5.12 GitOps storage and status (AC-GITOPS)
+### 5.12 GitOps storage (AC-GITOPS)
 
 #### AC-GITOPS-01 One commit per change, with the acting user's identity
 *Trace:* FR-131, FR-004, FR-160, NFR-050, inputs §6, G-3 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (git history is the only attribution, A-29; commit format pending A-31).*
+*Revised 2026-12-11 r7 (git history is the only attribution, A-29; commit format accepted, A-31).*
 - **Given** the GitOps repo HEAD is recorded before each mutating action of the automated suite
   (create/update/delete of every kind, flag changes, Worker saves with three Models)
 - **When** each action succeeds
 - **Then** exactly one new commit exists per action and its message contains the actor's IdP
-  subject (the rest of the format is pending product-owner review, A-31); a failed or denied action
-  adds no commit.
+  subject (format: `05` §8.3, accepted 2026-12-11 r7, A-31); a failed or denied action adds no
+  commit to the branch the console works on.
 
-#### AC-GITOPS-02 Status progression
-*Trace:* FR-134, UI-9, §8, Q-16 · *Priority:* MVP-should (pending product-owner review, A-28) · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (status model pending A-28).*
-- **Given** `bob` saves a new Worker `at-status`
-- **When** its status is polled
-- **Then** it moves through `Committed` → `Syncing` → `Synced` → `Ready` (states may be skipped
-  between polls but never reversed); the status shows the commit SHA equal to the GitOps repo HEAD
-  of that change; the UI shows the same state badge and commit SHA.
+#### AC-GITOPS-02 Status progression (withdrawn)
+Withdrawn (2026-12-11 r7: A-28)
 
-#### AC-GITOPS-03 Every kind shows its status
-*Trace:* FR-033, FR-134, UI-9 · *Priority:* MVP-should (pending product-owner review, A-28) · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (UI-9 content; pending A-28).*
-- **Given** fixtures of all seven kinds
-- **When** each is fetched via API and shown in its list
-- **Then** each has a state badge and commit SHA, and an error message when in `Error`.
+#### AC-GITOPS-03 Every kind shows its status (withdrawn)
+Withdrawn (2026-12-11 r7: A-28)
 
-#### AC-GITOPS-04 ArgoCD unavailable
-*Trace:* FR-130, FR-134 · *Priority:* MVP-should (pending product-owner review, A-28) · *Verify:* automated e2e (fault injection)
-*Revised 2026-12-11 r7 (ArgoCD refresh request withdrawn, FR-133; sync-timeout clause not asserted, §8).*
-- **Given** ArgoCD's application controller is scaled to zero
-- **When** `bob` edits `at-beta`'s chain
-- **Then** the save succeeds with one commit; the status is not `Synced`/`Ready` for the new
-  revision while ArgoCD is down and the cluster is unchanged; after ArgoCD is restored the object
-  reaches `Ready` for that revision without user action.
+#### AC-GITOPS-04 ArgoCD unavailable (withdrawn)
+Withdrawn (2026-12-11 r7: A-28)
 
 #### AC-GITOPS-05 GitOps repo unavailable at runtime
 *Trace:* FR-130, FR-131, UC-2 (4a) · *Priority:* MVP-must · *Verify:* automated e2e (fault injection)
@@ -2173,10 +2163,12 @@ Withdrawn (2026-12-11 r7: not requested — handling of out-of-band repo commits
 
 #### AC-GITOPS-10 Console objects are stored in git as labelled and annotated ConfigMaps
 *Trace:* FR-130, FR-136, ADR-001, inputs §6, inputs §13.11 · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-11 r7 (one console namespace; generated runtime manifests are checked by AC-NEUT-01, `00` §19.5).*
 - **Given** fixtures of all seven kinds created through the console
-- **When** the harness parses every file under the console path of the GitOps repo
+- **When** the harness parses every file under the console path of the GitOps repo outside
+  `generated/`
 - **Then** each object is one file `<kind-plural>/<name>.yaml` containing exactly one
-  `apiVersion: v1`, `kind: ConfigMap` named `<kind>.<name>` in the objects namespace, carrying the
+  `apiVersion: v1`, `kind: ConfigMap` named `<kind>.<name>` in the console namespace, carrying the
   console kind in the annotation and the managed/kind/name labels, the schema-version annotation,
   and a single data key `spec.yaml` holding the object's fields, flags and associations (envelope
   per §2.4 / `05` §2.0; the exact keys are a test parameter, the ConfigMap-with-kind-annotation
@@ -2185,19 +2177,13 @@ Withdrawn (2026-12-11 r7: not requested — handling of out-of-band repo commits
 #### AC-GITOPS-11 The cluster holds the same ConfigMaps
 *Trace:* FR-130, FR-135, inputs §13.11 · *Priority:* MVP-must · *Verify:* automated e2e
 - **Given** AC-GITOPS-10 and the objects synced by ArgoCD
-- **When** the harness lists ConfigMaps in the objects namespace with the managed label
+- **When** the harness lists ConfigMaps in the console namespace with the managed label
 - **Then** there is exactly one ConfigMap per console object, with `data` and the console labels
   and annotations identical to the git file; deleting a console object in the console removes the
   ConfigMap after sync; no console object exists in the cluster as any other kind.
 
-#### AC-GITOPS-12 Status is never stored in git
-*Trace:* FR-134, FR-130, §8 · *Priority:* MVP-should (pending product-owner review, A-28, A-31) · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (status-namespace mechanics removed; status storage pending A-28/A-31).*
-- **Given** the full suite has run
-- **When** the harness inspects the whole GitOps history (`git log --all -p`) and the object
-  ConfigMaps in the cluster
-- **Then** no commit ever contained status data; the object ConfigMaps' `data` changes only with
-  commits; the status shown by the API is computed outside the stored object.
+#### AC-GITOPS-12 Status is never stored in git (withdrawn)
+Withdrawn (2026-12-11 r7: A-28)
 
 #### AC-GITOPS-13 Out-of-band cluster edits of console ConfigMaps are blocked (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — admission blocking of out-of-band cluster edits)
@@ -2368,16 +2354,17 @@ Withdrawn (2026-12-11 r7: not requested — audit retention, NFR-051, A-29)
 
 ### 5.17 Runtime neutrality (AC-NEUT)
 
-#### AC-NEUT-01 The GitOps repo contains only console ConfigMaps
-*Trace:* NFR-010, FR-130, FR-136, Q-15, ADR-001, inputs §13.11 · *Priority:* MVP-must · *Verify:* automated e2e
+#### AC-NEUT-01 The GitOps repo contains console ConfigMaps and their generated runtime manifests
+*Trace:* NFR-010, FR-130, FR-136, Q-15, ADR-001, ADR-002, inputs §13.11, inputs §19.5 · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-11 r7 (inputs §19.5, A-28: the console commits the runtime manifests generated for
+the console objects; FR-136).*
 - **Given** the GitOps repo after the full suite
 - **When** every manifest in every commit is parsed
-- **Then** apart from the generated README/placeholder files, every manifest is a `v1` ConfigMap
-  carrying the console kind annotation and managed label (AC-GITOPS-10); no manifest has any other
-  kind — in particular no `apiVersion` in `*.kagent.dev`, `agentgateway.dev`,
-  `gateway.networking.k8s.io` or `external-secrets.io`, no `Secret`, no status ConfigMap — and no
-  ConfigMap carries the label `kagent.dev/prompt-library` (runtime prompt-library ConfigMaps are
-  derived in-cluster only).
+- **Then** apart from the generated README/placeholder files, every manifest outside `generated/`
+  is a `v1` ConfigMap carrying the console kind annotation and managed label (AC-GITOPS-10); every
+  manifest under `generated/` is a runtime object generated for a console object (owner labels of
+  `06` §1.3) and was added, changed or removed in the same commit as that console object's
+  change; no manifest anywhere is a `Secret` or contains a secret value (AC-CRED-13).
 
 #### AC-NEUT-02 The console API is runtime-free
 *Trace:* NFR-010, G-7, FR-185, FR-056 · *Priority:* MVP-must · *Verify:* inspection + automated e2e
@@ -2400,10 +2387,11 @@ Withdrawn (2026-12-11 r7: not requested — audit retention, NFR-051, A-29)
 
 #### AC-NEUT-04 Runtime objects are derived, not authored
 *Trace:* NFR-011, FR-136 · *Priority:* MVP-should · *Verify:* automated e2e
+*Revised 2026-12-11 r7 (runtime objects are restored from their generated manifests in git by
+ArgoCD; no console status, A-28).*
 - **Given** `at-beta-stub-a` is Ready
 - **When** the harness deletes its runtime agent object directly in the cluster
-- **Then** it is recreated from the console objects without any git commit, and `at-beta` returns
-  to `Ready`.
+- **Then** it is recreated from the generated manifests in the GitOps repo without any new commit.
 
 #### AC-NEUT-05 Runtime selection is configuration
 *Trace:* NFR-011, NFR-012, FR-142, FR-070, FR-077, FR-079 · *Priority:* MVP-should · *Verify:* inspection
@@ -2413,7 +2401,8 @@ Withdrawn (2026-12-11 r7: not requested — audit retention, NFR-051, A-29)
 - **Then** the runtime adapter is selected by a values key (`kagent`); the harness and
   default-AgentTemplate presets are defined in Helm values and appear in the console only as a
   read-only harness display; the adapter interface covers create/update/delete of Runtime Agents,
-  egress routes, Endpoint inbound routes, ingress/DNS, Endpoint URLs and status (no invocation).
+  egress routes, Endpoint inbound routes, ingress/DNS and Endpoint URLs (no invocation, no status,
+  A-28).
 
 #### AC-NEUT-06 Storage is behind a modular Storage Backend
 *Trace:* FR-137, NFR-011, ADR-001, inputs §13.11 · *Priority:* MVP-should · *Verify:* inspection
@@ -2434,8 +2423,8 @@ Withdrawn (2026-12-11 r7: not requested — audit retention, NFR-051, A-29)
 - **When** the harness canary-scans: all Loki streams for the run window (incl. the Inbound Auth
   Proxy's logs), the collector file export (traces, logs, metrics), Thanos label values,
   Kubernetes Events in all namespaces, stdout of all release pods, every captured API response and
-  error body (HAR files), browser storage after each UI test, and all ConfigMaps in the console's
-  and the runtime namespaces
+  error body (HAR files), browser storage after each UI test, and all ConfigMaps in the console
+  namespace and the runtime namespace
 - **Then** the only matches are the explicit value-display responses of AC-PERM-23, AC-CRED-09,
   AC-CRED-12, AC-CRED-16 and AC-CRED-21, the contents of the value field while a user edits it,
   and the credential headers recorded by `echo-origin`/`stub-llm`; everything else is clean (in
@@ -2466,7 +2455,7 @@ Withdrawn (2026-12-11 r7: not requested — performance target, NFR-045, A-20)
 *Trace:* FR-130 · *Priority:* MVP-must · *Verify:* automated e2e
 - **Given** all fixtures and a full API export
 - **When** all console pods are deleted and come back
-- **Then** a new API export is identical (objects, flags, associations; status may re-converge);
+- **Then** a new API export is identical (objects, flags, associations);
   no commit was produced; logins work again.
 
 #### AC-NFR-09 Restart during a save is atomic
@@ -2518,16 +2507,17 @@ Withdrawn (2026-12-10 r2: no catalog of Connection templates, inputs §14.2; NFR
 *Revised 2026-12-11 r7 (columns per UI-2; search, sort, "used by" and last-change columns removed: not requested).*
 - **Given** fixtures of all kinds
 - **When** `bob` and `alice` open each list
-- **Then** each row shows name, description, flags and status; "New" appears only where the role
+- **Then** each row shows name, description and flags (status withdrawn 2026-12-11 r7, A-28); "New" appears only where the role
   may create the kind.
 
 #### AC-UI-03 Error presentation
 *Trace:* UI-14, FR-023, FR-034 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (the `409` clause is pending A-28).*
-- **Given** a 403 (AC-PERM-08) and a 409 (AC-WORKER-12)
+*Revised 2026-12-11 r7 (the `409` clause is replaced by the git merge-conflict error, A-31).*
+- **Given** a 403 (AC-PERM-08) and a failed save on a merge conflict (AC-WORKER-12)
 - **When** they occur in the UI
-- **Then** the 403 is shown as a readable message naming the flag and resource. MVP-should clause
-  (pending product-owner review, A-28): the 409 offers reload.
+- **Then** the 403 is shown as a readable message naming the flag and resource; the merge-conflict
+  error names the conflict detected, the commit of the change and the commit it attempted to merge
+  into.
 
 #### AC-UI-04 Accessibility (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — accessibility targets, UI-16)
@@ -2542,7 +2532,7 @@ Withdrawn (2026-12-11 r7: not requested — wide-impact edit warnings, UI-8)
   one; `alice` has one fixture of each of the seven kinds
 - **When** they are fetched; and `alice` creates, for each kind, an object with the name of the
   existing fixture of that kind
-- **Then** each object shows name, description (optional), flags and status; every duplicate
+- **Then** each object shows name, description (optional) and flags; every duplicate
   create is rejected with an error naming the duplicate name and no commit.
 
 ### 5.20 Endpoints and inbound calls (AC-ENDPOINT)
@@ -2565,8 +2555,8 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
   saves
 - **Then** the form shows no Credential field for `open` and states the served modes async, sync
   and sync-streaming; one commit adds the Endpoint with type `open`, no Credential reference and
-  flags `internal` set / `external` unset; it becomes `Ready` after sync (ingress/DNS per
-  AC-ENDPOINT-06); it is visible to `bob` in the Endpoints list and picker.
+  flags `internal` set / `external` unset; after sync its ingress/DNS exist per
+  AC-ENDPOINT-06; it is visible to `bob` in the Endpoints list and picker.
 
 #### AC-ENDPOINT-02 Admin creates a `webhook` Endpoint selecting an existing credential
 *Trace:* UC-19, FR-043, FR-047, FR-048, FR-170, FR-172, FR-173, FR-186, UI-21 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -2616,7 +2606,7 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
   read-only; `alice` succeeds everywhere. (With changed defaults: AC-PERM-32.)
 
 #### AC-ENDPOINT-06 `internal` / `external` flags configure ingress routes and side DNS per the Helm values
-*Trace:* FR-174, FR-176, FR-141, UC-19 (step 5, 5a), UC-20 (step 3, 1a), UI-22, inputs §14.1 · *Priority:* MVP-must · *Verify:* automated e2e
+*Trace:* FR-174, FR-176, FR-141, UC-19 (step 5), UC-20 (step 3, 1a), UI-22, inputs §14.1 · *Priority:* MVP-must · *Verify:* automated e2e
 - **Given** the fixture ingress/DNS configuration (§2.4) and `at-beta` subscribed to
   `at-ep-flags` (type `open`, created by `alice` with `internal` only); in a second phase, an
   install in which `at-ep-flags` is the only Endpoint with `external` set
@@ -2629,8 +2619,9 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
   side's `DNS_RECORD` while at least one Endpoint has a route on that side and holds no
   Endpoint-specific record; in the second phase the external `DNS_RECORD` is removed with the last
   external route; an agent call to `at-beta-stub-a`'s URL succeeds on each enabled side and is not served
-  on a cleared side (`404` or no route); the Endpoint detail shows the ingress/DNS status per side;
-  with the DNS provider failing the Endpoint status becomes `Error` with the reason.
+  on a cleared side (`404` or no route); with the DNS provider failing, the record is not
+  published (`stub-dns`). *(Ingress/DNS status on the Endpoint detail and the `Error` status:
+  Withdrawn (2026-12-11 r7: A-28).)*
 
 #### AC-ENDPOINT-07 Neither flag disables the Endpoint without deleting it
 *Trace:* FR-174, FR-179, FR-176, UC-20, UC-21 (2c), UC-18 (1c), Q-36 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -2640,7 +2631,7 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
   `alice` sets `internal` again
 - **Then** while both flags are cleared the Endpoint is shown as "disabled" (list, detail, Worker
   pages, no URLs), the Endpoint object, its Credential and all subscriptions still exist (API and
-  git), its status is `Ready` with `Enabled=False`, its ingress routes are removed (the side DNS
+  git), its ingress routes are removed (the side DNS
   records stay while other Endpoints keep routes on that side), and every call to its former URLs
   (valid token) returns `404` byte-identical to an unknown Endpoint with **no run**; subscribing
   `at-nosub` is allowed and the UI notes the Endpoint is disabled; after re-enabling, routes and
@@ -2750,7 +2741,7 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
   `/deep/path/`, for (d) `/`, for (g) `/extra` and `src=gh` — each after
   `/<endpoint-name>/<runtime-agent-id>` and not decoded, re-encoded, reordered, de-duplicated,
   filtered or stripped; in variant R `agent-recorder` records for (a)–(e) and (g) exactly one
-  `POST /agents/adc-runtime/<runtime-agent-id>` with empty query, no Endpoint name, no remainder,
+  `POST /agents/<runtime-ns>/<runtime-agent-id>` with empty query, no Endpoint name, no remainder,
   header `A2A-Version: 1.0` and a valid A2A 1.0 JSON-RPC `SendMessage` body (for (g) an async
   `SendMessage` with the payload in the input message), each under the addressed Runtime Agent only
   (`review-alpha` for (a), (b), (e); `review-beta` for (c), (d); `at-hook-stub-a` for (g)). In the
@@ -2799,12 +2790,11 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
 
 #### AC-ENDPOINT-19 Endpoint detail page
 *Trace:* UI-22, UI-2, FR-175, FR-176, FR-186, UC-19 (postcondition) · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (agent-card text removed, A-39; "used by" count removed: not requested).*
+*Revised 2026-12-11 r7 (agent-card text removed, A-39; "used by" count removed: not requested; ingress/DNS status removed, A-28).*
 - **Given** `ep-bearer` (subscribed by `at-alpha`, `at-beta`, `at-locked`, `at-rel-src`, `at-real`)
 - **When** `bob` opens its detail page
-- **Then** the detail shows type `bearer-token`, the served modes, the enabled sides, the ingress
-  status per side and the DNS status per side hostname (or "not managed" when the side has no DNS
-  configuration), the list of subscribing Workers and, per subscribed Runtime Agent, its internal
+- **Then** the detail shows type `bearer-token`, the served modes, the enabled sides ("DNS not
+  managed" for a side without DNS configuration, FR-176), the list of subscribing Workers and, per subscribed Runtime Agent, its internal
   and external Endpoint URLs with copy buttons (same strings as on the Worker pages,
   AC-INVOKE-13); `ep-hook`'s detail page states "input only, async".
 
@@ -2927,7 +2917,7 @@ Withdrawn (2026-12-11 r7: not requested — authentication-failure and `open` ra
   of the Inbound Auth Proxy (authentication, with the side), a span of agentgateway (inbound) and
   the Runtime Agent's span; the proxy's log and agentgateway's inbound access log each have exactly
   one entry for the call; in variant R `agent-recorder` records the call as
-  `POST /agents/adc-runtime/<runtime-agent-id>` (no Endpoint name in the path or body); no call
+  `POST /agents/<runtime-ns>/<runtime-agent-id>` (no Endpoint name in the path or body); no call
   reaches the Runtime Agent without both hops (AC-INVOKE-21 for direct attempts).
 
 #### AC-ENDPOINT-32 The Inbound Auth Proxy strips credentials and identity headers on every type
@@ -3102,7 +3092,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | ID | AC IDs |
 |---|---|
 | UC-1 | AC-AUTH-03, AC-AUTH-04, AC-INST-01, AC-INST-03, AC-INST-04, AC-INST-06, AC-INST-07, AC-INST-12 |
-| UC-2 | AC-CRED-01, AC-CRED-02, AC-CRED-03, AC-CRED-04, AC-CRED-05, AC-CRED-21, AC-GITOPS-05, AC-PERM-01, AC-UI-06 |
+| UC-2 | AC-CRED-01, AC-CRED-02, AC-CRED-03, AC-CRED-04, AC-CRED-21, AC-GITOPS-05, AC-PERM-01, AC-UI-06 |
 | UC-3 | AC-CRED-22, AC-CRED-23, AC-MODEL-01, AC-MODEL-02, AC-MODEL-13, AC-MODEL-14, AC-MODEL-15, AC-MODEL-16, AC-MODEL-19, AC-PERM-01, AC-PERM-02, AC-UI-06 |
 | UC-4 | AC-CRED-22, AC-CRED-23, AC-EGRESS-11, AC-EGRESS-16 |
 | UC-5 | AC-CRED-22, AC-GITREPO-02, AC-GITREPO-11, AC-GITREPO-14 |
@@ -3114,7 +3104,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | UC-11 | AC-PERM-06, AC-PERM-12 |
 | UC-12 | AC-CRED-16, AC-ENDPOINT-05, AC-PERM-03, AC-PERM-05, AC-PERM-07, AC-PERM-08, AC-PERM-10, AC-PERM-15, AC-PERM-23, AC-PERM-27, AC-PERM-32 |
 | UC-13 | AC-AUTH-07, AC-DEL-01, AC-PERM-20 |
-| UC-14 | AC-CRED-05, AC-CRED-07, AC-CRED-08, AC-CRED-09, AC-CRED-17, AC-CRED-21, AC-CRED-23, AC-ENDPOINT-24 |
+| UC-14 | AC-CRED-07, AC-CRED-08, AC-CRED-09, AC-CRED-17, AC-CRED-21, AC-CRED-23, AC-ENDPOINT-24 |
 | UC-15 | Withdrawn in `02`; no active AC |
 | UC-16 | AC-PERM-02, AC-PERM-16, AC-PERM-23, AC-PERM-24, AC-PERM-25, AC-PERM-30 |
 | UC-17 | AC-PROMPT-04 |
@@ -3151,10 +3141,10 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-030 | AC-CRED-03, AC-ENDPOINT-04, AC-MODEL-02, AC-MODEL-15, AC-PROMPT-03, AC-UI-06, AC-WORKER-02, AC-WORKER-03 |
 | FR-031 | Withdrawn in `02`; no active AC |
 | FR-032 | Withdrawn in `02`; no active AC |
-| FR-033 | AC-GITOPS-03, AC-UI-06 |
+| FR-033 | AC-UI-06 |
 | FR-034 | AC-UI-03, AC-WORKER-12 |
 | FR-035 | AC-ENDPOINT-04, AC-MODEL-02, AC-WORKER-13 |
-| FR-040 | AC-CRED-01, AC-CRED-02, AC-CRED-05, AC-CRED-15, AC-CRED-21 |
+| FR-040 | AC-CRED-01, AC-CRED-02, AC-CRED-21 |
 | FR-041 | AC-CRED-01, AC-CRED-12, AC-CRED-13, AC-NFR-01, AC-PERM-23 |
 | FR-042 | Withdrawn in `02`; no active AC |
 | FR-043 | AC-CRED-01, AC-CRED-04, AC-CRED-09, AC-CRED-21, AC-ENDPOINT-02, AC-ENDPOINT-03 |
@@ -3185,7 +3175,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-072 | AC-MODEL-03, AC-WORKER-02, AC-WORKER-05 |
 | FR-073 | AC-WORKER-06, AC-WORKER-09 |
 | FR-074 | AC-EGRESS-14, AC-GITREPO-04, AC-WORKER-07, AC-WORKER-08, AC-WORKER-09, AC-WORKER-10 |
-| FR-075 | AC-WORKER-01, AC-WORKER-14 |
+| FR-075 | Withdrawn in `02`; no active AC |
 | FR-076 | AC-DEL-01 |
 | FR-077 | AC-GITREPO-13, AC-NEUT-05, AC-WORKER-15 |
 | FR-078 | AC-INVOKE-13 |
@@ -3224,11 +3214,11 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-114 | — (see §8) |
 | FR-120 | Withdrawn in `02`; no active AC |
 | FR-121 | Withdrawn in `02`; no active AC |
-| FR-130 | AC-CRED-01, AC-GITOPS-04, AC-GITOPS-05, AC-GITOPS-08, AC-GITOPS-09, AC-GITOPS-10, AC-GITOPS-11, AC-GITOPS-12, AC-INVOKE-12, AC-NEUT-01, AC-NFR-08 |
+| FR-130 | AC-CRED-01, AC-GITOPS-05, AC-GITOPS-08, AC-GITOPS-09, AC-GITOPS-10, AC-GITOPS-11, AC-INVOKE-12, AC-NEUT-01, AC-NFR-08 |
 | FR-131 | AC-GITOPS-01, AC-GITOPS-05, AC-NFR-09 |
 | FR-132 | Withdrawn in `02`; no active AC |
 | FR-133 | Withdrawn in `02`; no active AC |
-| FR-134 | AC-CRED-15, AC-GITOPS-02, AC-GITOPS-03, AC-GITOPS-04, AC-GITOPS-12, AC-WORKER-14 |
+| FR-134 | Withdrawn in `02`; no active AC |
 | FR-135 | AC-GITOPS-07, AC-GITOPS-11, AC-INST-07 |
 | FR-136 | AC-GITOPS-10, AC-NEUT-01, AC-NEUT-04 |
 | FR-137 | AC-NEUT-06 |
@@ -3312,7 +3302,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | UI-6 | AC-ENDPOINT-21, AC-PERM-15, AC-PERM-16, AC-PERM-30 |
 | UI-7 | AC-ENDPOINT-20, AC-PROMPT-06, AC-WORKER-01, AC-WORKER-02, AC-WORKER-11, AC-WORKER-15, AC-WORKER-20, AC-WORKER-21, AC-WORKER-22 |
 | UI-8 | AC-WORKER-06 |
-| UI-9 | AC-CRED-15, AC-GITOPS-02, AC-GITOPS-03, AC-WORKER-01 |
+| UI-9 | Withdrawn in `02`; no active AC |
 | UI-10 | Withdrawn in `02`; no active AC |
 | UI-11 | Withdrawn in `02`; no active AC |
 | UI-12 | AC-CRED-09, AC-CRED-12, AC-CRED-16, AC-CRED-21, AC-CRED-22, AC-PERM-23 |
@@ -3337,8 +3327,8 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | Withdrawn spec items (listed as "Withdrawn in `02`" in §7) | Withdrawn in `02` | Traced by no active AC; the corresponding ACs are withdrawn (§5). |
 | Spike-dependent requirements (FR-044, FR-053, FR-066, FR-088, FR-106, FR-180 `returnImmediately`, Q-41 request form; UC-13 2a in-flight tasks) | *Pending spike* | The ACs marked *Pending spike* assert only the requirement; they are decided when the spikes of `09` group B report (§2.2). UC-13 2a (in-flight tasks on Worker deletion) has no AC: `02` defines no behaviour. |
 | FR-113 branch-name enforcement | Not tested (by decision) | The console prescribes and enforces no branch names; only the reminder (AC-GITREPO-11) is tested. |
-| FR-134 `Error/SyncTimeout` after 10 minutes and the status vocabulary | Pending product-owner review (A-28) | The status ACs are MVP-should (AC-CRED-15, AC-GITOPS-02…04, -12, AC-WORKER-12); the sync-timeout clause is not asserted until A-28 is decided. |
-| FR-131 commit format, FR-136 repo layout, FR-040 Credential types, FR-090 Prefix/Exact rules | Pending product-owner review (A-31) | Only the decided parts are asserted (actor's IdP subject in the commit message, ConfigMaps with the kind annotation); the envelope keys of §2.4 are test parameters. |
+| FR-134 status vocabulary and `Error/SyncTimeout` | Withdrawn in `02` (2026-12-11 r7: A-28) | The status ACs are withdrawn (AC-CRED-05, -15, AC-WORKER-14, AC-GITOPS-02…04, -12). |
+| FR-131 commit format, FR-136 repo layout, FR-040 Credential types, FR-090 Prefix/Exact rules | Accepted 2026-12-11 r7 (A-31, `00` §19.5) | Asserted: actor's IdP subject in the commit message (AC-GITOPS-01), ConfigMaps with the kind annotation (AC-GITOPS-10), generated runtime manifests committed with the console change (AC-NEUT-01); the envelope keys of §2.4 are test parameters. |
 | FR-054 / FR-050 "not sent" for fields the runtime defaults itself | Partially | Where the runtime sends its own default for an unset field (e.g. Anthropic `max_tokens`, `research/kagent-modelconfig.md`), only the runtime model configuration (no field set by the console) is asserted (AC-MODEL-14). |
 | Bedrock inference requests (FR-050, FR-054 for `bedrock`) | Form, storage and runtime configuration only | How the required API endpoint and credential relate to Bedrock authentication and `region` is open (Q-52); no AC sends a Bedrock inference request until Q-52 is answered. |
 | FR-056 "option still used by a Model" | Partially | Removal of a used model and of a field with a value is tested (AC-MODEL-17); what an "option" is beyond those (e.g. an allowed value) is not defined in `02` (§9 I-38). |
@@ -3360,12 +3350,12 @@ Issues I-1…I-36 are kept with their IDs; those about removed features are with
 
 | ID | Issue | Status |
 |---|---|---|
-| I-1 | FR-136/Q-15 proposed committing Runtime-Adapter output manifests to git. | RESOLVED — ADR-001; AC-NEUT-01. |
+| I-1 | FR-136/Q-15 proposed committing Runtime-Adapter output manifests to git. | RESOLVED — ADR-001; AC-NEUT-01. *Superseded 2026-12-11 r7 (`00` §19.5, A-28):* the generated manifests are committed (FR-136, ADR-002); AC-NEUT-01 revised. |
 | I-2 | No requirement said how a Runtime Agent learns the agent-visible address of its Connections. | RESOLVED — FR-102 (A-27 accepted r7). |
 | I-3 | Agent capabilities (HTTP requests, git) were undefined. | RESOLVED — own harness image with `curl` and `jq` (FR-077, FR-103); AC-GITREPO-13. |
 | I-4 | FR-072 said creating a Model can create a duplicate Runtime Agent name. | RESOLVED. |
 | I-5 | Clone instructions for API-only GitRepositories. | SUPERSEDED r2 — GitRepository has no variants. |
-| I-6 | No status code for blocked deletes; no sync timeout. | WITHDRAWN r7 — delete blocking not requested (FR-031, Q-46); sync timeout pending A-28 (§8). |
+| I-6 | No status code for blocked deletes; no sync timeout. | WITHDRAWN r7 — delete blocking not requested (FR-031, Q-46); sync timeout withdrawn (A-28, `00` §19.5). |
 | I-7 | UC-2 did not cover a commit failure after the value was written. | RESOLVED. |
 | I-8 | 404 for an unknown target vs 401 for a bad signature allows enumeration. | RESOLVED — accepted (inputs §13.10); AC-ENDPOINT-17. |
 | I-9 | No timing targets for readiness, value pick-up, reload or ingress/DNS changes. | WITHDRAWN r7 — not requested (`00` §19.1); ACs wait for conditions (§2.2). |

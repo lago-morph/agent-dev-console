@@ -1,7 +1,7 @@
 # 06 — Runtime Mapping: console kinds → kagent + agentgateway + ESO
 
 Status: draft for review. Console kinds and field names: `05-data-model.md`. Components
-(controller core C6, Runtime Adapter C7, Credential Store C5 — `CredentialStore`, formerly
+(controller core C6 — no in-cluster controller since ADR-002 was rewritten 2026-12-11 r7, A-28; Runtime Adapter C7, Credential Store C5 — `CredentialStore`, formerly
 "SecretWriter"; the **Inbound Auth Proxy** C17, built by this project for the MVP, `00` §14.4;
 the former Webhook Receiver C11 and RuntimeClient C10 are withdrawn because the console does
 not invoke agents): `04-detailed-design.md` (to be aligned by the later pass). Decisions
@@ -1427,7 +1427,7 @@ data:
     - {endpoint: api,    runtimeAgent: review-beta,  worker: review, upstreamPath: /api/review-beta}
 ```
 
-Endpoint URLs displayed by the console (`Worker.status.runtimeAgents[].endpointUrls`, `05` §3.6):
+Endpoint URLs displayed by the console (computed from git and the Helm values, `05` §5):
 
 | Runtime Agent | `github` (webhook, async) | `api` (bearer-token, async/sync/sync-streaming) |
 |---|---|---|
@@ -1485,13 +1485,13 @@ which decisions wait for the result. Known limitations that need no spike say so
 | GAP-06 | Inbound calls with HMAC signatures (webhook Endpoints) and bearer tokens | agentgateway has no HMAC verification ([A] §5); kagent has no inbound trigger endpoint ([K] §6) | Known limitation, addressed by design: authentication in the Inbound Auth Proxy built by this project (`00` §14.4, §18.3). |
 | GAP-07 | Per-agent caller identity at the gateway | No verified workload identity without a mesh/mTLS ([A] §3); kagent injection requires the client to send a placeholder header ([K] §4). **Unknown:** the placeholder contract for a custom header with empty prefix (V-3); the `apiKeyAuthentication` Secret layout and `location` shape (V-4). | Design: per-agent gateway token (§2.4). Waits for SP-01 / SP-02 (V-3, V-4): whether per-agent authorization works as designed; if not, how Worker isolation on egress is achieved is an open decision (`09` C-05). *(Istio ambient hardening option: Withdrawn (2026-12-11 r7: not requested).)* |
 | GAP-08 | ~~`rw-branch` branch-prefix enforcement~~ | — | **Withdrawn (2026-12-10, `00` §13.9, §14.2).** |
-| GAP-09 | Prompt metadata and many Prompts per Worker | Prompt library is a label; no description; `dataSources` MaxItems 20 ([K] §5) | Known limitation. Description kept in the console (and our own annotation). More than 20 data sources are rejected by kagent and reported on the Worker (§8). *(Console-side limit 18 − D, DM-INV-21: Withdrawn (2026-12-11 r7: not requested) — A-26.)* |
+| GAP-09 | Prompt metadata and many Prompts per Worker | Prompt library is a label; no description; `dataSources` MaxItems 20 ([K] §5) | Known limitation. Description kept in the console (and our own annotation). More than 20 data sources are rejected by kagent (not reported by the console, A-28). *(Console-side limit 18 − D, DM-INV-21: Withdrawn (2026-12-11 r7: not requested) — A-26.)* |
 | GAP-10 | ~~Max concurrency per Worker~~; invocation mode | Not kagent concepts; one active execution per Session ([K] §6) | No Worker invocation mode (caller picks per request, §7). *(Concurrency limit `maxConcurrentInvocations`: Withdrawn (2026-12-11 r7: not requested) — A-18.)* |
 | GAP-11 | Async push callbacks to in-cluster/HTTP URLs | kagent push defaults `allowHttp`/`allowPrivateNetworks` false ([K] §6, `config.push.*`) | Known limitation; concerns **callers** that register push URLs (platform sets the flags if needed). No console decision waits. |
 | GAP-12 | Absolute URLs / cross-host redirects from origins | Path-prefix scheme only routes URLs the agent builds from the base URL (§2.3) | Known limitation; prompt instruction to rewrite origins; the admin adds extra origins to the Connection where needed. |
 | GAP-13 | Credential injection into a query parameter (`in: query`) | Supported as a `location` kind in agentgateway, but the field name was not captured ([A] §2). **Unknown:** the field (V-7). | Waits for SP-19 (V-7): the generated `location` for `in: query`; whether `in: query` is offered in the MVP if it cannot be expressed is an open decision. |
 | GAP-14 | Glob/regex path rules | Prefix stripping per Connection works only with PathPrefix/Exact matches [GW] | Known limitation; `pathMatch: Prefix|Exact` only (`05` I-4). |
-| GAP-15 | Status of agentgateway policies/backends | Status fields of `AgentgatewayPolicy`/`AgentgatewayBackend` not in research. **Unknown:** V-12. | Waits for SP-16 (V-12): whether policy acceptance (incl. the webhook policy, `09` B-35) can be mapped to a console condition; until then HTTPRoute parent conditions [GW] are used. |
+| GAP-15 | Status of agentgateway policies/backends | **Withdrawn (2026-12-11 r7: A-28)** — the console maps no runtime status. | — |
 | GAP-16 | ~~Streamed "thinking" in sync-streaming~~ | — | **Withdrawn (2026-12-10, `00` §13.6).** |
 | GAP-17 | Inference egress while an EgressPolicy is attached | kagent adds the model base-URL origin to the agent's egress destinations itself ([K:go/core/internal/translator/adkconfig/builder.go:295-316]). **Unknown:** whether this still holds with `egressPolicyRefs` (V-13). | Waits for SP-03 (V-13): whether Workers with Connections can reach their Model's `baseUrl`; if not, how inference egress is allowed is an open decision (A-30 says these APIs are permitted for the Worker's agents). |
 | GAP-18 | Caller identity on calls into Runtime Agents | `trusted-proxy` ignores `X-User-Id`, trusts an unverified JWT ([K] §6). **Unknown:** header and claims kagent expects (V-9). | Design: the proxy forwards a JWT `sub: endpoint:<e>` (§6.4). Waits for SP-05 (V-9): header name and JWT format (`inbound.proxy.identityHeader`). |
@@ -1508,7 +1508,7 @@ which decisions wait for the result. Known limitations that need no spike say so
 | GAP-29 | Console-managed Credential values in a store outside Kubernetes (`00` §19.2) | ESO PushSecret is not covered by research. **Unknown:** PushSecret fields, status, and whether deleting the PushSecret (deletion policy) deletes the remote entry (V-1, V-23). | Waits for SP-24 / SP-15 (V-1, V-23): how the console writes and deletes a value in a remote store. *(Revised r7: updating properties of pre-existing entries and the reveal copy are withdrawn, `00` §19.2.)* |
 | GAP-30 | Inbound A2A through ingress + proxy + agentgateway | **Unknown:** SSE pass-through without buffering through the ingress/tunnel/API Gateway, the proxy and the `a2a` backend; JWT forwarding (V-19, V-27). | Waits for SP-23 / SP-30: whether sync-streaming works end to end on each side. |
 | GAP-31 | kro / Crossplane storage backends (ADR-001) | Neither project is in `research/`. **Unknown:** RGD/XRD field names, per-item fan-out (Worker × Model), adoption of existing kagent Agents. | Post-MVP (SP-25). Waits: whether and how either backend is used. |
-| GAP-32 | No server-side schema validation / status subresource for ConfigMap storage (ADR-001) | ConfigMaps have neither; Kubernetes CEL cannot parse YAML in `spec.yaml` | Known limitation: console + controller JSON Schema; status ConfigMaps in `adc-status` (`05` §2.4). *(VAP and optional validating webhook: Withdrawn (2026-12-11 r7: not requested), `05` §2.5.)* |
+| GAP-32 | No server-side schema validation / status subresource for ConfigMap storage (ADR-001) | ConfigMaps have neither; Kubernetes CEL cannot parse YAML in `spec.yaml` | Known limitation: JSON Schema validation in the console API. *(Status ConfigMaps: Withdrawn (2026-12-11 r7: A-28).)* *(VAP and optional validating webhook: Withdrawn (2026-12-11 r7: not requested), `05` §2.5.)* |
 | GAP-33 | Ingress and DNS per Endpoint side (FR-176) | Ingress controllers/Gateways in front of the proxy, external-dns, Cloudflare tunnel and AWS API Gateway are **not covered by the research files**. **Unknown:** V-26, V-27. | Proposed design §6.2 (A-12, A-13 accepted). Waits for SP-29 / SP-30: DNS mechanics per side and edge behaviour. |
 | GAP-34 | ~~Verbatim pass-through of path segments to kagent~~ | — | **Resolved (2026-12-10 r6, `00` §18.3).** |
 | GAP-35 | Per-request mode selection via the A2A request form (`00` §17); immediate return for webhook deliveries | **Unknown:** kagent returns immediately for `returnImmediately: true` only when it holds an accepted task ([K573:go/core/internal/a2agateway/interactions.go:75-79]); behaviour for `SendMessage` vs `SendStreamingMessage` on all paths not tested (V-25). | Waits for SP-32 (V-25): whether the three modes behave as documented (§7) and whether the webhook `202` arrives promptly; what, if anything, is needed otherwise is decided then (`09` A-40). *(Accept timeout and proxy fallback: Withdrawn (2026-12-11 r7: not requested) — A-40.)* |
@@ -1557,12 +1557,12 @@ runtime kinds. A second runtime would be added like this, without changing any c
 6. **Invocation** → not a console concern (`00` §13.6); the adapter only declares which
    protocol callers use (A2A for kagent) so the console can document it next to the Endpoint
    URLs (§7).
-7. **Status** → the adapter maps runtime readiness to the same console condition vocabulary
-   (`RuntimeReconciled`, per-Runtime-Agent `Pending/Ready/Error`).
+7. **Status** → Withdrawn (2026-12-11 r7: A-28): no adapter maps runtime status.
 
 Selection stays per installation (`runtime.adapter`, ADR-002); generated objects carry
-`console.adc.dev/adapter-version` and owner labels, so switching adapters is: deploy new
-adapter → regenerate → old adapter's orphan sweep removes its objects.
+`console.adc.dev/adapter-version` and owner labels. How switching adapters replaces the
+generated manifests in git is open (`02` Q-56); *(the former "old adapter's orphan sweep removes
+its objects": Withdrawn (2026-12-11 r7: A-28))*.
 
 ---
 
@@ -1584,7 +1584,7 @@ and which decisions wait for the result. Fallbacks designed ahead of the result 
 | V-9 | Header and JWT format expected in kagent `trusted-proxy` mode, passed through agentgateway's `a2a` backend. | kagent `oidc-proxy-authentication.md:85-104` (SP-05). | `inbound.proxy.identityHeader` and JWT claims (GAP-18). |
 | V-10 | kagent controller Service name for the A2A listener (`:8083`). | kagent Helm chart ([K:helm/kagent/values.yaml:353-355]) (SP-05). | Default `runtime.kagent.a2aHost`. |
 | V-11 | Effect of Agent delete/recreate on existing Sessions. | kagent `a2a-gateway.md` (SP-17). | Text of the delete confirmation. |
-| V-12 | Status fields of `AgentgatewayPolicy` / `AgentgatewayBackend`. | agentgateway CRDs (SP-16). | Whether policy acceptance becomes a console condition (GAP-15, `09` B-35). |
+| V-12 | Status fields of `AgentgatewayPolicy` / `AgentgatewayBackend`. **Withdrawn (2026-12-11 r7: A-28).** | — | — |
 | V-13 | Whether the model destinations kagent derives itself ([K:go/core/internal/translator/adkconfig/builder.go:295-316]) are still allowed when an Agent has `egressPolicyRefs`. | kagent compiler / `egress.CanonicalAccess` (SP-03). | How inference egress to the Model `baseUrl` is allowed for Workers with Connections (GAP-17, A-30). |
 | V-14 | ~~Built-in tools of the kagent harness~~ | — | **Resolved (2026-12-10 r3, [KH] Q3).** |
 | V-15 | Agent revision behaviour when an included prompt-library ConfigMap changes. | kagent translator / revision code (SP-18). | Whether the adapter must act on Prompt edits (GAP-26). |
@@ -1593,7 +1593,7 @@ and which decisions wait for the result. Fallbacks designed ahead of the result 
 | V-18 | ~~Body injection of `thinking` / `output_config.effort`~~ | — | **Withdrawn (2026-12-10 r2–r5; r6 not re-openable).** |
 | V-19 | A2A through ingress + Inbound Auth Proxy + `adc-ingress`: SSE pass-through, identity header pass-through (GAP-30). *(Card part: Withdrawn 2026-12-11 r7, A-39.)* | spike (SP-23). | Whether sync-streaming and identity forwarding work end to end. |
 | V-20 | ~~VAP CEL on the target Kubernetes version~~ | — | **Withdrawn (2026-12-11 r7: not requested)** — the VAP is removed (`05` §2.5). |
-| V-21 | ArgoCD behaviour with controller-added `metadata.finalizers` (`console.adc.dev/runtime-cleanup`) on synced ConfigMaps (no OutOfSync, self-heal does not strip them, prune waits for finalizer removal). | ArgoCD docs / test (SP-26). | How runtime cleanup on deletion is sequenced (§1.4). |
+| V-21 | ArgoCD behaviour with controller-added finalizers on synced ConfigMaps. **Withdrawn (2026-12-11 r7: A-28)** — no finalizers (§1.4). | — | — |
 | V-22 | ~~`traffic.rateLimit.concurrency` field shape~~ | — | **Withdrawn (2026-12-11 r7: not requested)** — A-18. |
 | V-23 | ESO PushSecret for a console-managed value in a store outside Kubernetes: create/update of the entry and whether deletion removes it (GAP-29). *(Revised r7: pre-existing entries and the reveal ExternalSecret withdrawn.)* | installed ESO version (SP-24). | How the console writes and deletes values in a remote store (§3.1.1). |
 | V-24 | Path handling end to end: `/<e>/<a>/x/%2F?b=2&a=1` reaches **agentgateway** byte for byte (proxy and side ingress: no decoding, re-encoding, reordering), and **kagent** receives exactly `POST /agents/<runtime-ns>/<a>` with no extra path and no query. | e2e test (`07`, SP-31). | None in the console model; confirms FR-187 / `00` §18.3 as designed. |
@@ -1676,3 +1676,4 @@ Issues from the 2026-12-11 decisions, round 7 (`00` §19):
 | I-06-30 | **Scope discipline and spike discipline** (`00` §19.1, §19.3): removed as not requested — `previous` / rotation overlap (A-15), `<a>-inbound-limits` and V-22 (A-18), base-URL required/optional comments and DM-INV-37 mapping (A-19), replay window / failure counting / dedupe / `deliveryIdHeader` / `acceptTimeout` / `dedupeWindow` / proxy fallback (A-21, A-40), reveal copy `adc-reveal-<cred>` (A-36), agent-card later option (A-39), presets panel (A-16), 18 − D limit and rendered cap (A-26), origin `tls` rows and V-6, gateway-token rotation action and hardening (V-5), `X-ADC-Endpoint-Type`, VAP (V-20), routing-table sharding note, workspace pre-design (§5.4), fallbacks in GAP-13, -19, -20, -23…-26, -35, -38 and V-30. GAP/V tables now state what is unknown and which decisions wait (§10, §12). | RESOLVED here. `09` B-rows to be aligned by its owner. |
 | I-06-31 | **Credential slots** (`00` §19.2): `credentialRef` → `ExternalSecret adc-cred-<cred>` per consumer namespace; `secretRef {name, key}` → referenced as-is in `adc-runtime` / `adc-egress` / `adc-system`; display reads `adc-push-<cred>`; PushSecret only for stores outside Kubernetes (§3.1, §3.1.1). Basic encoding with `secretRef` open (`05` DM-Q-24). | RESOLVED here (open part: DM-Q-24, GAP-29). |
 | I-06-32 | **Model** (`00` §19.4, A-30): providers `Anthropic` / `Bedrock` / `OpenAI`; `baseUrl` → provider base-URL field; only non-empty `fields` copied into `anthropic.*` / `bedrock.*` / `openAI.*`; chart field lists from [KM]; `modelBaseUrl` on Worker status. Bedrock `baseUrl` / credential mapping unknown (GAP-39, V-33). | RESOLVED here, except GAP-39. |
+| I-06-33 | **Git-only console and namespaces** (`00` §19.5): A-28 rejected — generated objects are manifests committed to the GitOps repo with the console change (ADR-002); §8 status back-mapping, status ConfigMaps, finalizer, reconcile diffs, orphan sweep, default-template watch, proxy status read-back, `owner-spec-hash` / `change-id` annotations, GAP-15, V-12, V-21 withdrawn; regeneration after Helm/mapping changes is `02` Q-56. Namespaces: the runtime namespace (Helm `namespaces.runtime`, installer-chosen) and the console namespace for everything else; `secretRef` Secrets in the consumer's namespace (§1.1, §3.1). | RESOLVED — intro, §1, §2.4, §3, §5.1, §6, §8, §9, §10, §11, §12. `04`/`07` to be aligned by their owners. |

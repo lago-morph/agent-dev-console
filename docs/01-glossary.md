@@ -28,11 +28,11 @@ third-party products and are described only as far as the console needs them.
 | **Claude** | The **Anthropic** Model provider (and its models). |
 | **Codex** | The **OpenAI** Model provider (and its models). |
 | **Connection** | Console object describing an external system that Workers may call — **outbound only**: its origin, the allowed paths and methods, and the credentials to inject. |
+| **Console namespace** | The one Kubernetes namespace that holds everything of the installation except the runtime objects: console-object ConfigMaps, console components, the Inbound Auth Proxy, agentgateway objects and the Secrets of console Credentials (`00` §19.5). |
 | **Containing object** | The object in a Contains relation that holds the list of references and owns its adminRelate flag. |
 | **Contains relation** | The relation in which one object (e.g., a Worker) holds a list of references to other objects (e.g., its Prompt chain). See `02-spec.md` FR-017. |
 | **Credential** | Console object for a secret value (API key, token, shared secret, …) held in secret/ESO, whose lifecycle the console controls. Wherever a credential is needed, it is specified either as a Credential or as a **Kubernetes Secret reference**. |
 | **Credential binding** | The part of a Connection's egress rules that names which credential (Credential or Kubernetes Secret reference) is injected for which paths and how. |
-| **Console namespace** | The one Kubernetes namespace that holds everything of the installation except the runtime objects: console-object ConfigMaps, console components, the Inbound Auth Proxy, agentgateway objects and the Secrets of console Credentials (`00` §19.5). |
 | **Default AgentTemplate** | The platform-configured template from which Runtime Agents are created; it may preset MCP tools and Skills. |
 | **Deny-by-default** | The egress posture in which a Runtime Agent can reach only what its configuration explicitly allows. |
 | **Egress** | Outbound network traffic from a Runtime Agent to an external system. |
