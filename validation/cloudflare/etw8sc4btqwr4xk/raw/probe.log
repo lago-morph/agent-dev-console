@@ -1,0 +1,5 @@
+probe: running tests/probe/**/*.test.ts against https://dev-console.shareplay.com (target cloudflare, stage prod); observe only: GET and HEAD, signed out
+  passed  the app is healthy
+  passed  a signed-out visitor cannot read console objects
+probe: 2 passed, 0 failed
+probe: log for today: R2 bucket prototype-logs, keys under devconsole/prod/2026/12/11/
