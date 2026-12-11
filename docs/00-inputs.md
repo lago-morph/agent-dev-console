@@ -469,3 +469,7 @@ webhook-compatible secret.
 * **Payload limits:** remove all Endpoint payload limits.
 * **Pending (explanation requested):** DM-Q-24 (basic encoding), FR-045 / Q-57
   (pre-existing entries), FR-056 "option", Q-56 (subtleties), D-Q-47 (examples).
+
+### 19.7 GitHub webhook signatures (round 7, fourth answer)
+* **Q-58:** GitHub is needed as a webhook sender. `webhook` Endpoints also accept GitHub's
+  signature format (`X-Hub-Signature-256`) in addition to Standard Webhooks.
