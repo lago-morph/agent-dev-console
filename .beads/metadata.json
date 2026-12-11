@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "server",
+  "dolt_database": "agent-dev-console",
+  "project_id": "8d6623e2-2223-4578-9561-50bf376db90b"
+}
