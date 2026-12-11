@@ -62,6 +62,26 @@ accepted, max counts and the reveal copy are withdrawn; there is one runtime nam
 the Helm values, and everything else — console-object ConfigMaps included — is in one namespace,
 called **the console namespace** here.
 
+*Revised 2026-12-11 r7, third answer set (`00` §19.6; supersedes the above where they conflict):*
+(1) **stable identifier** (Q-47): every object has an immutable, hidden `id` assigned by the
+console on create; ConfigMap names, git file paths and every relation field use the id; the name
+is a mutable attribute (still unique per kind) and renaming is allowed (§2.0, §2.1, §2.3,
+DM-INV-03, DM-INV-43); examples write the id of the object named `x` as `<id:x>`; (2) an object
+in use cannot be deleted (Q-46, DM-INV-44); (3) a newline after each chain item (Q-48, §4);
+(4) webhook signatures follow Standard Webhooks v1 — the per-Endpoint signature settings are
+withdrawn (Q-50, §3.8); (5) all Endpoint payload limits are removed (`maxBodyBytes`, DM-INV-40);
+(6) one credential per Endpoint stays, but a Credential may be used by several Endpoints
+(Q-54, DM-INV-35 withdrawn); (7) Helm-defined Model fields include the provider-independent
+ModelConfig fields, provider-required fields must have a default, and the pre-upgrade hook also
+checks Endpoint base URLs (Q-51, Q-52, Q-53, §3.2.1); (8) the console namespace is the Helm
+release namespace; a Credential's value is in a Kubernetes Secret in the cluster and the
+PushSecret manifest in git refers to it (D-Q-48); Generate runs in the browser only (D-Q-43);
+DM-Q-25 is out of scope (container trusted CA roots). Design default (r7, not a product-owner decision) (marked where applied):
+values are injected exactly as stored — `encoding: basic`, `basicUsername` and the `basic-auth`
+type are withdrawn (DM-Q-24); a Credential is always console-created (`02` Q-57); "option" in
+A-42 includes an allowed enum value (`08` I-38); generated manifests are regenerated on change
+and on console start-up (`02` Q-56, §10.4).
+
 **Storage (ADR-001, rewritten 2026-12-10, `00` §13.11).** Each console object is stored as a
 **ConfigMap** in the GitOps repo (envelope in §2.0); the console kind is carried in an
 annotation and the spec is typed YAML in data key `spec.yaml`. The Go types in §3 are the
@@ -89,13 +109,13 @@ false` lets users create Endpoints.
 
 | Kind | Stored as (MVP `configmap` backend) | ConfigMap name | Created by (chart default) | Default flags (chart default, FR-011) |
 |---|---|---|---|---|
-| `Worker` | ConfigMap manifest in GitOps repo | `worker.<name>` | user, admin | all unset |
-| `Prompt` | ConfigMap manifest in GitOps repo | `prompt.<name>` | user, admin | all unset |
-| `Model` | ConfigMap manifest in GitOps repo | `model.<name>` | admin only (FR-012) | adminEdit |
-| `Connection` | ConfigMap manifest in GitOps repo | `connection.<name>` | admin only | adminEdit |
-| `GitRepository` | ConfigMap manifest in GitOps repo | `gitrepository.<name>` | admin only | adminEdit |
-| `Endpoint` (new 2026-12-10 r2, `00` §14.1) | ConfigMap manifest in GitOps repo | `endpoint.<name>` | admin only (FR-012; like every adminEdit-default kind, `00` §18.6) | adminEdit (FR-011) |
-| `Credential` | ConfigMap manifest in GitOps repo (reference only); value in secret/ESO | `credential.<name>` | admin only | adminEdit |
+| `Worker` | ConfigMap manifest in GitOps repo | `worker.<id>` | user, admin | all unset |
+| `Prompt` | ConfigMap manifest in GitOps repo | `prompt.<id>` | user, admin | all unset |
+| `Model` | ConfigMap manifest in GitOps repo | `model.<id>` | admin only (FR-012) | adminEdit |
+| `Connection` | ConfigMap manifest in GitOps repo | `connection.<id>` | admin only | adminEdit |
+| `GitRepository` | ConfigMap manifest in GitOps repo | `gitrepository.<id>` | admin only | adminEdit |
+| `Endpoint` (new 2026-12-10 r2, `00` §14.1) | ConfigMap manifest in GitOps repo | `endpoint.<id>` | admin only (FR-012; like every adminEdit-default kind, `00` §18.6) | adminEdit (FR-011) |
+| `Credential` | ConfigMap manifest in GitOps repo (reference only); value in secret/ESO | `credential.<id>` | admin only | adminEdit |
 | Connector | **Withdrawn (2026-12-10 r2: no Connector catalog or templates; the Connection is the only object, `00` §14.2).** | — | — | — |
 | Runtime Agent | **Not stored.** Derived from (Worker, Model); id `<worker-name>-<model-name>`; computed by the console API (§5) | — | — | — |
 | Endpoint URL | **Not stored.** Derived from (Endpoint, Runtime Agent of a subscribed Worker, enabled side, Helm base URL) (§5) | — | — | — |
@@ -103,8 +123,10 @@ false` lets users create Endpoints.
 
 All console-object ConfigMaps live in **the console namespace** (*revised 2026-12-11 r7,
 `00` §19.5:* no separate objects or status namespace), which ArgoCD syncs from the GitOps repo
-(`04-detailed-design.md` X3). Names are unique per kind (FR-030); the `<kind>.` prefix makes
-ConfigMap names unique across kinds in the one namespace.
+(`04-detailed-design.md` X3). Names are unique per kind (FR-030); the `<kind>.` prefix and the
+id make ConfigMap names unique across kinds in the one namespace. *(Revised 2026-12-11 r7, `00`
+§19.6:* the console namespace is the namespace the Helm chart is installed into; ConfigMap names
+use the object's id, not its name, Q-47.)
 
 *Revised 2026-12-10 r2–r5:* Connection is **outbound only** and Endpoint is **inbound only**
 (`00` §14.1); a GitRepository is a **thin shell over a Connection** (`00` §14.3); Model names
@@ -123,13 +145,13 @@ erDiagram
     WORKER ||--o{ PROMPT_CHAIN_ITEM : "contains spec.systemPrompt[] (ordered)"
     PROMPT_CHAIN_ITEM }o--o| PROMPT : "promptRef (or inline text)"
     WORKER ||--o{ WORKER_MODEL_REF : "contains spec.modelRefs[] (unordered list)"
-    WORKER_MODEL_REF }o--|| MODEL : "name"
+    WORKER_MODEL_REF }o--|| MODEL : "id"
     WORKER ||--o{ WORKER_CONNECTION_REF : "contains spec.connectionRefs[] (outbound)"
-    WORKER_CONNECTION_REF }o--|| CONNECTION : "name"
+    WORKER_CONNECTION_REF }o--|| CONNECTION : "id"
     WORKER ||--o{ WORKER_GITREPOSITORY_REF : "contains spec.gitRepositoryRefs[]"
-    WORKER_GITREPOSITORY_REF }o--|| GITREPOSITORY : "name"
+    WORKER_GITREPOSITORY_REF }o--|| GITREPOSITORY : "id"
     WORKER ||--o{ WORKER_ENDPOINT_REF : "contains spec.endpointRefs[] (subscriptions)"
-    WORKER_ENDPOINT_REF }o--|| ENDPOINT : "name"
+    WORKER_ENDPOINT_REF }o--|| ENDPOINT : "id"
     WORKER ||--o{ RUNTIME_AGENT : "derived: one per Model (not stored)"
     RUNTIME_AGENT }o--|| MODEL : "id <worker>-<model>"
     RUNTIME_AGENT ||--o{ ENDPOINT_URL : "derived: per subscribed Endpoint x enabled side"
@@ -142,38 +164,45 @@ erDiagram
     ENDPOINT }o--o| CREDENTIAL : "contains spec.credentialRef (webhook secret / bearer token; or secretRef; none for open)"
 
     WORKER {
-        string name PK "DNS label"
+        string id PK "stable, hidden (Q-47)"
+        string name "DNS label, unique per kind, renamable"
         bool adminEdit
         bool adminConnect
         bool adminRelate "governs its contained lists"
     }
     PROMPT {
-        string name PK "DNS label"
+        string id PK "stable, hidden (Q-47)"
+        string name "DNS label"
         string text "<=64 KiB (00 18.8)"
     }
     MODEL {
-        string name PK "DNS label, free-form (00 16.1)"
+        string id PK "stable, hidden (Q-47)"
+        string name "DNS label, free-form (00 16.1)"
         enum provider "anthropic|bedrock|openai (00 19.4)"
         string modelId "from Helm models.providers.<provider>.models"
         string baseUrl "API endpoint, required (A-30)"
         map fields "model-specific fields, only non-empty ones (Helm models.providers.<provider>.fields)"
     }
     CONNECTION {
-        string name PK "DNS label"
+        string id PK "stable, hidden (Q-47)"
+        string name "DNS label"
     }
     GITREPOSITORY {
-        string name PK "DNS label"
+        string id PK "stable, hidden (Q-47)"
+        string name "DNS label"
         string url "remote URL; origin must be one of its egress origins"
     }
     ENDPOINT {
-        string name PK "DNS label, one URL path segment"
+        string id PK "stable, hidden (Q-47)"
+        string name "DNS label, one URL path segment"
         enum type "open|webhook|bearer-token"
         bool internal "side flag"
         bool external "side flag (neither = disabled)"
     }
     CREDENTIAL {
-        string name PK "DNS label"
-        enum type "api-key|bearer-token|basic-auth|webhook-shared-secret|generic"
+        string id PK "stable, hidden (Q-47)"
+        string name "DNS label"
+        enum type "api-key|bearer-token|webhook-shared-secret|generic"
         string storeKey "where the console keeps the value; never the value"
     }
 ```
@@ -199,12 +228,12 @@ object's `adminConnect` to permit it.
 | AS-4 | Worker contains Connection | `Worker.spec.connectionRefs[]` | — (*revised 2026-12-10 r2:* the `outbound`/`inbound` use flags and the inbound target Model are withdrawn; a Connection is outbound only, `00` §14.1) | 0..n, unique | Worker `adminRelate` |
 | AS-5 | Worker contains GitRepository | `Worker.spec.gitRepositoryRefs[]` | — | 0..n, unique | Worker `adminRelate` |
 | AS-6 | Model contains Credential | `Model.spec.credentialRef` | — | 0..1 (*revised 2026-12-11 r7:* exactly one of `credentialRef` / `secretRef` is required, A-30, `00` §19.2) | Model `adminRelate` |
-| AS-7 | Connection contains Credential (egress binding) | `Connection.spec.egress.origins[].rules[].credentialBinding` | injection (header/query, name, format, encoding) | 0..1 per rule | Connection `adminRelate` |
+| AS-7 | Connection contains Credential (egress binding) | `Connection.spec.egress.origins[].rules[].credentialBinding` | injection (header/query, name, format; *encoding withdrawn r7, DM-Q-24*) | 0..1 per rule | Connection `adminRelate` |
 | AS-8 | Connection contains Credential (webhook shared secret) | **Withdrawn (2026-12-10 r2: inbound configuration moved to Endpoint, `00` §14.1; see AS-12).** | — | — | — |
 | AS-9 | GitRepository contains Credential (egress binding) | `GitRepository.spec.egress.origins[].rules[].credentialBinding` (*revised 2026-12-10 r2:* exactly as AS-7; the former top-level `credentialRef`, `extraRules` and `inbound.sharedSecretRef` are withdrawn, `00` §14.3) | injection (as AS-7) | 0..1 per rule | GitRepository `adminRelate` |
 | AS-10 | Connection/GitRepository → Connector | **Withdrawn (2026-12-10 r2: no Connector catalog, `00` §14.2).** | — | — | — |
 | AS-11 | Worker contains Endpoint (subscription) (new 2026-12-10 r2) | `Worker.spec.endpointRefs[]` | — | 0..n, unique (FR-177) | Worker `adminRelate`; adding governed by the Endpoint's `adminConnect` |
-| AS-12 | Endpoint contains Credential (new 2026-12-10 r2) | `Endpoint.spec.credentialRef` | — | 0..1; for `webhook` / `bearer-token` exactly one of `credentialRef` / `secretRef`, for `open` neither (FR-173; revised 2026-12-11 r7, `00` §19.2) | Endpoint `adminRelate` (FR-184) |
+| AS-12 | Endpoint contains Credential (new 2026-12-10 r2) | `Endpoint.spec.credentialRef` | — | 0..1; for `webhook` / `bearer-token` exactly one of `credentialRef` / `secretRef`, for `open` neither (FR-173; revised 2026-12-11 r7, `00` §19.2); a Credential may be contained by several Endpoints (`00` §19.6 Q-54) | Endpoint `adminRelate` (FR-184) |
 
 Consequence (follows from `00` §13.5: the flag is owned by containers; FR-018): `adminRelate`
 has an effect only on kinds that contain something (Worker, Model, Connection, GitRepository,
@@ -222,12 +251,13 @@ checkbox disabled with a hint (decided, `00` §14.6; DM-Q-12 closed).
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: <kind-lowercase>.<object-name>        # e.g. worker.review
-  namespace: <console namespace>             # 00 §19.5
+  name: <kind-lowercase>.<object-id>          # e.g. worker.<id:review> (00 §19.6 Q-47)
+  namespace: <console namespace>             # 00 §19.5; = Helm release namespace (00 §19.6)
   labels:
     console.adc.dev/managed: "true"           # selector
     console.adc.dev/kind: <kind-lowercase>    # worker|prompt|model|connection|gitrepository|endpoint|credential
-    console.adc.dev/name: <object-name>       # the console name (DNS label)
+    console.adc.dev/id: <object-id>           # stable identifier, immutable, never shown (Q-47)
+    console.adc.dev/name: <object-name>       # the console name (DNS label); an attribute, may change
   annotations:
     console.adc.dev/kind: <Kind>              # Worker|Prompt|Model|Connection|GitRepository|Endpoint|Credential (00 §13.11)
     console.adc.dev/schema-version: v1alpha1  # version of the kind's JSON Schema
@@ -240,7 +270,9 @@ data:
 
 | Envelope item | Rule | Enforced by |
 |---|---|---|
-| ConfigMap name | `<kind-lowercase>.<object-name>`; the part after the first `.` equals label `console.adc.dev/name` | console API |
+| ConfigMap name | `<kind-lowercase>.<object-id>`; the part after the first `.` equals label `console.adc.dev/id` (*revised 2026-12-11 r7, Q-47*) | console API |
+| Label `console.adc.dev/id` | *(New 2026-12-11 r7, `00` §19.6 Q-47.)* Lowercase UUID (v4) generated by the console on create; immutable; never shown in the UI or API; used by every relation (§2.3) | console API |
+| Label `console.adc.dev/name` | The object's name (FR-030); unique per kind; may change (rename) | console API |
 | Annotation `console.adc.dev/kind` | One of the seven kinds; immutable; agrees with label `console.adc.dev/kind` and the name prefix | same |
 | Annotation `console.adc.dev/schema-version` | A version the running console supports for that kind (§10) | same |
 | Label `console.adc.dev/managed: "true"` | Required on every console-object ConfigMap | same |
@@ -262,7 +294,8 @@ Every console object carries:
 
 | Item | Location | Written by | Notes |
 |---|---|---|---|
-| object name | label `console.adc.dev/name` (and ConfigMap name suffix) | creator | DNS label (FR-030; DM-INV-01, DM-INV-02, DM-INV-04). *(Immutability: Withdrawn r7, FR-032; renaming open, `02` Q-47.)* |
+| object id | label `console.adc.dev/id` (and ConfigMap name suffix, git file name §8.1) | console, on create | *(New 2026-12-11 r7, `00` §19.6 Q-47; `02` FR-036.)* Stable identifier; never changes and is not shown; relations use it (DM-INV-43). |
+| object name | label `console.adc.dev/name` | creator; editor (rename) | DNS label (FR-030; DM-INV-01, DM-INV-02, DM-INV-04). An attribute: renaming is allowed (`00` §19.6 Q-47; DM-INV-43). |
 | `metadata.namespace` | metadata | console | Always the console namespace (`00` §19.5). |
 | `metadata.labels` | metadata | user/admin | Free labels (FR-033, proposed). Keys under `console.adc.dev/` are reserved for the console. |
 | `console.adc.dev/created-by`, `created-at`, `last-modified-by`, `last-modified-at` | — | — | **Withdrawn (2026-12-11 r7: not requested)** — A-29; who changed what is in the commit messages (`00` §6, §8.3). Condition `AuditAnnotationsMismatch` withdrawn with them. |
@@ -345,9 +378,8 @@ defaults:                       # one entry per console kind; key = lowercase ki
     permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}
     internal: true              # side flags preselected on create (A-11 (b), accepted 2026-12-10 r6)
     external: false
-    webhook:
-      signature: {algorithm: hmac-sha256, header: X-Hub-Signature-256, prefix: "sha256="}
-      payload: {maxBodyBytes: 1048576}
+    # webhook.signature, webhook.payload.maxBodyBytes — Withdrawn (2026-12-11 r7: Standard
+    # Webhooks fixed format, 00 §19.6 Q-50; all Endpoint payload limits removed, 00 §19.6)
 ```
 
 Rules:
@@ -362,15 +394,13 @@ Rules:
   setting that default to `false`.
 * **Users create with the configured defaults** (DM-INV-10): on create by a user the resulting
   flags must equal `defaults.<kind>.permissions`; an admin may choose other values.
-* **Other per-kind defaults** (side flags of an Endpoint, webhook signature and payload
-  settings, clone directory) prefill the
+* **Other per-kind defaults** (side flags of an Endpoint, clone directory) prefill the
   create form and are written **explicitly** into `spec.yaml` on create; the schema keeps only
   kind-independent defaults (e.g. enum defaults that are not installation policy). The list
   is extensible: any later per-kind default goes under `defaults.<kind>`.
 * **Validation of the values** (console start-up and `helm template` schema): every key under
   `defaults` names a console kind; `permissions.*` are booleans; other entries must validate
-  against the kind's JSON Schema fragment (e.g. `defaults.endpoint.webhook.payload.maxBodyBytes`
-  ≤ 1 MiB, DM-INV-40).
+  against the kind's JSON Schema fragment.
 * **Where it is read:** the Helm chart renders `defaults` into the console configuration
   (`04` owns the mechanism) read by the console API (PolicyEngine: create defaults, DM-INV-07,
   DM-INV-10) and when it reads out-of-band manifests from git (DM-Q-23).
@@ -392,11 +422,13 @@ type CommonSpec struct {
     Permissions Permissions `json:"permissions,omitempty"`
 }
 
-// LocalObjectRef references another console object of a fixed kind by name in the same namespace.
+// LocalObjectRef references another console object of a fixed kind by its stable id
+// (revised 2026-12-11 r7, 00 §19.6 Q-47: relations use the id, not the name, so a rename
+// changes no reference). The console API and UI accept and show names; the console maps
+// names to ids when storing and ids to names when reading (04 C4/ObjectCodec).
 type LocalObjectRef struct {
-    // +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
-    // +kubebuilder:validation:MaxLength=63
-    Name string `json:"name"`
+    // +kubebuilder:validation:Pattern=`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`
+    ID string `json:"id"`
 }
 
 // SecretKeyRef names one key of an unmanaged Kubernetes Secret (new 2026-12-11 r7, 00 §19.2).
@@ -424,8 +456,8 @@ allowed, Endpoint `open`):
 
 | Field | Meaning | Console behaviour |
 |---|---|---|
-| `credentialRef: {name}` | A console **Credential** (§3.1). | The console manages the Secret holding the value (create, write, delete) and, when the value is stored outside Kubernetes, generates the ESO manifests that make it available in the consumer namespace (`06` §3.1). Contained relation (AS-6, AS-7, AS-9, AS-12). |
-| `secretRef: {name, key}` | An **unmanaged** Kubernetes Secret (`SecretKeyRef`). | Referenced only; no relation, no permission check beyond the container's `adminEdit` (§6). Its existence is not checked by the console. |
+| `credentialRef: {id}` | A console **Credential** (§3.1). | The console manages the Secret holding the value (create, write, delete) and, when the value is stored outside Kubernetes, generates the ESO manifests that make it available in the consumer namespace (`06` §3.1). Contained relation (AS-6, AS-7, AS-9, AS-12). |
+| `secretRef: {name, key}` | An **unmanaged** Kubernetes Secret (`SecretKeyRef`). | Referenced only; no relation, no permission check beyond the container's `adminEdit` (§6). Its existence is not checked by the console. It holds the value exactly as it is to be injected (already encoded, if an encoding is needed); the console computes no encodings (Design default (r7, not a product-owner decision), DM-Q-24). |
 
 ### 2.4 Common status — Withdrawn
 
@@ -485,10 +517,23 @@ design):*
   used through `secretRef`; someone other than the console provides the mechanism that fills that
   Secret. **Withdrawn (2026-12-11 r7: not requested):** `source.type: existing` (writing
   properties of pre-existing provider entries), `remoteRef.properties`, `remoteRef.version`
-  (version pins), DM-INV-32.
+  (version pins), DM-INV-32. A Credential is always created and owned by the console; attaching a
+  pre-existing secret/ESO entry is withdrawn (Design default (r7, not a product-owner decision), `02` Q-57).
+* **Where the value is** (`00` §19.6 D-Q-48): in a Kubernetes Secret in the cluster (the
+  Credential's value Secret in the console namespace, `06` §3.1.1), written and read by the
+  console; for a store outside Kubernetes the PushSecret manifest that refers to that Secret is
+  committed to git. The console's cluster access is limited to this (ESO PushSecret use and
+  reading Credential values, `00` §19.6).
+* **Injected as stored** (Design default (r7, not a product-owner decision), DM-Q-24): the value is injected exactly as stored; the
+  console computes no encodings. The `basic-auth` type and its `username` / `password`
+  properties are withdrawn; a value that needs an encoding (e.g. HTTP basic) is stored already
+  encoded.
 * **Value entry.** The value field is a **text field** the user types into, with a **Generate**
-  button that fills it with a random value usable as a webhook shared secret (proposed: 32 bytes
-  from a CSPRNG, hex-encoded). A generated value is saved like a typed one. (FR-043, A-44.)
+  button that fills it with a random value usable as a webhook shared secret in the Standard
+  Webhooks format (`00` §19.6 Q-50): `whsec_` followed by the base64 encoding of 32 random bytes
+  from the browser's CSPRNG (the format allows 24–64 bytes). Generate runs in the browser only; the
+  console API does not know about it (`00` §19.6 D-Q-43). A generated value is saved like a typed
+  one. (FR-043, A-44.)
   **Withdrawn (2026-12-11 r7: not requested):** `spec.generation` (generation policy), DM-INV-29
   ("webhook shared secrets must be generated").
 * **Display.** Anyone permitted to set the value (DM-INV-08: admin if `adminEdit` is set,
@@ -496,9 +541,8 @@ design):*
   Credential's own Secret in the console namespace (`06` §3.1.1). **Withdrawn (2026-12-11 r7: not
   requested):** audit-specific handling of reveals, reveal time limits, the reveal copy
   `adc-reveal-<cred>` (A-24, A-36, DM-Q-16), overwrite protection.
-* **Delete.** Deleting a Credential deletes its value (A-24; DM-INV-24). Deletion is not blocked
-  while the Credential is referenced (A-24, DM-INV-22 withdrawn; what happens to referencing
-  objects: `02` Q-46).
+* **Delete.** Deleting a Credential deletes its value (A-24; DM-INV-24). A Credential that is
+  referenced (in use) cannot be deleted (`00` §19.6 Q-46; DM-INV-44).
 * **No rotation policy.** **Withdrawn (2026-12-11 r7: not requested):** `spec.rotation`
   (`refreshInterval`, `rotateAfterDays`, `overlapSeconds`), the `previous` value (A-15, DM-Q-6),
   condition `RotationDue`. Changing the value is an ordinary value write (`valueVersion` bump).
@@ -516,7 +560,8 @@ type Credential struct {
     Spec   CredentialSpec   `json:"spec"`
 }
 
-// +kubebuilder:validation:Enum=api-key;bearer-token;basic-auth;webhook-shared-secret;generic
+// Revised 2026-12-11 r7 (Design default, DM-Q-24): basic-auth withdrawn.
+// +kubebuilder:validation:Enum=api-key;bearer-token;webhook-shared-secret;generic
 type CredentialType string
 
 // +kubebuilder:validation:XValidation:rule="self.type == oldSelf.type",message="type is immutable"
@@ -558,8 +603,9 @@ type CredentialRemoteRef struct {
     // +required
     StoreRef SecretStoreRef `json:"storeRef"`
 
-    // Key of the entry in the store: "<secrets.remoteKeyPrefix>credentials/<name>".
-    // Properties inside the entry are fixed: "value"; basic-auth: "username", "password".
+    // Key of the entry in the store: "<secrets.remoteKeyPrefix>credentials/<id>" (revised
+    // 2026-12-11 r7: the id, so a rename moves nothing, Q-47). The only property is "value"
+    // (basic-auth "username"/"password" withdrawn r7, DM-Q-24).
     // +required
     Key string `json:"key"`
 }
@@ -583,12 +629,13 @@ Properties per type:
 |---|---|---|
 | `api-key` | `value` | Inference key (Model), API keys (Elasticsearch, SonarQube) |
 | `bearer-token` | `value` | GitHub tokens (API and git), cluster read tokens, tokens of `bearer-token` Endpoints |
-| `basic-auth` | `username`, `password` | Nexus, registries |
+| `basic-auth` | **Withdrawn (2026-12-11 r7: Design default (r7, not a product-owner decision), DM-Q-24)** — a value needing HTTP basic encoding is stored already encoded in a `generic` Credential. | — |
 | `webhook-shared-secret` | `value` | Shared secret of a `webhook` Endpoint (*revised r7:* no `previous`) |
 | `generic` | `value` | Anything injected verbatim |
 
-A GitHub git token is a `bearer-token`; git's HTTP basic encoding is done by the binding
-(§3.3 `encoding: basic`), so no separate `git-token` type is needed (see Issues §12, I-5).
+A GitHub git credential for HTTP basic is stored already encoded
+(`base64("x-access-token:" + token)`) and injected with `format: "Basic {{value}}"` (§3.4);
+the console computes no encoding (Design default (r7, not a product-owner decision), DM-Q-24).
 
 Kind-specific conditions: Withdrawn (2026-12-11 r7: A-28).
 
@@ -598,11 +645,12 @@ Example (webhook shared secret) — object ConfigMap as committed to git:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: credential.github-webhook-secret
+  name: credential.<id:github-webhook-secret>
   namespace: <console namespace>
   labels:
     console.adc.dev/managed: "true"
     console.adc.dev/kind: credential
+    console.adc.dev/id: <id:github-webhook-secret>
     console.adc.dev/name: github-webhook-secret
   annotations:
     console.adc.dev/kind: Credential
@@ -615,7 +663,7 @@ data:
     source:
       remoteRef:
         storeRef: {kind: ClusterSecretStore, name: adc-store}
-        key: adc/credentials/github-webhook-secret
+        key: adc/credentials/<id:github-webhook-secret>
     valueVersion: 1
 ```
 
@@ -639,6 +687,9 @@ model-specific fields the runtime supports for that provider + an inference cred
   configuration, not part of the schema; the chart ships the fields kagent ModelConfig supports
   (research `kagent-modelconfig.md` @ f5926c88), and an installer may delete fields so they are
   not shown.
+* **Bedrock** (`00` §19.6 Q-52): for a Bedrock Model the Bedrock fields are displayed. How
+  kagent authenticates to Bedrock and whether a custom endpoint can be set is unknown — spike
+  SP-38 (`06` GAP-39).
 * **Changing the provider** of an existing Model erases the entered field values; the UI asks for
   confirmation first (`00` §19.4; `02`/`04` own the form).
 * **Worker information (A-30):** wherever a Worker shows a Model it uses, an informational
@@ -727,6 +778,10 @@ per-model effort choices). Proposed keys (`04` §9.1 owns the Helm schema):
 
 ```yaml
 models:
+  commonFields:                      # new 2026-12-11 r7 (00 §19.6 Q-53): provider-independent ModelConfig fields, offered for every provider
+  - {name: stream,             type: boolean, default: true}
+  - {name: defaultHeaders,     type: json}                     # map of header name → value
+  - {name: tls.disableVerify,  type: boolean, default: false}
   providers:
     anthropic:                       # kagent ModelConfig provider Anthropic, block "anthropic"
       models: [claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5, claude-fable-5-2]
@@ -740,7 +795,7 @@ models:
     bedrock:                         # provider Bedrock, block "bedrock"
       models: []                     # installer lists Bedrock model ids
       fields:
-      - {name: region,                       type: string}           # kagent: required in the block; default AWS_REGION env
+      - {name: region,                       type: string, required: true, default: us-east-1}   # kagent: required in the block; the chart default must be set (00 §19.6 Q-52); installers change it
       - {name: additionalModelRequestFields, type: json}             # free JSON, passed to Converse as-is
       - {name: promptCaching,                type: boolean, default: false}
       - {name: cacheTTL,                     type: enum, values: ["5m", "1h"], default: "5m"}
@@ -769,7 +824,12 @@ models:
 Field definition: `name` (the ModelConfig field below the provider block, `.` for nesting),
 `type` (`string` | `integer` | `decimal` | `boolean` | `enum` | `json`), `values` (enum only:
 allowed values), `default` (the kagent default from research, shown in the form as a hint only;
-it is never stored or sent — an empty field means "runtime default"). `baseUrl` is not a field
+it is never stored or sent — an empty field means "runtime default"), `required` (*new
+2026-12-11 r7, `00` §19.6 Q-52:* the API provider requires the field; the values file must give
+it a `default` — the Helm schema rejects a required field without one — and the form pre-fills
+the field with that default, which is then stored like an entered value). `commonFields` are
+offered for every provider and map to the provider-independent ModelConfig fields (`00` §19.6
+Q-53; `06` §3.2); they are stored in `fields` under their own names. `baseUrl` is not a field
 entry: it is the Model's required `baseUrl`. Constraints kagent itself enforces (e.g.
 `maxTokens` and `maxCompletionTokens` mutually exclusive, `guardrail.identifier` and `.version`
 together, Bedrock `region`) are not duplicated by the console; a violation is reported by kagent
@@ -778,17 +838,24 @@ together, Bedrock `region`) are not duplicated by the console; a violation is re
 Rules (DM-INV-41):
 
 * The Model form offers the three providers, a model-id dropdown from
-  `models.providers.<provider>.models` and one input per field definition of the provider.
+  `models.providers.<provider>.models` and one input per field definition of the provider and
+  per `commonFields` entry (for a Bedrock Model: the Bedrock fields, `00` §19.6 Q-52).
 * Saving a Model is rejected (`422`) if its `modelId` is not listed for its provider
-  (`ModelNotAvailable`) or if `fields` contains a name not defined for the provider, a value of
-  the wrong type, or an enum value not in `values` (`FieldNotAvailable`). Empty values are
-  dropped before saving.
-* **Helm upgrade check (A-42, `00` §19.4).** The chart ships a Helm `pre-upgrade` hook Job
-  (console image, read access to the console-object ConfigMaps) that compares the new
-  `models.providers` values with every Model in the console namespace. If any Model uses a model id no
-  longer listed for its provider, a field no longer defined, or an enum value no longer allowed,
-  the Job exits non-zero and lists those Models; the failed hook fails `helm upgrade`. Nothing is
-  changed automatically. *(Replaces the r6 proposal "Model `Valid=False`, last-known-good runtime
+  (`ModelNotAvailable`) or if `fields` contains a name not defined for the provider (or in
+  `commonFields`), a value of the wrong type, or an enum value not in `values`
+  (`FieldNotAvailable`), or if a `required` field is empty. Empty values are dropped before
+  saving.
+* **Helm upgrade check (A-42, `00` §19.4, §19.6 Q-51).** The chart ships a Helm `pre-upgrade`
+  hook Job (console image, read access to the console-object ConfigMaps) that compares the new
+  values with every Model and Endpoint in the console namespace. It fails if any Model uses a
+  model id no longer listed for its provider, a field no longer defined, or an allowed value of
+  an enum field no longer allowed ("option" in A-42 includes an allowed value: Design default (r7, not a product-owner decision),
+  `08` I-38), or if any Endpoint has a side flag set whose base URL (`inbound.<side>.baseUrl`)
+  the new values remove (`00` §19.6 Q-51). The Job exits non-zero and its message names every
+  blocking object (Model or Endpoint name and what it uses); the failed hook fails `helm
+  upgrade`. Nothing is changed automatically. The hook reads the console-object ConfigMaps from
+  the cluster: it is a Helm hook, not the console, so the console's cluster-access limit
+  (`00` §19.6) does not apply to it (Design default (r7, not a product-owner decision), `02` Q-56). *(Replaces the r6 proposal "Model `Valid=False`, last-known-good runtime
   objects until an admin edits the Model", DM-Q-22.)*
 * Reporting a Model made invalid by an out-of-band git edit as `Valid=False`: Withdrawn
   (2026-12-11 r7: A-28).
@@ -799,11 +866,12 @@ Example — object ConfigMap as committed to git:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: model.alpha
+  name: model.<id:alpha>
   namespace: <console namespace>
   labels:
     console.adc.dev/managed: "true"
     console.adc.dev/kind: model
+    console.adc.dev/id: <id:alpha>
     console.adc.dev/name: alpha
   annotations:
     console.adc.dev/kind: Model
@@ -815,12 +883,12 @@ data:
     provider: anthropic
     modelId: claude-haiku-5-5
     baseUrl: https://api.anthropic.com
-    credentialRef: {name: anthropic-api-key}
+    credentialRef: {id: <id:anthropic-api-key>}
     fields: {maxTokens: 8192, promptCaching: true, cacheTTL: 5m}
 ```
 
 Example with OpenAI reasoning effort and an unmanaged Secret (`spec.yaml` only, envelope as
-above, `model.gamma`; requires `gpt-5.6` in `models.providers.openai.models`):
+above, `model.<id:gamma>`; requires `gpt-5.6` in `models.providers.openai.models`):
 
 ```yaml
 description: OpenAI reasoning tier for long analyses
@@ -887,7 +955,7 @@ type EgressOrigin struct {
     Origin string `json:"origin"`
 
     // TLS (caBundleRef, sni, insecureSkipVerify) — Withdrawn (2026-12-11 r7: not requested);
-    // private CAs for origins are an open question (DM-Q-25).
+    // origins are verified with the trusted CA roots of the container (00 §19.6, DM-Q-25).
 
     // +kubebuilder:validation:MinItems=1
     // +listType=map
@@ -896,7 +964,7 @@ type EgressOrigin struct {
 }
 
 // EgressRule allows requests whose path matches Path (per PathMatch) and whose method is
-// in Methods (FR-092). Most specific match wins: Exact > longest Prefix (FR-092).
+// in Methods (FR-092). Most specific match wins: Exact > longest Prefix (FR-092; 00 §19.6 Q-49).
 // +kubebuilder:validation:XValidation:rule="self.path.startsWith('/')",message="path must start with /"
 // +kubebuilder:validation:XValidation:rule="self.pathMatch != 'Prefix' || self.path == '/' || !self.path.endsWith('/')",message="prefix paths must not end with / (prefixes match whole path segments)"
 type EgressRule struct {
@@ -928,7 +996,8 @@ type HTTPMethod string
 
 // CredentialBinding: which credential is injected, where, and in which format.
 // Revised 2026-12-11 r7 (00 §19.2): credential slot = exactly one of credentialRef / secretRef.
-// +kubebuilder:validation:XValidation:rule="self.encoding != 'basic' || self.in == 'header'",message="basic encoding is header-only"
+// Revised 2026-12-11 r7 (Design default, DM-Q-24): the value is injected exactly as stored;
+// Encoding, BasicUsername and the basic-encoding CEL rule are withdrawn.
 // +kubebuilder:validation:XValidation:rule="has(self.credentialRef) != has(self.secretRef)",message="exactly one of credentialRef or secretRef (00 §19.2)"
 type CredentialBinding struct {
     // A console Credential (AS-7, AS-9) ...
@@ -953,18 +1022,10 @@ type CredentialBinding struct {
     // +kubebuilder:validation:Pattern=`^[^{}]*\{\{value\}\}$`
     Format string `json:"format"`
 
-    // none: {{value}} = the Credential value.
-    // basic: {{value}} = base64(username ":" password). For basic-auth Credentials the
-    //   username/password properties are used; for token Credentials BasicUsername + value
-    //   (e.g. GitHub git: "x-access-token"). Format must then be "Basic {{value}}".
-    //   With a secretRef the console cannot compute the encoded value; how basic encoding
-    //   works for unmanaged Secrets is open (DM-Q-24).
-    // +kubebuilder:validation:Enum=none;basic
-    // +kubebuilder:default=none
-    Encoding string `json:"encoding"`
-
-    // +optional
-    BasicUsername string `json:"basicUsername,omitempty"`
+    // Encoding, BasicUsername — Withdrawn (2026-12-11 r7: Design default (r7, not a
+    // product-owner decision), DM-Q-24): {{value}} is always the stored value as is; a value
+    // that needs an encoding is stored already encoded. Not part of the JSON Schema; manifests
+    // containing them are rejected as InvalidSpec.
 }
 
 // InboundWebhookSpec, WebhookSignature, WebhookPayload — Withdrawn (2026-12-10 r2: moved to
@@ -983,11 +1044,12 @@ ConfigMap as committed to git:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: connection.github-api-ro
+  name: connection.<id:github-api-ro>
   namespace: <console namespace>
   labels:
     console.adc.dev/managed: "true"
     console.adc.dev/kind: connection
+    console.adc.dev/id: <id:github-api-ro>
     console.adc.dev/name: github-api-ro
   annotations:
     console.adc.dev/kind: Connection
@@ -1006,21 +1068,19 @@ data:
           path: /repos/acme/widgets
           methods: [GET, HEAD]
           credentialBinding:
-            credentialRef: {name: github-ro-token}
+            credentialRef: {id: <id:github-ro-token>}
             in: header
             name: Authorization
             format: "Bearer {{value}}"
-            encoding: none
         - name: rate-limit
           pathMatch: Exact
           path: /rate_limit
           methods: [GET]
           credentialBinding:
-            credentialRef: {name: github-ro-token}
+            credentialRef: {id: <id:github-ro-token>}
             in: header
             name: Authorization
             format: "Bearer {{value}}"
-            encoding: none
 ```
 
 The former inbound-only webhook Connection example (`connection.github-webhook`) is withdrawn
@@ -1117,11 +1177,12 @@ reminder on save):
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: gitrepository.widgets-repo
+  name: gitrepository.<id:widgets-repo>
   namespace: <console namespace>
   labels:
     console.adc.dev/managed: "true"
     console.adc.dev/kind: gitrepository
+    console.adc.dev/id: <id:widgets-repo>
     console.adc.dev/name: widgets-repo
   annotations:
     console.adc.dev/kind: GitRepository
@@ -1140,12 +1201,12 @@ data:
           pathMatch: Exact
           path: /acme/widgets.git/info/refs
           methods: [GET]
-          credentialBinding: {credentialRef: {name: github-ro-token}, in: header, name: Authorization, format: "Basic {{value}}", encoding: basic, basicUsername: x-access-token}
+          credentialBinding: {credentialRef: {id: <id:github-git-basic>}, in: header, name: Authorization, format: "Basic {{value}}"}   # generic Credential holding base64("x-access-token:<token>") (DM-Q-24)
         - name: upload-pack
           pathMatch: Exact
           path: /acme/widgets.git/git-upload-pack
           methods: [POST]
-          credentialBinding: {credentialRef: {name: github-ro-token}, in: header, name: Authorization, format: "Basic {{value}}", encoding: basic, basicUsername: x-access-token}
+          credentialBinding: {credentialRef: {id: <id:github-git-basic>}, in: header, name: Authorization, format: "Basic {{value}}"}
     cloneInstructions: {directory: /tmp/repos/widgets-repo}
 ```
 
@@ -1197,11 +1258,12 @@ Example:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: prompt.base-rules
+  name: prompt.<id:base-rules>
   namespace: <console namespace>
   labels:
     console.adc.dev/managed: "true"
     console.adc.dev/kind: prompt
+    console.adc.dev/id: <id:base-rules>
     console.adc.dev/name: base-rules
   annotations:
     console.adc.dev/kind: Prompt
@@ -1247,8 +1309,8 @@ type WorkerSpec struct {
     // shipped chart default all flags unset.
 
     // Ordered system-prompt chain (FR-062), rendered in order and followed by the
-    // system-generated sections (egress endpoints, clone instructions). The separator between
-    // items is open (A-26 rejected the proposed "\n\n"; DM-Q-26).
+    // system-generated sections (egress endpoints, clone instructions). Each item is followed
+    // by a newline (00 §19.6 Q-48).
     // +optional
     SystemPrompt []PromptChainItem `json:"systemPrompt,omitempty"`
 
@@ -1257,19 +1319,19 @@ type WorkerSpec struct {
     // review-alpha, review-beta).
     // +optional
     // +listType=map
-    // +listMapKey=name
+    // +listMapKey=id
     ModelRefs []LocalObjectRef `json:"modelRefs,omitempty"`
 
     // Outbound Connections (AS-4). Revised 2026-12-10 r2: plain references (the former
     // WorkerConnectionRef with outbound/inbound use flags is withdrawn).
     // +optional
     // +listType=map
-    // +listMapKey=name
+    // +listMapKey=id
     ConnectionRefs []LocalObjectRef `json:"connectionRefs,omitempty"`
 
     // +optional
     // +listType=map
-    // +listMapKey=name
+    // +listMapKey=id
     GitRepositoryRefs []LocalObjectRef `json:"gitRepositoryRefs,omitempty"`
 
     // Endpoint subscriptions (new 2026-12-10 r2, AS-11, FR-177): 0..n Endpoints. Each of the
@@ -1279,7 +1341,7 @@ type WorkerSpec struct {
     // (Worker adminRelate); adding an Endpoint requires its adminConnect unset for users.
     // +optional
     // +listType=map
-    // +listMapKey=name
+    // +listMapKey=id
     EndpointRefs []LocalObjectRef `json:"endpointRefs,omitempty"`
 
     // MaxConcurrentInvocations — Withdrawn (2026-12-11 r7: not requested) — A-18.
@@ -1315,11 +1377,12 @@ Example (the worked example used in `06` §9):
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: worker.review
+  name: worker.<id:review>
   namespace: <console namespace>
   labels:
     console.adc.dev/managed: "true"
     console.adc.dev/kind: worker
+    console.adc.dev/id: <id:review>
     console.adc.dev/name: review
   annotations:
     console.adc.dev/kind: Worker
@@ -1329,19 +1392,19 @@ data:
     description: Reviews pull requests on acme/widgets and comments with findings
     permissions: {adminEdit: false, adminConnect: false, adminRelate: false}
     systemPrompt:
-    - promptRef: {name: base-rules}
-    - promptRef: {name: pr-review}
+    - promptRef: {id: <id:base-rules>}
+    - promptRef: {id: <id:pr-review>}
     - text: "Only comment on lines changed by the pull request."
     modelRefs:
-    - name: alpha
-    - name: beta
+    - id: <id:alpha>
+    - id: <id:beta>
     connectionRefs:
-    - name: github-api-ro
+    - id: <id:github-api-ro>
     gitRepositoryRefs:
-    - name: widgets-repo
+    - id: <id:widgets-repo>
     endpointRefs:
-    - name: github
-    - name: api
+    - id: <id:github>
+    - id: <id:api>
 ```
 
 ### 3.7 Connector — Withdrawn
@@ -1362,8 +1425,9 @@ itself never receives calls (FR-182). The object model contains no proxy-specifi
 the proxy can be replaced by another API gateway after the MVP without changing it (FR-185,
 NFR-010).
 
-* **Type** (`00` §14.1, §15.2): `open` (no authentication), `webhook` (HMAC signature of the
-  body with the shared secret held in the Endpoint's Credential), `bearer-token`
+* **Type** (`00` §14.1, §15.2): `open` (no authentication), `webhook` (Standard Webhooks v1
+  signature with the shared secret held in the Endpoint's credential, `00` §19.6 Q-50; `02`
+  FR-172), `bearer-token`
   (`Authorization: Bearer <token>` compared with the token held in the Endpoint's
   Credential). Served invocation modes are **derived from the type**, never stored: `open`,
   `bearer-token` → async, sync, sync-streaming; `webhook` → async only. The caller selects the
@@ -1388,10 +1452,15 @@ NFR-010).
   when `defaults.endpoint.permissions.adminEdit` is `true` (chart default); no Endpoint-specific
   rule. The Endpoint's credential is either a Credential created beforehand and selected here
   (`00` §18.7; no inline generation) or an unmanaged Secret named by `secretRef` (`00` §19.2).
-* **One Credential per Endpoint** (FR-173): a Worker that must accept several tokens or
-  shared secrets subscribes to several Endpoints.
+* **One credential per Endpoint** (FR-173): a Worker that must accept several tokens or
+  shared secrets subscribes to several Endpoints. Several Endpoints may use the same Credential
+  (`00` §19.6 Q-54; DM-INV-35 withdrawn); n:n is post-MVP.
 * **URL** (derived, never stored): `<base-url>/<endpoint-name>/<runtime-agent-id>` per side
-  enabled (FR-175). The Endpoint name is one URL path segment.
+  enabled (FR-175). The Endpoint name is one URL path segment; renaming the Endpoint changes
+  its URLs (the old ones answer `404`, `00` §19.6 Q-47).
+* **Side flags and base URLs** (`00` §19.6 Q-51): a side's flag cannot be set in the form while
+  that side's base URL is not configured (the checkbox is greyed out); a Helm upgrade that would
+  remove a base URL used by an Endpoint fails (§3.2.1).
 
 ```go
 // +kubebuilder:object:root=true
@@ -1425,8 +1494,8 @@ type EndpointSpec struct {
     // Credential holding the shared secret (webhook; type webhook-shared-secret) or the token
     // (bearer-token; type bearer-token) (DM-INV-33/34). Contained association AS-12: changes
     // governed by this Endpoint's adminRelate; referencing requires the Credential's
-    // adminConnect unset for users (FR-184). At most one Endpoint per Credential (DM-INV-35;
-    // accepted 2026-12-10 r6). Selected from existing Credentials only (00 §18.7).
+    // adminConnect unset for users (FR-184). (At most one Endpoint per Credential: Withdrawn
+    // 2026-12-11 r7, 00 §19.6 Q-54.) Selected from existing Credentials only (00 §18.7).
     // +optional
     CredentialRef *LocalObjectRef `json:"credentialRef,omitempty"`
     // ... or an unmanaged Secret in the console namespace holding the shared secret / token
@@ -1445,19 +1514,17 @@ type EndpointSpec struct {
     // +required
     External bool `json:"external"`
 
-    // webhook only: how the signature is carried and how the delivery becomes the input
-    // message of the async A2A 1.0 SendMessage built on the inbound path (by agentgateway
-    // since 2026-12-10 r6, 06 §6.4; the proxy only authenticates) (per-Endpoint settings with
-    // GitHub-compatible defaults: A-11, DM-Q-17, accepted 2026-12-10 r6). Create-time values
-    // come from Helm defaults.endpoint.webhook (§2.2.1).
+    // webhook only: how the delivery becomes the input message of the async A2A 1.0
+    // SendMessage built on the inbound path (by agentgateway since 2026-12-10 r6, 06 §6.4; the
+    // proxy only authenticates) (A-11, DM-Q-17, accepted 2026-12-10 r6). The signature format
+    // is fixed by Standard Webhooks v1 (00 §19.6 Q-50) and has no settings.
     // Absent on a webhook Endpoint = defaults below.
     // +optional
     Webhook *WebhookEndpointSpec `json:"webhook,omitempty"`
 }
 
 type WebhookEndpointSpec struct {
-    // +optional
-    Signature WebhookSignature `json:"signature,omitempty"`
+    // Signature — Withdrawn (2026-12-11 r7: Standard Webhooks v1 fixed format, 00 §19.6 Q-50).
 
     // DeliveryIDHeader — Withdrawn (2026-12-11 r7: not requested) — A-21, A-40: no dedupe.
 
@@ -1473,39 +1540,26 @@ type WebhookEndpointSpec struct {
     Payload WebhookPayload `json:"payload,omitempty"`
 }
 
-// WebhookSignature: HMAC-SHA256 over the raw body with the shared secret, carried in Header as
-// Prefix + lowercase hex (GitHub-compatible defaults). Constant-time compare (NFR-005).
-// Revised 2026-12-10 r2: the former header-token scheme is withdrawn (a static token is the
-// bearer-token Endpoint type, 00 §14.1).
-type WebhookSignature struct {
-    // +kubebuilder:validation:Enum=hmac-sha256
-    // +kubebuilder:default=hmac-sha256
-    Algorithm string `json:"algorithm,omitempty"`
-    // +kubebuilder:default=X-Hub-Signature-256
-    // +kubebuilder:validation:Pattern=`^[A-Za-z0-9-]+$`
-    Header string `json:"header,omitempty"`
-    // +kubebuilder:default="sha256="
-    Prefix *string `json:"prefix,omitempty"`
-}
+// WebhookSignature (algorithm, header, prefix) — Withdrawn (2026-12-11 r7: 00 §19.6 Q-50; the
+// signature is always Standard Webhooks v1: headers webhook-id, webhook-timestamp,
+// webhook-signature; HMAC-SHA256 over "<webhook-id>.<webhook-timestamp>.<body>" keyed with the
+// base64-decoded secret after "whsec_"; "v1,<base64>", space-separated; 02 FR-172). Not part
+// of the JSON Schema; manifests containing it are rejected as InvalidSpec.
 
 // A-05 (accepted 2026-12-10 r6): includeHeaders never copies authentication material.
-// +kubebuilder:validation:XValidation:rule="!has(self.includeHeaders) || self.includeHeaders.all(h, !(h.lowerAscii() in ['authorization','cookie','proxy-authorization']))",message="Authorization and Cookie headers cannot be copied into the message (A-05)"
+// +kubebuilder:validation:XValidation:rule="!has(self.includeHeaders) || self.includeHeaders.all(h, !(h.lowerAscii() in ['authorization','cookie','proxy-authorization','webhook-signature']))",message="Authorization, Cookie and signature headers cannot be copied into the message (A-05)"
 type WebhookPayload struct {
-    // Request headers copied into the input message (e.g. X-GitHub-Event). Never the
-    // Authorization or Cookie headers (CEL above) nor the Endpoint's own signature header
-    // (API check against spec.webhook.signature.header; DM-INV-42).
+    // Request headers copied into the input message (e.g. webhook-id). Never the
+    // Authorization or Cookie headers nor the signature header webhook-signature (CEL above;
+    // DM-INV-42).
     // +optional
     IncludeHeaders []string `json:"includeHeaders,omitempty"`
     // Text placed before the payload in the input message (plain text; no templating).
     // +optional
     Preamble string `json:"preamble,omitempty"`
-    // Max accepted body; larger → 413. Revised 2026-12-10 r6 (00 §18.8): the inbound payload
-    // limit is 1 MiB, so this per-Endpoint value may only lower it (maximum 1048576,
-    // DM-INV-40); create-time value from Helm defaults.endpoint.webhook.payload.maxBodyBytes.
-    // +kubebuilder:default=1048576
-    // +kubebuilder:validation:Minimum=1
-    // +kubebuilder:validation:Maximum=1048576
-    MaxBodyBytes int32 `json:"maxBodyBytes,omitempty"`
+    // MaxBodyBytes — Withdrawn (2026-12-11 r7: all Endpoint payload limits removed, 00 §19.6;
+    // DM-INV-40). Not part of the JSON Schema; manifests containing it are rejected as
+    // InvalidSpec.
 }
 
 // EndpointStatus — Withdrawn (2026-12-11 r7: A-28).
@@ -1519,11 +1573,12 @@ Example 1 — webhook Endpoint `github` (external only), object ConfigMap as com
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: endpoint.github
+  name: endpoint.<id:github>
   namespace: <console namespace>
   labels:
     console.adc.dev/managed: "true"
     console.adc.dev/kind: endpoint
+    console.adc.dev/id: <id:github>
     console.adc.dev/name: github
   annotations:
     console.adc.dev/kind: Endpoint
@@ -1533,26 +1588,24 @@ data:
     description: GitHub pull-request events from acme/widgets
     permissions: {adminEdit: true, adminConnect: false, adminRelate: false}
     type: webhook
-    credentialRef: {name: github-webhook-secret}
+    credentialRef: {id: <id:github-webhook-secret>}
     internal: false
     external: true
     webhook:
-      signature: {algorithm: hmac-sha256, header: X-Hub-Signature-256, prefix: "sha256="}
       externalConfigUrl: https://github.com/acme/widgets/settings/hooks
       payload:
-        includeHeaders: [X-GitHub-Event, X-GitHub-Delivery]
-        preamble: "A GitHub webhook event was received. Review it according to your instructions."
-        maxBodyBytes: 1048576
+        includeHeaders: [webhook-id]
+        preamble: "A webhook event was received. Review it according to your instructions."
 ```
 
 Example 2 — bearer-token Endpoint `api` (internal and external), `spec.yaml` only (envelope as
-above, `endpoint.api`):
+above, `endpoint.<id:api>`):
 
 ```yaml
 description: Programmatic A2A access for internal tools and partner CI
 permissions: {adminEdit: true, adminConnect: false, adminRelate: false}
 type: bearer-token
-credentialRef: {name: api-bearer-token}     # Credential of type bearer-token, created beforehand as a Credential (00 §18.7); alternatively secretRef: {name, key}
+credentialRef: {id: <id:api-bearer-token>}     # Credential of type bearer-token, created beforehand as a Credential (00 §18.7); alternatively secretRef: {name, key}
 internal: true
 external: true
 ```
@@ -1572,13 +1625,13 @@ The rendered system prompt of a Worker (identical for all its Runtime Agents; *r
 convention, `00` §14.2) is:
 
 ```
-item[0] <sep> item[1] <sep> … item[n-1]
-<sep> <generated: Available connections>        (if any Connection/GitRepository)
-<sep> <generated: GitRepository clone instructions, one per GitRepository>   (MVP, FR-112)
+item[0] "\n" item[1] "\n" … item[n-1] "\n"
+<generated: Available connections>        (if any Connection/GitRepository)
+<generated: GitRepository clone instructions, one per GitRepository>   (MVP, FR-112)
 ```
 
-`<sep>` is not decided: the proposed `"\n\n"` was part of A-26, which the product owner
-rejected (2026-12-11 r7); open as DM-Q-26.
+Each chain item is followed by a newline (`00` §19.6 Q-48; DM-Q-26 closed). How the generated
+sections are joined is the Prompt Renderer's (`04` C13).
 
 Generated sections are read-only, annotated "system-generated" in the preview (FR-065), and
 are produced by the console's Prompt Renderer (`04` C13) from the Connection/GitRepository
@@ -1600,7 +1653,7 @@ status, A-28). Storing them would create a second source of truth.
 
 | Derived item | Computed from | Shown in |
 |---|---|---|
-| Runtime Agent set and ids `<worker>-<model>` | `Worker.spec.modelRefs` | Worker page, generated manifests |
+| Runtime Agent set and ids `<worker>-<model>` | `Worker.spec.modelRefs` and the current names of the Worker and its Models (a rename changes the id, `00` §19.6 Q-47) | Worker page, generated manifests |
 | Rendered system prompt | Worker chain, Prompt texts, Connection/GitRepository objects, Helm egress base URL | generated manifests (`06` §5) |
 | Agent-facing egress base URLs | Connection/GitRepository names, origin names, Helm egress base URL | generated prompt section |
 | Agent-facing clone URL of a GitRepository | `url`, matching egress origin, Helm egress base URL | clone section |
@@ -1629,7 +1682,7 @@ object's `adminRelate` plays no role; its `adminConnect` still governs adding it
 | `spec.permissions` | DM-INV-10 |
 | adding an entry to `Worker.spec.systemPrompt` with `promptRef`, `modelRefs`, `connectionRefs`, `gitRepositoryRefs`, `endpointRefs`; setting/changing `credentialRef` (Model, Endpoint) or `credentialBinding.credentialRef` (Connection, GitRepository) to a new Credential | DM-INV-11 (**contained** object's adminConnect) **and** DM-INV-12 (**container's** adminRelate: if set, no user change to the list at all) |
 | setting/changing a `secretRef` (any credential slot; *new 2026-12-11 r7*, `00` §19.2) | DM-INV-08 only (container's adminEdit): an unmanaged Secret is not a console object, so no adminConnect / adminRelate applies |
-| removing/replacing such an entry, reordering it, or changing its attributes (binding `in/name/format/encoding`) | DM-INV-12 (**container's** adminRelate) |
+| removing/replacing such an entry, reordering it, or changing its attributes (binding `in/name/format`) | DM-INV-12 (**container's** adminRelate) |
 | inline `text` items | part of the Worker's spec (AS-2). *Revised 2026-12-10 (FR-017/FR-018, DM-Q-14 closed):* editing the text of an existing item in place → DM-INV-08 (Worker's adminEdit); adding, removing or moving an inline item (chain composition) → DM-INV-12 (Worker's adminRelate), like any chain entry |
 | `spec.runtime.harnessProfile` ≠ Helm default | **Withdrawn (2026-12-10 r2: no harness override, `00` §14.5; DM-INV-27 withdrawn).** |
 
@@ -1646,10 +1699,10 @@ controller re-check reported as a condition: Withdrawn (2026-12-11 r7: A-28).)*
 |---|---|---|---|
 | DM-INV-01 | The console name (label `console.adc.dev/name`) matches `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` and is ≤ 63 characters (a DNS label — Kubernetes validity). | FR-030, inputs §4 | SCH (pattern on name and refs), API |
 | DM-INV-02 | *(Revised 2026-12-11 r7, A-22: the Worker ≤ 40 / Model ≤ 22 limits are withdrawn.)* The **Runtime Agent id** `<worker>-<model>` must itself be a valid DNS label (≤ 63), because it names generated runtime objects and label values (`06` §1.2); a Worker save that would produce an invalid id is rejected. No other length limits. | FR-030, A-22 | API |
-| DM-INV-03 | **Withdrawn (2026-12-11 r7: not requested — immutable names, FR-032 withdrawn, A-22).** Whether an object's name may change is open (`02` Q-47). | `02` Q-47 | — |
-| DM-INV-04 | Names unique per kind (inherent: ConfigMap name includes the kind). Additionally Connection and GitRepository names are unique **across both kinds**, because both produce gateway objects and URL paths named after them (`06` §1.2). | FR-030 | inherent; API |
-| DM-INV-05 | **Runtime Agent id uniqueness:** for all Workers W and Models M in W.modelRefs, the strings `W-M` are pairwise distinct across the installation (e.g. Worker `a-b`+Model `c` vs Worker `a`+Model `b-c`). Checked on Worker save (a new Model has no Worker associations, so Model creation cannot collide; `08` I-4). Duplicate rejection kept (A-22). | FR-072 | API |
-| DM-INV-06 | **Reference existence:** every `promptRef`, `modelRefs[]`, `connectionRefs[]`, `gitRepositoryRefs[]`, `endpointRefs[]`, `credentialRef` (Model, Endpoint) and `credentialBinding.credentialRef` names an existing object of the right kind not being deleted. A `secretRef` is **not** checked (`00` §19.2). *(Revised 2026-12-11 r7: `tls.caBundleRef` withdrawn; deleting a referenced object is not blocked, DM-INV-22.)* | FR-035 | API (reject 422) |
+| DM-INV-03 | **Withdrawn (2026-12-11 r7: not requested — immutable names, FR-032 withdrawn, A-22).** Renaming is allowed (`00` §19.6 Q-47; DM-INV-43). | `02` Q-47 | — |
+| DM-INV-04 | Names unique per kind (*revised 2026-12-11 r7:* checked by the API on create and rename, since ConfigMap names carry the id, Q-47). Additionally Connection and GitRepository names are unique **across both kinds**, because both produce gateway objects and URL paths named after them (`06` §1.2). | FR-030 | API |
+| DM-INV-05 | **Runtime Agent id uniqueness:** for all Workers W and Models M in W.modelRefs, the strings `W-M` (current names) are pairwise distinct across the installation (e.g. Worker `a-b`+Model `c` vs Worker `a`+Model `b-c`). Checked on Worker save and on a rename of a Worker or Model (a new Model has no Worker associations, so Model creation cannot collide; `08` I-4). Duplicate rejection kept (A-22). | FR-072 | API |
+| DM-INV-06 | **Reference existence:** every `promptRef`, `modelRefs[]`, `connectionRefs[]`, `gitRepositoryRefs[]`, `endpointRefs[]`, `credentialRef` (Model, Endpoint) and `credentialBinding.credentialRef` carries the id of an existing object of the right kind (§2.3). A `secretRef` is **not** checked (`00` §19.2). *(Revised 2026-12-11 r7: `tls.caBundleRef` withdrawn; refs carry ids, Q-47; a referenced object cannot be deleted, DM-INV-44.)* | FR-035 | API (reject 422) |
 | DM-INV-07 | **Kind-only creation** *(revised 2026-12-10 r6, `00` §18.6)*: a kind can only be created by admin **iff its configured default `defaults.<kind>.permissions.adminEdit` is `true`** (§2.2.1). With the shipped chart defaults these are Model, Connection, GitRepository, Credential and Endpoint; no kind is hard-coded or special-cased. | FR-012, `00` §18.6 | API (`403 adminOnlyKind`, reading the configured defaults) |
 | DM-INV-08 | **adminEdit:** if set on a resource, only admin may update or delete it (incl. Credential value write/rotate; incl. setting/clearing an Endpoint's `internal`/`external` flags). | FR-014, FR-042, §5 matrix | API (`403 adminEdit`) |
 | DM-INV-09 | **Credential value display** *(rewritten 2026-12-11 r7, `00` §19.2, A-24, A-36)*: anyone permitted to set the value (DM-INV-08) may display it at any time; never in list/get responses. No audit-specific handling, no time limit. | FR-016, `00` §19.2 | API |
@@ -1657,7 +1710,7 @@ controller re-check reported as a condition: Withdrawn (2026-12-11 r7: A-28).)*
 | DM-INV-11 | **adminConnect on add:** adding a contained object (AS-1, AS-3, AS-4, AS-5, AS-6, AS-7, AS-9, AS-11, AS-12) whose **contained object** has adminConnect set requires admin. Existing relations are unaffected when the flag is set later. Re-saving an object that already contains the relation is not an "add". | FR-015, FR-177, FR-184, Q-3, UC-7 7a, `00` §13.5 | API (`403 adminConnect`) |
 | DM-INV-12 | **adminRelate on the container** *(revised 2026-12-10, `00` §13.5)*: if the **containing** object has adminRelate set, only admin may add, remove, replace, reorder or change attributes of entries in its contained lists (AS-1, AS-3…AS-7, AS-9, AS-11, AS-12). The contained object's adminRelate is irrelevant. Inline chain items count as chain entries for add/remove/move; editing their text in place is governed by adminEdit only (AS-2, §6). | FR-017, FR-018, FR-020, Q-2, `00` §13.5 | API (`403 adminRelate`) |
 | DM-INV-13 | **Composite user check:** a user change to a container's relations requires the container's adminEdit unset AND the container's adminRelate unset AND DM-INV-11 for each added contained object. | FR-019 | API |
-| DM-INV-14 | **Credential type compatibility** (applies to `credentialRef` only; a `secretRef` has no type): Model → `api-key` or `bearer-token`; Endpoint → see DM-INV-34; binding with `encoding: basic` → `basic-auth`, or token type with `basicUsername` set; binding `encoding: none` → not `basic-auth`. *(Revised 2026-12-11 r7: `tls.caBundleRef` withdrawn.)* | FR-040, FR-043 | API |
+| DM-INV-14 | **Credential type compatibility** (applies to `credentialRef` only; a `secretRef` has no type): Model → `api-key` or `bearer-token`; Endpoint → see DM-INV-34; egress binding → any type. *(Revised 2026-12-11 r7: `tls.caBundleRef` withdrawn; the `encoding` / `basic-auth` rules withdrawn with them, Design default (r7, not a product-owner decision), DM-Q-24.)* | FR-040, FR-043 | API |
 | DM-INV-15 | **Use matches capability** (Worker `connectionRefs` `outbound`/`inbound` flags). **Withdrawn (2026-12-10 r2: Connection is outbound only; the use flags are withdrawn, `00` §14.1).** | — | — |
 | DM-INV-16 | **Webhook ID uniqueness.** **Withdrawn (2026-12-10 r2: the Webhook ID is replaced by the Endpoint name, which is unique per kind, `00` §14.1).** | — | — |
 | DM-INV-17 | **Rule sanity within an origin:** rule names unique; no two rules with identical (pathMatch, path, method) but different credential binding. Applies to Connection and GitRepository alike. | UC-4 2a | SCH (listMapKey), API |
@@ -1665,7 +1718,7 @@ controller re-check reported as a condition: Withdrawn (2026-12-11 r7: A-28).)*
 | DM-INV-19 | **URL hygiene:** origins are `https://host[:port]` (no path, query, userinfo, wildcard); the GitRepository `url` is HTTPS, has no credentials or query, and its origin equals one of its `egress.origins[].origin` (*revised 2026-12-10 r2:* the `.git` suffix and `provider: github` host rules are withdrawn with `provider`). | FR-090, FR-110, UC-5 2a | SCH (pattern, CEL), API |
 | DM-INV-20 | **Size limit:** Prompt text ≤ 64 KiB (bytes; decided 2026-12-10 r6, `00` §18.8). *(Withdrawn 2026-12-11 r7: not requested — A-26: inline chain text ≤ 64 KiB, rendered system prompt ≤ 256 KiB, chain ≤ 50 items.)* | FR-060, `00` §18.8 | API, SCH (coarse) |
 | DM-INV-21 | **Runtime capability limits** (18 − D distinct Prompts). **Withdrawn (2026-12-11 r7: not requested)** — A-26. kagent's own limit of 20 prompt data sources per AgentTemplate is a runtime fact; exceeding it is reported by kagent (`06` §5, §8). | — | — |
-| DM-INV-22 | **Deletion protection** (409 while referenced, finalizer `console.adc.dev/in-use`). **Withdrawn (2026-12-11 r7: not requested)** — A-24. Deleting a referenced object is allowed (what happens to its containers: `02` Q-46). | — | — |
+| DM-INV-22 | **Deletion protection** (409 while referenced, finalizer `console.adc.dev/in-use`). **Withdrawn (2026-12-11 r7: not requested)** — A-24; the product-owner rule of `00` §19.6 Q-46 is DM-INV-44 (no finalizer). | — | — |
 | DM-INV-23 | **Worker deletion:** allowed subject to DM-INV-08; if the Worker's adminRelate is set and it contains at least one object, user deletion is denied (deleting removes its contained lists). Deleting a Worker removes, in the same commit, the generated manifests of all its Runtime Agents, their inbound routes and proxy routing-table entries (its Endpoint URLs then answer `404` once ArgoCD has synced). The Endpoints themselves are unaffected. *(Status ConfigMap and finalizer `console.adc.dev/runtime-cleanup`: Withdrawn (2026-12-11 r7: A-28).)* | FR-021, FR-076, UC-13, `00` §13.5 | API |
 | DM-INV-24 | **Credential deletion** deletes its value (A-24, `00` §19.2): the Credential's Secret in the console namespace, the entry in a store outside Kubernetes (`06` §3.1.1) and its materialisations. An unmanaged Secret named by a `secretRef` is never touched. | FR-045, `00` §19.2 | API + CredentialStore |
 | DM-INV-25 | **No secret values in git:** no console kind has a value field. *(Withdrawn 2026-12-11 r7: not requested — the API scan refusing commits that contain known values.)* | FR-041, FR-132 | schema |
@@ -1673,19 +1726,21 @@ controller re-check reported as a condition: Withdrawn (2026-12-11 r7: A-28).)*
 | DM-INV-27 | **Harness profile exists / admin-only override.** **Withdrawn (2026-12-10 r2: one harness for all Workers set in the Helm values; no per-Worker override, `00` §14.5).** | — | — |
 | DM-INV-28 | **Inbound target** (`inbound.targetModel` ∈ `modelRefs`). **Withdrawn (2026-12-10 r3: no fan-out and no inbound target; the request path names the Runtime Agent, `00` §15.1). A Worker with zero Models has no Runtime Agents and no Endpoint URLs; its subscriptions are kept (FR-073).** | — | — |
 | DM-INV-29 | **Webhook shared secrets are generated.** **Withdrawn (2026-12-11 r7: not requested)** — `00` §19.2: the value is a text field with a Generate button; a typed value is allowed. | — | — |
-| DM-INV-30 | **Storage envelope** (§2.0): ConfigMap name `<kind>.<name>`; annotations `console.adc.dev/kind` and `console.adc.dev/schema-version` present and supported; label `console.adc.dev/managed: "true"` and matching kind/name labels; exactly one data key `spec.yaml`. | ADR-001, `00` §13.11 | API |
+| DM-INV-30 | **Storage envelope** (§2.0): ConfigMap name `<kind>.<id>` (*revised 2026-12-11 r7, Q-47*); annotations `console.adc.dev/kind` and `console.adc.dev/schema-version` present and supported; label `console.adc.dev/managed: "true"` and matching kind/id labels; label `console.adc.dev/name`; exactly one data key `spec.yaml`. | ADR-001, `00` §13.11 | API |
 | DM-INV-31 | **No status in git or on the object ConfigMap.** **Withdrawn (2026-12-11 r7: A-28)** — the console keeps no status. | — | — |
 | DM-INV-32 | **Existing Credential entries.** **Withdrawn (2026-12-11 r7: not requested)** — `source.type: existing` withdrawn (`00` §19.2: pre-existing values are used through `secretRef`). | — | — |
 | DM-INV-33 | *(New 2026-12-10 r2; revised 2026-12-11 r7.)* **Endpoint credential presence:** exactly one of `credentialRef` / `secretRef` for `type: webhook` and `type: bearer-token`; neither for `type: open`. | FR-170, FR-173, UC-19 1b, `00` §19.2 | SCH (CEL), API (422) |
 | DM-INV-34 | *(New 2026-12-10 r2.)* **Endpoint Credential type matches Endpoint type** (`credentialRef` only): `webhook` → Credential `type: webhook-shared-secret`; `bearer-token` → Credential `type: bearer-token`. Changing an Endpoint's `type` requires a matching credential in the same save. | FR-043, FR-172 | API (422) |
-| DM-INV-35 | *(New 2026-12-10 r2; accepted 2026-12-10 r6, A-11 (d).)* **One Endpoint per Credential:** a Credential is referenced by at most one Endpoint (and an Endpoint Credential is not also used as a Model key or egress binding). Not checked for `secretRef` (`00` §19.2). | FR-173, Q-36 d, UC-19 1c | API (422 `CredentialAlreadyUsedByEndpoint`) |
+| DM-INV-35 | **One Endpoint per Credential.** **Withdrawn (2026-12-11 r7: `00` §19.6 Q-54 — the rule misread `00` §14.1).** An Endpoint still has exactly one credential (DM-INV-33). | — | — |
 | DM-INV-36 | *(New 2026-12-10 r3; revised r6.)* **Modes follow the Endpoint type; no stored mode:** neither Endpoint nor Worker has an invocation-mode field; served modes are derived: `open`/`bearer-token` → async, sync, sync-streaming; **`webhook` → async only, input-only — no result retrieval** (`00` §18.4). Manifests carrying a mode field are `InvalidSpec`. (Runtime: on a `webhook` Endpoint every body, including an A2A request, is wrapped as the input of a new async A2A message, `06` §6.4; A-41, 2026-12-11 r7.) | FR-186, `00` §15.2, §16.3, §17, §18.4 | SCH (no such field) |
 | DM-INV-37 | **External side needs an external base URL.** **Withdrawn (2026-12-11 r7: not requested)** — A-19. | — | — |
-| DM-INV-38 | *(New 2026-12-10 r2.)* **Subscription referential integrity:** each `Worker.spec.endpointRefs[]` entry is unique and names an existing Endpoint not being deleted (DM-INV-06); subscribing to a **disabled** Endpoint is allowed (UC-21 2c). Every proxy routing-table entry and inbound route rule corresponds to exactly one (Endpoint ∈ `endpointRefs`, Runtime Agent of that Worker) pair; nothing else is routed (no fan-out, `00` §15.1). *(Revised 2026-12-11 r7: "an Endpoint with subscribers cannot be deleted" withdrawn with DM-INV-22, A-24.)* | FR-177, FR-178 | SCH (listMapKey), API |
+| DM-INV-38 | *(New 2026-12-10 r2.)* **Subscription referential integrity:** each `Worker.spec.endpointRefs[]` entry is unique and names an existing Endpoint not being deleted (DM-INV-06); subscribing to a **disabled** Endpoint is allowed (UC-21 2c). Every proxy routing-table entry and inbound route rule corresponds to exactly one (Endpoint ∈ `endpointRefs`, Runtime Agent of that Worker) pair; nothing else is routed (no fan-out, `00` §15.1). *(Revised 2026-12-11 r7: an Endpoint with subscribers is in use and cannot be deleted, DM-INV-44.)* | FR-177, FR-178 | SCH (listMapKey), API |
 | DM-INV-39 | *(New 2026-12-10 r2; accepted 2026-12-10 r6, A-11 (c).)* **Reserved Endpoint names:** names that collide with paths of the Inbound Auth Proxy (`healthz`, `livez`, `readyz`, `metrics`) are rejected. | FR-171, Q-36 c | SCH (CEL), API |
-| DM-INV-40 | *(New 2026-12-10 r6, `00` §18.8.)* **Inbound payload ≤ 1 MiB:** `Endpoint.spec.webhook.payload.maxBodyBytes` ≤ 1 048 576 (may only lower the limit — *whether a per-Endpoint lower limit is kept under `00` §19.1 is open, `07` I-66 in `09`*); Helm `defaults.endpoint.webhook.payload.maxBodyBytes` and `inbound.proxy.maxBodyBytes` ≤ 1 048 576. The proxy rejects larger bodies of **every** Endpoint type with `413` (`06` §6.4). | `00` §18.8, FR-179 | SCH, API, Helm schema, proxy |
-| DM-INV-41 | *(Rewritten 2026-12-11 r7, `00` §19.4, A-30, A-42.)* **Model from the configured providers:** `provider` ∈ {`anthropic`, `bedrock`, `openai`}; `modelId` is listed in Helm `models.providers.<provider>.models`; `baseUrl` and exactly one of `credentialRef` / `secretRef` are set; every key of `fields` is a field defined in `models.providers.<provider>.fields[]`, its value matches the field `type`, an enum value is in `values`; empty values are not stored. A Helm upgrade that would invalidate an existing Model fails (pre-upgrade hook, §3.2.1). | `00` §19.3 A-30, A-42, §19.4 | API (422 `ModelNotAvailable` / `FieldNotAvailable`), Helm pre-upgrade hook |
-| DM-INV-42 | *(New 2026-12-10 r6; A-05 accepted.)* **No authentication headers copied:** `webhook.payload.includeHeaders` contains neither `Authorization`, `Proxy-Authorization`, `Cookie` nor the Endpoint's `webhook.signature.header` (case-insensitive). | A-05, NFR-001 | SCH (CEL for the fixed names), API (signature header) |
+| DM-INV-40 | **Inbound payload ≤ 1 MiB.** **Withdrawn (2026-12-11 r7: all Endpoint payload limits removed, `00` §19.6)** — with it `maxBodyBytes` (Endpoint, Helm defaults, `inbound.proxy`) and the `413` response. | — | — |
+| DM-INV-41 | *(Rewritten 2026-12-11 r7, `00` §19.4, A-30, A-42.)* **Model from the configured providers:** `provider` ∈ {`anthropic`, `bedrock`, `openai`}; `modelId` is listed in Helm `models.providers.<provider>.models`; `baseUrl` and exactly one of `credentialRef` / `secretRef` are set; every key of `fields` is a field defined in `models.providers.<provider>.fields[]`, its value matches the field `type`, an enum value is in `values`; empty values are not stored; `required` fields are set (`00` §19.6 Q-52); `commonFields` are allowed for every provider (Q-53). A Helm upgrade that would remove a model id, a field or an allowed enum value a Model uses, or a base URL an Endpoint uses, fails and names the blocking objects (pre-upgrade hook, §3.2.1; `00` §19.6 Q-51; I-38 Design default (r7, not a product-owner decision)). | `00` §19.3 A-30, A-42, §19.4, §19.6 | API (422 `ModelNotAvailable` / `FieldNotAvailable`), Helm pre-upgrade hook |
+| DM-INV-42 | *(New 2026-12-10 r6; A-05 accepted; revised 2026-12-11 r7, Q-50.)* **No authentication headers copied:** `webhook.payload.includeHeaders` contains neither `Authorization`, `Proxy-Authorization`, `Cookie` nor `webhook-signature` (case-insensitive). | A-05, NFR-001 | SCH (CEL) |
+| DM-INV-43 | *(New 2026-12-11 r7, `00` §19.6 Q-47.)* **Stable id, renamable name:** the id (label `console.adc.dev/id`, ConfigMap name suffix, file name) is set on create and never changes; every relation stores the id (§2.3). A rename changes only label `console.adc.dev/name` and is validated like a create name (DM-INV-01, -02, -04, -05, -39). Stated consequence: Runtime Agent ids and Endpoint URLs are built from names, so renaming a Worker, Model or Endpoint changes them in the same commit's generated manifests; the old URLs answer `404`. | FR-036 | API |
+| DM-INV-44 | *(New 2026-12-11 r7, `00` §19.6 Q-46.)* **Objects in use cannot be deleted:** a delete is rejected while any other object references the object (any relation of §1.3: a Prompt, Model, Connection, GitRepository or Endpoint referenced by a Worker; a Credential referenced by a Model, egress binding or Endpoint). The error names the referencing objects. | FR-037 | API (409 `inUse`) |
 
 ---
 
@@ -1702,33 +1757,33 @@ paths of the repo are untouched.
 └── console/                              # gitops.path; one ArgoCD Application syncs this dir
     ├── README.md                         # generated once on init: "managed by the console — do not edit"
     ├── credentials/
-    │   ├── anthropic-api-key.yaml
-    │   ├── api-bearer-token.yaml
-    │   ├── github-ro-token.yaml
-    │   └── github-webhook-secret.yaml
+    │   ├── <id:anthropic-api-key>.yaml   # file name = object id (revised 2026-12-11 r7, Q-47)
+    │   ├── <id:api-bearer-token>.yaml
+    │   ├── <id:github-ro-token>.yaml
+    │   └── <id:github-webhook-secret>.yaml
     ├── models/
-    │   ├── alpha.yaml
-    │   └── beta.yaml
+    │   ├── <id:alpha>.yaml
+    │   └── <id:beta>.yaml
     ├── prompts/
-    │   ├── base-rules.yaml
-    │   └── pr-review.yaml
+    │   ├── <id:base-rules>.yaml
+    │   └── <id:pr-review>.yaml
     ├── connections/
-    │   └── github-api-ro.yaml
+    │   └── <id:github-api-ro>.yaml
     ├── gitrepositories/
-    │   └── widgets-repo.yaml
+    │   └── <id:widgets-repo>.yaml
     ├── endpoints/                        # new 2026-12-10 r2
-    │   ├── api.yaml
-    │   └── github.yaml
+    │   ├── <id:api>.yaml
+    │   └── <id:github>.yaml
     ├── workers/
-    │   └── review.yaml
+    │   └── <id:review>.yaml
     └── generated/                        # new 2026-12-11 r7 (00 §19.5): runtime manifests written by the Runtime Adapter (ADR-002, 06)
 ```
 
 Rules:
 
-* **One object per file**, file name `<kind-plural-lowercase>/<console-name>.yaml` (the
-  ObjectCodec's `Path`, §10.1). Since names are unique per kind (renaming: `02` Q-47), the path is a
-  stable identity; git history of a file is the object's change history (FR-033
+* **One object per file**, file name `<kind-plural-lowercase>/<object-id>.yaml` (the
+  ObjectCodec's `Path`, §10.1; *revised 2026-12-11 r7:* the id, not the name, `00` §19.6 Q-47).
+  Since the id never changes, the path is a stable identity across renames; git history of a file is the object's change history (FR-033
   created-by/updated-by derivable). The path is the same for every storage backend, so a
   backend migration rewrites file contents, not paths.
 * With the `configmap` backend each file is **one ConfigMap** in the envelope of §2.0 and
@@ -1741,9 +1796,10 @@ Rules:
 * **Console objects and their generated manifests** (*rewritten 2026-12-11 r7, `00` §19.5,
   A-28; ADR-001, ADR-002*): besides the console objects, the console commits the manifests of the
   runtime objects the Runtime Adapter generates for them (kagent, agentgateway, ingress/DNS,
-  ExternalSecret, the Inbound Auth Proxy routing table; `06`) under `generated/`, in the same
-  commit as the console-object change. Never status, never secret values. *(Supersedes Issues
-  I-2.)*
+  ExternalSecret, PushSecret, the Inbound Auth Proxy routing table; `06`) under `generated/`, in
+  the same commit as the console-object change. Never status, never secret values. *(Supersedes
+  Issues I-2.)* On start-up the console regenerates all generated manifests and commits any
+  difference (Design default (r7, not a product-owner decision), `02` Q-56, FR-139; §8.3 verb `regenerate`).
 * Directory order carries no semantics. *(ArgoCD sync-wave annotations per kind: Withdrawn
   (2026-12-11 r7: A-28) — they only reduced transient `ReferenceNotFound` conditions.)*
 * ArgoCD Application (rendered by the Helm chart, not stored here): source = repo + path,
@@ -1753,7 +1809,10 @@ Rules:
   Withdrawn (2026-12-11 r7: A-28).)*
 * **Saving** (*new 2026-12-11 r7, A-31*): the commit of a mutation is made on a branch created
   from the commit hash the console read when the page loaded, then merged; a merge conflict
-  fails the save (DM-INV-26, `02` FR-034).
+  fails the save (DM-INV-26, `02` FR-034). After a merge without conflict the console re-runs
+  its normal save validation (§9 step 1) on the merged result; if it fails, the merge is not
+  pushed and the save fails naming the violated rule, the change commit and the commit it
+  attempted to merge into (Design default (r7, not a product-owner decision), `04` D-Q-47).
 
 ### 8.2 Bootstrap
 
@@ -1776,14 +1835,17 @@ Endpoint that uses it are created by two separate mutations and commits.)*
 
 Console-Actor: <idp-subject>
 Console-Change-Id: <uuidv7 per mutation>
-Console-Action: create|update|delete|write-value|set-flags
+Console-Action: create|update|delete|write-value|set-flags|regenerate
 Console-Trace-Id: <W3C trace id of the API request>
 ```
 
 * `<verb>` ∈ `create`, `update`, `delete`, `write-value` (value typed or generated on an existing
   Credential: `valueVersion` bump), `set-flags` (only flags changed). *Added 2026-12-10 (`07`
   I-43):* `write-value`. A Credential **create** that carries a value stays `create`.
-  `Console-Action` always equals `<verb>`. *Withdrawn (2026-12-11 r7: not requested):* verb
+  `Console-Action` always equals `<verb>`. *New 2026-12-11 r7 (Design default (r7, not a product-owner decision), `02` Q-56):*
+  `regenerate` — the start-up commit of regenerated manifests (no console object changes);
+  subject `regenerate generated manifests by console`, `Console-Actor: console`. In subjects,
+  `<name>` is the object's current name (a rename is an `update`). *Withdrawn (2026-12-11 r7: not requested):* verb
   `rotate` (a new value is a `write-value`, `00` §19.2), trailers `Console-Role` (only used by
   the withdrawn git-side check, A-33) and `Console-Actor-Name`.
 * Author and committer are the console's git identity (Helm `gitops.commitAuthor`); the acting
@@ -1811,7 +1873,8 @@ Console-Trace-Id: 4bf92f3577b34da6a3ce929d0e0e4736
    against the **configured** per-kind defaults (§2.2.1) and the configured model providers
    (§3.2.1), then one commit.
 2. **Helm upgrade**: the pre-upgrade hook checks existing Models against the new
-   `models.providers` values and fails the upgrade if one would become invalid (DM-INV-41, A-42).
+   `models` values and Endpoints against the new base URLs and fails the upgrade, naming the
+   blocking objects, if one would become invalid (DM-INV-41, A-42, `00` §19.6 Q-51).
 3. **Console controller** re-check, status ConfigMaps and finalizer: **Withdrawn (2026-12-11
    r7: A-28).** The Runtime Adapter generates runtime manifests on save (ADR-002); out-of-band
    manifests are read from git with the configured defaults (DM-Q-23).
@@ -1833,7 +1896,7 @@ only the logical types of §3. Everything storage-specific sits behind these int
 // Object is any logical console object (Worker, Model, ...): TypeMeta carries the console
 // kind and schema version; Spec is the §3 type (Status withdrawn 2026-12-11 r7: A-28).
 type Object interface {
-    GetKind() Kind; GetName() string; GetSchemaVersion() string
+    GetKind() Kind; GetID() string; GetName() string; GetSchemaVersion() string
     GetAnnotations() map[string]string
     SpecAny() any
 }
@@ -1841,8 +1904,8 @@ type Object interface {
 // ObjectCodec converts between the logical object and its stored representation.
 // One codec per backend; it is pure (no I/O) and is used for git files.
 type ObjectCodec interface {
-    // Path of the git file for (kind, name), identical for all backends (§8.1).
-    Path(kind Kind, name string) string
+    // Path of the git file for (kind, id), identical for all backends (§8.1; revised r7, Q-47).
+    Path(kind Kind, id string) string
     // Encode returns the canonical manifest bytes to commit (never status).
     Encode(obj Object) ([]byte, error)
     // Decode parses a git file into a logical object, applying schema defaults; it returns
@@ -1885,7 +1948,7 @@ and only performs the cross-object steps.
 | Backend | Codec output per file | Notes |
 |---|---|---|
 | `configmap` (MVP) | ConfigMap envelope (§2.0) | validation in the console API (§2.5) |
-| `crd` | `apiVersion: console.adc.dev/<v>`, `kind: <Kind>`, `metadata` (name = console name), `spec` = same YAML as `spec.yaml` | CRDs generated from the same Go types; CEL markers become `x-kubernetes-validations` |
+| `crd` | `apiVersion: console.adc.dev/<v>`, `kind: <Kind>`, `metadata` (name = object id, label `console.adc.dev/name` = console name), `spec` = same YAML as `spec.yaml` | CRDs generated from the same Go types; CEL markers become `x-kubernetes-validations` |
 | `kro` | instance of the RGD-generated API for the kind (spec = same YAML) | unverified (`06` GAP-31) |
 | `crossplane` | XR of the kind's XRD (spec = same YAML) | unverified (`06` GAP-31) |
 
@@ -1913,7 +1976,7 @@ and only performs the cross-object steps.
 `00` §13.11 asks only that storage be modular so it can be switched later. What the MVP
 guarantees for such a switch: the logical objects (§3) and the git file paths (§8.1) are
 backend-independent, and runtime objects are keyed by (console kind, console name), not by the
-storage object (`06` §1.3). *(Withdrawn (2026-12-11 r7: not requested) — the step-by-step
+storage object (`06` §1.3); renaming regenerates them (Q-47). *(Withdrawn (2026-12-11 r7: not requested) — the step-by-step
 migration design (dual-read backend, "Switch storage to CRD" commit, finalizer hand-over,
 composition adoption). kro / Crossplane are unverified (`06` GAP-31); the migration is designed
 when a switch is decided.)*
@@ -1923,8 +1986,9 @@ when a switch is decided.)*
 * **Runtime output versioning:** generated runtime manifests carry
   `console.adc.dev/adapter-version`. *(Revised 2026-12-11 r7, `00` §19.5: generated manifests are
   in git, so the former "controller regenerates all runtime objects without a git change" is
-  withdrawn; how manifests already in git are updated when the mapping or the Helm values change
-  is open, `02` Q-56.)* *(Admin-action gate for mapping changes that recreate Runtime Agents: Withdrawn
+  withdrawn. Manifests already in git are regenerated on console start-up and any difference is
+  committed — a Helm upgrade restarts the console, so Helm values changes are covered; out-of-band
+  git edits are covered at the next restart (Design default (r7, not a product-owner decision), `02` Q-56, FR-139).)* *(Admin-action gate for mapping changes that recreate Runtime Agents: Withdrawn
   (2026-12-11 r7: not requested).)* (Changing the single harness image in the Helm values changes the Harness object,
   not the Agents' immutable `harnessRef`, `06` §3.6.)
 * **Runtime API version changes** (e.g. kagent moving beyond `v1alpha3`) affect only the
@@ -1939,7 +2003,7 @@ when a switch is decided.)*
 |---|---|---|
 | DM-Q-1 | Git-side protection | **Withdrawn (2026-12-11 r7: not requested)** — A-33: what is done to the GitOps repo outside the console is not the console's concern. |
 | DM-Q-2 | Namespaces | **Decided 2026-12-11 r7** (`00` §19.5): no split. The runtime namespace is chosen by the installer in the Helm values; everything else — console-object ConfigMaps, console components, the Inbound Auth Proxy, agentgateway objects, Credential Secrets — is in **the console namespace**. An unmanaged Secret named by `secretRef` lives in its consumer's namespace (§2.3). Single target cluster. *(`adc-objects`, `adc-status`, `adc-system`, `adc-secrets`, `adc-egress` as separate namespaces: withdrawn.)* |
-| DM-Q-3 | Credential types | Spec's proposed set (kebab-case) adopted; no separate `git-token` type (binding encoding covers it). **Accepted 2026-12-11 r7** (A-31). |
+| DM-Q-3 | Credential types | Spec's proposed set (kebab-case) adopted; no separate `git-token` type. **Accepted 2026-12-11 r7** (A-31). `basic-auth` withdrawn r7 (Design default (r7, not a product-owner decision), DM-Q-24). |
 | DM-Q-4 | Rule matching | Prefix (segment-wise) and Exact only; no glob/regex in v1alpha1 (Issues I-4; FR-090 updated). **Accepted 2026-12-11 r7** (A-31). |
 | DM-Q-5 | Max counts | **Withdrawn (2026-12-11 r7: not requested)** — no list counts or field lengths beyond Kubernetes validity (`00` §19.1). |
 | DM-Q-6 | Rotation overlap | **Withdrawn (2026-12-11 r7: not requested)** — A-15. |
@@ -1947,22 +2011,22 @@ when a switch is decided.)*
 | DM-Q-8 | Clone directory | `/tmp/repos/<gitrepository-name>` default. Depends on the runtime's writable filesystem. |
 | DM-Q-9 | Profiles | **Withdrawn (2026-12-10 r2: no harness profiles or override; one harness set in the Helm values, `00` §14.5).** |
 | DM-Q-10 | Audit annotations | **Withdrawn (2026-12-11 r7: not requested)** — A-29; annotations removed (§2.1). |
-| DM-Q-11 | ConfigMap envelope keys | Name `<kind>.<name>`; annotations `console.adc.dev/kind`, `console.adc.dev/schema-version`; labels `console.adc.dev/managed`, `console.adc.dev/kind`, `console.adc.dev/name`; data key `spec.yaml` (§2.0). **Accepted 2026-12-11 r7** (A-31; group placeholder `console.adc.dev`). |
+| DM-Q-11 | ConfigMap envelope keys | Name `<kind>.<name>` (*revised 2026-12-11 r7:* `<kind>.<id>`, plus label `console.adc.dev/id`, `00` §19.6 Q-47); annotations `console.adc.dev/kind`, `console.adc.dev/schema-version`; labels `console.adc.dev/managed`, `console.adc.dev/kind`, `console.adc.dev/name`; data key `spec.yaml` (§2.0). **Accepted 2026-12-11 r7** (A-31; group placeholder `console.adc.dev`). |
 | DM-Q-12 | adminRelate on non-containers | **Closed 2026-12-10 r2** (`00` §14.6): the field is kept on Prompt and Credential, has no effect, and its checkbox is disabled. |
 | DM-Q-13 | Reasoning effort values | **Resolved 2026-12-10 r3** (`00` §15.4); superseded r6 (`00` §18.1); **superseded 2026-12-11 r7** (`00` §19.4): no effort field; OpenAI `reasoningEffort` and Bedrock `additionalModelRequestFields` are model-specific fields from Helm (§3.2.1). |
 | DM-Q-14 | Inline text under a Worker's adminRelate | **Closed 2026-12-10** (aligned with `02` FR-017/FR-018): inline text is part of the Worker's spec; its content is governed by the Worker's adminEdit, the chain composition (adding, removing, moving inline or `promptRef` items) by the Worker's adminRelate. The earlier proposal (inline items freely added/removed while the `promptRef` sequence is unchanged) is withdrawn. |
 | DM-Q-15 | Status location | **Withdrawn (2026-12-11 r7: A-28)** — the console keeps no status. |
 | DM-Q-16 | Credential reveal copy | **Withdrawn (2026-12-11 r7: not requested)** — A-36: the console displays the value from the Credential's own Secret (§3.1, `06` §3.1.1). |
-| DM-Q-17 | Webhook Endpoint settings (new r2) | **Accepted 2026-12-10 r6** (A-11): per-Endpoint signature settings with GitHub-compatible defaults (`X-Hub-Signature-256`, `sha256=`; create-time values from Helm `defaults.endpoint.webhook`), optional external-system configuration URL as reminder link, payload options (`includeHeaders` per DM-INV-42, `preamble`, `maxBodyBytes` ≤ 1 MiB). *(Delivery-id header withdrawn 2026-12-11 r7, A-21/A-40.)* *(Signature settings: open — `02` Q-50 signature format.)* |
+| DM-Q-17 | Webhook Endpoint settings (new r2) | **Accepted 2026-12-10 r6** (A-11): per-Endpoint signature settings with GitHub-compatible defaults (`X-Hub-Signature-256`, `sha256=`; create-time values from Helm `defaults.endpoint.webhook`), optional external-system configuration URL as reminder link, payload options (`includeHeaders` per DM-INV-42, `preamble`, `maxBodyBytes` ≤ 1 MiB). *(Delivery-id header withdrawn 2026-12-11 r7, A-21/A-40.)* *(Signature settings and `maxBodyBytes`: Withdrawn 2026-12-11 r7 — Standard Webhooks v1, `00` §19.6 Q-50; payload limits removed, `00` §19.6.)* |
 | DM-Q-18 | Async results on webhook Endpoints (new r3) | **Decided 2026-12-10 r6** (`00` §18.4; A-03 accepted): webhooks are input-only and asynchronous; no result retrieval, no streaming, no task operations on `webhook` Endpoints. Callers that need results use an `open` or `bearer-token` Endpoint; a Worker may answer through its own logic (out of scope). |
 | DM-Q-19 | Disabled Endpoint representation (new r2) | **Accepted 2026-12-10 r6** (A-11): a UI badge "Disabled". *(The `Ready` / `Enabled=False, Disabled` status part: Withdrawn (2026-12-11 r7: A-28).)* |
 | DM-Q-20 | GitRepository default branch (new r2) | **Accepted 2026-12-11 r7** (A-27, `00` §19.3): the clone instructions use the remote's advertised default branch (`origin/HEAD`); no branch field. |
 | DM-Q-21 | Endpoint name and defaults (new r2) | **Accepted 2026-12-10 r6** (A-11) and **re-based on `00` §18.6:** name ≤ 63, reserved names (DM-INV-39); side flags on create and permission defaults are Helm `defaults.endpoint.*` (chart: `internal` only; adminEdit → admin-only creation), with no Endpoint-specific rule. |
 | DM-Q-22 | Models list vs existing Models (new r6) | **Decided 2026-12-11 r7** (A-42, `00` §19.4): a Helm upgrade fails if it would remove a model id, a field or a field value still used by a Model (pre-upgrade hook, §3.2.1). |
 | DM-Q-23 | Missing flags in out-of-band manifests (new r6) | **Accepted 2026-12-11 r7** (A-43): read with the currently configured kind default. *(Reporting `Valid=True, PermissionsDefaulted`: Withdrawn (2026-12-11 r7: A-28).)* |
-| DM-Q-24 | `secretRef` with `encoding: basic` (new r7) | Open question, no design: the console cannot compute `base64(username:value)` from an unmanaged Secret (for a Credential, ESO templating does it, `06` §3.1). How basic-encoded injection works for a `secretRef` is undecided. |
-| DM-Q-25 | TLS to private origins (new r7) | Open question, no design: with `tls` withdrawn, Connections reach origins with system CA roots only. Is a private CA needed for any MVP Connection (e.g. Nexus, SonarQube)? |
-| DM-Q-26 | System-prompt chain separator (new r7) | Open question, no design: A-26 (including the `"\n\n"` separator) was rejected; what separates chain items in the rendered prompt? |
+| DM-Q-24 | `secretRef` with `encoding: basic` (new r7) | **Closed 2026-12-11 r7 — Design default (r7, not a product-owner decision):** a Kubernetes Secret named by name + key holds the value exactly as it is to be injected (already encoded, if needed); a Credential value is likewise injected as stored. `encoding`, `basicUsername` and the `basic-auth` type are withdrawn (§2.3, §3.1, §3.3, DM-INV-14). |
+| DM-Q-25 | TLS to private origins (new r7) | **Closed 2026-12-11 r7** (`00` §19.6): out of scope; origins are verified with the trusted CA roots in the container. |
+| DM-Q-26 | System-prompt chain separator (new r7) | **Closed 2026-12-11 r7** (`00` §19.6 Q-48): a newline after each chain item (§4). |
 
 ---
 
@@ -1977,7 +2041,7 @@ facts) unless the higher document explicitly delegates the decision.
 | I-2 | **02-spec FR-074 ("all in one GitOps commit"), UC-13 ("removes the Worker's manifests and its Runtime Agents' manifests in one commit"), FR-136/Q-15 (proposed: Runtime-Adapter output committed with console objects) vs ADR-001 ("git contains only console kinds, never kagent or agentgateway kinds") and ADR-002 (in-cluster adapter).** | FR-136 explicitly delegates layout to the architecture documents and its "both committed" is only a proposal (Q-15), so ADR-001 applies: git holds only console kinds; runtime objects are derived in-cluster. FR-074's one-commit property holds trivially (a Worker change is one file). This also fits inputs §6: generated runtime objects are reproducible derived state, not stored data. | RESOLVED — `02` FR-074, FR-136, UC-13, Q-15 reworded to "git holds console kinds only". *Superseded 2026-12-11 r7 (`00` §19.5, A-28):* the generated runtime manifests are committed with the console objects (ADR-001, ADR-002, §8.1). |
 | I-3 | **ADR-003 ("agents reach external origins only through agentgateway") vs FR-053 (inference credential injected "by the runtime/gateway") and the research** (kagent ModelConfig injects the inference key itself). | Inference traffic is runtime-managed (kagent injects the key; the agent never sees it), satisfying FR-053; "only through agentgateway" applies to Connection/GitRepository egress. *(The 2026-12-10 per-Model LLM route that reversed this is withdrawn r3, ADR-003/ADR-008; its "documented future option" status is withdrawn too, 2026-12-10 r6, `00` §18.2.)* | RESOLVED — ADR-003 revised r2–r5 (inference runtime-managed again). |
 | I-4 | **02-spec FR-090 path pattern "prefix or glob (proposed)"** vs what the egress path can express (Gateway API path matches are Exact/PathPrefix/RegularExpression; prefix stripping per Connection only works for Exact/PathPrefix). | v1alpha1 supports `Prefix` (segment-wise) and `Exact` only. Glob is deferred (additive enum value later). | RESOLVED — FR-090 now says "prefix or exact match (proposed; glob/regex deferred, DM-Q-4)". |
-| I-5 | **Credential type names:** 02-spec FR-040 proposes `api-key`, `bearer-token`, `basic-auth`, `webhook-shared-secret`, `generic`; the task brief for this document listed camelCase names and a `gitToken` type. | Spec (higher precedence) adopted verbatim; git tokens are `bearer-token` with binding `encoding: basic`. | RESOLVED — no change needed (spec names adopted). |
+| I-5 | **Credential type names:** 02-spec FR-040 proposes `api-key`, `bearer-token`, `basic-auth`, `webhook-shared-secret`, `generic`; the task brief for this document listed camelCase names and a `gitToken` type. | Spec (higher precedence) adopted verbatim; git tokens are `bearer-token` with binding `encoding: basic`. *Superseded 2026-12-11 r7 (I-40):* `basic-auth` and `encoding` withdrawn; values injected as stored. | RESOLVED — no change needed (spec names adopted). |
 | I-6 | **00-inputs §2** says a Worker "encapsulates the kagent Agent object and defaults for kagent AgentTemplates and Harnesses" vs **NFR-010** (no runtime-specific fields in the console model). | Not a true conflict. *Revised 2026-12-10 r2:* the Worker no longer carries any runtime profile name (`harnessProfile`/`templateProfile` withdrawn, `00` §14.5); harness and default AgentTemplate are installation-wide Helm settings mapped by the adapter. | RESOLVED — no conflict. |
 | I-7 | **Branch naming:** inputs §9 `kagent/<agent-name>/...`; FR-113 `kagent/<worker-name>/`; Q-14 adds `<model-name>/`. | **Withdrawn (2026-12-10 r2: Workers do not get their own branches; the branch idea in inputs §9 is a note for a future Connection, not a system requirement, `00` §14.2).** Only the admin reminder of `00` §13.9 remains (FR-113). | WITHDRAWN |
 | I-8 | **FR-093** rejects Workers selecting overlapping Connections with different Credentials "as ambiguous". With the per-Connection gateway path scheme chosen in `06` §2.3 the agent addresses each Connection explicitly, so no runtime ambiguity exists. | DM-INV-18 implemented as specified (spec precedence); recommend relaxing FR-093 to a warning. | RESOLVED (proposed default) — keep rejection: `02` Q-27 marks A-17 accepted r6; `00` §18.10 names only A-01…A-13, so the confirmation is bundled in `09` A-47. DM-INV-18 stays as specified. *Superseded 2026-12-11 r7:* A-17 rejected; DM-INV-18 withdrawn. |
@@ -2033,7 +2097,13 @@ Issues from the 2026-12-11 decisions, round 7 (`00` §19):
 | ID | Issue | Status |
 |---|---|---|
 | I-35 | **Scope discipline** (`00` §19.1, §19.3): removed as not requested — A-15 (rotation overlap, `previous`, DM-Q-6), A-17 (DM-INV-18, `AmbiguousEgressRules`), A-18 (`maxConcurrentInvocations`), A-19 (DM-INV-37, `ExternalBaseUrlNotConfigured`), A-21/A-40 (`deliveryIdHeader`), A-22 (Worker 40 / Model 22 name limits; duplicate rejection kept, DM-INV-02/05), A-24 (audited reveal, DM-INV-22 deletion blocking and the `in-use` finalizer), A-26 (DM-INV-21, rendered/inline/chain caps, separator → DM-Q-26), A-29 (audit annotations, `AuditAnnotationsMismatch`, DM-Q-10), A-33 (L2 git protection, DM-Q-1, `Console-Role`), A-36 (reveal copy, DM-Q-16), DM-Q-5 (MaxItems / MaxLength beyond Kubernetes validity), admission policies and optional webhook (§2.5), origin `tls` (→ DM-Q-25), Credential `generation` / `rotation` / `RotationDue`, DM-INV-25 value scan, DM-INV-29, schema publishing, versioning/migration procedures (§10.2, §10.3), mapping-change admin gate (§10.4). | RESOLVED here. |
-| I-36 | **Credential slots** (`00` §19.2): `credentialRef` or `secretRef {name, key}` on Model, egress bindings (Connection, GitRepository) and Endpoint; Credential reduced to console-managed values (`source.type: existing`, `properties`, `version`, DM-INV-32 withdrawn); value text field + Generate; display by anyone permitted to set it; deleting deletes the value. | RESOLVED — §2.3, §3.1, §3.2, §3.3, §3.8, §6, DM-INV-06/09/14/24/33/34/35; open: DM-Q-24. |
+| I-36 | **Credential slots** (`00` §19.2): `credentialRef` or `secretRef {name, key}` on Model, egress bindings (Connection, GitRepository) and Endpoint; Credential reduced to console-managed values (`source.type: existing`, `properties`, `version`, DM-INV-32 withdrawn); value text field + Generate; display by anyone permitted to set it; deleting deletes the value. | RESOLVED — §2.3, §3.1, §3.2, §3.3, §3.8, §6, DM-INV-06/09/14/24/33/34/35; DM-Q-24 closed r7 (I-40). |
 | I-37 | **Model** (`00` §19.3 A-30, A-42; §19.4): providers `anthropic`/`bedrock`/`openai`; required `baseUrl` and credential; `fields` from Helm `models.providers.<provider>.{models, fields[]}`; Helm pre-upgrade hook; the Model's `baseUrl` shown on the Worker (*revised 2026-12-11 r7:* taken from the Model object, not from Worker status, I-39). `effort`, `maxTokens`, `parameters`, `endpoint`, `unappliedSettings`, `SettingsApplied`, `models.available[]`, `defaults.model.effort` withdrawn. | RESOLVED — §3.2, §3.2.1, §3.6, §5, DM-INV-41, DM-Q-13, DM-Q-22. Bedrock endpoint/credential mapping unknown (`06` GAP-39). `02`/`04`/`08` to be aligned by their owners. |
 | I-38 | **A-41, A-43** accepted: webhook A2A bodies wrapped (DM-INV-36); missing flags defaulted (DM-Q-23). | RESOLVED. |
 | I-39 | **Git-only console, edit conflicts, namespaces** (`00` §19.5): A-28 rejected — status ConfigMaps, `<Kind>Status` types, conditions, lifecycle states, change-id annotation, sync waves, controller re-checks, `StatusStore` and live reads withdrawn; generated runtime manifests committed under `generated/`. A-31 — edit conflicts by git branch-and-merge (DM-INV-26); layout, commit format, Credential types, Prefix/Exact and envelope keys accepted (DM-Q-3, DM-Q-4, DM-Q-11); max counts and reveal copy already withdrawn (DM-Q-5, DM-Q-16). Namespaces — the runtime namespace from the Helm values and **the console namespace** for everything else (DM-Q-2, §1.1, §2.3). | RESOLVED — §1.1, §2.0–§2.5, §3, §5, §7, §8, §9, §10, §11. `04`/`06`/`07`/`08` to be aligned by their owners. |
+
+Issues from the 2026-12-11 decisions, round 7 third answer set (`00` §19.6):
+
+| ID | Issue | Status |
+|---|---|---|
+| I-40 | **`00` §19.6 answers and design defaults:** stable hidden id per object for ConfigMap names, file paths and relations, renaming allowed (Q-47; §2.0, §2.1, §2.3, §8.1, DM-INV-43); objects in use cannot be deleted (Q-46, DM-INV-44); newline after each chain item (Q-48, §4); Standard Webhooks v1 signature, per-Endpoint signature settings withdrawn (Q-50, §3.8); base-URL and enum-value checks in the pre-upgrade hook (Q-51, I-38, §3.2.1); `required` and `commonFields` Model field definitions (Q-52, Q-53); DM-INV-35 withdrawn (Q-54); all payload limits removed (DM-INV-40); value Secret + PushSecret in git (D-Q-48, §3.1); Generate client-only (D-Q-43); DM-Q-25 closed. Design defaults (r7, not product-owner decisions): values injected as stored, `encoding` / `basicUsername` / `basic-auth` withdrawn (DM-Q-24); Credentials always console-created (`02` Q-57); regeneration on start-up (`02` Q-56, §8.1, §8.3, §10.4); validation after a clean merge (`04` D-Q-47, §8.1). | RESOLVED here. `04`/`06`/`07`/`08` aligned in the same pass. |
