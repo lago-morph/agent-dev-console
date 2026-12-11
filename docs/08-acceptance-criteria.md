@@ -1006,6 +1006,7 @@ Withdrawn (2026-12-11 r7: not requested — informing the admin about existing u
   in the cluster; list/get responses contain no value.
 
 #### AC-CRED-02 Credential referencing an existing secret/ESO entry
+*On hold r7 (`02` Q-57: pre-existing entries under inputs §19.2).*
 *Trace:* UC-2 (step 2), FR-040, FR-046, Q-6, inputs §13.8 · *Priority:* MVP-must · *Verify:* automated e2e
 - **Given** an entry pre-created in the secret/ESO store by the harness (value = a fresh canary)
 - **When** `alice` creates Credential `at-cred-ref` with value source **existing**, naming that
@@ -1102,6 +1103,7 @@ Withdrawn (2026-12-11 r7: not requested — commit secret scanning, FR-132)
 Withdrawn (2026-12-11 r7: A-28)
 
 #### AC-CRED-16 Displaying a pre-existing entry follows the permission rules
+*On hold r7 (`02` Q-57).*
 *Trace:* FR-016, FR-046, UC-12 (f), UI-12, inputs §13.8, §5 matrix (Credential display value) · *Priority:* MVP-must · *Verify:* automated e2e
 *Revised 2026-12-11 r7 (audit and reveal-copy clauses removed, A-29, A-36).*
 - **Given** `at-cred-ref` (source existing, adminEdit set) and `at-cred-ref-dev` (source existing,
@@ -1111,6 +1113,7 @@ Withdrawn (2026-12-11 r7: A-28)
   and receives 403 `credentialValue` for `at-cred-ref`; list/get never contain values.
 
 #### AC-CRED-17 Write a pre-existing entry through ESO PushSecret
+*On hold r7 (`02` Q-57).*
 *Trace:* FR-044, FR-046, UC-14 (1a), Q-29, inputs §13.8 · *Priority:* MVP-must · *Verify:* automated e2e + inspection · *Pending spike:* FR-044 (`09` group B)
 *Revised 2026-12-11 r7 (no timing parameter, no audit entry).*
 - **Given** `at-cred-ref` bound to a Connection used by `at-beta`, whose probe records the
@@ -3386,7 +3389,7 @@ Issues I-1…I-36 are kept with their IDs; those about removed features are with
 | I-34 | Client-supplied identity headers not enumerated. | RESOLVED r7 — A-46 accepted (FR-191); §2.4. |
 | I-35 | Webhook accept timeout and dedupe vs conversion in agentgateway. | WITHDRAWN r7 — no dedupe, no accept timeout (A-40); immediate return is a spike. |
 | I-36 | Attribution of `400`/`405`/`202` to the proxy. | RESOLVED r6 — agentgateway (FR-179). |
-| I-37 | FR-045 ("deleting a Credential deletes its value") does not say whether it also applies to a Credential that references a pre-existing secret/ESO entry (inputs §13.8). | OPEN (new r7) — AC-DEL-05 tests a value typed in the console only; question for the product owner. |
+| I-37 | FR-045 ("deleting a Credential deletes its value") does not say whether it also applies to a Credential that references a pre-existing secret/ESO entry (inputs §13.8). | OPEN (new r7) — part of `02` Q-57 (`09` A); AC-DEL-05 tests a value typed in the console only. |
 | I-38 | FR-056 "option still used by a Model" (A-42) does not define "option" (e.g. an allowed value of a field). | OPEN (new r7) — AC-MODEL-17 tests removed models and fields only. |
 | I-39 | With A-41 no case remains in which a test can observe `400 modeNotAllowedForEndpointType` (`open` and `bearer-token` serve every mode; `webhook` encapsulates every body). | OPEN (new r7) — `02` Q-55; no AC asserts `400`. |
 | I-40 | HMAC verification ACs (AC-ENDPOINT-10, -11, -26, -33) need a signature format. | OPEN (new r7) — `02` Q-50; §2.4 parameter. |
