@@ -17,8 +17,8 @@ Conventions:
   "Withdrawn (2026-12-11 r7: not requested)".
 * **"(accepted 2026-12-10 r6, A-nn)"** marks a default of `09-open-questions.md` A-01…A-13 accepted
   in round 6 (inputs §18.10). **"(accepted 2026-12-11 r7, A-nn)"** marks a register item accepted
-  in round 7 (inputs §19.3). **"(pending product-owner review, A-nn)"** marks A-28 and A-31, which
-  are still open (inputs §19.3).
+  in round 7 (inputs §19.3, §19.5). A-28 and A-31 were decided in round 7 (inputs §19.5): items that
+  existed only for the rejected A-28 (status monitoring) read "Withdrawn (2026-12-11 r7: A-28)".
 * **"Unknown — spike required (see 09 group B)"** marks a dependency on runtime behaviour that is
   not yet known. No fallback behaviour is specified for it (inputs §19.1.2).
 * All agent-call protocol terms are **A2A 1.0** as served by kagent (inputs §18.9): methods
@@ -80,7 +80,8 @@ In scope:
   harness image, layered on the kagent Go ADK image and adding `curl`, `jq` and other needed tools
   (inputs §15.5; FR-103).
 * Persistence exclusively in the GitOps repo (synced by ArgoCD; console objects as ConfigMaps
-  behind a modular Storage Backend, inputs §13.11), the Helm values file, and secret/ESO.
+  behind a modular Storage Backend, inputs §13.11, and the runtime manifests generated for them,
+  inputs §19.5; FR-136), the Helm values file, and secret/ESO.
 * Built-in, correlated observability: logs → Loki, metrics → Thanos, traces → Tempo (inputs §8).
 * Helm-based installation and configuration.
 
@@ -90,6 +91,7 @@ telemetry backends. The Inbound Auth Proxy is built by this project for the MVP 
 the console UI/API) and is replaced after the MVP by plugging into another API gateway
 (inputs §14.4). Authentication / authorization design beyond what the product owner stated
 (inputs §19.1.3). What is done to the GitOps repo outside the console (inputs §19.3, A-33, A-35).
+Monitoring of ArgoCD sync, the cluster or runtime status (inputs §19.5, A-28 rejected).
 
 ### 1.3 Goals
 
@@ -171,8 +173,10 @@ admin ⊇ user: an admin can do everything a user can.
 
 Notation: "the console" means UI and API alike; every UI action has an API equivalent.
 Common postcondition for every successful mutation (abbreviated **[GitOps]**): the change is
-committed to the GitOps repo with the acting user's IdP subject in the commit message, ArgoCD
-syncs it, and the object's status reflects sync/reconcile state (FR-134, §8).
+committed to the GitOps repo with the acting user's IdP subject in the commit message, together
+with the runtime manifests generated for it (FR-136), and ArgoCD syncs it. The console does not
+monitor the sync or the resulting runtime state (inputs §19.5). A save whose merge conflicts
+fails (FR-034).
 
 Actors of creation use cases (UC-2 to UC-5, UC-19) assume the **shipped** per-kind defaults
 (adminEdit set for Model, Connection, GitRepository, Credential and Endpoint). These defaults are
@@ -192,7 +196,8 @@ Kubernetes Secret name + key (FR-048).
   secret) already exist in secret/ESO.
 * **Main flow:**
   1. Admin writes a Helm values file (§4.13): target cluster API endpoint and credential reference,
-     GitOps repo URL and git credential ExternalSecret, cloud credential ExternalSecret, internal
+     GitOps repo URL and git credential ExternalSecret, cloud credential ExternalSecret, the
+     runtime namespace (inputs §19.5; FR-141), internal
      and external base URLs for Endpoint URLs (inputs §7, §14.1), ingress and DNS configuration for
      Endpoints (FR-176), the harness image (FR-077, FR-103), the available models and the
      provider-specific Model fields (FR-056), the per-kind defaults (FR-145), the inbound proxy
@@ -213,7 +218,7 @@ Kubernetes Secret name + key (FR-048).
 * **Preconditions:** admin authenticated; secret/ESO store configured.
 * **Main flow:**
   1. Admin opens Credentials → New.
-  2. Enters name, description, type (pending product-owner review, A-31), and the value: types it
+  2. Enters name, description, type (accepted 2026-12-11 r7, A-31), and the value: types it
      into the value field, or clicks **Generate** to fill it with a random webhook-compatible
      secret (inputs §19.2; FR-043); or references an existing secret/ESO entry, whose value the
      console can then read and write (inputs §13.8). This is the only place where Credentials are
@@ -226,7 +231,7 @@ Kubernetes Secret name + key (FR-048).
 * **Alternate / error flows:**
   * 2a. Name invalid or already used → validation error (FR-030).
   * 4a. Writing to secret/ESO fails → error shown.
-  * 4b. Referenced external entry does not resolve after sync → status `Error` with ESO's message.
+  * 4b. Withdrawn (2026-12-11 r7: A-28).
 * **Postconditions:** **[GitOps]**; Credential visible to all users as metadata; value visible
   only to those permitted to set it (FR-016).
 
@@ -327,9 +332,8 @@ Kubernetes Secret name + key (FR-048).
     a message naming the resource.
   * 7b. A referenced resource no longer exists → save rejected (FR-035).
   * 7c. No Models → UC-8.
-* **Postconditions:** **[GitOps]**; one Runtime Agent per Model is deployed; Worker status shows
-  per-Runtime-Agent readiness and each Runtime Agent's Endpoint URLs for its subscribed Endpoints
-  (UC-18).
+* **Postconditions:** **[GitOps]**; one Runtime Agent per Model is deployed; the Worker page shows
+  each Runtime Agent's Endpoint URLs for its subscribed Endpoints (UC-18).
 
 ### UC-8 User saves a Worker with no Models
 
@@ -357,7 +361,7 @@ entirely by the Inbound Auth Proxy, agentgateway and the runtime (inputs §15.1,
 
 * **Actor:** external system (e.g., GitHub).
 * **Preconditions:** a `webhook` Endpoint exists with the flag for the caller's side set
-  (`external` for GitHub); the Worker to be triggered subscribes to it and has a `Ready` Runtime
+  (`external` for GitHub); the Worker to be triggered subscribes to it and has a running Runtime
   Agent; the external system is configured with that Runtime Agent's Endpoint URL
   `<base-url>/<endpoint-name>/<runtime-agent-id>` (e.g.,
   `https://api.example.com/github/review-alpha`) and the shared secret. To trigger several
@@ -437,7 +441,8 @@ entirely by the Inbound Auth Proxy, agentgateway and the runtime (inputs §15.1,
   1. User clicks Delete; confirmation dialog lists the Runtime Agents and Endpoint subscriptions
      that will be removed.
   2. User confirms; the console removes the Worker's manifest in one commit. Runtime Agents are
-     derived objects (not stored in git, ADR-001); the Runtime Adapter removes them after sync.
+     derived objects; the same commit removes their generated manifests (FR-136), and ArgoCD
+     removes them when it syncs.
 * **Alternate / error flows:**
   * 1a. Worker adminEdit set → Delete not available to users.
   * 1b. Worker has adminRelate set → deletion by a user is denied (inputs §14.6; FR-021).
@@ -460,7 +465,7 @@ entirely by the Inbound Auth Proxy, agentgateway and the runtime (inputs §15.1,
 * **Alternate / error flows:**
   * 1a. The Credential references a pre-existing provider entry → the console writes the new value
     to that entry (inputs §13.8; mechanics Q-29).
-  * 3a. Refresh fails → Credential status `Error`.
+  * 3a. Withdrawn (2026-12-11 r7: A-28).
   * 4a. Withdrawn (2026-12-11 r7: not requested — rotation overlap, A-15).
 * **Postconditions:** dependants use the new value as soon as they pick it up (step 3). A
   credential given as a Kubernetes Secret name + key is not changed through the console (FR-048).
@@ -501,7 +506,7 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 * **Preconditions:** Worker has at least one Model and subscribes to at least one Endpoint.
 * **Main flow:**
   1. User opens the Worker; for each Runtime Agent and each subscribed Endpoint the console shows
-     the Endpoint's name, type and enabled sides, the Runtime Agent's readiness, and its
+     the Endpoint's name, type and enabled sides, and the Runtime Agent's
      **internal** and/or **external** Endpoint URL (one per flag set on the Endpoint), e.g. base
      `https://api.example.com`, Endpoint `github`, Worker `review`, Model `alpha` →
      `https://api.example.com/github/review-alpha`, with a copy button.
@@ -513,7 +518,7 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   * 1b. Worker subscribes to no Endpoint → no URLs.
   * 1c. A subscribed Endpoint is disabled (neither flag) → listed as "disabled", no URLs.
   * 1d. Withdrawn (2026-12-11 r7: not requested — base-URL policy, A-19; see Q-51).
-  * 1e. Runtime Agent not `Ready` → URL shown with the status reason.
+  * 1e. Withdrawn (2026-12-11 r7: A-28).
 * **Postconditions:** none (read-only).
 
 ### UC-19 Admin creates an Endpoint (open, webhook, bearer-token)
@@ -545,7 +550,7 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   * 2a. `open` with `external` set → warning "Anyone on the internet can call subscribed agents"
     (warning only; accepted 2026-12-10 r6, A-11).
   * 4a. Withdrawn (2026-12-10 r6: no secret generation in the Endpoint form, inputs §18.7).
-  * 5a. Ingress/DNS update fails → Endpoint status `Error` with the reason.
+  * 5a. Withdrawn (2026-12-11 r7: A-28).
 * **Postconditions:** **[GitOps]**; Endpoint visible to users; users may subscribe Workers to it
   unless adminConnect is set; the Endpoint URLs of subscribed Workers' Runtime Agents appear on
   those Workers and on the Endpoint (UC-18, UI-22).
@@ -589,7 +594,7 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 
 * **Actor:** external caller holding the token.
 * **Preconditions:** a `bearer-token` Endpoint with the caller's side enabled; the Worker
-  subscribes to it and has a `Ready` Runtime Agent; the caller knows the Endpoint URL (UC-18).
+  subscribes to it and has a running Runtime Agent; the caller knows the Endpoint URL (UC-18).
 * **Main flow:**
   1. Caller sends an A2A 1.0 JSON-RPC `POST` (header `A2A-Version: 1.0`) to
      `<base-url>/<endpoint-name>/<runtime-agent-id>` with `Authorization: Bearer <token>`,
@@ -623,7 +628,7 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 
 * **Actor:** any caller that can reach the Endpoint's enabled side(s).
 * **Preconditions:** an `open` Endpoint with at least one flag set; a subscribed Worker with a
-  `Ready` Runtime Agent.
+  running Runtime Agent.
 * **Main flow:**
   1. Caller sends an A2A 1.0 request to an Endpoint URL of the open Endpoint, without
      credentials, selecting the mode as in UC-22 step 1 (FR-186).
@@ -673,7 +678,7 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 * **FR-012 Admin-only kinds (inputs §18.6).** Resources of a kind whose **configured** default has
   adminEdit set can only be **created** by an admin. With the shipped defaults these are Model,
   Connection, GitRepository, Credential and Endpoint.
-* **FR-013 Read.** All resources (including flags, associations and status) are visible to every
+* **FR-013 Read.** All resources (including flags and associations) are visible to every
   user. The only hidden data are Credential values (FR-016).
 * **FR-014 adminEdit.** If set, only an admin may update or delete the resource. Users see it
   read-only.
@@ -726,18 +731,22 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   length policy applies.
 * **FR-031** Withdrawn (2026-12-11 r7: not requested — delete blocking on references, A-24; see Q-46).
 * **FR-032** Withdrawn (2026-12-11 r7: not requested — immutable names, A-22; see Q-47).
-* **FR-033 Common fields:** name, description (optional), flags, status (FR-134, §8).
-* **FR-034 Concurrent edits (pending product-owner review, A-28).** Updates carry the version the
-  client loaded; if the object changed since, the update is rejected with `409` and the UI offers
-  reload.
+* **FR-033 Common fields:** name, description (optional), flags. (Status withdrawn 2026-12-11 r7:
+  A-28.)
+* **FR-034 Concurrent edits (revised 2026-12-11 r7, inputs §19.5, A-31).** When a page loads, the
+  console remembers the commit hash it read. On save it creates a branch from that hash, adds a
+  commit with the changes, then merges. If the merge has conflicts, the edit fails with an error
+  that names the conflict detected, the commit of the change and the commit it attempted to merge
+  into. The console has no other conflict-detection logic (no version check, no `409` on a stale
+  version).
 * **FR-035 Referential validation.** Saving an object that references a non-existent console
   object is rejected.
 
 ### 4.4 Credential
 
 * **FR-040 Fields:** name, description, type (`api-key`, `bearer-token`, `basic-auth`,
-  `webhook-shared-secret`, `generic`; pending product-owner review, A-31), value (FR-043) or a
-  reference to an existing secret/ESO entry (inputs §13.8), flags, status.
+  `webhook-shared-secret`, `generic`; accepted 2026-12-11 r7, A-31), value (FR-043) or a
+  reference to an existing secret/ESO entry (inputs §13.8), flags.
 * **FR-041** The value is stored only in secret/ESO. Git holds only the Credential object (no
   value). The value never appears in git, logs, traces, metrics or error messages.
 * **FR-042** Withdrawn (2026-12-11 r7: superseded by inputs §19.2, FR-016).
@@ -851,8 +860,8 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   Runtime Agents and no Endpoint URLs; its Endpoint subscriptions are kept.
 * **FR-074 Diffing.** Adding a Model creates its Runtime Agent; removing a Model deletes its Runtime
   Agent; any other change updates all Runtime Agents of the Worker. The change is one GitOps commit
-  of the Worker manifest; Runtime Agents are derived in-cluster and never committed (ADR-001).
-* **FR-075 Status.** Worker status aggregates GitOps sync state and per-Runtime-Agent readiness.
+  containing the Worker manifest and the generated manifests of its Runtime Agents (FR-136).
+* **FR-075** Withdrawn (2026-12-11 r7: A-28).
 * **FR-076 Delete.** Deleting a Worker deletes all its Runtime Agents, its Endpoint subscriptions
   and the inbound routes for them.
 * **FR-077 Harness (inputs §13.1, §14.5, §15.5).** All Runtime Agents use **one harness**, set in
@@ -901,7 +910,7 @@ invocation history.
 A Connection is **outbound only**; inbound configuration is on Endpoints (inputs §14.1, §4.16).
 
 * **FR-090 Fields:** name; **egress**: origin (scheme + host + optional port), list of rules
-  {path pattern (prefix or exact match; pending product-owner review, A-31), HTTP methods,
+  {path pattern (prefix or exact match; accepted 2026-12-11 r7, A-31), HTTP methods,
   credential binding (optional: a credential per FR-048 + injection method such as
   `Authorization: Bearer`, custom header, basic auth)}; flags.
 * **FR-091 Deny by default.** A Runtime Agent may reach only: its Models' API endpoints (FR-053),
@@ -989,20 +998,18 @@ create early on (inputs §9), each as an ordinary Connection (or GitRepository).
   console has no other persistent store. Console objects are stored as **ConfigMaps**, with the
   console kind carried in an annotation (inputs §13.11, ADR-001).
 * **FR-131** Each successful mutation produces one commit whose message includes the acting
-  user's IdP subject (inputs §6); commit format pending product-owner review (A-31).
+  user's IdP subject (inputs §6); commit format: `05-data-model.md` §8.3 (accepted 2026-12-11 r7,
+  A-31).
 * **FR-132** Withdrawn (2026-12-11 r7: not requested — commit secret scanning).
 * **FR-133** Withdrawn (2026-12-11 r7: not requested — ArgoCD refresh request).
-* **FR-134 Status (pending product-owner review, A-28).** The status of every object reflects:
-  `Committed` → `Syncing` → `Synced` → `Ready`, or `Degraded`/`Error` with reason; additionally
-  `Deleting` and `Unknown`; an object not synced within 10 minutes shows `Error` with reason
-  `SyncTimeout`. Status is computed by the console from git, ArgoCD and runtime state and is not
-  part of the stored object.
-* **FR-135** The console reads object state from the GitOps repo and live status from the cluster.
-  Out-of-band manifests without permission flags get the configured kind defaults (accepted
-  2026-12-11 r7, A-43).
-* **FR-136** Per ADR-001 the GitOps repo holds **only console objects**; runtime objects are
-  derived in-cluster and never committed. Layout: `05-data-model.md` §8 (pending product-owner
-  review, A-31).
+* **FR-134** Withdrawn (2026-12-11 r7: A-28).
+* **FR-135** The console reads object state only from the GitOps repo; it does not read live or
+  runtime status from the cluster (inputs §19.5, A-28). Out-of-band manifests without permission
+  flags get the configured kind defaults (accepted 2026-12-11 r7, A-43).
+* **FR-136 (revised 2026-12-11 r7, inputs §19.5, A-28).** The GitOps repo holds the console objects
+  and the manifests of the runtime objects the Runtime Adapter generates for them; the console
+  commits both in the same commit (ADR-001, ADR-002). Layout: `05-data-model.md` §8 (accepted
+  2026-12-11 r7, A-31).
 * **FR-137 Storage Backend (inputs §13.11).** All persistence of console objects goes through a
   modular **Storage Backend** interface that MUST allow switching later to CRDs, or to kro /
   Crossplane compositions, without changing the console object model, API or UI (NFR-010).
@@ -1014,12 +1021,13 @@ create early on (inputs §9), each as an ordinary Connection (or GitRepository).
 * **FR-141** Values include (inputs §7, §14.1, §18.3, §18.6, §19.3, §19.4): target cluster API
   endpoint and credential reference (k8s Secret or ExternalSecret); cloud credentials
   (ExternalSecret); GitOps repo URL and git credentials (ExternalSecret); the **internal** and
-  **external** base URLs for Endpoint URLs (FR-175); the ingress and DNS configuration for
+  **external** base URLs for Endpoint URLs (FR-175); the **runtime namespace**, chosen by the
+  installer (inputs §19.5; everything else is in one other namespace); the ingress and DNS configuration for
   Endpoints (FR-176); the inbound proxy configuration (FR-188); the harness image (FR-077,
   FR-103); the models and provider-specific Model fields (FR-056); the per-kind defaults (FR-145);
   OIDC settings and the admin group (A-23).
 * **FR-142** Values also hold the settings the components need to run (e.g., secret/ESO store
-  reference, OTLP endpoint, target namespace, default AgentTemplate presets, FR-079); keys are
+  reference, OTLP endpoint, default AgentTemplate presets, FR-079); keys are
   defined in the design documents.
 * **FR-143 Ingress profiles (inputs §7).** Dev: Cloudflare tunnel → kind cluster on a home
   machine. MVP: cloud API gateway (AWS API Gateway) → agentgateway on an EC2 instance running kind.
@@ -1086,8 +1094,8 @@ fan-out (inputs §14.1, §15.1–§15.3, §18.3–§18.9).
 * **FR-174 internal / external flags (inputs §14.1).** Both set, or either one set, are normal.
   **Neither set disables the Endpoint without deleting it** (subscriptions and credential are
   kept; UC-20; accepted 2026-12-10 r6, A-07). A disabled Endpoint accepts no calls: `404` at the
-  Inbound Auth Proxy, identical to an unknown Endpoint (FR-179); its status is `Ready` with
-  `Enabled=False` (accepted 2026-12-10 r6, A-11). Default on create: `internal` set, `external`
+  Inbound Auth Proxy, identical to an unknown Endpoint (FR-179); the console shows it as disabled
+  (UI-21; accepted 2026-12-10 r6, A-11). Default on create: `internal` set, `external`
   unset (accepted 2026-12-10 r6, A-11; configurable as a per-kind default, FR-145).
 * **FR-175 Endpoint URL (inputs §14.1, §15.1, §15.3).** The URL of a Runtime Agent through an
   Endpoint is `<base-url>/<endpoint-name>/<runtime-agent-id>`, with the Runtime Agent id
@@ -1272,7 +1280,7 @@ Notes:
 
 * **UI-1 Navigation.** Sections: Workers, Prompts, Models, Connections, Endpoints,
   GitRepositories, Credentials. Header shows the signed-in identity and role (admin/user).
-* **UI-2 Lists.** Each kind has a list with name, description, flags and status. "New" is shown
+* **UI-2 Lists.** Each kind has a list with name, description and flags. "New" is shown
   only when the role may create the kind.
 * **UI-3 Forms.** Every form has, next to the Save button, three checkboxes "Admin edit",
   "Admin connect", "Admin relate". For users they are always greyed out but show the current state;
@@ -1298,8 +1306,7 @@ Notes:
   panel withdrawn 2026-12-11 r7: not requested, A-16.)
 * **UI-8 Warnings.** Saving a Worker without Models shows the warning in UC-8. (Other proposed
   warnings withdrawn 2026-12-11 r7: not requested.)
-* **UI-9 Status / sync indicators (pending product-owner review, A-28).** Per object: state badge,
-  commit SHA, error message. Per Worker: a row per Runtime Agent with readiness.
+* **UI-9** Withdrawn (2026-12-11 r7: A-28).
 * **UI-10** Withdrawn (2026-12-10: no invocation / chat panel).
 * **UI-11** Withdrawn (2026-12-11 r7: not requested — telemetry links, A-26).
 * **UI-12 Credentials (inputs §19.2).** The value field is a text field with a **Generate** button
@@ -1307,13 +1314,14 @@ Notes:
   masked. Credentials are created only from the Credentials section (FR-047).
 * **UI-13** Withdrawn (2026-12-10 r2: no Connector catalog).
 * **UI-14 Denials.** API `403` responses are shown as human-readable messages naming the flag and
-  resource; `409` conflicts offer reload (pending product-owner review, A-28).
+  resource; a save that fails on a merge conflict shows the conflict detected, the commit of the
+  change and the commit it attempted to merge into (FR-034).
 * **UI-15 Delete confirmations** list what will be removed (e.g., a Worker's Runtime Agents and
   Endpoint subscriptions; for a Credential, that its value is deleted).
 * **UI-16** Withdrawn (2026-12-11 r7: not requested — accessibility targets).
 * **UI-17 Endpoint URLs.** The Worker page lists, per Runtime Agent and subscribed Endpoint, the
   Endpoint URL `<base-url>/<endpoint-name>/<runtime-agent-id>` for each enabled side (FR-175),
-  with copy buttons, Endpoint type, readiness and the invocation modes the Endpoint type serves
+  with copy buttons, Endpoint type and the invocation modes the Endpoint type serves
   (FR-186; `webhook`: input only, async). No URLs when the Worker has no Models or no enabled
   subscribed Endpoint.
 * **UI-18 Reminder.** The GitRepository form shows a reminder to configure branch protection rules
@@ -1331,8 +1339,8 @@ Notes:
   Endpoint defaults, FR-145), with a "Disabled" indicator when neither is set; for `webhook`, the
   optional external-system configuration URL; warning for `open` + `External` (accepted
   2026-12-10 r6, A-11). These two checkboxes are visually separate from the permission checkboxes.
-* **UI-22 Endpoint detail.** Shows type, served invocation modes (FR-186), enabled sides, status of
-  ingress/DNS configuration (FR-176), the subscribing Workers and, per subscribed Runtime Agent,
+* **UI-22 Endpoint detail.** Shows type, served invocation modes (FR-186), enabled sides, the
+  subscribing Workers and, per subscribed Runtime Agent,
   its Endpoint URL(s) with copy buttons.
 
 ---
@@ -1359,7 +1367,7 @@ Notes:
 * **NFR-010** The console object model, API and UI contain no runtime-specific types or fields.
   The provider-specific Model fields are configuration defined in the Helm chart, not console
   types (FR-056).
-* **NFR-011** All runtime-specific translation and status mapping is confined to the Runtime
+* **NFR-011** All runtime-specific translation is confined to the Runtime
   Adapter. Persistence specifics are confined to the Storage Backend (FR-137); proxy specifics to
   the Inbound Auth Proxy, which is replaceable (FR-185).
 * **NFR-012** Adding another runtime requires a new adapter only, not changes to console objects.
@@ -1398,23 +1406,10 @@ Notes:
 
 ---
 
-## 8. Object status model (summary)
+## 8. Object status model — Withdrawn
 
-Pending product-owner review (A-28).
-
-| State | Meaning |
-|---|---|
-| Committed | Change pushed to the GitOps repo; ArgoCD has not yet observed it. |
-| Syncing | ArgoCD OutOfSync or Progressing for the object's manifests. |
-| Synced | ArgoCD applied the commit. |
-| Ready | Runtime reconciled the object (e.g., Runtime Agent running, Credential resolved). |
-| Degraded | Partially ready (e.g., one of several Runtime Agents failing). |
-| Error | Sync or reconcile failed; reason shown. |
-| Deleting | Deletion committed; runtime objects being removed. |
-| Unknown | Cluster/runtime state cannot currently be read. |
-
-The states describe what the console reports; they are derived by the console from git, ArgoCD
-and runtime state rather than stored on the console object (FR-134).
+Withdrawn (2026-12-11 r7: A-28). The console does not monitor ArgoCD sync, the cluster or runtime
+status (inputs §19.5).
 
 ---
 
@@ -1477,7 +1472,9 @@ and runtime state rather than stored on the console object (FR-134).
 | §19.3 A-15, A-16, A-17, A-18, A-19, A-20, A-21 extras, A-26, A-29 rejected | Withdrawn: UC-14 4a, FR-044 overlap, FR-079 panel, FR-093 rejection, FR-070 / UC-22 3b concurrency, UC-18 1d, NFR-040–NFR-045, FR-172 extras, NFR-005, FR-061, FR-063 separator, FR-064, FR-065, FR-067, FR-152–FR-155 parts, UC-15, UI-11, FR-161, FR-162, NFR-051 |
 | §19.3 A-22, A-24, A-25 partial | FR-030, FR-072 (kept); FR-031, FR-032 withdrawn; FR-045, FR-016; FR-015 |
 | §19.3 A-23, A-27, A-43, A-46 accepted | FR-001, FR-002, FR-141; FR-063, FR-102, FR-112; FR-135; FR-191 |
-| §19.3 A-28, A-31 pending | FR-034, FR-040, FR-090, FR-131, FR-134, FR-136, §8, UI-9, UI-14, Q-15, Q-16 |
+| §19.5 A-28 rejected (git-only console, no status) | §1.2, §3 [GitOps], FR-074, FR-135, FR-136; withdrawn: UC-2 4b, UC-14 3a, UC-18 1e, UC-19 5a, FR-075, FR-134, UI-9, §8, Q-16 |
+| §19.5 A-31 edit conflicts via git; rest of A-31 accepted except max counts and reveal copy | FR-034, UI-14, FR-040, FR-090, FR-131, FR-136, Q-15 |
+| §19.5 Namespaces: runtime namespace in Helm, everything else in one namespace | FR-141, Q-15 |
 | §19.3 A-30 Models: credential + API endpoint required; Worker note | FR-050, FR-053, FR-058, UC-3, UC-7, UI-7, UI-19 |
 | §19.3 A-32, A-33, A-35, A-37, A-39 removed; A-34 post-MVP note; A-36, A-44 per §19.2 | §1.2 out of scope; FR-185; FR-189; FR-016, FR-043; UI-20 withdrawn |
 | §19.3 A-40 no dedupe, no accept timeout; spike | FR-180, UC-10, UC-22 |
@@ -1510,8 +1507,8 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | Q-12 | Webhook verification | **RESOLVED r7 (A-21):** HMAC verification of the body with the shared secret (FR-172); replay window, failure rate limits, comparison detail and duplicate handling **WITHDRAWN r7**. Payload limit 1 MiB **RESOLVED** (inputs §18.8). Signature format: Q-50. |
 | Q-13 | Credential rotation overlap | **WITHDRAWN r7 (A-15).** |
 | Q-14 | Branch rules | **RESOLVED 2026-12-10 / r2** (inputs §13.9, §14.2): reminder only (FR-113). |
-| Q-15 | GitOps layout and data-model details | **PENDING (A-31)** — pending product-owner review; substance unchanged: repo layout and commit format (`05` §8); namespaces; Credential types; Prefix/Exact rules; size caps; envelope keys; status ConfigMaps; short-lived reveal copy (the reveal-copy part is affected by inputs §19.2). |
-| Q-16 | Status vocabulary and concurrent edits | **PENDING (A-28)** — pending product-owner review; substance unchanged: states incl. `Deleting`/`Unknown`; `409` on stale version; `Error/SyncTimeout` after 10 min (FR-034, FR-134, §8). |
+| Q-15 | GitOps layout and data-model details | **RESOLVED r7** (inputs §19.5, A-31): repo layout and commit format (`05` §8), Credential types, Prefix/Exact rules and envelope keys **ACCEPTED**; namespaces: one runtime namespace set in the Helm values, everything else in one namespace (FR-141); size caps (maximum counts) and the reveal copy **WITHDRAWN r7**; status ConfigMaps **WITHDRAWN r7 (A-28)**. |
+| Q-16 | Status vocabulary and concurrent edits | Status vocabulary, `409` on stale version and `Error/SyncTimeout` **WITHDRAWN r7 (A-28)**. Concurrent edits **RESOLVED r7 (A-31)**: git branch-and-merge; a merge conflict fails the edit (FR-034). |
 | Q-17 | Invocation history | **RESOLVED 2026-12-10** (inputs §13.6): none. |
 | Q-18 | Audit storage | **WITHDRAWN r7 (A-29):** no separate audit log or retention; git history records the actor (FR-160). |
 | Q-19 | Models | Naming **RESOLVED r4** (inputs §16.1). Inference **RESOLVED r6/r7** (inputs §18.2; A-30: credential and API endpoint required, Worker note; FR-050, FR-053, FR-058). Effort **superseded r7** (inputs §19.4). |
@@ -1531,7 +1528,7 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | Q-33 | Reasoning enumeration | **Superseded r7** (inputs §19.4): effort is the OpenAI provider field `reasoningEffort` (FR-050, FR-056). |
 | Q-34 | Endpoint addressing | **RESOLVED r3** (inputs §15.1, §15.3; FR-175, FR-178, FR-179). |
 | Q-35 | Responses when duplicated | **RESOLVED r3**: nothing is duplicated (FR-180). |
-| Q-36 | Endpoint details | **ACCEPTED r6 (A-11, A-12)**: default `internal` only; reserved names; one Credential per Endpoint; disabled → `404`, `Ready` with `Enabled=False`; warning for `open` + `external`; external-system URL; Credential not deleted with the Endpoint; ingress per (Endpoint, side), DNS per side hostname. **WITHDRAWN r7:** per-source rate limit, name length 63, deletion blocking while subscribed, signature settings. |
+| Q-36 | Endpoint details | **ACCEPTED r6 (A-11, A-12)**: default `internal` only; reserved names; one Credential per Endpoint; disabled → `404`, shown as disabled (`Ready` / `Enabled=False` status withdrawn r7, A-28); warning for `open` + `external`; external-system URL; Credential not deleted with the Endpoint; ingress per (Endpoint, side), DNS per side hostname. **WITHDRAWN r7:** per-source rate limit, name length 63, deletion blocking while subscribed, signature settings. |
 | Q-37 | Reasoning enablement path | **Superseded r7** (inputs §19.4): Model fields follow kagent ModelConfig as defined in the Helm chart (FR-056). |
 | Q-38 | Harness image layer | **RESOLVED r3**; residual **ACCEPTED r6 (A-08)** (FR-103, FR-144). |
 | Q-39 | BusyBox wget methods | **RESOLVED (obsolete) r3.** |
@@ -1551,3 +1548,4 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | Q-53 | Common ModelConfig fields (new r7) | **OPEN.** Are kagent's provider-independent ModelConfig fields (e.g., `stream`, `defaultHeaders`, `tls.disableVerify`) in scope of the Helm-defined Model fields? |
 | Q-54 | One Endpoint per secret with Kubernetes Secret references (new r7) | **OPEN.** Does the FR-173 rejection also apply when the credential is given as a Kubernetes Secret name + key? |
 | Q-55 | `400` on `webhook` Endpoints after A-41 (new r7) | **OPEN.** With every `webhook` body encapsulated as an async message, is there any remaining case for `400 modeNotAllowedForEndpointType` on a `webhook` Endpoint? |
+| Q-56 | Generated manifests after a Helm values change (new r7, inputs §19.5) | **OPEN.** The console writes runtime manifests only when it saves a change. When Helm values that the generated manifests depend on change (e.g., the harness image, base URLs, the default AgentTemplate), how are the manifests already in the GitOps repo updated? |

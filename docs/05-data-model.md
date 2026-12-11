@@ -51,7 +51,16 @@ per provider in the Helm values (`models.providers.<provider>.fields[]`, §3.2.1
 `maxTokens`, `parameters` and the §18.1 effort list are withdrawn; a Helm upgrade fails if it
 would remove a model id, a field or a field value still used by a Model (A-42); (4) webhook
 bodies that are A2A messages are wrapped like any other body (A-41); (5) out-of-band manifests
-without flags get the configured kind defaults (A-43 accepted, DM-Q-23).
+without flags get the configured kind defaults (A-43 accepted, DM-Q-23); (6) **git-only console,
+edit conflicts, namespaces** (`00` §19.5): A-28 is rejected — the console reads and writes only
+the GitOps repo (console objects and the runtime manifests generated for them) and keeps no
+status: status ConfigMaps (`adc-status`), the `<Kind>Status` types, conditions, the lifecycle
+states, the change-id annotation, controller re-checks and sync waves read "Withdrawn
+(2026-12-11 r7: A-28)"; edit conflicts are detected by git alone (A-31, DM-INV-26); the rest of
+the A-31 proposal (layout, commit format, Credential types, Prefix/Exact, envelope keys) is
+accepted, max counts and the reveal copy are withdrawn; there is one runtime namespace chosen in
+the Helm values, and everything else — console-object ConfigMaps included — is in one namespace,
+called **the console namespace** here.
 
 **Storage (ADR-001, rewritten 2026-12-10, `00` §13.11).** Each console object is stored as a
 **ConfigMap** in the GitOps repo (envelope in §2.0); the console kind is carried in an
@@ -88,20 +97,14 @@ false` lets users create Endpoints.
 | `Endpoint` (new 2026-12-10 r2, `00` §14.1) | ConfigMap manifest in GitOps repo | `endpoint.<name>` | admin only (FR-012; like every adminEdit-default kind, `00` §18.6) | adminEdit (FR-011) |
 | `Credential` | ConfigMap manifest in GitOps repo (reference only); value in secret/ESO | `credential.<name>` | admin only | adminEdit |
 | Connector | **Withdrawn (2026-12-10 r2: no Connector catalog or templates; the Connection is the only object, `00` §14.2).** | — | — | — |
-| Runtime Agent | **Not stored.** Derived from (Worker, Model); id `<worker-name>-<model-name>`; appears only in the Worker's status | — | — | — |
+| Runtime Agent | **Not stored.** Derived from (Worker, Model); id `<worker-name>-<model-name>`; computed by the console API (§5) | — | — | — |
 | Endpoint URL | **Not stored.** Derived from (Endpoint, Runtime Agent of a subscribed Worker, enabled side, Helm base URL) (§5) | — | — | — |
-| (status of any kind) | Status ConfigMap in `adc-status`, written by the controller, **never in git** (§2.4) | same as the object | controller | — |
+| (status of any kind) | **Withdrawn (2026-12-11 r7: A-28).** | — | — | — |
 
-All console-object ConfigMaps live in one namespace, `adc-objects` (Helm `namespaces.objects`,
-proposed), which ArgoCD syncs from the GitOps repo (`04-detailed-design.md` X3). Status
-ConfigMaps live in `adc-status` (Helm `namespaces.status`, proposed), which ArgoCD does not
-manage. Names are unique per kind (FR-030); the `<kind>.` prefix makes ConfigMap names unique
-across kinds in the one namespace.
-
-*Why a single namespace:* RBAC can be granted per namespace (only ArgoCD writes object
-ConfigMaps; only the controller writes status ConfigMaps), ArgoCD Applications target a
-namespace naturally, and a later multi-tenant design (per-team namespaces) can add namespaces
-without changing the envelope.
+All console-object ConfigMaps live in **the console namespace** (*revised 2026-12-11 r7,
+`00` §19.5:* no separate objects or status namespace), which ArgoCD syncs from the GitOps repo
+(`04-detailed-design.md` X3). Names are unique per kind (FR-030); the `<kind>.` prefix makes
+ConfigMap names unique across kinds in the one namespace.
 
 *Revised 2026-12-10 r2–r5:* Connection is **outbound only** and Endpoint is **inbound only**
 (`00` §14.1); a GitRepository is a **thin shell over a Connection** (`00` §14.3); Model names
@@ -127,7 +130,7 @@ erDiagram
     WORKER_GITREPOSITORY_REF }o--|| GITREPOSITORY : "name"
     WORKER ||--o{ WORKER_ENDPOINT_REF : "contains spec.endpointRefs[] (subscriptions)"
     WORKER_ENDPOINT_REF }o--|| ENDPOINT : "name"
-    WORKER ||--o{ RUNTIME_AGENT : "derived: one per Model (status only)"
+    WORKER ||--o{ RUNTIME_AGENT : "derived: one per Model (not stored)"
     RUNTIME_AGENT }o--|| MODEL : "id <worker>-<model>"
     RUNTIME_AGENT ||--o{ ENDPOINT_URL : "derived: per subscribed Endpoint x enabled side"
     ENDPOINT_URL }o--|| ENDPOINT : "<base-url>/<endpoint>/<runtime-agent-id>"
@@ -220,16 +223,14 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: <kind-lowercase>.<object-name>        # e.g. worker.review
-  namespace: adc-objects                      # Helm namespaces.objects
+  namespace: <console namespace>             # 00 §19.5
   labels:
-    console.adc.dev/managed: "true"           # selector for informers
+    console.adc.dev/managed: "true"           # selector
     console.adc.dev/kind: <kind-lowercase>    # worker|prompt|model|connection|gitrepository|endpoint|credential
     console.adc.dev/name: <object-name>       # the console name (DNS label)
   annotations:
     console.adc.dev/kind: <Kind>              # Worker|Prompt|Model|Connection|GitRepository|Endpoint|Credential (00 §13.11)
     console.adc.dev/schema-version: v1alpha1  # version of the kind's JSON Schema
-    argocd.argoproj.io/sync-wave: "<n>"       # per kind, §8.1
-    console.adc.dev/change-id: ...            # §2.1
 data:
   spec.yaml: |                                # the only data key: the kind's spec as typed YAML
     description: ...
@@ -239,12 +240,12 @@ data:
 
 | Envelope item | Rule | Enforced by |
 |---|---|---|
-| ConfigMap name | `<kind-lowercase>.<object-name>`; the part after the first `.` equals label `console.adc.dev/name` | console API; controller (`Valid=False, EnvelopeInvalid`) |
+| ConfigMap name | `<kind-lowercase>.<object-name>`; the part after the first `.` equals label `console.adc.dev/name` | console API |
 | Annotation `console.adc.dev/kind` | One of the seven kinds; immutable; agrees with label `console.adc.dev/kind` and the name prefix | same |
 | Annotation `console.adc.dev/schema-version` | A version the running console supports for that kind (§10) | same |
 | Label `console.adc.dev/managed: "true"` | Required on every console-object ConfigMap | same |
 | `data` | Exactly one key, `spec.yaml`; no `binaryData` | same |
-| `spec.yaml` content | Valid against the JSON Schema for (kind, schema-version) generated from the Go type `<Kind>Spec` in §3 | console API (authoritative); controller |
+| `spec.yaml` content | Valid against the JSON Schema for (kind, schema-version) generated from the Go type `<Kind>Spec` in §3 | console API |
 
 *Why the kind is an annotation and also a label:* the annotation is the authoritative carrier
 required by `00` §13.11; the label duplicates it (lowercase) because only labels can be used
@@ -262,13 +263,13 @@ Every console object carries:
 | Item | Location | Written by | Notes |
 |---|---|---|---|
 | object name | label `console.adc.dev/name` (and ConfigMap name suffix) | creator | DNS label, immutable (FR-030, FR-032; DM-INV-01..04). |
-| `metadata.namespace` | metadata | console | Always `adc-objects` (Helm value). |
+| `metadata.namespace` | metadata | console | Always the console namespace (`00` §19.5). |
 | `metadata.labels` | metadata | user/admin | Free labels (FR-033, proposed). Keys under `console.adc.dev/` are reserved for the console. |
 | `console.adc.dev/created-by`, `created-at`, `last-modified-by`, `last-modified-at` | — | — | **Withdrawn (2026-12-11 r7: not requested)** — A-29; who changed what is in the commit messages (`00` §6, §8.3). Condition `AuditAnnotationsMismatch` withdrawn with them. |
-| `console.adc.dev/change-id` | annotation | console API | UUIDv7 generated per console mutation; identical in the commit trailer (§8.3). Lets the controller and the API correlate "this cluster object reflects that commit" without knowing the commit SHA inside the file (§2.4). |
+| `console.adc.dev/change-id` | — | — | **Withdrawn (2026-12-11 r7: A-28)** — it only correlated cluster objects with commits for status. |
 | `spec.description` | `spec.yaml` | editor | Optional (FR-033). |
 | `spec.permissions` | `spec.yaml` | **admin only** | The three permission flags (§2.2). |
-| status | status ConfigMap `adc-status/<kind>.<name>`, key `status.yaml` | console controller only | §2.4. Never in git. |
+| status | — | — | **Withdrawn (2026-12-11 r7: A-28)** (§2.4). |
 
 ### 2.2 Permission flags: stored in `spec.permissions`
 
@@ -292,8 +293,7 @@ type Permissions struct {
 (§2.2.1), not schema markers. The console API fills them in on create and **always writes all
 three flags explicitly**, so a later change of the Helm defaults never changes the meaning of
 an object created through the console. A manifest that lacks a flag (only possible through an
-out-of-band git edit) is read with the currently configured default for its kind and the
-controller reports the informational condition `Valid=True, PermissionsDefaulted` (accepted
+out-of-band git edit) is read with the currently configured default for its kind (accepted
 2026-12-11 r7, A-43, DM-Q-23).
 
 **Decision: inside `spec.yaml`, not annotations.** Justification:
@@ -301,15 +301,14 @@ controller reports the informational condition `Valid=True, PermissionsDefaulted
 1. **Schema, defaults and validation.** A typed `spec.permissions` gets JSON Schema typing (a
    string annotation `"ture"` would silently mean "unset"), and the configured per-kind
    defaults (§2.2.1) implement FR-011 even for manifests written out-of-band (applied by the
-   console and controller on read).
+   console on read).
 2. **They are part of the desired state.** Flags are configuration that an admin "saves";
    they must appear in the git diff of the commit that changed them (UC-11 step 3) and be
    restored by ArgoCD self-heal. Annotations are conventionally metadata about an object,
    not its configuration.
-3. **Runtime neutrality.** Flags have no runtime effect; the controller treats a
-   `spec.yaml` change caused only by a flag change as a no-op (it compares a hash of the
-   runtime-relevant spec, §2.4), so the usual argument for annotations (avoid reconcile
-   churn) does not apply.
+3. **Runtime neutrality.** Flags have no runtime effect; a change of only the flags changes no
+   generated runtime manifest, so the usual argument for annotations (avoid reconcile churn)
+   does not apply.
 
 **Who may change them, and where it is enforced** (defence in depth, FR-005):
 
@@ -374,7 +373,7 @@ Rules:
   ≤ 1 MiB, DM-INV-40).
 * **Where it is read:** the Helm chart renders `defaults` into the console configuration
   (`04` owns the mechanism) read by the console API (PolicyEngine: create defaults, DM-INV-07,
-  DM-INV-10) and by the controller (re-check of out-of-band manifests, DM-Q-23).
+  DM-INV-10) and when it reads out-of-band manifests from git (DM-Q-23).
 * Changing `defaults` in a Helm upgrade affects only objects created afterwards (flags are
   always written explicitly, §2.2).
 
@@ -402,9 +401,9 @@ type LocalObjectRef struct {
 
 // SecretKeyRef names one key of an unmanaged Kubernetes Secret (new 2026-12-11 r7, 00 §19.2).
 // The console does not create, read, change or delete that Secret; it only writes the
-// reference into the generated runtime objects. The Secret lives in the namespace where the
-// consumer reads it (06 §3.1): Model → runtime namespace, Connection/GitRepository binding →
-// egress namespace, Endpoint → system namespace. If its value lives in a remote store, whoever
+// reference into the generated runtime objects. The Secret lives in its consumer's namespace
+// (06 §3.1; 00 §19.5): Model → the runtime namespace; Connection/GitRepository binding and
+// Endpoint → the console namespace. If its value lives in a remote store, whoever
 // owns the Secret provides the mechanism that fills it. Naming a Secret that a console
 // Credential created is possible and is neither checked nor prevented (00 §19.2).
 type SecretKeyRef struct {
@@ -426,118 +425,19 @@ allowed, Endpoint `open`):
 | Field | Meaning | Console behaviour |
 |---|---|---|
 | `credentialRef: {name}` | A console **Credential** (§3.1). | The console manages the Secret holding the value (create, write, delete) and, when the value is stored outside Kubernetes, generates the ESO manifests that make it available in the consumer namespace (`06` §3.1). Contained relation (AS-6, AS-7, AS-9, AS-12). |
-| `secretRef: {name, key}` | An **unmanaged** Kubernetes Secret (`SecretKeyRef`). | Referenced only; no relation, no permission check beyond the container's `adminEdit` (§6). Its existence is not checked by the console; a missing Secret shows up as a runtime error (`06` §8). |
+| `secretRef: {name, key}` | An **unmanaged** Kubernetes Secret (`SecretKeyRef`). | Referenced only; no relation, no permission check beyond the container's `adminEdit` (§6). Its existence is not checked by the console. |
 
-### 2.4 Common status
+### 2.4 Common status — Withdrawn
 
-**Where status lives (ADR-001).** ConfigMaps have no status subresource. The controller writes
-one **status ConfigMap** per console object; git never contains status, and the object
-ConfigMap is never modified for status:
+**Withdrawn (2026-12-11 r7: A-28).** The console does not monitor ArgoCD sync, the cluster or
+runtime status (`00` §19.5): there are no status ConfigMaps (no `adc-status` namespace), no
+`CommonStatus` / `SyncStatus` / `LastError` types, no observed hashes and no displayed lifecycle
+states (`Committed` … `Unknown`, incl. `SyncTimeout`).
 
-```yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: worker.review                         # same name as the object ConfigMap
-  namespace: adc-status                       # Helm namespaces.status; not managed by ArgoCD
-  labels:
-    console.adc.dev/status: "true"
-    console.adc.dev/kind: worker
-    console.adc.dev/name: review
-  annotations:
-    console.adc.dev/kind: Worker
-    console.adc.dev/schema-version: v1alpha1
-    console.adc.dev/object-uid: "<metadata.uid of adc-objects/worker.review>"   # detects delete+recreate
-data:
-  status.yaml: |                              # the kind's Status type (§3) as YAML
-    observedSpecHash: "sha256:…"
-    observedChangeId: "0193aa2c-…"
-    phase: Ready
-    conditions: [...]
-```
+#### 2.4.1 Condition types (all kinds) — Withdrawn
 
-* Written only by the controller (`adc-controller` ServiceAccount has write access to
-  `adc-status` and nowhere else for console objects). The console API reads it (informer).
-* Lifetime: created on first reconcile, deleted by the controller after the object ConfigMap is
-  gone (finalizer `console.adc.dev/runtime-cleanup` sequencing, DM-INV-23). An orphan sweep
-  removes status ConfigMaps whose `object-uid` no longer exists.
-* With the `crd` backend the same `Status` types become the `.status` subresource (§10.1, §10.3).
-
-```go
-// CommonStatus is embedded in every console kind's status. Written only by the console
-// controller (04 C6). The console API derives the displayed lifecycle state (FR-134)
-// from (git snapshot, ArgoCD Application status, this status).
-type CommonStatus struct {
-    // SHA-256 of data["spec.yaml"] of the object ConfigMap last processed. Replaces
-    // metadata.generation, which the API server does not maintain for ConfigMaps.
-    ObservedSpecHash string `json:"observedSpecHash,omitempty"`
-
-    // Value of annotation console.adc.dev/change-id last processed.
-    ObservedChangeID string `json:"observedChangeId,omitempty"`
-
-    // Hash of the runtime-relevant part of the spec (excludes description, permissions,
-    // annotations). Unchanged hash => no runtime work.
-    RuntimeSpecHash string `json:"runtimeSpecHash,omitempty"`
-
-    // GitOps / ArgoCD state of this object's manifest.
-    Sync SyncStatus `json:"sync,omitempty"`
-
-    // Coarse state for list views (FR-134; Committed and Syncing are computed by the API
-    // because they describe git state the cluster has not seen yet).
-    // +kubebuilder:validation:Enum=Synced;Ready;Degraded;Error
-    Phase string `json:"phase,omitempty"`
-
-    // Standard conditions (§2.4.1).
-    // +listType=map
-    // +listMapKey=type
-    Conditions []metav1.Condition `json:"conditions,omitempty"`
-
-    // Most recent error, kept until the next successful reconcile (FR-134 "reason shown").
-    LastError *LastError `json:"lastError,omitempty"`
-}
-
-type SyncStatus struct {
-    // ArgoCD sync revision (commit SHA) in which this object was last applied.
-    Revision string `json:"revision,omitempty"`
-    // +kubebuilder:validation:Enum=Synced;OutOfSync;Unknown
-    State string `json:"state,omitempty"`
-    LastSyncedAt *metav1.Time `json:"lastSyncedAt,omitempty"`
-}
-
-type LastError struct {
-    // +kubebuilder:validation:Enum=Git;ArgoCD;Validation;Adapter;Runtime;SecretStore
-    Source  string      `json:"source"`
-    Reason  string      `json:"reason"`  // CamelCase, same vocabulary as condition reasons
-    Message string      `json:"message"` // never contains secret values (FR-041)
-    At      metav1.Time `json:"at"`
-}
-```
-
-**Lifecycle (FR-134) — computed by the console API at read time:**
-
-| Displayed state | Rule |
-|---|---|
-| `Committed` | Git HEAD has the object with change-id X; cluster object absent or its change-id ≠ X; ArgoCD has not yet observed the commit. |
-| `Syncing` | ArgoCD Application OutOfSync/Progressing for this resource, or cluster change-id = X but `status.observedChangeId` ≠ X. |
-| `Synced` | Cluster change-id = X = `status.observedChangeId`, `Ready` condition `Unknown` (controller still working). |
-| `Ready` | `Ready=True`. |
-| `Degraded` | `Ready=False` with reason in the "partial" set (e.g. `SomeRuntimeAgentsNotReady`, `SettingsPartiallyApplied`). |
-| `Error` | `Ready=False` otherwise, or ArgoCD sync failed (`Synced=False`, reason `SyncFailed`), or `Committed`/`Syncing` longer than Helm `gitops.syncTimeout` (reason `SyncTimeout`, `04` §6.1). |
-| `Deleting` | Object absent from git HEAD but still present in the cluster (finalizers running, `04` §6.1). |
-| `Unknown` | Cluster state cannot be read (informer unsynced or stale > 60 s). |
-
-#### 2.4.1 Condition types (all kinds)
-
-| Type | Meaning | Reasons (True / False / Unknown) |
-|---|---|---|
-| `Synced` | ArgoCD applied the manifest at the current git revision. | `Synced` / `OutOfSync`, `SyncFailed` / `ArgoCDUnavailable` |
-| `Valid` | Object passes the controller's envelope, schema, intra- and cross-object validation (re-checked in-cluster because git can be edited out-of-band). | `Valid`, `PermissionsDefaulted` (informational, r6, §2.2) / `EnvelopeInvalid`, `UnsupportedSchemaVersion`, `InvalidSpec`, `NameTooLong` (Runtime Agent id not a valid name, DM-INV-02), `RuntimeAgentNameCollision`, `CredentialTypeMismatch`, `CredentialAlreadyUsedByEndpoint`, `ReservedName`, `ModelNotAvailable`, `FieldNotAvailable` (r7, DM-INV-41). *Withdrawn (2026-12-11 r7: not requested):* `AmbiguousEgressRules` (A-17), `TooManyPrompts`, `RenderedPromptTooLarge` (A-26), `ExternalBaseUrlNotConfigured` (A-19), `EffortNotAvailable` (§18.1 list superseded by `00` §19.4). |
-| `ReferencesResolved` | Every referenced console object exists and is not being deleted. | `Resolved` / `ReferenceNotFound`, `ReferenceDeleting`, `ReferenceInvalid` |
-| `RuntimeReconciled` | The Runtime Adapter applied all generated runtime objects. | `Applied` / `ApplyFailed`, `RuntimeRejected` / `Pending` |
-| `Ready` | Aggregate; True only if all of the above are True and kind-specific conditions allow. | `Ready` / first failing condition's reason, or a kind-specific aggregate reason |
-
-Kind-specific condition types are listed with each kind. Condition `message` never contains
-secret values.
+**Withdrawn (2026-12-11 r7: A-28).** Validation failures are returned by the console API on save
+(§7, §9); nothing is reported as a condition.
 
 ### 2.5 Admission policy (in-cluster guard) — Withdrawn
 
@@ -547,8 +447,8 @@ and the additional guard policies (`adc-console-secrets`, `adc-controller-secret
 `adc-controller-system`, `adc-console-argo-refresh`, `adc-status-writer`) were proposals of the
 design session, not product-owner requirements (`00` §19.1.1; authorization design is outside this
 effort, `00` §19.1.3). Envelope and schema are validated by the console API on save
-(authoritative) and re-checked by the controller (condition `Valid=False`); writers are limited by
-ordinary RBAC (`04`).
+(authoritative); writers are limited by ordinary RBAC (`04`). *(Controller re-check: Withdrawn
+(2026-12-11 r7: A-28).)*
 
 The per-kind intra-object rules shown as `+kubebuilder:validation:XValidation` markers in §3
 are part of the logical schema: the console evaluates them (CEL library) together with the
@@ -561,11 +461,11 @@ JSON Schema; with the `crd` backend they become CRD `x-kubernetes-validations`.
 Go types below are the **logical schema** and follow kubebuilder conventions. Markers:
 `+optional` / `+required`, `+kubebuilder:default`, `+kubebuilder:validation:*`,
 `+kubebuilder:validation:XValidation` (CEL). `metav1` = `k8s.io/apimachinery/pkg/apis/meta/v1`.
-For the MVP `configmap` backend, `<Kind>Spec` is what `spec.yaml` contains and `<Kind>Status`
-is what `status.yaml` contains (§2.0, §2.4); the root type with `TypeMeta`/`ObjectMeta` is the
+For the MVP `configmap` backend, `<Kind>Spec` is what `spec.yaml` contains (§2.0; the
+`<Kind>Status` types are Withdrawn (2026-12-11 r7: A-28), §2.4); the root type with `TypeMeta`/`ObjectMeta` is the
 in-memory object the ObjectCodec produces (§10.1). The CEL rules written against
 `self.metadata.name` apply to the console object name. Each example shows the object
-ConfigMap as committed to git and, separately, the status ConfigMap content (never in git).
+ConfigMap as committed to git.
 
 ### 3.1 Credential
 
@@ -609,14 +509,11 @@ design):*
 ```go
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:shortName=cred,categories=adc
-// +kubebuilder:subresource:status
 // +kubebuilder:printcolumn:name="Type",type=string,JSONPath=`.spec.type`
-// +kubebuilder:printcolumn:name="Phase",type=string,JSONPath=`.status.phase`
 type Credential struct {
     metav1.TypeMeta   `json:",inline"`
     metav1.ObjectMeta `json:"metadata,omitempty"`
     Spec   CredentialSpec   `json:"spec"`
-    Status CredentialStatus `json:"status,omitempty"`
 }
 
 // +kubebuilder:validation:Enum=api-key;bearer-token;basic-auth;webhook-shared-secret;generic
@@ -673,23 +570,7 @@ type SecretStoreRef struct {
     Name string `json:"name"`
 }
 
-type CredentialStatus struct {
-    CommonStatus `json:",inline"`
-    // One entry per namespace into which the controller materialised the value via secret/ESO.
-    Materializations []CredentialMaterialization `json:"materializations,omitempty"`
-    // ValueVersion observed as refreshed in all materializations.
-    ObservedValueVersion int64 `json:"observedValueVersion,omitempty"`
-    // Number of objects referencing this Credential through credentialRef ("used by", FR-031).
-    ReferenceCount int32 `json:"referenceCount,omitempty"`
-}
-
-type CredentialMaterialization struct {
-    Namespace       string       `json:"namespace"`
-    SecretName      string       `json:"secretName"`
-    Ready           bool         `json:"ready"`
-    LastRefreshTime *metav1.Time `json:"lastRefreshTime,omitempty"`
-    Message         string       `json:"message,omitempty"`
-}
+// CredentialStatus — Withdrawn (2026-12-11 r7: A-28).
 ```
 
 The value is never logged or committed (FR-041, FR-132). *(Annotations
@@ -709,10 +590,7 @@ Properties per type:
 A GitHub git token is a `bearer-token`; git's HTTP basic encoding is done by the binding
 (§3.3 `encoding: basic`), so no separate `git-token` type is needed (see Issues §12, I-5).
 
-Kind-specific conditions: `SecretResolved` (True `Resolved` / False `StoreUnavailable`,
-`PropertyMissing`), `ValueWritable` (True `Writable` / False `PushSecretFailed`; only for stores
-outside Kubernetes). *Withdrawn (2026-12-11 r7: not requested):* `RotationDue`, reasons
-`RemoteKeyNotFound`, `VersionPinned` (existing entries and version pins withdrawn).
+Kind-specific conditions: Withdrawn (2026-12-11 r7: A-28).
 
 Example (webhook shared secret) — object ConfigMap as committed to git:
 
@@ -741,22 +619,6 @@ data:
         storeRef: {kind: ClusterSecretStore, name: adc-store}
         key: adc/credentials/github-webhook-secret
     valueVersion: 1
-```
-
-Status ConfigMap `adc-status/credential.github-webhook-secret`, key `status.yaml` (not in git):
-
-```yaml
-observedSpecHash: "sha256:9c1e…"
-observedChangeId: "0193a9f0-6d1e-7c3a-9a51-2f0c7e1d4b10"
-phase: Ready
-sync: {state: Synced, revision: 4f2c1e9}
-conditions:
-- {type: Ready, status: "True", reason: Ready}
-- {type: SecretResolved, status: "True", reason: Resolved}
-materializations:
-- {namespace: adc-system, secretName: adc-cred-github-webhook-secret, ready: true}
-observedValueVersion: 1
-referenceCount: 1
 ```
 
 A key that already exists outside the console (e.g. a provider-issued Anthropic key kept by the
@@ -795,14 +657,12 @@ model-specific fields the runtime supports for that provider + an inference cred
 ```go
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:shortName=mdl,categories=adc
-// +kubebuilder:subresource:status
 // +kubebuilder:printcolumn:name="Provider",type=string,JSONPath=`.spec.provider`
 // +kubebuilder:printcolumn:name="Model ID",type=string,JSONPath=`.spec.modelId`
 type Model struct {
     metav1.TypeMeta   `json:",inline"`
     metav1.ObjectMeta `json:"metadata,omitempty"`
     Spec   ModelSpec   `json:"spec"`
-    Status ModelStatus `json:"status,omitempty"`
 }
 
 // Revised 2026-12-11 r7 (00 §19.4): anthropic (Claude), bedrock, openai (Codex).
@@ -847,17 +707,10 @@ type ModelSpec struct {
     // rejected as InvalidSpec.
 }
 
-type ModelStatus struct {
-    CommonStatus `json:",inline"`
-    // Runtime Agents (<worker>-<model>) currently using this Model.
-    UsedBy []string `json:"usedBy,omitempty"`
-    // UnappliedSettings — Withdrawn (2026-12-11 r7: not requested).
-}
+// ModelStatus — Withdrawn (2026-12-11 r7: A-28).
 ```
 
-Kind-specific conditions: none beyond §2.4.1. *Withdrawn (2026-12-11 r7: not requested):*
-`SettingsApplied` (`AllApplied` / `SettingNotSupportedByRuntime`). Withdrawn earlier:
-`ReasoningNotSupported`, `ReasoningDisabledByPlatform`, `ParameterNotSupportedByHarness` (r3).
+Kind-specific conditions: Withdrawn (2026-12-11 r7: A-28).
 
 Which fields map to kagent (detail in `06` §3.2): `provider`, `modelId` → ModelConfig
 `provider`, `model`; `baseUrl` → the provider's base-URL field (`anthropic.baseUrl`,
@@ -969,16 +822,6 @@ data:
     fields: {maxTokens: 8192, promptCaching: true, cacheTTL: 5m}
 ```
 
-Status ConfigMap `adc-status/model.alpha`, key `status.yaml` (not in git):
-
-```yaml
-observedSpecHash: "sha256:41ab…"
-phase: Ready
-conditions:
-- {type: Ready, status: "True", reason: Ready}
-usedBy: [review-alpha]
-```
-
 Example with OpenAI reasoning effort and an unmanaged Secret (`spec.yaml` only, envelope as
 above, `model.gamma`; requires `gpt-5.6` in `models.providers.openai.models`):
 
@@ -1005,12 +848,10 @@ ordinary Connections, not templates.
 ```go
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:shortName=conn,categories=adc
-// +kubebuilder:subresource:status
 type Connection struct {
     metav1.TypeMeta   `json:",inline"`
     metav1.ObjectMeta `json:"metadata,omitempty"`
     Spec   ConnectionSpec   `json:"spec"`
-    Status ConnectionStatus `json:"status,omitempty"`
 }
 
 type ConnectionSpec struct {
@@ -1133,24 +974,10 @@ type CredentialBinding struct {
 // Endpoint, §3.8; the header-token scheme is superseded by the bearer-token Endpoint type,
 // the Webhook ID by the Endpoint name, 00 §14.1).
 
-type ConnectionStatus struct {
-    CommonStatus `json:",inline"`
-    // Agent-facing base URL per origin (06 §2.3), for display and prompt rendering.
-    EgressEndpoints []EgressEndpointStatus `json:"egressEndpoints,omitempty"`
-    // WebhookEndpoints — Withdrawn (2026-12-10 r2: Endpoint URLs are on Endpoint and Worker
-    // status, §3.8, §3.6).
-    UsedBy []string `json:"usedBy,omitempty"` // Worker names
-}
-
-type EgressEndpointStatus struct {
-    Origin  string `json:"origin"`  // origin name
-    BaseURL string `json:"baseUrl"` // e.g. http://<gateway>/c/<connection>/<origin>
-}
+// ConnectionStatus — Withdrawn (2026-12-11 r7: A-28).
 ```
 
-Kind-specific conditions: `EgressRoutesAccepted` (True `Accepted` / False `RouteRejected`,
-`CredentialNotMaterialized`; `BackendTLSInvalid` withdrawn 2026-12-11 r7 with `tls`). `WebhookReady`: Withdrawn (2026-12-10 r2:
-see Endpoint `ProxyConfigLoaded`, §3.8).
+Kind-specific conditions: Withdrawn (2026-12-11 r7: A-28).
 
 Example (GitHub REST API, read-only; one of the to-do-list Connections, `02` §4.11) — object
 ConfigMap as committed to git:
@@ -1201,18 +1028,6 @@ data:
             encoding: none
 ```
 
-Status ConfigMap `adc-status/connection.github-api-ro`, key `status.yaml` (not in git):
-
-```yaml
-phase: Ready
-conditions:
-- {type: Ready, status: "True", reason: Ready}
-- {type: EgressRoutesAccepted, status: "True", reason: Accepted}
-egressEndpoints:
-- {origin: api, baseUrl: "http://adc-egress.adc-egress.svc.cluster.local:8080/c/github-api-ro/api"}
-usedBy: [review]
-```
-
 The former inbound-only webhook Connection example (`connection.github-webhook`) is withdrawn
 (2026-12-10 r2); its content is now the webhook Endpoint `github` (§3.8).
 
@@ -1245,13 +1060,11 @@ shared with Connection.
 ```go
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:shortName=gitrepo,categories=adc
-// +kubebuilder:subresource:status
 // +kubebuilder:printcolumn:name="URL",type=string,JSONPath=`.spec.url`
 type GitRepository struct {
     metav1.TypeMeta   `json:",inline"`
     metav1.ObjectMeta `json:"metadata,omitempty"`
     Spec   GitRepositorySpec   `json:"spec"`
-    Status GitRepositoryStatus `json:"status,omitempty"`
 }
 
 // The remote URL's origin (scheme://host[:port]) must equal one of egress.origins[].origin
@@ -1293,19 +1106,10 @@ type CloneInstructionsSpec struct {
     // addition; a GitRepository without them is a Connection).
 }
 
-type GitRepositoryStatus struct {
-    CommonStatus `json:",inline"`
-    // Agent-facing clone URL through the egress gateway (06 §2.3, §5.2).
-    GatewayCloneURL string `json:"gatewayCloneUrl,omitempty"`
-    EgressEndpoints []EgressEndpointStatus `json:"egressEndpoints,omitempty"`
-    UsedBy []string `json:"usedBy,omitempty"`
-    // EffectiveEgress, WebhookEndpoints — Withdrawn (2026-12-10 r2: no derived rules; no
-    // inbound part).
-}
+// GitRepositoryStatus — Withdrawn (2026-12-11 r7: A-28).
 ```
 
-Kind-specific conditions: as Connection, plus `CloneInstructionsRendered` (True `Rendered` /
-False `TemplateError`).
+Kind-specific conditions: Withdrawn (2026-12-11 r7: A-28).
 
 The clone instructions fetch the remote's default branch as advertised by the remote
 (`origin/HEAD`); the former `defaultBranch` field is withdrawn with the access modes
@@ -1352,31 +1156,15 @@ data:
     cloneInstructions: {directory: /tmp/repos/widgets-repo}
 ```
 
-Status ConfigMap `adc-status/gitrepository.widgets-repo`, key `status.yaml` (not in git):
-
-```yaml
-phase: Ready
-conditions:
-- {type: Ready, status: "True", reason: Ready}
-- {type: EgressRoutesAccepted, status: "True", reason: Accepted}
-- {type: CloneInstructionsRendered, status: "True", reason: Rendered}
-gatewayCloneUrl: http://adc-egress.adc-egress.svc.cluster.local:8080/c/widgets-repo/git/acme/widgets.git
-egressEndpoints:
-- {origin: git, baseUrl: "http://adc-egress.adc-egress.svc.cluster.local:8080/c/widgets-repo/git"}
-usedBy: [review]
-```
-
 ### 3.5 Prompt
 
 ```go
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:shortName=pr,categories=adc
-// +kubebuilder:subresource:status
 type Prompt struct {
     metav1.TypeMeta   `json:",inline"`
     metav1.ObjectMeta `json:"metadata,omitempty"`
     Spec   PromptSpec   `json:"spec"`
-    Status PromptStatus `json:"status,omitempty"`
 }
 
 type PromptSpec struct {
@@ -1399,12 +1187,7 @@ type PromptSpec struct {
     Format string `json:"format,omitempty"`
 }
 
-type PromptStatus struct {
-    CommonStatus `json:",inline"`
-    UsedBy []string `json:"usedBy,omitempty"`              // Worker names
-    RuntimeAgentCount int32 `json:"runtimeAgentCount,omitempty"` // UC-17 "M Runtime Agents"
-    SizeBytes int32 `json:"sizeBytes,omitempty"`
-}
+// PromptStatus — Withdrawn (2026-12-11 r7: A-28).
 ```
 
 **Variables: none in v1alpha1 (decision).** Justification: (1) FR-061 says a Prompt contains
@@ -1444,16 +1227,6 @@ data:
       - If you are unsure, say so and stop.
 ```
 
-Status ConfigMap `adc-status/prompt.base-rules`, key `status.yaml` (not in git):
-
-```yaml
-phase: Ready
-conditions: [{type: Ready, status: "True", reason: Ready}]
-usedBy: [review]
-runtimeAgentCount: 2
-sizeBytes: 241
-```
-
 ### 3.6 Worker
 
 *Revised 2026-12-10 r2–r5:* a Worker contains its Prompt chain, Model list, Connection list
@@ -1469,16 +1242,12 @@ replaced by Endpoint URLs).
 ```go
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:shortName=wk,categories=adc
-// +kubebuilder:subresource:status
-// +kubebuilder:printcolumn:name="Agents",type=integer,JSONPath=`.status.runtimeAgentCount`
-// +kubebuilder:printcolumn:name="Phase",type=string,JSONPath=`.status.phase`
 // Revised 2026-12-11 r7 (A-22): the 40-character Worker name limit is withdrawn; only the
 // Runtime Agent id <worker>-<model> must be a valid Kubernetes name (DM-INV-02).
 type Worker struct {
     metav1.TypeMeta   `json:",inline"`
     metav1.ObjectMeta `json:"metadata,omitempty"`
     Spec   WorkerSpec   `json:"spec"`
-    Status WorkerStatus `json:"status,omitempty"`
 }
 
 type WorkerSpec struct {
@@ -1544,67 +1313,10 @@ type PromptChainItem struct {
     Text *string `json:"text,omitempty"`
 }
 
-type WorkerStatus struct {
-    CommonStatus `json:",inline"`
-    // Derived Runtime Agents: <worker>-<model> for each modelRefs entry.
-    RuntimeAgentCount int32 `json:"runtimeAgentCount"`
-    RuntimeAgents []RuntimeAgentStatus `json:"runtimeAgents,omitempty"`
-    // SHA-256 of the rendered system prompt (FR-065 preview == deployed).
-    RenderedPromptHash string `json:"renderedPromptHash,omitempty"`
-    RenderedPromptBytes int32 `json:"renderedPromptBytes,omitempty"`
-    // WebhookEndpoints — Withdrawn (2026-12-10 r2: see runtimeAgents[].endpointUrls).
-}
-
-// Endpoint URL of one Runtime Agent through one subscribed Endpoint (00 §14.1, §15.1, §15.3):
-// <base-url>/<endpoint-name>/<runtime-agent-id> for each side enabled on the Endpoint, with the
-// internal / external base URL from the Helm values. Displayed by the console; the console never
-// calls it. Revised 2026-12-10 r2: replaces AgentEndpoints (<base-url>/<worker>-<model>).
-type EndpointURLStatus struct {
-    Endpoint string `json:"endpoint"` // Endpoint name
-    // +kubebuilder:validation:Enum=open;webhook;bearer-token
-    Type string `json:"type"`
-    // Modes the Endpoint type serves (derived, FR-186): open/bearer-token → [async, sync,
-    // sync-streaming]; webhook → [async].
-    Modes []string `json:"modes"`
-    Internal string `json:"internal,omitempty"` // e.g. https://agents.internal.example.com/api/review-alpha
-    External string `json:"external,omitempty"` // e.g. https://api.example.com/api/review-alpha
-    // True when the Endpoint has neither flag set (listed as "disabled", no URLs, UC-18 1c).
-    Disabled bool `json:"disabled,omitempty"`
-    // True once the proxy routing-table entry and the agentgateway inbound route rule for this
-    // (Endpoint, Runtime Agent) pair are accepted (06 §6).
-    Routed bool `json:"routed"`
-}
-
-type RuntimeAgentStatus struct {
-    Name  string `json:"name"`  // Runtime Agent id <worker>-<model>
-    Model string `json:"model"`
-    // The Model's baseUrl (URL and path), shown with the note that these APIs are permitted
-    // for the Worker's agents (new 2026-12-11 r7, A-30).
-    ModelBaseURL string `json:"modelBaseUrl"`
-    // +kubebuilder:validation:Enum=Pending;Ready;Error
-    Phase string `json:"phase"` // FR-075
-    Reason  string `json:"reason,omitempty"`
-    Message string `json:"message,omitempty"`
-    // Runtime revision currently serving vs desired (runtime-neutral strings).
-    DesiredRevision string `json:"desiredRevision,omitempty"`
-    ServingRevision string `json:"servingRevision,omitempty"`
-    Warnings []string `json:"warnings,omitempty"`
-    // One entry per subscribed Endpoint (FR-078, FR-175, UI-17).
-    EndpointURLs []EndpointURLStatus `json:"endpointUrls,omitempty"`
-    // Endpoints (AgentEndpoints) — Withdrawn (2026-12-10 r2: replaced by EndpointURLs).
-    LastTransitionTime metav1.Time `json:"lastTransitionTime"`
-}
+// WorkerStatus — Withdrawn (2026-12-11 r7: A-28).
 ```
 
-Kind-specific conditions: `RuntimeAgentsReady` (True `AllReady` / False
-`SomeRuntimeAgentsNotReady` (→ Degraded), `NoRuntimeAgentsReady` (→ Error), `NoModels`
-(→ phase `Synced`, never `Ready`; the UI shows the UC-8 explanation; there are no Endpoint
-URLs, FR-073)), `InboundRoutesAccepted` (True `Accepted` / False `RouteRejected`; the
-agentgateway inbound route of each Runtime Agent and its proxy routing-table entries, `06`
-§6), `PromptRendered` (True `Rendered` / False `PromptNotFound`; `RenderedPromptTooLarge` withdrawn
-2026-12-11 r7, A-26),
-`EgressApplied` (True `Applied` / False `ConnectionNotReady`). A subscription to a disabled
-Endpoint is not a failure (UC-21 2c).
+Kind-specific conditions: Withdrawn (2026-12-11 r7: A-28).
 
 Example (the worked example used in `06` §9):
 
@@ -1641,47 +1353,6 @@ data:
     endpointRefs:
     - name: github
     - name: api
-```
-
-Status ConfigMap `adc-status/worker.review`, key `status.yaml` (not in git):
-
-```yaml
-observedSpecHash: "sha256:77d0…"
-observedChangeId: "0193aa2c-8e10-7f3b-91a2-b3c4d5e6f702"
-phase: Ready
-sync: {state: Synced, revision: 9b7d3a1, lastSyncedAt: "2026-12-09T12:20:41Z"}
-conditions:
-- {type: Ready, status: "True", reason: Ready}
-- {type: RuntimeAgentsReady, status: "True", reason: AllReady}
-- {type: InboundRoutesAccepted, status: "True", reason: Accepted}
-runtimeAgentCount: 2
-runtimeAgents:
-- name: review-alpha
-  model: alpha
-  modelBaseUrl: https://api.anthropic.com
-  phase: Ready
-  desiredRevision: "7"
-  servingRevision: "7"
-  endpointUrls:
-  - {endpoint: github, type: webhook, modes: [async], external: "https://api.example.com/github/review-alpha", routed: true}
-  - {endpoint: api, type: bearer-token, modes: [async, sync, sync-streaming],
-     internal: "https://agents.internal.example.com/api/review-alpha",
-     external: "https://api.example.com/api/review-alpha", routed: true}
-  lastTransitionTime: "2026-12-09T12:21:30Z"
-- name: review-beta
-  model: beta
-  modelBaseUrl: https://api.anthropic.com
-  phase: Ready
-  desiredRevision: "7"
-  servingRevision: "7"
-  endpointUrls:
-  - {endpoint: github, type: webhook, modes: [async], external: "https://api.example.com/github/review-beta", routed: true}
-  - {endpoint: api, type: bearer-token, modes: [async, sync, sync-streaming],
-     internal: "https://agents.internal.example.com/api/review-beta",
-     external: "https://api.example.com/api/review-beta", routed: true}
-  lastTransitionTime: "2026-12-09T12:21:42Z"
-renderedPromptHash: "sha256:5f1c…"
-renderedPromptBytes: 4210
 ```
 
 ### 3.7 Connector — Withdrawn
@@ -1736,7 +1407,6 @@ NFR-010).
 ```go
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:shortName=ep,categories=adc
-// +kubebuilder:subresource:status
 // +kubebuilder:printcolumn:name="Type",type=string,JSONPath=`.spec.type`
 // +kubebuilder:printcolumn:name="Internal",type=boolean,JSONPath=`.spec.internal`
 // +kubebuilder:printcolumn:name="External",type=boolean,JSONPath=`.spec.external`
@@ -1745,7 +1415,6 @@ type Endpoint struct {
     metav1.TypeMeta   `json:",inline"`
     metav1.ObjectMeta `json:"metadata,omitempty"`
     Spec   EndpointSpec   `json:"spec"`
-    Status EndpointStatus `json:"status,omitempty"`
 }
 
 // +kubebuilder:validation:Enum=open;webhook;bearer-token
@@ -1850,57 +1519,10 @@ type WebhookPayload struct {
     MaxBodyBytes int32 `json:"maxBodyBytes,omitempty"`
 }
 
-type EndpointStatus struct {
-    CommonStatus `json:",inline"`
-    // false when neither side flag is set (disabled Endpoint, UC-20).
-    Enabled bool `json:"enabled"`
-    // Modes the type serves (derived, FR-186).
-    Modes []string `json:"modes"`
-    // One entry per side whose flag is set.
-    Sides []EndpointSideStatus `json:"sides,omitempty"`
-    // One entry per (subscribing Worker, Runtime Agent) (UI-22).
-    Subscribers []EndpointSubscriberStatus `json:"subscribers,omitempty"`
-    // Hash of the routing-table entries for this Endpoint that the Inbound Auth Proxy reports
-    // as loaded (06 §6.5); equals the desired hash when the proxy is up to date.
-    ProxyConfigHash string `json:"proxyConfigHash,omitempty"`
-    // Worker names (FR-031, FR-183 "used by").
-    UsedBy []string `json:"usedBy,omitempty"`
-}
-
-type EndpointSideStatus struct {
-    // +kubebuilder:validation:Enum=internal;external
-    Side    string `json:"side"`
-    BaseURL string `json:"baseUrl"` // <side base URL>/<endpoint-name>, e.g. https://api.example.com/github
-    // Ingress object generated for this side (empty when the Helm side config manages no
-    // ingress, e.g. the base URL points directly at the proxy Service).
-    IngressRoute    string `json:"ingressRoute,omitempty"`
-    IngressAccepted bool   `json:"ingressAccepted"`
-    // DNS entry for this side (proposed mechanics, 06 §6.2, GAP-33).
-    DNSHostname string `json:"dnsHostname,omitempty"`
-    // +kubebuilder:validation:Enum=Ready;Pending;Error;NotManaged
-    DNSState string `json:"dnsState"`
-}
-
-type EndpointSubscriberStatus struct {
-    Worker       string `json:"worker"`
-    RuntimeAgent string `json:"runtimeAgent"` // <worker>-<model>
-    Internal     string `json:"internal,omitempty"`
-    External     string `json:"external,omitempty"`
-    Routed       bool   `json:"routed"`
-}
+// EndpointStatus — Withdrawn (2026-12-11 r7: A-28).
 ```
 
-Kind-specific conditions: `Enabled` (True `Enabled` / False `Disabled` — **informational**:
-a disabled Endpoint is `Ready`, and the UI shows a "Disabled" badge; DM-Q-19, accepted
-2026-12-10 r6),
-`IngressReady` (True `Accepted` / False `RouteRejected`;
-Unknown `NotApplicable` when disabled; Unknown `ExternallyManaged` when no enabled side has a
-chart-managed ingress — proposed, `06` §8), `DNSReady` (True `Ready` / False `DNSPending`,
-`DNSError`; True `NotManaged` when the Helm side configuration manages no DNS),
-`ProxyConfigLoaded` (True `Loaded` / False `ProxyNotReady`, `ProxyConfigStale`), plus
-`ReferencesResolved` for the Credential (False `ReferenceNotFound`; and `Valid=False,
-CredentialTypeMismatch` per DM-INV-34). A failing `IngressReady`/`DNSReady` makes the Endpoint
-`Error` (UC-19 5a); `ProxyConfigLoaded=False` makes it `Degraded`.
+Kind-specific conditions: Withdrawn (2026-12-11 r7: A-28).
 
 Example 1 — webhook Endpoint `github` (external only), object ConfigMap as committed to git:
 
@@ -1934,27 +1556,6 @@ data:
         includeHeaders: [X-GitHub-Event, X-GitHub-Delivery]
         preamble: "A GitHub webhook event was received. Review it according to your instructions."
         maxBodyBytes: 1048576
-```
-
-`status.yaml` (not in git):
-
-```yaml
-phase: Ready
-enabled: true
-modes: [async]
-conditions:
-- {type: Ready, status: "True", reason: Ready}
-- {type: Enabled, status: "True", reason: Enabled}
-- {type: IngressReady, status: "True", reason: Accepted}
-- {type: DNSReady, status: "True", reason: Ready}
-- {type: ProxyConfigLoaded, status: "True", reason: Loaded}
-sides:
-- {side: external, baseUrl: "https://api.example.com/github", ingressRoute: adc-ep-github-external,
-   ingressAccepted: true, dnsHostname: api.example.com, dnsState: Ready}
-subscribers:
-- {worker: review, runtimeAgent: review-alpha, external: "https://api.example.com/github/review-alpha", routed: true}
-- {worker: review, runtimeAgent: review-beta, external: "https://api.example.com/github/review-beta", routed: true}
-usedBy: [review]
 ```
 
 Example 2 — bearer-token Endpoint `api` (internal and external), `spec.yaml` only (envelope as
