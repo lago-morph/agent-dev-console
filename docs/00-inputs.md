@@ -435,3 +435,37 @@ webhook-compatible secret.
   are removed.
 * **Namespaces:** do not split namespaces. The runtime namespace is chosen by the
   installer and set in the Helm chart values. Everything else is in **one** namespace.
+
+### 19.6 Answers to the r7 open questions (round 7, third answer set)
+* **Round-6 items stay:** reserved Endpoint names, one Credential per Endpoint, A-06
+  (wait then 503) were approved and remain.
+* **Console namespace:** the namespace the Helm chart is installed into.
+* **Q-46:** an object that is in use cannot be deleted.
+* **Q-47:** renaming is allowed. Every object has a stable identifier that cannot change
+  and is not shown; relations use it. The name is just an attribute.
+* **Q-48:** a newline after each prompt in the chain.
+* **Q-49:** when several egress rules match, the most specific matching criteria win.
+* **Q-50:** webhook signatures follow Standard Webhooks (standardwebhooks.com, spec v1.0.0).
+* **Q-51:** an Endpoint's flag checkbox is greyed out if that side's base URL is not
+  configured. A Helm upgrade fails if it would remove a base URL used by any Endpoint; the
+  failure message names the objects blocking the upgrade.
+* **Q-52:** if the Model is a Bedrock model, the Bedrock fields are displayed. The values
+  file must provide defaults for any fields required by the API provider.
+* **Q-53:** yes — provider-independent ModelConfig fields are included in the
+  Helm-defined Model fields.
+* **Q-54:** there is no rule that a credential can be used by only one Endpoint (the
+  FR-173 rejection was a misreading of §14.1). For MVP an Endpoint has exactly one
+  credential; a full n:n Endpoint↔credential mapping is a planned post-MVP feature.
+* **Q-55:** which 4xx is returned under which conditions is delegated to the design.
+* **DM-Q-25:** out of scope; use the trusted CA roots in the container.
+* **D-Q-43:** Generate runs on the client only; the backend does not know about it.
+* **D-Q-44:** detailed design, not a product-owner decision.
+* **Console cluster access:** the console has no cluster access except using the ESO
+  PushSecret feature and reading the values of Credentials. It does not look at values of
+  Secrets that are not Credentials.
+* **D-Q-48:** a Credential's value is stored in a Kubernetes Secret in the cluster; the
+  PushSecret manifest in git refers to that Secret.
+* **R-27:** noted; not a concern for MVP.
+* **Payload limits:** remove all Endpoint payload limits.
+* **Pending (explanation requested):** DM-Q-24 (basic encoding), FR-045 / Q-57
+  (pre-existing entries), FR-056 "option", Q-56 (subtleties), D-Q-47 (examples).
