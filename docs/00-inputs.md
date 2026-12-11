@@ -407,7 +407,7 @@ webhook-compatible secret.
   kind defaults).
 * **A-44:** see §19.2 (text field + Generate).
 * **A-46:** accepted.
-* **A-28, A-31:** pending (explanation requested by the product owner).
+* **A-28, A-31:** see §19.5.
 
 ### 19.4 Model-specific fields (supersedes the effort-only list of §18.1)
 * The console supports the **Anthropic (Claude)**, **Bedrock** and **OpenAI (Codex)**
@@ -421,3 +421,17 @@ webhook-compatible secret.
   an existing Model.
 * When editing a Model, changing its provider/type in a way that would erase entered
   values requires a confirmation first.
+
+### 19.5 Git-only console, edit conflicts, namespaces (round 7, second answer set)
+* **A-28 (rejected):** the console manipulates console objects and the manifests for the
+  other objects in the GitOps repo. It does **not** monitor sync, the cluster, or runtime
+  status. There are **no status ConfigMaps** (no `adc-status`) and **no sync timeout**.
+* **A-31 (edit conflicts use git, no special check):** when a page loads, the console
+  remembers the commit hash it read. On save it creates a branch from that hash, adds a
+  commit with the changes, then merges. If the merge has conflicts the edit fails with an
+  error that names the conflict detected, the commit of the change, and the commit it
+  attempted to merge into. There is no other conflict-detection logic in the console.
+  The two parts of the A-31 proposal that went beyond this (maximum counts; reveal copy)
+  are removed.
+* **Namespaces:** do not split namespaces. The runtime namespace is chosen by the
+  installer and set in the Helm chart values. Everything else is in **one** namespace.
