@@ -99,7 +99,7 @@ export function modelForm(obj: ObjectOf<"Model"> | null, ctx: FormContext): Kind
         if (d.type === "decimal") input.inputMode = "decimal";
         control = input;
       }
-      fieldsHolder.append(row(`${d.name}${d.required === true ? " *" : ""}`, control, el("span", d.type, "muted small-text")));
+      fieldsHolder.append(row(`${d.name}${d.required === true ? " *" : ""}`, control, el("span", d.type, "muted small-text type-note")));
     }
   };
 

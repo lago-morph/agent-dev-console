@@ -9,8 +9,10 @@ export interface FormContext {
   readonly all: readonly ConsoleObject[];
   /** The person may update the object (or is creating it). */
   readonly editable: boolean;
-  /** Contained lists are locked (the object has adminRelate and the person is a user). */
+  /** Contained lists may not be changed (a user on an object with adminRelate or adminEdit set). */
   readonly locked: boolean;
+  /** The object has Admin relate set and the person is a user: contained lists show the lock marker (UI-6). */
+  readonly relateLocked: boolean;
   /** The name currently typed in the form. */
   readonly getName: () => string;
   /** Registers a callback run when the name input changes. */
@@ -33,9 +35,9 @@ export interface KindForm {
 
 export const LOCK = "\u{1F512}";
 
-/** A lock marker shown on contained lists the person may not change. */
-export function lockNote(locked: boolean): HTMLElement {
-  if (!locked) return el("span");
+/** A lock marker on contained lists locked by Admin relate (a read-only object needs none). */
+export function lockNote(ctx: FormContext): HTMLElement {
+  if (!ctx.relateLocked) return el("span");
   return el("span", `${LOCK} locked (Admin relate)`, "lock");
 }
 
@@ -150,7 +152,7 @@ export function credentialSlot(state: SlotState, opts: SlotOptions): HTMLElement
     secretPart.hidden = state.mode !== "secret";
   }
   sync();
-  wrap.append(box("div", "slot-modes", radio("credential", "Console Credential"), radio("secret", "Kubernetes Secret"), lockNote(ctx.locked)), credentialPart, secretPart);
+  wrap.append(box("div", "slot-modes", radio("credential", "Console Credential"), radio("secret", "Kubernetes Secret"), lockNote(ctx)), credentialPart, secretPart);
   return wrap;
 }
 
@@ -192,5 +194,5 @@ export function refPicker(opts: RefPickerOptions): HTMLElement {
     }
     list.append(c.label);
   }
-  return box("div", "", lockNote(ctx.locked), list);
+  return box("div", "", lockNote(ctx), list);
 }

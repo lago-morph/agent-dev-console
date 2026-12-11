@@ -143,7 +143,7 @@ export function detailPage(shell: Shell, kind: Kind, obj: ConsoleObject | null):
   let description = obj?.spec.description ?? "";
   const flags: Flags = { ...(obj?.spec.permissions ?? KIND_DEFAULT_FLAGS[kind]) };
   const nameListeners: (() => void)[] = [];
-  const ctx: FormContext = { group, all: objects, editable, locked, getName: () => name, onNameChange: (fn) => nameListeners.push(fn) };
+  const ctx: FormContext = { group, all: objects, editable, locked, relateLocked: locked && obj !== null && obj.spec.permissions.adminRelate, getName: () => name, onNameChange: (fn) => nameListeners.push(fn) };
 
   if (!editable) page.append(el("p", "Only an admin can edit this resource", "notice"));
   else if (locked) page.append(el("p", "This object has Admin relate set: its contained lists are locked (\u{1F512}). Other fields stay editable.", "notice"));

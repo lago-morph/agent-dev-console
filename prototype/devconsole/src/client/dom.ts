@@ -74,9 +74,17 @@ export function checkbox(label: string, checked: boolean, onChange?: (v: boolean
   return { label: wrap, input };
 }
 
-/** A labelled form row. */
+let fieldCounter = 0;
+
+/** A labelled form row; the label names the first control when that is a field (for screen readers and tests). */
 export function row(label: string, ...controls: (Node | string)[]): HTMLDivElement {
-  return box("div", "row", el("label", label, "row-label"), box("div", "row-controls", ...controls));
+  const caption = el("label", label, "row-label");
+  const first = controls[0];
+  if (first instanceof HTMLInputElement || first instanceof HTMLSelectElement || first instanceof HTMLTextAreaElement) {
+    if (first.id === "") first.id = `field-${++fieldCounter}`;
+    caption.htmlFor = first.id;
+  }
+  return box("div", "row", caption, box("div", "row-controls", ...controls));
 }
 
 export function badge(text: string, className = ""): HTMLSpanElement {

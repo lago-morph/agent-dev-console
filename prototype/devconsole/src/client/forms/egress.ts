@@ -128,7 +128,7 @@ function egressEditor(drafts: OriginDraft[], ctx: FormContext, onChange: () => v
           render();
         });
         bindToggle.input.disabled = ctx.locked;
-        const bindingBox = box("div", "binding", bindToggle.label, " ", lockNote(ctx.locked));
+        const bindingBox = box("div", "binding", bindToggle.label, " ", lockNote(ctx));
         const b = r.binding;
         if (b !== null) {
           const inSel = select(

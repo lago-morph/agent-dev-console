@@ -86,7 +86,10 @@ function nav(state: AppState, current: string): HTMLElement {
   const n = el("nav", "", "side");
   for (const kind of NAV_KINDS) {
     const a = link("", hrefList(kind), kind === current ? "active" : "");
-    a.append(el("span", KIND_LABELS[kind]), el("span", String(ofKind(state.objects, kind).length), "count"));
+    const count = ofKind(state.objects, kind).length;
+    a.setAttribute("aria-label", `${KIND_LABELS[kind]} (${count})`);
+    if (kind === current) a.setAttribute("aria-current", "page");
+    a.append(el("span", KIND_LABELS[kind]), el("span", String(count), "count"));
     n.append(a);
   }
   return n;

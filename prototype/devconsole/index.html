@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
     <title>Agent Developer Console (simulated)</title>
     <style>
       :root { --border: #d0d5dd; --muted: #667085; --accent: #2457c5; --danger: #b42318; --warn-bg: #fef0c7; --bg: #f6f7f9; }
@@ -41,17 +42,25 @@
       fieldset.sides { border: 1px dashed var(--border); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
       fieldset.sides legend { font-weight: 600; padding: 0 4px; }
       .row { display: flex; gap: 12px; margin: 8px 0; align-items: flex-start; }
-      .row-label { width: 170px; flex: none; font-weight: 600; padding-top: 4px; }
+      .row-label { width: 170px; flex: none; font-weight: 600; padding-top: 4px; overflow-wrap: anywhere; }
+      .type-note { margin-left: 8px; }
+      .row-controls > textarea + .type-note { display: block; margin-left: 0; }
       .row-controls { flex: 1; min-width: 0; }
       .check { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; }
       .picker { display: flex; flex-direction: column; gap: 4px; }
+      .picker > .check { display: block; margin-right: 0; }
+      .picker > .check > input { vertical-align: -2px; margin: 0 6px 0 0; }
+      .table-scroll { overflow-x: auto; }
+      table.urls td.muted { min-width: 120px; }
       .unavailable { opacity: 0.55; }
       .subsection { border-top: 1px solid #eaecf0; margin-top: 12px; padding-top: 4px; }
       .subsection h4, .provider-fields h4 { margin: 8px 0 4px; }
       .provider-fields { border-top: 1px solid #eaecf0; margin-top: 12px; }
       .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-top: 1px solid #eaecf0; margin-top: 14px; padding-top: 12px; }
       .flags { display: flex; padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: #f9fafb; margin-right: auto; }
-      .badge { display: inline-block; padding: 0 7px; border-radius: 10px; background: #eef2f6; font-size: 12px; margin-right: 4px; }
+      .nowrap { white-space: nowrap; }
+      .mode-hints { margin: 2px 0 0; padding-left: 20px; }
+      .badge { white-space: nowrap; display: inline-block; padding: 0 7px; border-radius: 10px; background: #eef2f6; font-size: 12px; margin-right: 4px; }
       .badge.flag { background: #e8efff; color: var(--accent); }
       .badge.warn { background: var(--warn-bg); color: #93370d; font-weight: 600; }
       .muted { color: var(--muted); }
@@ -78,7 +87,7 @@
       .agents { margin: 4px 0; }
       .reminder { padding: 6px 10px; border-radius: 5px; background: #f2f4f7; }
       .reminder.emphasis { background: var(--warn-bg); color: #93370d; font-weight: 700; border-left: 4px solid #f79009; }
-      .copyable { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+      .copyable { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
       .copy-status { color: #12b76a; font-size: 12px; }
       .prompt-preview { white-space: pre-wrap; background: #f9fafb; border: 1px solid #eaecf0; padding: 8px; border-radius: 5px; max-height: 320px; overflow: auto; }
       .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

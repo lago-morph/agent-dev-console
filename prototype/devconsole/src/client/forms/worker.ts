@@ -17,7 +17,7 @@ function endpointDetails(o: ConsoleObject): (Node | string)[] {
   if (o.kind !== "Endpoint") return [];
   const s = o.spec;
   const sides = [s.internal ? "internal" : "", s.external ? "external" : ""].filter((x) => x !== "");
-  return [badge(s.type), " ", el("span", modesText(s.type), "muted small-text"), " ", sides.length === 0 ? badge("Disabled", "warn") : badge(sides.join(" + "))];
+  return [badge(s.type), " ", el("span", modesText(s.type), "muted small-text nowrap"), " ", sides.length === 0 ? badge("Disabled", "warn") : badge(sides.join(" + "))];
 }
 
 /** Worker (UI-7): system prompt chain, Models (Runtime Agents), Connections, GitRepositories, Endpoints. */
@@ -121,7 +121,7 @@ export function workerForm(obj: ObjectOf<"Worker"> | null, ctx: FormContext): Ki
   const fields = box(
     "div",
     "",
-    box("div", "subsection", el("h4", "System prompt"), lockNote(ctx.locked), chainList, box("div", "inline", addPromptSelect, " ", addPrompt, " ", addText)),
+    box("div", "subsection", el("h4", "System prompt"), lockNote(ctx), chainList, box("div", "inline", addPromptSelect, " ", addPrompt, " ", addText)),
     box(
       "div",
       "subsection",

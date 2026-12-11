@@ -44,6 +44,7 @@ export function credentialForm(obj: ObjectOf<"Credential"> | null, ctx: FormCont
     masked.type = "text";
     masked.value = "•••• (admin only)";
     masked.disabled = true;
+    masked.setAttribute("aria-label", "Value");
     fields.append(row("Value", masked, hint("Only an admin can display or set this value (adminEdit).")));
     return { fields, collect: () => ({ type }), value: () => undefined };
   }
@@ -52,6 +53,7 @@ export function credentialForm(obj: ObjectOf<"Credential"> | null, ctx: FormCont
   input.type = "password";
   input.autocomplete = "off";
   input.className = "mono wide";
+  input.setAttribute("aria-label", "Value");
   input.placeholder = obj === null ? "the secret value" : "unchanged — Display to reveal, or type a new value";
   input.addEventListener("input", () => {
     changed = true;
