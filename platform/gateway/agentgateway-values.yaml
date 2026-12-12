@@ -1,0 +1,6 @@
+# agentgateway chart values (version: versions.yaml agentgateway.version). Chart defaults: one
+# controller replica, GatewayClass "agentgateway" (controllerName agentgateway.dev/agentgateway).
+# Gateway data planes are one Deployment + Service per Gateway, named after the Gateway (06 V-2);
+# the Gateways themselves are the console chart's (04 §9.5 step 2), not the platform's.
+controller:
+  replicaCount: 1

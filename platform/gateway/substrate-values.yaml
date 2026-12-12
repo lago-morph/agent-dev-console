@@ -1,0 +1,10 @@
+# Substrate chart values (on top of `kagent install`'s inline values). @RUNTIME_NS@ is filled in
+# by install.sh. The credential provider (it injects ModelConfig API keys into the agents' HTTPS
+# calls) denies every fetch not granted here. The CLI grants only atespace kagent -> Secrets in
+# kagent; Agents in the runtime namespace need their own grant (04 §9.5 step 1), else every model
+# call ends in "403 Forbidden actor egress policy denied". A list replaces the CLI's, so the
+# kagent entry is repeated.
+credentialProvider:
+  namespacePolicies:
+  - {atespace: kagent, allowedNamespaces: [kagent]}
+  - {atespace: "@RUNTIME_NS@", allowedNamespaces: ["@RUNTIME_NS@"]}

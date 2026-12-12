@@ -1,0 +1,26 @@
+# What kagent needs to run Agents in the runtime namespace (04 §9.5 step 1). @RUNTIME_NS@ and
+# @WORKER_IMAGE@ are filled in by install.sh. Harness.spec.substrate.workerPoolRef is
+# namespace-local, so the namespace gets its own WorkerPool, a copy of the one the kagent chart
+# renders in kagent. The Harness itself is the console chart's (04 §9.5 step 2).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kagent-default
+  namespace: "@RUNTIME_NS@"
+---
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: kagent-default
+  namespace: "@RUNTIME_NS@"
+  labels:
+    kagent.dev/worker-pool-name: kagent-default
+    kagent.dev/worker-pool-namespace: "@RUNTIME_NS@"
+spec:
+  replicas: 1
+  workerImage: "@WORKER_IMAGE@"
+  sandboxClasses:
+  - name: gvisor
+    configRef: {name: gvisor-default}
+  template:
+    serviceAccountName: kagent-default

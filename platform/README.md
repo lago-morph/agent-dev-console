@@ -55,6 +55,30 @@ platform/smoke.sh       # or platform/cluster-smoke.sh for the cluster only
 
 Recreate from nothing: `kind delete cluster --name agent-dev-console-mvp`, then `platform/up.sh`.
 
+## gateway (`gateway/`, `registry/`, bead adc-njl.3)
+
+`gateway/install.sh [step...]` (steps `crds agentgateway kagent runtime registry`, idempotent;
+about 4 min from nothing, 30 s to converge) installs what 04 §9.5 step 1 asks of the platform:
+
+| Where | What |
+| --- | --- |
+| cluster | Gateway API CRDs `gatewayAPI.install` (standard, server-side apply); `agentgateway-crds`; GatewayClass `agentgateway`; kagent and Substrate CRDs |
+| `agentgateway-system` | agentgateway controller `agentgateway.version`, 1 replica (`agentgateway-values.yaml`, oci charts) |
+| `kagent`, `ate-system`, `podcertificate-controller-system` | `kagent --config kagent-cli.yaml install --profile minimal` with the CLI `kagent.cli` (SHA-256 checked, cached in `~/.cache/agent-dev-console/kagent-<version>/`): kagent controller, bundled PostgreSQL, Substrate, pod-certificate controller. `kagent-values.yaml`: `config.server.auth.mode: trusted-proxy`, `global.watchNamespaces: [kagent, <runtime-ns>]`, controller OTLP gRPC to `<otel>:4317`, agent runtimes OTLP HTTP to `<otel>.cluster.local:4318`, no ModelConfig key, no UI, examples, tools or codex/claude Harnesses. `substrate-values.yaml`: `credentialProvider.namespacePolicies` grants atespace `<runtime-ns>` the Secrets in `<runtime-ns>` (without it every model call fails with `403 actor egress policy denied`) and keeps the CLI's `kagent` grant |
+| `<runtime-ns>` | Namespace with `ate.dev/api-access=true`, ServiceAccount and WorkerPool `kagent-default` (worker `substrate.images.worker`) (`manifests/runtime-namespace.yaml`, `manifests/runtime.yaml`) |
+| `adc-registry` | The harness image registry: `registry/install.sh` applies C8's `images/harness/registry.yaml` unchanged, from the checkout once it is merged, else from git ref `HARNESS_REF` (default `origin/claude/harness-image`). Service ClusterIP `10.96.200.10:5000`. No image is pushed here |
+
+Settings (`gateway/settings.sh`): `<runtime-ns>` = `ADC_RUNTIME_NS`, default `adc-runtime` until
+the owner answers adc-njl.1 question 5; `<otel>` = `ADC_OTEL_HOST`, default
+`otel-collector.observability.svc` (04 §9.1). The kagent CLI gets a kubeconfig holding only this
+cluster and runs from `/`; it is retried once (its first run on a fresh cluster once failed while
+PostgreSQL restarted after initdb).
+
+Not here: the Gateways `adc-edge`, `adc-internal`, `adc-ingress`, `adc-egress`, their
+AgentgatewayParameters and routes, the Harness and any ModelConfig key: the console chart's
+(04 §9.5 step 2). No node containerd setting is needed for the registry: Substrate's atelet pulls
+agent images itself (go-containerregistry, plain HTTP to private IPs), not through containerd.
+
 ## Smoke results
 
 ### Cluster (`cluster-smoke.sh`, bead adc-njl.2)
@@ -83,3 +107,42 @@ PLATFORM PASS
 
 Host after creation (14 CPUs, 30 GiB RAM): the node container used about 1.8 GiB; 22 GiB
 memory still available with `agent-dev-console-dev` running too; disk 43 GB used.
+
+### gateway (`gateway/smoke.sh`, bead adc-njl.3)
+
+Checks: 15 CRDs (Gateway API, agentgateway, kagent, `workerpools.ate.dev`); GatewayClass
+`agentgateway` Accepted; agentgateway controller, kagent controller, kagent PostgreSQL and every
+`ate-system` Deployment Available; kagent config `trusted-proxy` and an A2A `SendMessage` without
+`Authorization` answered 401; kagent Roles in `<runtime-ns>`; Substrate grant for `<runtime-ns>`
+in ConfigMap `ate-system/k8s-credential-provider-namespace-policy`; `<runtime-ns>` labelled and
+its WorkerPool ready; in namespace `adc-smoke-gateway` (deleted afterwards unless `KEEP=1`) a
+throwaway Gateway with a ClusterIP AgentgatewayParameters is Programmed and gets an Available
+Deployment and a ClusterIP Service named after it, which go away when it is deleted; a pod there
+gets `{}` from `GET http://10.96.200.10:5000/v2/`. No model call.
+
+2026-12-12: `gateway/install.sh` from nothing (the kagent CLI failed once on PostgreSQL, rerun
+passed; the retry was added after), then two full converging runs (30 s, 28 s); `gateway/smoke.sh`
+(about 1 min):
+
+```
+PASS CRD ... (15 of 15)
+PASS GatewayClass agentgateway Accepted
+PASS agentgateway controller Available
+PASS kagent controller Available
+PASS kagent PostgreSQL Available
+PASS Substrate (ate-system) 7 Deployments Available
+PASS kagent auth mode trusted-proxy (config)
+PASS kagent A2A without Authorization -> 401 (trusted-proxy)
+PASS kagent Roles in adc-runtime (watchNamespaces)
+PASS Substrate grant: atespace adc-runtime -> Secrets in adc-runtime
+PASS namespace adc-runtime label ate.dev/api-access=true
+PASS WorkerPool adc-runtime/kagent-default ready (1)
+PASS throwaway Gateway Programmed
+PASS Deployment named after the Gateway Available
+PASS Service named after the Gateway, type ClusterIP
+PASS registry GET http://10.96.200.10:5000/v2/ from a pod
+PASS throwaway Gateway deleted, its Deployment removed
+ALL PASS
+```
+
+Host afterwards (other areas installing in parallel): node container 5.4 GiB, 19 GiB available.
