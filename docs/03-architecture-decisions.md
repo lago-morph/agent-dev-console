@@ -363,8 +363,22 @@ entries" design).*
   `ExternalSecret` manifests that the Runtime Adapter generates into the GitOps repo (they hold
   references only, never values; ADR-002); unmanaged Secrets are referenced directly.
   *(Revised 2026-12-11 r7 (§19.5): no separate runtime/egress/proxy/secrets namespaces.)*
-* **Unknown** (`06` GAP-29, V-1, V-23): PushSecret fields and whether removing it deletes the
-  remote entry — decides how write and delete work for a store outside Kubernetes.
+* **ESO is the only interface to the secret provider** *(new 2026-12-12 r9, `00` §21.2; `02`
+  FR-240)*: the console never calls the provider (no provider API, SDK, CLI, credential or
+  network path); it writes the value Secret and commits the PushSecret, and ESO does the rest —
+  including deletion. Each Credential gets **one PushSecret and one store entry** (key
+  `remoteRef.key`), the whole value under one property; nothing is shared between Credentials,
+  because providers such as the MVP's remove single properties and property pushes merge into
+  an existing entry. Every generated PushSecret sets `spec.deletionPolicy: Delete` (ESO deletes
+  the provider entry when the PushSecret is deleted; the default `None` keeps it).
+  *Alternatives rejected:* the console deleting the entry through the provider's API (needs
+  provider credentials and a provider-specific client; breaks `00` §6); a shared PushSecret
+  with one `spec.data` entry per Credential (removing an entry is undocumented).
+* **Unknown** (`06` GAP-29, V-1, V-23; spike SP-24): PushSecret field shapes and status, and
+  the deletion behaviour ESO does not document — removing a `spec.data` entry, finalizers, the
+  value Secret deleted before the PushSecret, and whether the provider's delete is a soft delete
+  (`00` §21.2). *(Revised 2026-12-12 r9, §21.2: "whether removing it deletes the remote entry"
+  is settled by `deletionPolicy: Delete`; the provider-side delete option is dropped.)*
 * Gateway tokens (ADR-003) are written by the Runtime Adapter through the same CredentialStore
   library and follow the same rule (never in git).
 

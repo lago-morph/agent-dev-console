@@ -228,7 +228,7 @@ release (FR-185), into a test cluster that already provides:
 | agentgateway | Egress path; inbound hop between the Inbound Auth Proxy and the kagent controller (FR-088, FR-187). Not on the inference path (FR-053) |
 | Ingress implementations for the internal and external sides (ingress classes `adc-internal`, `adc-external`) | Expose Endpoints on the side(s) enabled by their flags |
 | ArgoCD | Syncs the GitOps repo |
-| ESO + one secret/ESO store backed by a provider that supports ESO `PushSecret` and `ExternalSecret` reads of single properties; it holds a pre-created entry for the `existing`-entry criteria | Holds Credential values; console writes go through `PushSecret` (FR-046) |
+| ESO + one secret/ESO store backed by a provider that supports ESO `PushSecret` and `ExternalSecret` reads of single properties; it holds a pre-created entry for the `existing`-entry criteria. *Revised 2026-12-12 r9 (`00` §21.2):* for the MVP the provider is **HashiCorp Vault** (KV v2) installed in the same kind cluster, backing ClusterSecretStore `adc-store`; the pre-created-entry part is withdrawn with `existing` entries (r7). The harness has its own Vault token to read entries; the console has none | Holds Credential values; console writes go through `PushSecret` (FR-046); ESO is the console's only path to Vault (FR-240) |
 | Platform default AgentTemplate presets (via the fixture values, §4.1) | MCP tool from `stub-mcp` and Skill `adc-test-skill` (§3.3) |
 | GitOps repo on GitHub (`<test-org>/adc-acceptance-gitops`, fresh per run or reset to a tagged empty commit) | Console storage |
 | OIDC IdP (test realm) with groups `adc-admins` and `adc-ops` | Console login (FR-001, FR-002) |
@@ -1098,7 +1098,7 @@ does not govern the association" — objects no longer carry adminRelate).*
 ### 5.4 Credential lifecycle (AC-CRED)
 
 #### AC-CRED-01 Admin creates a Credential with a value typed into the value field
-*Trace:* UC-2, FR-040, FR-041, FR-043, FR-046, FR-048, FR-130 · *Priority:* MVP-must · *Verify:* automated e2e
+*Trace:* UC-2, FR-040, FR-041, FR-043, FR-046, FR-048, FR-130, FR-240 · *Priority:* MVP-must · *Verify:* automated e2e
 *Revised 2026-12-11 r7 (value text field, FR-043; the console creates the manifests that make the value available in the cluster, FR-048).*
 - **Given** `alice`
 - **When** she creates Credential `at-cred` (type `bearer-token`) typing a canary value into the
@@ -1109,7 +1109,11 @@ does not govern the association" — objects no longer carry adminRelate).*
   inputs §13.8; *r7 third set, `00` §19.6 D-Q-48:* the value is held in a Kubernetes Secret in the
   console namespace and the `PushSecret` manifest is in the GitOps repo) and is retrievable from the secret/ESO store by the harness; the console has
   created the manifests (ESO `ExternalSecret`) that make the value available as a Kubernetes Secret
-  in the cluster; list/get responses contain no value.
+  in the cluster; list/get responses contain no value. *(Revised 2026-12-12 r9, `00` §21.2,
+  FR-240:)* the commit holds exactly one `PushSecret` for `at-cred`, with `deletionPolicy: Delete`
+  and one data entry; in the MVP environment (Vault, §3.1) the harness reads the canary from
+  `at-cred`'s own Vault path under the single property `value`, and no other Credential's value
+  is at that path; the console made no request to Vault (Vault audit log: only ESO's role).
 
 #### AC-CRED-02 Credential referencing an existing secret/ESO entry (withdrawn)
 Withdrawn (2026-12-11 r7 third set: Design default (r7, not a product-owner decision), Q-57 — a Credential is always console-created and owned; attaching a pre-existing secret/ESO entry is withdrawn, FR-040, FR-046)
@@ -1123,6 +1127,8 @@ Withdrawn (2026-12-11 r7 third set: Design default (r7, not a product-owner deci
 #### AC-CRED-04 secret/ESO write failure leaves no partial state
 *Trace:* UC-2 (4a), FR-043 · *Priority:* MVP-must · *Verify:* automated e2e (fault injection)
 - **Given** the console's write access to the secret/ESO store is revoked by the harness
+  *(revised 2026-12-12 r9, `00` §21.2: that is its write access to Secrets in the console
+  namespace — the console has no access to the provider itself, FR-240)*
 - **When** `alice` creates a Credential with an entered value, and separately a Credential whose
   value was filled with **Generate**
 - **Then** both saves fail with an error that names the store problem and contains no value; no
@@ -2421,12 +2427,17 @@ Withdrawn (2026-12-11 r7: not requested — in-flight-task warning; in-flight be
 Withdrawn (2026-12-11 r7: not requested — delete blocking on references, FR-031, A-24)
 
 #### AC-DEL-05 Deleting a Credential deletes its value
-*Trace:* FR-045, UI-15, Q-8, §5 matrix (Credential delete) · *Priority:* MVP-must · *Verify:* automated e2e
+*Trace:* FR-045, FR-240, UI-15, Q-8, §5 matrix (Credential delete) · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* SP-24 (Vault delete semantics; r9)
 *Revised 2026-12-11 r7 (A-24: deleting a Credential deletes its value; delete confirmation, UI-15).*
 - **Given** Credential `at-cred` (value typed in the console, AC-CRED-01), not bound anywhere
 - **When** `alice` clicks Delete on it, reads the confirmation and confirms
 - **Then** the confirmation states that the value is deleted; one commit removes the Credential;
   the secret/ESO entry and the Kubernetes Secret the console created for it no longer exist.
+  *(Revised 2026-12-12 r9, `00` §21.2, FR-240:)* the same commit removes `at-cred`'s
+  `PushSecret`; after the sync ESO deletes `at-cred`'s Vault path (`deletionPolicy: Delete`);
+  the console makes no request to Vault; other Credentials' Vault paths are unchanged. How the
+  harness checks "no longer exists" in Vault (KV v2 soft delete of the latest version or
+  removal of all versions) is fixed by spike SP-24.
 
 ### 5.14 Connection templates (AC-CAT) — withdrawn
 
@@ -3529,6 +3540,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-216 | AC-GITREPO-02, AC-GITREPO-03 |
 | FR-217 | AC-GITREPO-14, AC-GITREPO-15 |
 | FR-226 | AC-ENDPOINT-02 |
+| FR-240 | AC-CRED-01, AC-DEL-05 (new 2026-12-12 r9, inputs §21.2) |
 
 #### NFR
 
@@ -3734,7 +3746,7 @@ release candidate (chart version and image digests, incl. the harness image, rec
 | A-8 | The harness may inject faults: scale ArgoCD, console and proxy workloads, block network paths, revoke credentials, make `stub-dns` reject writes, block ESO refreshes, and delete runtime objects. |
 | A-9 | Runtime Agents are observable as cluster objects named `<worker-name>-<model-name>` (inputs §15.3). |
 | A-10 | The test harness acts as a caller of Endpoint URLs with the credential values displayed by `alice` at fixture time, or the values of `ext-creds` it created itself. |
-| A-11 | The test secret/ESO store supports ESO `PushSecret` and pre-created entries (inputs §13.8). |
+| A-11 | The test secret/ESO store supports ESO `PushSecret` and pre-created entries (inputs §13.8). *Revised 2026-12-12 r9 (inputs §21.2):* the MVP store is Vault (KV v2) in the same kind cluster; ESO `PushSecret` with `deletionPolicy: Delete` deletes a Vault path (SP-24); pre-created entries are no longer needed (withdrawn r7). |
 | A-12 | The platform's default AgentTemplate can be configured through the fixture Helm values to include the `stub-mcp` tool and the `adc-test-skill` Skill (inputs §13.2). |
 | A-13 | Withdrawn (2026-12-10 r3: there is no Helm reasoning switch). |
 | A-14 | agentgateway's A2A backend is a Helm value, so variant R can point it at `agent-recorder` without changing console behaviour. |

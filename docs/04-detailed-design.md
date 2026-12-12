@@ -819,6 +819,10 @@ policies and the rotation overlap `previous`: Withdrawn 2026-12-11 r7: not reque
     value. Writing / reading these Secrets and ESO PushSecret use are the console's only cluster
     access (`00` §19.6, FR-138). Exact PushSecret shape and the store-specific key
     mapping are unknown until spikes SP-15 / SP-24 (`06` V-1, V-23, GAP-29, I-06-8).
+    *(Revised 2026-12-12 r9, `00` §21.2, FR-240:)* C5 never calls the secret provider; ESO is its
+    only interface to it. One PushSecret and one store entry (`remoteRef.key`) per Credential,
+    the whole value under the single property `value`, `spec.deletionPolicy: Delete` (`06`
+    §3.1.1).
   * **Generate** (FR-043, A-44): the UI's **Generate** button fills the value text field with a
     random webhook-compatible secret; the result is saved like a typed value. Format: Standard
     Webhooks — `whsec_` + base64 of 32 random bytes (`05` §3.1). Produced in the browser only;
@@ -827,8 +831,11 @@ policies and the rotation overlap `previous`: Withdrawn 2026-12-11 r7: not reque
     permitted to set it (PolicyEngine `ActionDisplayValue`). No audit-specific handling, no time
     limit, no extra object.
   * **Delete** (FR-045, DM-INV-24, A-24): delete `adc-push-<cred-id>`; for a store outside
-    Kubernetes also delete the remote entry — whether the PushSecret deletion policy or the
-    provider does this is unknown (`06` V-23, GAP-29; spike SP-24). A Credential in use cannot be
+    Kubernetes the commit removes the PushSecret manifest and ESO deletes the remote entry
+    through the PushSecret's `deletionPolicy: Delete` — C5 does not touch the provider
+    (*revised 2026-12-12 r9, `00` §21.2, FR-240*: the "or the provider" option is dropped). The
+    value Secret is deleted before ArgoCD prunes the PushSecret; whether ESO still deletes the
+    entry then, and how the provider deletes, is checked by spike SP-24 (`06` V-23, GAP-29). A Credential in use cannot be
     deleted (`00` §19.6 Q-46, §20.3, DM-INV-44; checked by the API before C5 is called).
   * The **git-side** effect of a value write (bump of `spec.valueVersion`, commit verb
     `write-value`, `05` §3.1 / §8.3) is performed by the API via the Object Store, not by C5.
@@ -1852,9 +1859,10 @@ type CredentialStore interface {
     Put(ctx context.Context, c CredentialRef, v Value) error
     // Display reads the value from adc-push-<id> (caller authorised displayValue).
     Display(ctx context.Context, c CredentialRef) (Value, error)
-    // Delete deletes the value (A-24): adc-push-<id>, and for a store outside Kubernetes the
-    // remote entry (mechanism unknown, V-23); the PushSecret manifest leaves git in the same
-    // commit. Idempotent.
+    // Delete deletes the value (A-24): adc-push-<id>; for a store outside Kubernetes the
+    // PushSecret manifest leaves git in the same commit and ESO deletes the remote entry
+    // (deletionPolicy: Delete; r9, 00 §21.2 — C5 never calls the provider, FR-240; edge
+    // cases V-23 / SP-24). Idempotent.
     Delete(ctx context.Context, c CredentialRef) error
     // WriteSystemValue / DeleteSystemValue: gateway tokens (C7 generation only).
     WriteSystemValue(ctx context.Context, remoteKey, property string, v []byte, labels map[string]string) error
@@ -1866,7 +1874,7 @@ type CredentialStore interface {
 |---|---|---|---|
 | Put | PolicyEngine allowed `writeValue` (or create); `v` has exactly the keys required by `c.Type` (`05` §3.1 table) | Secret `adc-push-<name>` holds `v` | `*ValidationError` (keys / type), `*UnavailableError{secretStore\|kubernetes}` |
 | Display | PolicyEngine allowed `displayValue` | value returned; nothing else happens (no audit, no copy, no time limit) | `*NotFoundError`, `*UnavailableError` |
-| Delete | Credential deletion committed (or create compensation) | value Secret and PushSecret absent; remote entry deleted if the mechanism allows it (V-23) | `*UnavailableError` |
+| Delete | Credential deletion committed (or create compensation) | value Secret absent; PushSecret manifest absent from git; the remote entry is then deleted by ESO (`deletionPolicy: Delete`, r9 `00` §21.2; edge cases V-23 / SP-24) | `*UnavailableError` |
 | WriteSystemValue / DeleteSystemValue | caller is C7 | entry written / removed under `secrets.remoteKeyPrefix` with label `console.adc.dev/type=gateway-token` | `*UnavailableError` |
 
 #### 4.2.7 PromptRenderer (C13)
@@ -3816,7 +3824,7 @@ ingress:
 secrets:
   storeRef:                        # source.remoteRef.storeRef for new Credentials; the chart's Kubernetes-backed
     kind: ClusterSecretStore       # store = values stay in Kubernetes; any other store = "outside Kubernetes"
-    name: adc-store                # (PushSecret, mechanics unknown until SP-15 / SP-24)
+    name: adc-store                # (one PushSecret per Credential, deletionPolicy Delete — r9 00 §21.2; edge cases SP-15 / SP-24)
     create: true
   remoteKeyPrefix: "adc/"          # remoteRef.key = <prefix>credentials/<name>; system values under <prefix>gateway-tokens/
 
@@ -4099,7 +4107,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | R-12 | Stock harness images contain no `curl`. | — | — | **Resolved (r3):** own harness image (R-23). |
 | R-13 | A malformed console object reaches git through a direct commit (no server-side validation with ConfigMap storage, `06` GAP-32). | Invalid generated manifests or none. | Medium | Console validation before commit only; direct commits are outside the console. *(VAP, webhook, controller `InvalidSpec`: Withdrawn r7.)* |
 | R-14 | The Inbound Auth Proxy is on the path of every Endpoint call. | Proxy outage = no Endpoint calls (MVP: one instance for both sides). | Medium | Stateless (routing table from ConfigMap, last good on parse error); optional separate instances per side (`inbound.proxy.instances[]`). |
-| R-15 | PushSecret write/delete semantics for a store outside Kubernetes are unverified (`06` GAP-29, V-1, V-23). | Credential values not written, or entries deleted unexpectedly. | Medium | Waits for SP-15/SP-24 (§10.3). *(Reveal copy: Withdrawn r7.)* |
+| R-15 | PushSecret write/delete semantics for a store outside Kubernetes are unverified (`06` GAP-29, V-1, V-23). | Credential values not written, or entries deleted unexpectedly. | Medium | Waits for SP-15/SP-24 (§10.3). *(Reveal copy: Withdrawn r7.)* *Revised 2026-12-12 r9 (`00` §21.2):* deletion is by PushSecret `deletionPolicy: Delete` (documented by ESO); one PushSecret and one store entry per Credential; SP-24 (run against the MVP's provider) covers the undocumented cases. |
 | R-16 | Overwriting existing entries used by other systems. | — | — | **Withdrawn (2026-12-11 r7: overwrite protection not requested; a delete deletes the value, §5.9).** |
 | R-17 | A Helm change to the default AgentTemplate changes every Worker once its manifests are regenerated. | Behaviour change across Workers. | Low | Change via Helm release only; regenerated on console start-up after the upgrade (D-Q-45). |
 | R-18 | ~~kagent task paths after `/<e>/<a>`.~~ | — | — | **Withdrawn (2026-12-10 r6).** |
@@ -4261,7 +4269,7 @@ Assumptions about external systems not covered by the research:
 | ASM-01 | *Rescoped (2026-12-10; r3; r6):* the Inbound Auth Proxy forwards every body (A2A JSON-RPC, SSE, webhook payloads) and the path/query verbatim without parsing (no A2A client SDK, no conversion in the proxy); agentgateway's `a2a` backend passes the identity header and the generated policies rewrite the path (and drop the query) and convert webhook bodies. | C17, §4.2.16 | 06 V-19, V-24, V-30, V-32, GAP-30, GAP-38. |
 | ASM-02 | ArgoCD `Application.status` fields. | — | **Withdrawn (2026-12-11 r7: A-28 rejected — the console does not read sync or cluster status).** |
 | ASM-03 | ArgoCD on-demand refresh annotation. | — | **Withdrawn (2026-12-11 r7: not requested).** |
-| ASM-04 | *Revised r7:* ESO `PushSecret` can write a console-managed value into a store outside Kubernetes and delete it. | C5, §5.9 | 06 V-1, V-23, GAP-29 (SP-15/SP-24). |
+| ASM-04 | *Revised r7:* ESO `PushSecret` can write a console-managed value into a store outside Kubernetes and delete it. *Revised 2026-12-12 r9 (`00` §21.2):* deletion through `spec.deletionPolicy: Delete` is documented by ESO; what remains assumed is that it also works when the value Secret is already gone and that the provider's delete removes the whole entry (SP-24). | C5, §5.9 | 06 V-1, V-23, GAP-29 (SP-15/SP-24). |
 | ASM-05 | ESO `force-sync` annotation. | — | **Withdrawn (2026-12-11 r7: not requested — rotation, reveal).** |
 | ASM-06 | Platform alert rules and Grafana. | — | **Withdrawn (2026-12-11 r7: not requested — prescribed alerts/dashboards).** |
 | ASM-07 | OTel Collector contrib build with `filelog`, `prometheus`, `k8sattributes`, `transform`, `routing` connector, `prometheusremotewrite`, `otlphttp`. | §8.6 | Collector distribution choice. |

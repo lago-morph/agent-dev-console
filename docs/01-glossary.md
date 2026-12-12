@@ -41,7 +41,7 @@ third-party products and are described only as far as the console needs them.
 | **Endpoint** | Console object for **inbound** calls into agents. Its type is `open` (no authentication), `webhook` (HMAC-signed per Standard Webhooks v1 or in GitHub's `X-Hub-Signature-256` format, `00` §19.6, §19.7; input-only event delivery) or `bearer-token` (token authentication); its `internal` and `external` flags say on which sides it is exposed, and with neither set it is **disabled**. See `02-spec.md` §4.16. |
 | **Endpoint subscription** | An entry in a Worker's list of Endpoints through which its Runtime Agents can be called. |
 | **Endpoint URL** | The URL at which one Runtime Agent is called through one Endpoint on one side: `<base-url>/<endpoint-name>/<runtime-agent-id>`. See `02-spec.md` FR-175. |
-| **ESO (External Secrets Operator)** *(external)* | A Kubernetes operator that synchronises secrets between an external secret provider and Kubernetes Secrets. |
+| **ESO (External Secrets Operator)** *(external)* | A Kubernetes operator that synchronises secrets between an external secret provider and Kubernetes Secrets. It is the console's only interface to the secret provider: the console never calls the provider directly (*2026-12-12 r9, `00` §21.2*; `02` FR-240). |
 | **ExternalSecret** *(external)* | The ESO resource that declares which secret-provider entry is materialised as which Kubernetes Secret; it contains only references. |
 | **Gateway token** | A per-Runtime-Agent secret by which the egress gateway recognises which Runtime Agent is calling. See `02-spec.md` FR-106. |
 | **GitOps repo** | The git repository holding the declarative manifests of all console objects and of the runtime objects generated for them, which ArgoCD syncs into the cluster. The console reads and writes only this repo (`00` §19.5, A-28). |
@@ -64,6 +64,7 @@ third-party products and are described only as far as the console needs them.
 | **Prompt** | Console object holding reusable prompt text. |
 | **Prompt chain** | The ordered list of Prompt references and inline-text items that together form a Worker's system prompt. |
 | **Provider-specific fields** (model-specific fields) | The per-provider settings of a Model (e.g. `maxTokens`, `temperature`, OpenAI `reasoningEffort`) that the runtime's model configuration supports; their set is defined in the Helm chart. |
+| **PushSecret** *(external)* | The ESO resource that pushes a Kubernetes Secret's key to a secret-provider entry. The console generates one per Credential (one entry, one property) with `deletionPolicy: Delete`, so deleting it deletes the provider entry (*new 2026-12-12 r9, `00` §21.2*; `06` §3.1.1). |
 | **Reasoning effort** (effort) | The OpenAI provider-specific field `reasoningEffort`, which selects how much reasoning the model applies. |
 | **relate-edit** | Any change to a containing object's contained list: add, remove, replace, reorder, or change an item's attributes. |
 | **Relationship** | Synonym for **Association**. |
