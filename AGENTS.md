@@ -108,6 +108,11 @@ uid and keep caches in `.cache/` (gitignored). Tool pins: Go 1.27.5,
 golangci-lint v2.16.0, Node 22.22.0, Helm 3.16.4. Unit tests sit next to the
 code (`*_test.go`, `web/src/**/*.test.tsx`).
 
+Platform versions (Kubernetes, Calico, Gateway API, agentgateway, kagent,
+ESO, Vault, cert-manager, external-dns, ...) are pinned in
+`platform/versions.yaml`, with image digests. Read them from there; do not
+choose a version yourself.
+
 Cluster tests run only in the slices S1-S4 (see the epic rules) on a kind
 cluster of this repo, named `agent-dev-console-<name>`.
 
