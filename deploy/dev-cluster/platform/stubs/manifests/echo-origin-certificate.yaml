@@ -1,0 +1,21 @@
+# Issued by area net's private CA. The Secret also carries ca.crt (mounted into a2a-caller).
+# Applied by install.sh only once ClusterIssuer adc-private-ca exists (until then: HTTP only).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: echo-origin
+  namespace: adc-stubs
+spec:
+  secretName: echo-origin-tls
+  issuerRef: {group: cert-manager.io, kind: ClusterIssuer, name: adc-private-ca}
+  duration: 2160h
+  renewBefore: 360h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  dnsNames:
+    - echo-a.test
+    - echo-b.test
+    - echo-c.test
+    - echo-origin
+    - echo-origin.adc-stubs
+    - echo-origin.adc-stubs.svc
+    - echo-origin.adc-stubs.svc.cluster.local
