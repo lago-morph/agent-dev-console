@@ -1,0 +1,11 @@
+# C: control, stub model WITHOUT egressPolicyRefs (06 §3.6: Worker without Connections)
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: sp03-nopol, namespace: adc-runtime, labels: {adc.dev/spike: sp-03}}
+spec:
+  harnessRef: {name: adc-kagent}
+  template:
+    inline:
+      modelConfig: {name: sp03-stub}
+      description: SP-03 control without egressPolicyRefs (stub-llm).
+      systemPrompt: SP-03 probe agent.
