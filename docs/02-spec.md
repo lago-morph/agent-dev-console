@@ -5,11 +5,12 @@ Status: draft for review. Authoritative inputs: `00-inputs.md`. Terminology: `01
 Conventions:
 
 * Console terms (Worker, Model, Connection, Endpoint, GitRepository, Prompt, Credential, admin,
-  user, adminEdit, adminConnect, adminRelate, secret/ESO) are used exactly as defined in the
+  user, adminEdit, adminConnect, adminRelate (a flag on a relationship, not on an object;
+  inputs §20.1), secret/ESO) are used exactly as defined in the
   glossary. "Claude" means the Anthropic provider; "Codex" means the OpenAI provider (inputs
   §19.1.4).
 * Decisions are cited by round: `00-inputs.md` §14 = "r2", §15 = "r3", §16 = "r4", §17 = "r5",
-  §18 = "r6", §19 = "r7". Later rounds supersede earlier ones where they conflict.
+  §18 = "r6", §19 = "r7", §20 = "r8". Later rounds supersede earlier ones where they conflict.
 * **Scope discipline (inputs §19.1).** This document specifies only what the product owner asked
   for. Anything else that seems necessary is listed as an open question in §10, without a design.
   Requirements removed are kept with their IDs as a one-line "Withdrawn (date rN: reason)" so IDs
@@ -43,7 +44,7 @@ Connection, Endpoint, GitRepository, Prompt, Credential). A Runtime Adapter tran
 into the runtime's objects, so the console is **runtime neutral**. The initial and
 MVP-only runtime is **kagent** on Kubernetes, supplemented by an **agentgateway** instance
 for egress capabilities (path-level filtering, several Connections to the same origin
-with different credentials per path, credential injection) and inbound routing. Inference calls
+with different credentials, credential injection) and inbound routing. Inference calls
 to Models are made by the runtime itself and are not routed through agentgateway (inputs §18.2).
 Connections are **outbound only**; inbound calls arrive at **Endpoints** (inputs §14.1), to which
 Workers subscribe. Every call, internal or external, goes caller → **Inbound Auth Proxy** (built
@@ -58,7 +59,8 @@ In scope:
 
 * Console UI and API for CRUD of Worker, Model, Connection, Endpoint, GitRepository, Prompt,
   Credential.
-* Two-role security model (admin, user) and three per-resource permission flags; console login
+* Two-role security model (admin, user), two per-resource permission flags and a per-relationship
+  Admin relate flag (inputs §20.1); console login
   via OIDC with the admin group set in the Helm values (accepted 2026-12-11 r7, A-23).
 * Deployment of one Runtime Agent per Model selected on a Worker, with id
   `<worker-name>-<model-name>` (inputs §15.3); display of each Runtime Agent's Endpoint URLs
@@ -111,7 +113,7 @@ Monitoring of ArgoCD sync, the cluster or runtime status (inputs §19.5, A-28 re
 ### 1.4 Non-goals
 
 * Building or modifying kagent, agentgateway, ESO, ArgoCD or the cluster.
-* Fine-grained RBAC beyond the two roles and three flags (no per-user ownership, teams or
+* Fine-grained RBAC beyond the two roles and the permission flags (no per-user ownership, teams or
   per-namespace tenancy in the MVP).
 * Multiple runtimes in the MVP (neutrality is a design constraint, not an MVP deliverable).
 * Storing secrets anywhere other than secret/ESO; a console-owned database.
@@ -132,7 +134,7 @@ Monitoring of ArgoCD sync, the cluster or runtime status (inputs §19.5, A-28 re
 | Capability | MVP | Later |
 |---|---|---|
 | Worker/Model/Connection/Endpoint/GitRepository/Prompt/Credential CRUD | Yes | — |
-| Roles admin/user, flags adminEdit/adminConnect/adminRelate | Yes | Finer RBAC (not planned) |
+| Roles admin/user, flags adminEdit/adminConnect (per object) and adminRelate (per relationship, inputs §20.1) | Yes | Finer RBAC (not planned) |
 | Invocation modes async, sync, sync-streaming, chosen by the caller per request within what the Endpoint type allows (`open`/`bearer-token`: all three; `webhook`: async only; inputs §15.2) | Yes | — |
 | Console-side invocation (chat panel, invocation API) and invocation history | No (withdrawn 2026-12-10) | Not planned |
 | Display of internal/external Endpoint URLs per Runtime Agent | Yes | — |
@@ -224,7 +226,9 @@ Kubernetes Secret name + key (FR-048).
      (2026-12-11 r7: Design default (r7, not a product-owner decision), Q-57; FR-046).) This is the only place where Credentials are
      created (FR-047).
   3. Permission checkboxes are pre-set to the configured Credential kind defaults (shipped:
-     adminEdit set, adminConnect and adminRelate unset; FR-011, FR-145); admin may change them.
+     adminEdit set, adminConnect unset; FR-011, FR-145); admin may change them. (A Credential
+     has no adminRelate checkbox: Admin relate sits on the relationships that use it, inputs
+     §20.1.)
   4. Admin saves. The console writes the value into the Credential's Kubernetes Secret in the
      cluster and commits the Credential object (no value) and, where the value is stored outside
      Kubernetes, the PushSecret manifest that refers to that Secret (inputs §19.6 D-Q-48;
@@ -270,11 +274,15 @@ Kubernetes Secret name + key (FR-048).
 * **Main flow:**
   1. Admin opens Connections → New (e.g., to create one of the Connections on the to-do list,
      §4.11).
-  2. Enters name, origin and allowed path/method rules, and binds credentials to path rules
-     (FR-048).
+  2. Enters name, one or more named origins (HTTPS, FR-205), optionally path-prefix/method rules
+     per origin (none = all allowed, FR-092), and optionally one credential for the whole
+     Connection (FR-048, FR-094). *(Revised 2026-12-12 r8, inputs §20.4, §20.5: binding
+     credentials to path rules withdrawn.)*
   3. Admin saves; the console validates and commits.
 * **Alternate / error flows:**
-  * 2a. A path rule is malformed → validation error naming the rule.
+  * 2a. A path rule is malformed → validation error naming the origin and the rule's position
+    (rules have no name, FR-206).
+  * 2b. An origin is not `https` → validation error (FR-205).
 * **Postconditions:** **[GitOps]**; Connection visible to users; attachable by users unless
   adminConnect set.
 
@@ -284,13 +292,20 @@ Kubernetes Secret name + key (FR-048).
 * **Preconditions:** git provider credential exists (FR-047, FR-048).
 * **Main flow:**
   1. Admin opens GitRepositories → New.
-  2. Enters name and remote URL (e.g., a GitHub repository), and the Connection fields as for any
-     Connection (origin, allowed path/method rules, credential bindings).
+  2. Enters a console name and the **one remote URL** (e.g., a GitHub repository; HTTPS, host +
+     path, `.git` optional; FR-213), and optionally a credential with its scheme (Bearer, Basic +
+     username, or custom header; FR-217). There are no origins, path rules, methods or clone
+     directory to enter: the egress is derived from the remote URL (FR-214) and the clone
+     location from the values file and the console name (FR-215). *(Rewritten 2026-12-12 r8,
+     inputs §20.6–§20.12; the former step "the Connection fields as for any Connection (origin,
+     allowed path/method rules, credential bindings)" is superseded.)*
   3. The console shows a reminder to set branch protection rules in the repository and/or scope
      the token (inputs §13.9; FR-113). The console does not prescribe or enforce branch names.
   4. Saves.
 * **Alternate / error flows:**
-  * 2a. Remote URL does not match the Connection's origin → validation error.
+  * 2a. Withdrawn (2026-12-12 r8: no separate origin to match, inputs §20.6).
+  * 2b. Remote URL is not an HTTPS URL with a host and a repository path, or carries
+    credentials, a query or a fragment → validation error naming the field (FR-213).
 * **Postconditions:** **[GitOps]**; GitRepository selectable on Workers; Runtime Agents of Workers
   that select it receive clone instructions (FR-112).
 
@@ -405,8 +420,11 @@ entirely by the Inbound Auth Proxy, agentgateway and the runtime (inputs §15.1,
 
 * **Actor:** admin.
 * **Main flow:**
-  1. Admin opens any resource; the "Admin edit / Admin connect / Admin relate" checkboxes next to
-     Save are enabled for the admin.
+  1. Admin opens any resource; the "Admin edit / Admin connect" checkboxes next to Save, and the
+     "Admin relate" checkbox on each relationship the resource holds (each Worker prompt chain
+     entry and Model, Connection, GitRepository and Endpoint reference; the credential of a
+     Model, Connection, GitRepository or Endpoint), are enabled for the admin (rewritten
+     2026-12-12 r8, inputs §20.1; FR-017, UI-3, UI-6).
   2. Admin toggles one or more flags and saves.
   3. The change is committed.
 * **Alternate flows:** 2a. Admin sets adminConnect on a resource already attached to Workers →
@@ -422,11 +440,15 @@ entirely by the Inbound Auth Proxy, agentgateway and the runtime (inputs §15.1,
     returns `403` with a machine-readable reason `adminEdit`.
   * b. **adminConnect:** in the Worker form, Model `fable` is greyed out and not selectable. A
     direct API save that references it returns `403` reason `adminConnect`.
-  * c. **adminRelate:** a Worker has adminRelate set (adminEdit unset); its Prompt chain and its
-    Model, Connection, GitRepository and Endpoint subscription lists show a lock icon and
-    add/remove/reorder controls are disabled, while other fields (e.g., description) stay
-    editable. An API save that changes any of those lists returns `403` reason `adminRelate`.
-    Editing the text of an existing inline chain item stays possible (Worker adminEdit, FR-018).
+  * c. **adminRelate** *(rewritten 2026-12-12 r8, inputs §20.1, §20.17)*: a Worker (adminEdit
+    unset) has Admin relate set on its reference to Model `alpha` and on one inline prompt chain
+    entry. Those two entries show a lock icon; their remove/edit controls are disabled and the
+    inline text is read-only, while the Worker's other entries, its other fields (e.g.,
+    description) and adding new unlocked entries stay editable. The locked chain entry can still
+    be moved up or down with the others (FR-018). An API save that removes, replaces or changes a
+    locked entry returns `403` reason `adminRelate`. Likewise, on a Connection whose credential
+    relationship has Admin relate set (Connection adminEdit unset), the credential and how it is
+    sent are read-only, while origins and rules stay editable (FR-193).
   * d. **Admin-only kind:** user opens a kind whose configured default has adminEdit set
     (shipped: Models, Connections, GitRepositories, Credentials, Endpoints; FR-012, FR-145) → no
     "New" button; API create returns `403` reason `adminOnlyKind`.
@@ -439,20 +461,28 @@ entirely by the Inbound Auth Proxy, agentgateway and the runtime (inputs §15.1,
 ### UC-13 User deletes a Worker
 
 * **Actor:** user (or admin).
-* **Preconditions:** Worker adminEdit unset (or actor is admin).
+* **Preconditions:** Worker adminEdit unset (or actor is admin). *Revised 2026-12-12 r8
+  (inputs §20.3):* the Worker holds no relationship — its Prompt chain has no Prompt references
+  and it references no Model, Connection, GitRepository or Endpoint — and nothing references it
+  (FR-037). So it has no Runtime Agents and no Endpoint subscriptions when it is deleted.
 * **Main flow:**
-  1. User clicks Delete; confirmation dialog lists the Runtime Agents and Endpoint subscriptions
-     that will be removed.
-  2. User confirms; the console removes the Worker's manifest in one commit. Runtime Agents are
-     derived objects; the same commit removes their generated manifests (FR-136), and ArgoCD
-     removes them when it syncs.
+  1. User first removes the Worker's relationships (UC-7; each removal is a normal edit, subject
+     to FR-019). Removing its Models removes its Runtime Agents (FR-074); removing its Endpoint
+     subscriptions removes their URLs.
+  2. User clicks Delete and confirms; the console removes the Worker's manifest in one commit.
+     (Superseded 2026-12-12 r8, inputs §20.3: the confirmation dialog no longer lists Runtime
+     Agents and Endpoint subscriptions "that will be removed"; a deletable Worker has none.)
 * **Alternate / error flows:**
   * 1a. Worker adminEdit set → Delete not available to users.
-  * 1b. Worker has adminRelate set → deletion by a user is denied (inputs §14.6; FR-021).
+  * 1b. Withdrawn (2026-12-12 r8: inputs §20.3 — deletion no longer depends on adminRelate; FR-021
+    withdrawn). A relationship with Admin relate set cannot be removed by a user (FR-017), so
+    such a Worker stays undeletable for the user until an admin removes that relationship.
+  * 1c. *New 2026-12-12 r8 (inputs §20.3):* the Worker still holds or is held by any relationship
+    → Delete is disabled and the page lists the relationships to remove (UI-40); a direct API
+    delete, by a user or an admin, is rejected with `409 inUse` (FR-200).
   * 2a. What happens to in-flight agent tasks is unknown — spike required (see 09 group B).
-* **Postconditions:** **[GitOps]**; Runtime Agents removed after sync; referenced Prompts/Models/
-  Connections/GitRepositories/Endpoints unaffected; the Worker's Endpoint URLs return `404` at the
-  Inbound Auth Proxy.
+* **Postconditions:** **[GitOps]**; Prompts/Models/Connections/GitRepositories/Endpoints it once
+  referenced are unaffected.
 
 ### UC-14 Change a Credential value
 
@@ -481,14 +511,16 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 
 * **Actor:** admin, then user.
 * **Main flow:**
-  1. Admin creates a Credential (UC-2) and unticks adminEdit (adminConnect unset; the Credential's
-     own adminRelate has no effect, FR-018).
+  1. Admin creates a Credential (UC-2) and unticks adminEdit (adminConnect unset; a Credential has
+     no adminRelate of its own, inputs §20.1).
   2. Admin creates or edits a Connection with adminEdit unset that binds this Credential (or the
      user binds it, step 4).
   3. User can now display, edit and change the Credential's value (FR-016), change its
-     description, and delete it (deleting it deletes its value, FR-045).
-  4. User may bind/unbind it on user-editable Models/Connections whose adminRelate is unset (the
-     containing Model/Connection owns the binding, FR-017), provided the Credential is not
+     description, and delete it once no object references it (deleting it deletes its value,
+     FR-045; FR-037 revised 2026-12-12 r8, inputs §20.3).
+  4. User may bind/unbind it on user-editable Models/Connections whose credential relationship
+     does not have Admin relate set (the containing Model/Connection owns the relationship and
+     its Admin relate flag, FR-017, FR-193; inputs §20.1), provided the Credential is not
      adminConnect (for binding).
 * **Alternate flows:** 3a. Admin later sets adminEdit → the user loses edit and value visibility.
 * **Postconditions:** **[GitOps]** for metadata changes; value changes only in secret/ESO.
@@ -577,7 +609,7 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 ### UC-21 User subscribes a Worker to Endpoints
 
 * **Actor:** user (or admin).
-* **Preconditions:** the Worker's adminEdit and adminRelate are unset (or actor is admin).
+* **Preconditions:** the Worker's adminEdit is unset (or actor is admin).
 * **Main flow:**
   1. In the Worker form, the user opens the Endpoints picker, which lists all Endpoints with type
      and enabled sides; adminConnect Endpoints are greyed out for users.
@@ -586,10 +618,11 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
      of the Worker's Runtime Agents on each newly subscribed Endpoint, and answers `404` for those
      of removed subscriptions (FR-178, FR-179).
 * **Alternate / error flows:**
-  * 2a. Worker adminRelate set → subscription list locked for users; API returns `403`
-    `adminRelate`.
+  * 2a. *(Rewritten 2026-12-12 r8, inputs §20.1.)* A subscription whose relationship has Admin
+    relate set → the user cannot remove it (lock icon; API returns `403` `adminRelate`); other
+    subscriptions can still be added and removed.
   * 2b. Endpoint adminConnect set → user cannot add it (`403` `adminConnect`); removing an existing
-    subscription is governed only by the Worker's adminRelate.
+    subscription is governed only by that subscription's Admin relate (inputs §20.1, §20.2).
   * 2c. Subscribing to a disabled Endpoint is allowed; the UI notes it is disabled.
 * **Postconditions:** **[GitOps]**; each of the Worker's Runtime Agents is callable at its own
   Endpoint URL on every subscribed, enabled Endpoint; no fan-out (inputs §15.1).
@@ -671,14 +704,18 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 
 ### 4.2 Permission flags
 
-* **FR-010** Every resource carries three boolean flags: adminEdit, adminConnect, adminRelate.
-  Only an admin can set or clear them, on create or update. A user request that changes any flag
-  value is rejected with `403`.
-* **FR-011 Kind defaults (inputs §18.6).** The default permission flags of every kind are
-  **configured in the Helm values** (FR-145); they are not hard-coded. The chart ships these
-  defaults: Model, Connection, GitRepository, Credential, Endpoint — adminEdit **set**,
-  adminConnect and adminRelate unset; Worker, Prompt — all unset. Endpoint is handled like every
-  other kind. Defaults apply at creation; an admin may override them at creation time.
+* **FR-010** *(Rewritten 2026-12-12 r8, inputs §20.1, §20.21.)* Every resource carries two
+  boolean flags: adminEdit and adminConnect. Every **relationship** listed in FR-017 carries one
+  boolean flag, adminRelate. Only an admin can set or clear any of these flags, on create or
+  update. A user request that changes any flag value — including setting adminRelate on a
+  relationship the user adds — is rejected with `403`.
+* **FR-011 Kind defaults (inputs §18.6; rewritten 2026-12-12 r8, inputs §20.1).** The default
+  permission flags of every kind are **configured in the Helm values** (FR-145); they are not
+  hard-coded. The chart ships these defaults: Model, Connection, GitRepository, Credential,
+  Endpoint — adminEdit **set**, adminConnect unset; Worker, Prompt — both unset. Endpoint is
+  handled like every other kind. Defaults apply at creation; an admin may override them at
+  creation time. There is no configured default for adminRelate: a new relationship starts with
+  it unset (FR-194).
 * **FR-012 Admin-only kinds (inputs §18.6).** Resources of a kind whose **configured** default has
   adminEdit set can only be **created** by an admin. With the shipped defaults these are Model,
   Connection, GitRepository, Credential and Endpoint.
@@ -694,38 +731,61 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 * **FR-016 Credential value visibility (inputs §3, §19.2).** If a Credential has adminEdit set,
   only an admin may see its value. Anyone permitted to set a Credential's value may display it at
   any time. Values are never included in list responses.
-* **FR-017 adminRelate — rule (inputs §13.5).** Associations are **contains** relations: the
-  **containing object** owns the association and its adminRelate flag governs it. The containment
-  relations are:
-  * a **Worker** contains its Prompt chain (Prompt references and inline text), its Model list, its
-    Connection list, its GitRepository list and its Endpoint subscription list. Inline text is part
-    of the Worker's own spec: its **content** is governed by the Worker's adminEdit, the **chain
-    composition** by the Worker's adminRelate (FR-018);
-  * a **Connection** contains its credential bindings;
-  * a **Model** contains its credential reference;
-  * a **GitRepository** contains its credential bindings (as a Connection);
-  * an **Endpoint** contains its credential reference (none for `open`).
+* **FR-017 adminRelate — rule (inputs §13.5; rewritten 2026-12-12 r8, inputs §20.1).**
+  Associations are **contains** relations: the **containing object** holds each relationship,
+  and adminRelate is a flag on **each relationship**, not on an object. The relationships that
+  carry it are:
+  * on a **Worker**: each Prompt chain entry (a Prompt reference or an inline prompt text), each
+    Model reference, each Connection reference, each GitRepository reference and each Endpoint
+    subscription;
+  * on a **Model**, **Connection**, **GitRepository** and **Endpoint**: its credential
+    relationship (a console Credential or a Kubernetes Secret name + key, FR-048; an Endpoint of
+    type `open` has none). What the lock covers there: FR-193.
 
-  If adminRelate is set on the containing object, users can see its contained lists but only an
-  admin may change them. The contained object's flags do **not** govern the association; its
-  adminConnect still governs whether a user may *add* it (FR-015).
-* **FR-018 adminRelate — scope.** adminRelate on a containing object restricts **every** change to
-  its contained lists: adding, removing, replacing and reordering items and changing association
-  attributes. For the Prompt chain this includes adding, removing and moving inline-text items;
-  editing the text of an existing inline item is governed by the Worker's adminEdit only. On
-  kinds that contain nothing (Prompt, Credential) adminRelate has **no effect** — the field is
-  kept and the UI shows the checkbox disabled (inputs §14.6).
-* **FR-019 Composite checks.** A user change to a containing object's associations requires
-  **all** of: containing object adminEdit unset (FR-014); containing object adminRelate unset
-  (FR-017); for each added contained object, its adminConnect unset (FR-015).
-* **FR-020 Changing a contained list** includes: adding an item; removing it; replacing the target;
-  reordering; changing association attributes (e.g., a credential binding's path rule).
-* **FR-021 Deleting a containing object** that has adminRelate set is admin-only (inputs §14.6).
+  If adminRelate is set on a relationship, users can see it but only an admin may change or
+  remove it (FR-018). The contained object's flags do **not** govern the relationship; its
+  adminConnect still governs whether a user may *add* it (FR-015, inputs §20.2). Prompt and
+  Credential hold no relationships and have no adminRelate.
+* **FR-018 adminRelate — scope (rewritten 2026-12-12 r8, inputs §20.1, §20.17).** For a user, a
+  relationship with adminRelate set cannot be removed, cannot have its target replaced and cannot
+  have its attributes changed; for an inline prompt chain entry this includes its text. A user
+  **may** move a locked Prompt chain entry up or down with the other entries (FR-195).
+  Relationships without adminRelate on the same object stay editable and removable, and the user
+  may add new relationships (without adminRelate, FR-010), subject to FR-019.
+* **FR-019 Composite checks (rewritten 2026-12-12 r8, inputs §20.1).** A user change to a
+  containing object's relationships requires **all** of: containing object adminEdit unset
+  (FR-014); for each relationship changed or removed, its adminRelate unset (FR-017, FR-018); for
+  each added contained object, its adminConnect unset (FR-015).
+* **FR-020 Changing a relationship (rewritten 2026-12-12 r8, inputs §20.1, §20.17)** includes:
+  removing it; replacing its target; changing its attributes (the text of an inline prompt chain
+  entry; on a credential relationship, the fields of FR-193); setting or clearing its adminRelate
+  (admin only, FR-010). Reordering the Prompt chain and adding a new relationship are not changes
+  to an existing relationship.
+* **FR-021** Withdrawn (2026-12-12 r8: inputs §20.3 — an object that holds any relationship
+  cannot be deleted by anyone, so "deleting a containing object that has adminRelate set is
+  admin-only" (inputs §14.6) no longer applies; superseded by FR-037).
 * **FR-022 "Edit is edit."** Edits are not restricted to additions; any field may be changed by
   anyone permitted to edit.
 * **FR-023** Every denial returns `403` with a machine-readable reason (`adminEdit`,
   `adminConnect`, `adminRelate`, `adminOnlyKind`, `flagsAdminOnly`, `credentialValue`) and the
-  offending resource/association.
+  offending resource/association (for `adminRelate`, the locked relationship).
+* **FR-193 Credential relationship lock (inputs §20.1, §20.21).** adminRelate on the credential
+  relationship of a Model, Connection, GitRepository or Endpoint locks only **which credential is
+  used and how it is sent**: the credential reference (Credential or Secret name + key) and the
+  fields that say how it is sent — for a Connection, where in the request it goes, its name and
+  format; for a GitRepository, the scheme, username, header name and format. It does **not** lock
+  where the credential is sent: a GitRepository's remote URL, a Connection's origins and rules, a
+  Model's base URL and the object's other fields stay governed by the object's adminEdit alone.
+  The shape of those fields is specified elsewhere (Connection egress: inputs §20.5;
+  GitRepository: inputs §20.6, §20.12).
+* **FR-194 Setting adminRelate (inputs §20.1, §20.21).** adminRelate is unset on every
+  relationship unless an admin sets it, on create or update of the containing object; clearing it
+  is also admin-only (FR-010). Removing a relationship removes its flag. There is no per-kind or
+  Helm default for it (FR-011).
+* **FR-195 Prompt chain reorder (inputs §20.17).** A user may reorder the whole Prompt chain,
+  including entries with adminRelate set. A user save that only moves locked entries is accepted;
+  one that removes a locked entry or changes its target or text is rejected with `403`
+  `adminRelate`.
 
 ### 4.3 Common object rules
 
@@ -756,10 +816,26 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   consequence: Runtime Agent ids (FR-071) and Endpoint URLs (FR-175) are built from names, so
   renaming a Worker, Model or Endpoint changes the affected Runtime Agent ids and Endpoint URLs;
   the old URLs answer `404` (FR-179). No other mechanism is provided.
-* **FR-037 Objects in use cannot be deleted (new 2026-12-11 r7, inputs §19.6 Q-46).** An object
-  that another object references (FR-035; e.g. a Model, Prompt, Connection, GitRepository or
-  Endpoint used by a Worker, or a Credential selected by a Model, Connection, GitRepository or
-  Endpoint) cannot be deleted; the delete is rejected.
+* **FR-037 Objects with relationships cannot be deleted (new 2026-12-11 r7, inputs §19.6 Q-46;
+  revised 2026-12-12 r8, inputs §20.3).** An object cannot be deleted while it has any
+  relationship, in either direction: neither one it **holds** (it references another console
+  object) nor one that **points at it** (another console object references it). This applies to
+  every actor, user and admin alike; the relationships must be removed first, each by a normal
+  edit of the object that holds it. A relationship is a reference to another console object
+  (FR-035, FR-036): a Worker's Prompt chain entry that references a Prompt and its Model,
+  Connection, GitRepository and Endpoint references; a Model's, Connection's, GitRepository's or
+  Endpoint's reference to a console Credential. Inline prompt text in a chain entry and a
+  credential given as a Kubernetes Secret name + key (FR-048) are not relationships. A user who
+  cannot remove a relationship (Admin relate set on it, FR-017) therefore cannot delete the
+  object. (r7 text, superseded: only an object that another object references could not be
+  deleted.)
+* **FR-200 Delete refusal (new 2026-12-12 r8, inputs §20.3, §20.21).** A delete of an object
+  that has relationships (FR-037) is rejected with `409` and the body
+  `{ "code": "inUse", "contains": [...], "referrers": [...] }`: `contains` names each object it
+  holds a relationship to, `referrers` each object that holds a relationship to it (each by kind
+  and name, e.g. `Worker 'review'`); either list may be empty. Nothing is deleted. A user's
+  delete of an object with adminEdit set is denied with `403` (FR-014, FR-023) whether or not
+  it has relationships.
 
 ### 4.4 Credential
 
@@ -792,7 +868,7 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   Credentials (UC-2). The forms of other kinds only **select** an existing Credential (or name a
   Kubernetes Secret, FR-048); they offer no "create Credential" action.
 * **FR-048 Specifying a credential (new 2026-12-11 r7, inputs §19.2).** Wherever an object needs a
-  credential (Model credential, Connection and GitRepository credential bindings, Endpoint shared
+  credential (Model credential, the one Connection credential (r8, inputs §20.5), GitRepository credential, Endpoint shared
   secret or token, …), the user chooses **one** of:
   * **a console Credential** — the console controls the lifecycle of the associated secret and,
     if the value is stored outside Kubernetes, creates the manifests that make it available in the
@@ -806,7 +882,9 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 * **FR-049 Values are injected as stored (new 2026-12-11 r7; Design default (r7, not a product-owner decision), `05` DM-Q-24).** A
   Kubernetes Secret named by name + key holds the value exactly as it is to be injected (already
   encoded, if an encoding is needed); a Credential value is likewise injected as stored. The
-  console computes no encodings.
+  console computes no encodings. *(2026-12-12 r8, inputs §20.12:)* the GitRepository **Basic**
+  scheme (FR-217) sends `base64(<username>:<token>)`, built from the stored token by the egress
+  path, not by the console — unknown — spike required (see 09 group B; Q-59).
 
 ### 4.5 Model
 
@@ -816,7 +894,9 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   (required; FR-048); the **provider-specific fields** defined in the Helm chart for the provider
   (FR-056); flags. A field with no value is not stored and is not sent in the inference call.
   Reasoning effort is not a separate field: it is the OpenAI field `reasoningEffort`. No Model
-  field is part of the Runtime Agent id (inputs §15.3).
+  field is part of the Runtime Agent id (inputs §15.3). *Revised 2026-12-12 r8 (inputs §20.4):*
+  the API endpoint is an `https://` URL; any other scheme (incl. `http://`) is rejected. The form
+  shows it as a URL field with a fixed `https://` label (UI-50).
 * **FR-051** Models are created by admins; the set of Models is not fixed by the product. Model
   names are **free-form and chosen by the admin**; the console never generates them and does not
   require a name to describe provider, model or settings (inputs §16.1). Example set: `alpha`
@@ -847,7 +927,9 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   | Bedrock — `bedrock` | `region`, `additionalModelRequestFields`, `promptCaching`, `cacheTTL`, `guardrail.identifier`, `guardrail.version`, `guardrail.trace`, `readTimeout`, `connectTimeout` |
   | OpenAI (Codex) — `openAI` | `baseUrl` (set from the Model's API endpoint, FR-050), `organization`, `temperature`, `maxTokens`, `maxCompletionTokens`, `topP`, `frequencyPenalty`, `presencePenalty`, `seed`, `n`, `timeout`, `reasoningEffort`, `apiFormat` |
 
-  Types, allowed values and defaults are those of the research file. An installer may remove
+  Types, allowed values and defaults are those of the research file, except that Anthropic
+  `maxTokens` has **no default** (*revised 2026-12-12 r8, inputs §20.19*): left blank it is not
+  stored or sent and the provider decides (inputs §19.4). An installer may remove
   fields from the configuration so they are not shown. For a Bedrock Model the Bedrock fields are
   shown (inputs §19.6 Q-52). The values file must provide a default for every field the API
   provider requires (inputs §19.6 Q-52). The console rejects a Model whose model is not in the
@@ -864,6 +946,8 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 ### 4.6 Prompt and prompt chaining
 
 * **FR-060 Prompt fields:** name, description, text (at most **64 KiB**; inputs §18.8), flags.
+  A Prompt has **no format field** (markdown / plain was never requested; *revised 2026-12-12 r8,
+  inputs §20.16*).
 * **FR-061** Withdrawn (2026-12-11 r7: not requested — prompt nesting rule, A-26).
 * **FR-062 Chain.** A Worker's system prompt is an ordered list of items; each item is either a
   Prompt reference or inline text (inputs §4). The order is user-defined and significant.
@@ -899,8 +983,12 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   Agent; any other change updates all Runtime Agents of the Worker. The change is one GitOps commit
   containing the Worker manifest and the generated manifests of its Runtime Agents (FR-136).
 * **FR-075** Withdrawn (2026-12-11 r7: A-28).
-* **FR-076 Delete.** Deleting a Worker deletes all its Runtime Agents, its Endpoint subscriptions
-  and the inbound routes for them.
+* **FR-076 Delete (revised 2026-12-12 r8, inputs §20.3).** A Worker can be deleted only when it
+  has no relationships (FR-037), so it has no Models (hence no Runtime Agents, FR-074) and no
+  Endpoint subscriptions; deleting it removes only its own manifest. Removing a Model or an
+  Endpoint subscription from a Worker removes that Runtime Agent or subscription and its inbound
+  routes. (r7 text, superseded: "Deleting a Worker deletes all its Runtime Agents, its Endpoint
+  subscriptions and the inbound routes for them.")
 * **FR-077 Harness (inputs §13.1, §14.5, §15.5).** All Runtime Agents use **one harness**, set in
   the Helm values: the multi-provider **kagent harness**, run from **this project's own harness
   image**, layered on the kagent Go ADK image (`golang-adk`) and adding `curl`, `jq` and other
@@ -945,22 +1033,35 @@ invocation history.
 
 A Connection is **outbound only**; inbound configuration is on Endpoints (inputs §14.1, §4.16).
 
-* **FR-090 Fields:** name; **egress**: origin (scheme + host + optional port), list of rules
-  {path pattern (prefix or exact match; accepted 2026-12-11 r7, A-31), HTTP methods,
-  credential binding (optional: a credential per FR-048 + injection method such as
-  `Authorization: Bearer` or a custom header; the value is injected as stored, FR-049)}; flags.
+* **FR-090 Fields (revised 2026-12-12 r8, inputs §20.4, §20.5, §20.21):** name; **egress**:
+  one or more **named origins**, each {origin name (unique within the Connection), origin
+  (`https://` host + optional port; HTTPS only, FR-205), list of **rules** (optional, may be
+  empty)}; a rule is {**path prefix**, HTTP methods} plus an internal rule id that is never shown
+  (FR-206); **credential** (optional, **one per Connection**: a credential per FR-048 + injection
+  method such as `Authorization: Bearer` or a custom header; the value is injected as stored,
+  FR-049); flags.
   (Basic-auth encoding by the console: Withdrawn (2026-12-11 r7: Design default (r7, not a product-owner decision), FR-049).)
+  (Single origin per Connection, exact-match path patterns, user-visible rule names and per-rule
+  credential bindings: Withdrawn (2026-12-12 r8: inputs §20.5).)
 * **FR-091 Deny by default.** A Runtime Agent may reach only: its Models' API endpoints (FR-053),
   and origins/paths/methods allowed by its Worker's selected Connections and GitRepositories. All
   other egress is denied.
-* **FR-092 Path rules.** A request is allowed if it matches at least one rule's origin, path and
-  method. When several rules of a Worker's Connections match one request, the rule with the most
-  specific matching criteria wins and its credential is injected (inputs §19.6 Q-49).
+* **FR-092 Path rules (revised 2026-12-12 r8, inputs §20.5).** Per origin of a Connection:
+  * an origin with **no rules** allows every method on every path (**default allow**);
+  * an origin with **at least one rule** is **default deny**: a request is allowed only if its
+    path starts with a rule's path prefix (the prefix itself and anything after it; there is no
+    exact match) and its method is one of that rule's methods;
+  * removing the last rule of an origin returns it to default allow.
+  Rules only allow; they carry no credential, so no precedence between rules is needed. (Most
+  specific matching rule wins and its credential is injected (inputs §19.6 Q-49): Withdrawn
+  (2026-12-12 r8: inputs §20.5, no per-rule credentials).)
 * **FR-093 Multiple Connections per origin (inputs §1).** Several Connections MAY target the same
   origin with different path rules and credentials. (Rejecting Workers with overlapping
   Connections is withdrawn 2026-12-11 r7: not requested, A-17.)
-* **FR-094 Credential injection.** Credentials bound to rules are injected by the egress path; the
-  Runtime Agent never receives the secret value.
+* **FR-094 Credential injection (revised 2026-12-12 r8, inputs §20.5).** A Connection's
+  credential, if set, is injected by the egress path on **every** request to **every** origin of
+  that Connection; the Runtime Agent never receives the secret value. (Credentials bound to
+  individual rules: Withdrawn (2026-12-12 r8: inputs §20.5).)
 * **FR-095** Withdrawn (2026-12-10 r2: inbound configuration moved to Endpoint).
 * **FR-096** Withdrawn (2026-12-10 r2: Webhook ID replaced by the Endpoint name).
 * **FR-097** Withdrawn (2026-12-10 r2: webhook URL replaced by the Endpoint URL).
@@ -971,7 +1072,8 @@ A Connection is **outbound only**; inbound configuration is on Endpoints (inputs
 * **FR-102 Agent-visible addresses (accepted 2026-12-11 r7, A-27).** The console tells each
   Runtime Agent, in a system-generated read-only section of its rendered system prompt, the
   agent-visible base URL of every attached Connection/GitRepository origin, the allowed
-  paths/methods, and how to call them (the Runtime Adapter defines the address scheme).
+  paths/methods (or that all are allowed, for an origin without rules, FR-092; r8), and how to
+  call them (the Runtime Adapter defines the address scheme).
 * **FR-103 Agent capabilities (inputs §13.4, §15.5).** Runtime Agents MUST be able to make HTTP
   requests and run git. Verified (kagent harness research 2026-12-10): the stock Go ADK image
   `golang-adk` has `git` but no `curl` or `jq`, and has no pre-snapshot install hook. This project
@@ -985,26 +1087,81 @@ A Connection is **outbound only**; inbound configuration is on Endpoints (inputs
 * **FR-106 Per-Runtime-Agent egress authorization.** The egress path MUST allow each Runtime Agent
   only the Connections and GitRepositories of its Worker. Whether the runtime can express this as
   designed (`06` §2.4) is unknown — spike required (see 09 group B).
+* **FR-205 HTTPS only (new 2026-12-12 r8, inputs §20.4).** All egress is HTTPS; HTTP is not
+  supported for now. The console accepts only `https` URLs in Connection origins, the
+  GitRepository remote URL, the Model base URL and the Endpoint external configuration URL, and
+  rejects any other scheme with a validation error naming the field (`422`). (How the form shows
+  the scheme: UI-50, inputs §20.4.)
+* **FR-206 Rule identity (new 2026-12-12 r8, inputs §20.5, §20.21).** Egress rules have no
+  user-visible name. The console gives each rule an internal id, unique within its origin and
+  stable across edits, that is never displayed. Origin names stay user-visible and unique within
+  the Connection.
 
 ### 4.10 GitRepository
 
-* **FR-110 (inputs §2, §14.3).** A GitRepository is a **thin shell over a Connection**: it has the
-  Connection fields (origin, egress rules, credential bindings) plus the **remote URL**. Its only
-  addition is the clone instructions of FR-112.
-* **FR-111** GitRepositories are selected on Workers separately from Connections; adminConnect and
-  adminRelate apply as for Connections (FR-017).
+* **FR-110 (inputs §2, §14.3; rewritten 2026-12-12 r8, inputs §20.6).** A GitRepository is a
+  **kind of Connection with exactly one remote**, not an object that contains a Connection. Its
+  fields are: name (FR-216), the **remote URL** (FR-213), an optional credential with its scheme
+  (FR-217), and flags. The remote URL is its only origin: it has no origins list, no path rules,
+  no user-named egress origin or rule (its egress is derived, FR-214) and no clone directory
+  (FR-215). Its addition over a Connection is the clone instructions of FR-112. *(Superseded
+  text: "it has the Connection fields (origin, egress rules, credential bindings) plus the remote
+  URL".)*
+* **FR-111** GitRepositories are selected on Workers separately from Connections; adminConnect
+  applies as for Connections (FR-015). *(Rewritten 2026-12-12 r8, inputs §20.1:)* adminRelate
+  sits on each Worker reference to a GitRepository and on the GitRepository's credential
+  relationship, where it locks the credential and its scheme fields but not the remote URL
+  (FR-017, FR-193).
 * **FR-112 Clone instructions (inputs §11, §14.3; accepted 2026-12-11 r7, A-27).** For each
   GitRepository on a Worker, the console appends system-prompt instructions telling the Runtime
   Agent to obtain an up-to-date clone of the remote through the egress path with injected
   credentials: one instruction form per GitRepository, default branch from `origin/HEAD`, no
-  branch field.
-* **FR-113 Reminder (inputs §13.9, §14.2).** When an admin configures a GitRepository, the console
-  reminds them to set branch protection rules in the repository and/or scope the token;
-  enforcement is the admin's responsibility. The console does not prescribe, assign or enforce
-  branch names.
+  branch field. *(Revised 2026-12-12 r8, inputs §20.9:)* the clone goes into
+  `<clone root>/<GitRepository console name>` (FR-215); the instructions are generated, not
+  stored on the GitRepository (no per-object instruction or directory field).
+* **FR-113 Reminder (inputs §13.9, §14.2; revised 2026-12-12 r8, inputs §20.11).** When an admin
+  configures a GitRepository, the console reminds them to set branch protection rules in the
+  repository and/or scope the token; enforcement is the admin's responsibility. Whether the agent
+  can push is decided by the credential's scopes, not by egress paths (FR-214). The console does
+  not prescribe, assign or enforce branch names.
 * **FR-114 Future behaviour.** When multi-repo workspaces are available (kagent 1.2), the Runtime
   Adapter maps GitRepositories to workspaces instead of clone instructions; the GitRepository
   object model does not change.
+* **FR-213 Remote URL (new 2026-12-12 r8, inputs §20.4, §20.6, §20.8).** A GitRepository has
+  exactly **one remote URL**: HTTPS only (FR-205), a host (optional port) and the repository
+  path; no credentials, query or fragment. The URL is **not** required to end in
+  `.git`. How the `https://` prefix is shown in the form is common to every URL field (inputs
+  §20.4).
+* **FR-214 Derived egress (new 2026-12-12 r8, inputs §20.6, §20.7, §20.11).** A GitRepository's
+  egress is derived from its remote URL and is not edited: requests with method **GET** or
+  **POST** to the remote URL's origin, on the remote URL's path and anything below it (path
+  prefix), are allowed; nothing else of that GitRepository is. These are the methods of git smart
+  HTTP (`GET …/info/refs?service=…`, `POST …/git-upload-pack`, `POST …/git-receive-pack`); they
+  are fixed and not shown. There is **no read-only mode by path**: fetch and push use the same
+  derived egress, and whether a push succeeds is decided by the credential's scopes (FR-113).
+  In terms of §4.9 the GitRepository is one origin with one fixed rule {path prefix = the remote
+  URL's path, methods GET and POST} and one credential (FR-217); the generic Connection egress
+  rules (FR-091, FR-092, FR-094) apply unchanged.
+* **FR-215 Clone root (new 2026-12-12 r8, inputs §20.9).** The Helm values file sets the
+  directory inside the agent's sandbox into which GitRepositories are cloned (the **clone
+  root**). Each GitRepository is cloned into the subdirectory of the clone root named after the
+  GitRepository's console name. A GitRepository has no clone-directory field. (A rename changes
+  the subdirectory, as it changes other name-derived values, FR-036.)
+* **FR-216 Name independent of the remote (new 2026-12-12 r8, inputs §20.10).** A GitRepository's
+  console name is chosen freely (FR-030) and is independent of the remote repository's name; the
+  console neither derives the name from the URL nor rejects two GitRepositories whose remotes have
+  the same repository name.
+* **FR-217 Credential scheme (new 2026-12-12 r8, inputs §20.12).** A GitRepository has at most
+  **one** credential (FR-048), sent on every request to its remote, with a **scheme**:
+  * **Bearer** — `Authorization: Bearer <token>`;
+  * **Basic** — plus a **username**; sends `Authorization: Basic base64(<username>:<token>)`;
+  * **Custom header** — a header name and a format (e.g. `PRIVATE-TOKEN` / `{{value}}`).
+
+  The scheme selector carries a hint: GitHub → Basic, username `x-access-token`; GitLab → Basic,
+  username `oauth2` (or Custom header `PRIVATE-TOKEN`); Bitbucket Cloud → Basic, username
+  `x-token-auth`. The console does not auto-fill per host. The console computes no encoding
+  itself (FR-049); for Basic the header is built from the stored token by the egress path —
+  whether agentgateway can do that is unknown — spike required (see 09 group B; Q-59).
 
 ### 4.11 Initial Connections to create (to-do list)
 
@@ -1071,7 +1228,8 @@ create early on (inputs §9), each as an ordinary Connection (or GitRepository).
   installer (inputs §19.5; everything else is in one namespace, the console namespace, which is
   the namespace the Helm chart is installed into, inputs §19.6); the ingress and DNS configuration for
   Endpoints (FR-176); the inbound proxy configuration (FR-188); the harness image (FR-077,
-  FR-103); the models and provider-specific Model fields (FR-056); the per-kind defaults (FR-145);
+  FR-103); the GitRepository **clone root** (FR-215; 2026-12-12 r8, inputs §20.9); the models
+  and provider-specific Model fields (FR-056); the per-kind defaults (FR-145);
   OIDC settings and the admin group (A-23).
 * **FR-142** Values also hold the settings the components need to run (e.g., secret/ESO store
   reference, OTLP endpoint, default AgentTemplate presets, FR-079); keys are
@@ -1120,7 +1278,9 @@ fan-out (inputs §14.1, §15.1–§15.3, §18.3–§18.9).
   **credential** (FR-048; required for `webhook` and `bearer-token`, absent for `open`, FR-173);
   flags **`internal`** and **`external`** (FR-174); for `webhook`, an optional URL of the
   configuration page on the external system (inputs §5; accepted 2026-12-10 r6, A-11); permission
-  flags (FR-011, FR-145).
+  flags (FR-011, FR-145). *Revised 2026-12-12 r8 (inputs §20.4):* the external-system
+  configuration URL is an `https://` URL; any other scheme is rejected; the form shows it with a
+  fixed `https://` label (UI-50).
 * **FR-171 Name.** Endpoint names follow FR-030. The name is one path segment of the Endpoint URL.
   Names that collide with paths reserved by the Inbound Auth Proxy — `healthz`, `livez`,
   `readyz`, `metrics` — are rejected (accepted 2026-12-10 r6, A-11).
@@ -1177,8 +1337,9 @@ fan-out (inputs §14.1, §15.1–§15.3, §18.3–§18.9).
   side: an internal Gateway with DNS when the platform has one, otherwise the internal base URL
   points directly at the proxy Service. Mechanics: `04`, `06`.
 * **FR-177 Worker subscriptions (inputs §14.1, §13.5).** A Worker subscribes to **0..n**
-  Endpoints. Changing the subscription list is governed by the Worker's adminRelate (FR-017);
-  adding an Endpoint requires the Endpoint's adminConnect to be unset for users (FR-015, FR-019).
+  Endpoints. Removing a subscription is governed by that subscription's adminRelate (FR-017;
+  rewritten 2026-12-12 r8, inputs §20.1); adding an Endpoint requires the Endpoint's adminConnect
+  to be unset for users (FR-015, FR-019).
 * **FR-178 Single-target routing (inputs §15.1).** Each call is delivered to exactly the one
   Runtime Agent named in its path. A Worker must subscribe to an Endpoint for its Runtime Agents to
   be callable through it; otherwise `404` (FR-179).
@@ -1211,11 +1372,14 @@ fan-out (inputs §14.1, §15.1–§15.3, §18.3–§18.9).
 * **FR-182 No console-side inbound handling.** The console UI/API does not receive, verify,
   route or dispatch calls to Endpoints; it only configures Endpoints and subscriptions and
   displays the resulting URLs.
-* **FR-183 Deletion.** Deleting an Endpoint does not delete its credential (accepted 2026-12-10
-  r6, A-11). An Endpoint to which a Worker subscribes is in use and cannot be deleted (FR-037,
-  inputs §19.6 Q-46).
+* **FR-183 Deletion (revised 2026-12-12 r8, inputs §20.3).** Deleting an Endpoint does not delete
+  its credential (accepted 2026-12-10 r6, A-11). An Endpoint to which a Worker subscribes, or
+  which references a console Credential, has a relationship and cannot be deleted until it is
+  removed (FR-037, inputs §19.6 Q-46, §20.3); an Endpoint whose credential is a Kubernetes
+  Secret name + key holds no relationship for it.
 * **FR-184 Endpoint contains its credential.** Changing the Endpoint's credential reference is
-  governed by the Endpoint's adminRelate and adminEdit; referencing a Credential requires the
+  governed by the Endpoint's adminEdit and the adminRelate of its credential relationship
+  (rewritten 2026-12-12 r8, inputs §20.1; FR-193); referencing a Credential requires the
   Credential's adminConnect to be unset for users (FR-015).
 * **FR-185 Inbound Auth Proxy (inputs §14.4).** Built by this project for the MVP as a separate
   deployable, configured from console objects and secret/ESO. After the MVP it is replaced by
@@ -1251,6 +1415,10 @@ fan-out (inputs §14.1, §15.1–§15.3, §18.3–§18.9).
   forwards one identity per Endpoint (`endpoint:<endpoint-name>`). All callers of one Endpoint
   share it — and with it runtime tasks and sessions; callers that must be distinguished use
   separate Endpoints.
+* **FR-226 Webhook preamble (new 2026-12-12 r8, inputs §20.18; field accepted 2026-12-10 r6,
+  A-11).** A `webhook` Endpoint has an optional **preamble**: text placed before the webhook
+  payload in the message the agent receives (FR-180). The Endpoint form shows this description as
+  the field's helper text (UI-21).
 
 ---
 
@@ -1268,42 +1436,43 @@ unset)" name the chart's shipped defaults.
 | Worker | read | — | Y | Y | Y |
 | Worker | update | adminEdit | Y | Y | N |
 | Worker | delete | adminEdit | Y | Y | N |
-| Worker | delete with adminRelate set | adminRelate (inputs §14.6; FR-021) | Y | — | N |
+| Worker | delete with adminRelate set | Withdrawn (2026-12-12 r8: inputs §20.3 — FR-021 withdrawn; any object with a relationship cannot be deleted by anyone, note 6) | — | — | — |
 | Worker | connect (attach Worker elsewhere) | adminConnect (same rule as every kind, FR-015) | Y | Y | N |
-| Worker | relate-edit (Prompt chain, Model, Connection, GitRepository, Endpoint subscription lists) | adminRelate on the Worker | Y | Y | N |
+| Worker | relate-edit (change or remove one Prompt chain entry, incl. inline text, or one Model, Connection, GitRepository or Endpoint reference) | adminRelate on that relationship (rewritten 2026-12-12 r8, inputs §20.1; FR-017, FR-018) | Y | Y | N |
+| Worker | reorder the Prompt chain, locked entries included (FR-195) | adminEdit on the Worker (inputs §20.17) | Y | Y | N |
 | Worker | invoke Runtime Agent | Withdrawn (2026-12-10: the console does not invoke agents) | — | — | — |
 | Worker | view Endpoint URLs | — | Y | Y | Y |
 | Worker | set harness override | Withdrawn (2026-12-10 r2: no harness override) | — | — | — |
-| Worker | subscribe to an Endpoint | adminRelate on the Worker + adminConnect on the Endpoint (FR-177) | Y | Y (both unset) | N (either set) |
-| Worker | unsubscribe from an Endpoint | adminRelate on the Worker | Y | Y | N |
+| Worker | subscribe to an Endpoint | adminConnect on the Endpoint (FR-177; rewritten 2026-12-12 r8, inputs §20.1, §20.2) | Y | Y | N |
+| Worker | unsubscribe from an Endpoint | adminRelate on that subscription (rewritten 2026-12-12 r8, inputs §20.1) | Y | Y | N |
 | Worker | change flags | — | Y | N | N |
 | Prompt | create | configured kind default adminEdit (default unset) | Y | Y | N |
 | Prompt | read | — | Y | Y | Y |
 | Prompt | update | adminEdit | Y | Y | N |
 | Prompt | delete | adminEdit | Y | Y | N |
 | Prompt | connect (add to a Worker chain) | adminConnect on the Prompt (+ Worker relate-edit) | Y | Y | N |
-| Prompt | relate-edit | — (contains nothing) | — | — | — |
+| Prompt | relate-edit | — (holds no relationships; no adminRelate, inputs §20.1) | — | — | — |
 | Prompt | change flags | — | Y | N | N |
 | Model | create | configured kind default adminEdit (default set: admin-only) | Y | Y | N |
 | Model | read | — | Y | Y | Y |
 | Model | update | adminEdit (default set) | Y | Y | N |
 | Model | delete | adminEdit | Y | Y | N |
 | Model | connect (attach to a Worker) | adminConnect on the Model (+ Worker relate-edit) | Y | Y | N |
-| Model | relate-edit (change its credential reference) | adminRelate on the Model | Y | Y | N |
+| Model | relate-edit (change or remove its credential reference) | adminRelate on the Model's credential relationship (rewritten 2026-12-12 r8, inputs §20.1; FR-193) | Y | Y | N |
 | Model | change flags | — | Y | N | N |
 | Connection | create | configured kind default adminEdit (default set: admin-only) | Y | Y | N |
 | Connection | read | — | Y | Y | Y |
 | Connection | update (rules) | adminEdit (default set) | Y | Y | N |
 | Connection | delete | adminEdit | Y | Y | N |
 | Connection | connect (attach to a Worker) | adminConnect on the Connection (+ Worker relate-edit) | Y | Y | N |
-| Connection | relate-edit (change its credential bindings) | adminRelate on the Connection | Y | Y | N |
+| Connection | relate-edit (change or remove its credential or how it is sent; origins and rules are an update) | adminRelate on the Connection's credential relationship (rewritten 2026-12-12 r8, inputs §20.1; FR-193) | Y | Y | N |
 | Connection | change flags | — | Y | N | N |
 | GitRepository | create | configured kind default adminEdit (default set: admin-only) | Y | Y | N |
 | GitRepository | read | — | Y | Y | Y |
 | GitRepository | update | adminEdit (default set) | Y | Y | N |
 | GitRepository | delete | adminEdit | Y | Y | N |
 | GitRepository | connect (attach to a Worker) | adminConnect on the GitRepository (+ Worker relate-edit) | Y | Y | N |
-| GitRepository | relate-edit (change its credential bindings) | adminRelate on the GitRepository | Y | Y | N |
+| GitRepository | relate-edit (change or remove its credential or scheme fields; the remote URL is an update) | adminRelate on the GitRepository's credential relationship (rewritten 2026-12-12 r8, inputs §20.1; FR-193) | Y | Y | N |
 | GitRepository | change flags | — | Y | N | N |
 | Endpoint | create | configured kind default adminEdit (default set: admin-only) | Y | Y | N |
 | Endpoint | read (incl. subscribers and URLs) | — | Y | Y | Y |
@@ -1311,7 +1480,7 @@ unset)" name the chart's shipped defaults.
 | Endpoint | enable / disable (set or clear `internal` / `external`) | adminEdit (an update) | Y | Y | N |
 | Endpoint | delete | adminEdit | Y | Y | N |
 | Endpoint | connect (subscribe a Worker to it) | adminConnect on the Endpoint (+ Worker relate-edit) | Y | Y | N |
-| Endpoint | relate-edit (change its credential reference) | adminRelate on the Endpoint | Y | Y | N |
+| Endpoint | relate-edit (change or remove its credential reference) | adminRelate on the Endpoint's credential relationship (rewritten 2026-12-12 r8, inputs §20.1; FR-193) | Y | Y | N |
 | Endpoint | change flags | — | Y | N | N |
 | Credential | create | configured kind default adminEdit (default set: admin-only) | Y | Y | N |
 | Credential | read metadata | — | Y | Y | Y |
@@ -1319,7 +1488,7 @@ unset)" name the chart's shipped defaults.
 | Credential | set value | adminEdit | Y | Y | N |
 | Credential | delete (deletes its value, FR-045) | adminEdit | Y | Y | N |
 | Credential | connect (bind to Model/Connection/GitRepository/Endpoint) | adminConnect on the Credential (+ container relate-edit) | Y | Y | N |
-| Credential | relate-edit | — (contains nothing) | — | — | — |
+| Credential | relate-edit | — (holds no relationships; no adminRelate, inputs §20.1) | — | — | — |
 | Credential | change flags | — | Y | N | N |
 
 Notes:
@@ -1330,14 +1499,22 @@ Notes:
    **create** occurs only when the installer has configured that kind's default adminEdit as unset
    (FR-012). All kinds follow the same rules.
 2. "connect" by a user also requires the containing object to be editable by the user (adminEdit
-   unset) and its adminRelate unset (FR-019).
-3. "relate-edit" is governed only by adminRelate on the **containing** object (FR-017), and also
-   requires the containing object to be editable. Flags of the contained object never block
-   removing it; its adminConnect blocks adding it.
+   unset) (FR-019). *(Rewritten 2026-12-12 r8, inputs §20.1, §20.2:)* there is no object-level
+   adminRelate; locked relationships on the containing object do not stop a user adding another.
+3. "relate-edit" is governed only by adminRelate on **that relationship**, which the containing
+   object holds (FR-017; rewritten 2026-12-12 r8, inputs §20.1), and also requires the containing
+   object to be editable. Flags of the contained object never block removing it; its adminConnect
+   blocks adding it. On a credential relationship the lock covers only the credential and how it
+   is sent (FR-193).
 4. Invocation modes are not a permission: whoever can reach an Endpoint URL and passes the
    Endpoint type's authentication may request any mode the type serves (FR-186).
 5. A credential given as a Kubernetes Secret name + key (FR-048) is not a console object; only the
-   containing object's flags apply to it.
+   containing object's flags and the adminRelate of the credential relationship apply to it
+   (inputs §20.1).
+6. *New 2026-12-12 r8 (inputs §20.3).* Every "delete" row also requires that the object has no
+   relationship in either direction (FR-037); otherwise the delete is rejected for admin and
+   user alike with `409 inUse` (FR-200). The Y entries above apply only to an object with no
+   relationships.
 
 ---
 
@@ -1347,19 +1524,25 @@ Notes:
   GitRepositories, Credentials. Header shows the signed-in identity and role (admin/user).
 * **UI-2 Lists.** Each kind has a list with name, description and flags. "New" is shown
   only when the role may create the kind.
-* **UI-3 Forms.** Every form has, next to the Save button, three checkboxes "Admin edit",
-  "Admin connect", "Admin relate". For users they are always greyed out but show the current state;
-  for admins they are enabled and pre-set to the configured kind defaults on create (FR-145).
+* **UI-3 Forms** *(rewritten 2026-12-12 r8, inputs §20.1)*. Every form has, next to the Save
+  button, two checkboxes "Admin edit" and "Admin connect". For users they are always greyed out
+  but show the current state; for admins they are enabled and pre-set to the configured kind
+  defaults on create (FR-145). The "Admin relate" checkbox is shown per relationship (UI-6), not
+  next to Save.
 * **UI-4 Read-only rendering.** When the user may not edit a resource, the form is shown read-only
   with an explanation ("Only an admin can edit this resource").
 * **UI-5 Pickers.** Pickers for Models, Connections, GitRepositories, Endpoints, Prompts and
   Credentials list all resources; adminConnect items are greyed out and unselectable for users.
   Every credential field offers both choices of FR-048: a console Credential, or a Kubernetes
   Secret name + key.
-* **UI-6 Protected associations.** When the containing object has adminRelate set, its contained
-  lists show a lock and have add/remove/reorder/edit controls disabled for users. The text of
-  existing inline chain items stays editable if the Worker's adminEdit is unset (FR-018). On
-  Prompt and Credential forms the "Admin relate" checkbox is shown disabled (FR-018).
+* **UI-6 Protected associations** *(rewritten 2026-12-12 r8, inputs §20.1, §20.17)*. Each
+  relationship of FR-017 has its own "Admin relate" checkbox: on each Worker Prompt chain entry and
+  each selected Model, Connection, GitRepository and Endpoint, and beside the credential of a
+  Model, Connection, GitRepository or Endpoint. Admins can tick or clear it; users see it greyed
+  out with the current state. A relationship with Admin relate set shows a lock; for users its
+  remove and edit controls are disabled and inline prompt text is read-only (FR-018), while
+  unlocked entries and adding new entries stay available. Prompt and Credential forms have no
+  "Admin relate" checkbox. Reordering locked chain entries: UI-36; credential lock: UI-37.
 * **UI-7 Worker form.** Name field with derived Runtime Agent ids; prompt chain editor (add Prompt
   / add inline text / reorder / remove); Connections picker; GitRepositories picker; Endpoints
   picker (showing each Endpoint's type, served invocation modes and enabled sides; disabled
@@ -1381,22 +1564,33 @@ Notes:
 * **UI-14 Denials.** API `403` responses are shown as human-readable messages naming the flag and
   resource; a save that fails on a merge conflict shows the conflict detected, the commit of the
   change and the commit it attempted to merge into (FR-034).
-* **UI-15 Delete confirmations** list what will be removed (e.g., a Worker's Runtime Agents and
-  Endpoint subscriptions; for a Credential, that its value is deleted). Deleting an object in use
-  is rejected (FR-037).
+* **UI-15 Delete confirmations (revised 2026-12-12 r8, inputs §20.3).** Delete asks for
+  confirmation; for a Credential the dialog says that its value is deleted (FR-045). Deleting
+  removes only the object itself: nothing else is removed with it (FR-037). (r7 text,
+  superseded: "list what will be removed (e.g., a Worker's Runtime Agents and Endpoint
+  subscriptions …)"; deleting an object with relationships: UI-40.)
 * **UI-16** Withdrawn (2026-12-11 r7: not requested — accessibility targets).
 * **UI-17 Endpoint URLs.** The Worker page lists, per Runtime Agent and subscribed Endpoint, the
   Endpoint URL `<base-url>/<endpoint-name>/<runtime-agent-id>` for each enabled side (FR-175),
   with copy buttons, Endpoint type and the invocation modes the Endpoint type serves
   (FR-186; `webhook`: input only, async). No URLs when the Worker has no Models or no enabled
   subscribed Endpoint.
-* **UI-18 Reminder.** The GitRepository form shows a reminder to configure branch protection rules
-  in the repository and/or scope the token (FR-113).
+* **UI-18 GitRepository form and reminder (rewritten 2026-12-12 r8, inputs §20.6–§20.12).** Name
+  (FR-216); one remote URL field (FR-213); optional credential (FR-048) with a scheme selector —
+  Bearer, Basic (shows a Username field), Custom header (shows header name and format) — and the
+  provider hint of FR-217 next to the selector, with no per-host auto-fill. No origins, rules,
+  methods or clone-directory fields (FR-214, FR-215). The form shows a reminder to configure
+  branch protection rules in the repository and/or scope the token, since the token's scopes
+  decide whether the agent can push (FR-113). *(Superseded text: "The GitRepository form shows a
+  reminder …" only.)*
 * **UI-19 Model form (revised 2026-12-11 r7, inputs §19.3 A-30, §19.4).** Provider selector
   (Anthropic, Bedrock, OpenAI); model selector listing the Helm-defined models for that provider;
-  API endpoint (required); credential (required; FR-048); the provider-specific fields defined in
+  API endpoint (required; `https://` only, URL field per UI-50 — *revised 2026-12-12 r8, inputs
+  §20.4*); credential (required; FR-048); the provider-specific fields defined in
   the Helm values for the provider (FR-056), e.g. OpenAI `reasoningEffort`; for a Bedrock Model
-  the Bedrock fields (inputs §19.6 Q-52). Empty fields are not stored. Changing the provider in a way that would erase entered values asks for confirmation
+  the Bedrock fields (inputs §19.6 Q-52). Empty fields are not stored. A field without a chart
+  default starts blank — Anthropic `maxTokens` has none (*revised 2026-12-12 r8, inputs §20.19*).
+  Changing the provider in a way that would erase entered values asks for confirmation
   (FR-057).
 * **UI-20** Withdrawn (2026-12-11 r7: not requested — overwrite guard, A-36).
 * **UI-21 Endpoint form.** Name; type selector (`open` / `webhook` / `bearer-token`) that shows the
@@ -1404,11 +1598,62 @@ Notes:
   `webhook` and `bearer-token`; checkboxes `Internal` and `External` (pre-set from the configured
   Endpoint defaults, FR-145; greyed out when that side's base URL is not configured, FR-174), with
   a "Disabled" indicator when neither is set; for `webhook`, the
-  optional external-system configuration URL; warning for `open` + `External` (accepted
+  optional external-system configuration URL (`https://` only, URL field per UI-50 — *revised
+  2026-12-12 r8, inputs §20.4*) and the optional preamble with the helper text "Text placed before
+  the webhook payload in the message the agent receives." (FR-226; *revised 2026-12-12 r8, inputs
+  §20.18*); warning for `open` + `External` (accepted
   2026-12-10 r6, A-11). These two checkboxes are visually separate from the permission checkboxes.
 * **UI-22 Endpoint detail.** Shows type, served invocation modes (FR-186), enabled sides, the
   subscribing Workers and, per subscribed Runtime Agent,
   its Endpoint URL(s) with copy buttons.
+* **UI-36 Locked prompt chain entries can be reordered (new 2026-12-12 r8, inputs §20.17).** In
+  the Worker prompt chain editor, the move up / move down controls stay enabled for users on
+  entries with Admin relate set, so locked entries move with the others (FR-195).
+* **UI-37 Credential lock scope in forms (new 2026-12-12 r8, inputs §20.1).** When a Model's,
+  Connection's, GitRepository's or Endpoint's credential relationship has Admin relate set, the
+  form shows the lock on the credential block only: for users the credential picker and the
+  how-it-is-sent fields (Connection: where it goes, name, format; GitRepository: scheme,
+  username, header name, format) are read-only, while the remote URL, origins and rules, base URL
+  and other fields follow the object's adminEdit (FR-193).
+* **UI-40 Delete blocked by relationships (new 2026-12-12 r8, inputs §20.3).** On an object's
+  page, when the object holds or is held by any relationship (FR-037), the Delete button is
+  disabled (for admin and user alike) with the tooltip "Remove this object's relationships
+  before deleting it.", and the page says it cannot be deleted while it has relationships,
+  listing the objects it holds and the objects that use it, by kind and name, and asking to
+  remove them first. If a delete is nevertheless refused with `409 inUse` (FR-200, e.g. a
+  relationship added elsewhere since the page loaded), the error box lists "It holds:" (the
+  `contains` list) and "It is used by:" (the `referrers` list). Where the user may not delete
+  the object at all (adminEdit, FR-014), Delete is not shown (UI-4).
+* **UI-43 Connection form (new 2026-12-12 r8, inputs §20.5).** Name; a list of origins, each with
+  an origin name and an origin URL (HTTPS only, FR-205), and its own list of rules. A rule is a
+  path prefix plus method checkboxes; there is no rule-name field, no match-type choice and no
+  per-rule credential, and the rule id is never shown (FR-206). An origin with no rules shows that
+  every method on every path is allowed; once it has a rule, the form says only matching requests
+  pass (FR-092). One credential section for the whole Connection (FR-048, FR-094), stating that
+  it is sent on every request to every origin.
+* **UI-50 URL fields (new 2026-12-12 r8, inputs §20.4).** Every field that takes a URL — Connection
+  origin URLs (UI-43), the GitRepository remote URL, the Model API endpoint (UI-19, FR-050) and
+  the Endpoint external-system configuration URL (UI-21, FR-170) — shows a fixed, non-editable
+  `https://` label in front of the input, and the input takes only the rest of the URL. A
+  leading `https://` typed or pasted into the input is dropped. The value saved is `https://`
+  followed by the input; an empty input means no value. No other scheme can be entered. (Which
+  URLs the API accepts is stated with each field: FR-050, FR-170 and the Connection and
+  GitRepository requirements.)
+* **UI-51 DNS-label fields (new 2026-12-12 r8, inputs §20.13).** Fields whose value must be a DNS
+  label (lowercase letters, digits, `-`) — every object name (FR-030, FR-171) and Connection
+  origin names — show that rule next to the field, have auto-capitalisation and autocorrect turned
+  off, convert uppercase letters to lowercase as they are typed and drop every other character
+  (also when pasted). Server-side validation (FR-030) is unchanged.
+* **UI-52 Disabled checkboxes (new 2026-12-12 r8, inputs §20.14).** A disabled checkbox shows its
+  label text greyed out as well as the box — e.g. the permission checkboxes for users (UI-3), the
+  per-relationship "Admin relate" checkboxes for users (UI-6) and an Endpoint side whose base URL
+  is not configured (UI-21).
+* **UI-53 Required fields (new 2026-12-12 r8, inputs §20.15).** The label of every required field
+  is marked `*`, and every form that has a required field shows the note "* required".
+* **UI-54 Dark mode (new 2026-12-12 r8, inputs §20.20).** A "Dark mode" switch is shown at the top
+  of every console screen, including console screens shown before sign-in. The choice is
+  remembered per browser (not per user, not stored by the console server); until the user has
+  chosen, the mode follows the system preference (the browser's colour-scheme setting).
 
 ---
 
@@ -1420,8 +1665,10 @@ Notes:
   browser storage. They exist only in secret/ESO and in memory of components that need them.
 * **NFR-002** Secret values are never shown to a person not permitted to see them (FR-016);
   server-side enforcement.
-* **NFR-003** Egress is deny-by-default and least-privilege: per-path/method rules, per-path
-  credentials, credentials injected outside the Runtime Agent.
+* **NFR-003** Egress is deny-by-default and least-privilege: only the origins of attached
+  Connections, optionally narrowed by path-prefix/method rules, one credential per Connection,
+  credentials injected outside the Runtime Agent; HTTPS only. *(Revised 2026-12-12 r8, inputs
+  §20.4, §20.5: "per-path credentials" withdrawn.)*
 * **NFR-004** All console endpoints, and all Endpoint URLs served by the Inbound Auth Proxy, are
   served over TLS via the configured ingress.
 * **NFR-005** Withdrawn (2026-12-11 r7: not requested — constant-time detail, rate limits, A-21).
@@ -1556,6 +1803,15 @@ status (inputs §19.5).
 | §19.6 D-Q-43 Generate client-only; D-Q-48 value Secret + PushSecret in git; payload limits removed | FR-043, UI-12; FR-041, FR-046, UC-2, UC-14; FR-088, FR-179, FR-190, UC-10, UC-22, UC-23 |
 | §19.6 pending items, design defaults (r7) | FR-049 (DM-Q-24); FR-040, FR-046 (Q-57); FR-056 (`08` I-38); FR-139, FR-144 (Q-56); FR-034 (D-Q-47) |
 | §19.7 Q-58 GitHub signature format on `webhook` Endpoints | FR-172, FR-043, FR-191, UC-10 |
+| §20.3, §20.21 No delete while any relationship exists (either direction, any actor); `409 inUse` with `contains` / `referrers` | FR-037, FR-200, FR-021 (withdrawn), FR-076, FR-183, UC-13, UC-16, UI-15, UI-40, §5 note 6, Q-8, Q-28, Q-46 |
+| §20.1, §20.2, §20.17, §20.21 Admin relate per relationship (Worker chain entries and refs; credential relationships lock only the credential and how it is sent); Admin connect unchanged; locked chain entries reorderable | FR-010, FR-011, FR-017–FR-020, FR-023, FR-111, FR-177, FR-184, FR-193–FR-195, §5, UC-2, UC-11, UC-12, UC-16, UC-21, UI-3, UI-6, UI-36, UI-37, Q-2 |
+| §20.4 HTTPS-only egress (the rule; the URL label is UI-level) | FR-205, FR-090, NFR-003, UC-4 |
+| §20.4 Fixed `https://` label on every URL field; Model API endpoint and Endpoint configuration URL `https://` only | UI-50, FR-050, FR-170, UI-19, UI-21 |
+| §20.13 DNS-label fields; §20.14 disabled checkbox labels; §20.15 required marks | UI-51, UI-52, UI-53 |
+| §20.20 Dark mode switch | UI-54 |
+| §20.16 Prompt has no format field; §20.18 Endpoint preamble helper text; §20.19 Anthropic `maxTokens` has no default | FR-060; FR-226, UI-21; FR-056, UI-19 |
+| §20.6–§20.12, §20.21 GitRepository: one remote URL, derived GET/POST egress, `.git` optional, clone root + console name, name independent of the remote, push decided by token scopes, credential scheme (Bearer / Basic + username / custom header) with provider hint | FR-110, FR-112, FR-113, FR-213–FR-217, FR-049, UC-5, UI-18, Q-23, Q-59 |
+| §20.5, §20.21 Connection origins, optional prefix rules (default allow), hidden rule ids, one credential per Connection | FR-090, FR-092, FR-094, FR-206, UI-43, UC-4, NFR-003, Q-49, Q-15 |
 
 ---
 
@@ -1569,20 +1825,20 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | ID | Topic | Status / question |
 |---|---|---|
 | Q-1 | Names | **RESOLVED r7 (A-22):** duplicate names and duplicate Runtime Agent ids are rejected; `<worker>-<model>` must be a valid Kubernetes name (FR-030, FR-072). Name length limits and immutability **WITHDRAWN r7**. |
-| Q-2 | adminRelate details | **RESOLVED 2026-12-10** (inputs §13.5): contains relations; the containing object owns adminRelate (FR-017–FR-020). |
+| Q-2 | adminRelate details | **RESOLVED 2026-12-10** (inputs §13.5): contains relations; the containing object owns adminRelate (FR-017–FR-020). **Rewritten 2026-12-12 r8** (inputs §20.1, §20.17): adminRelate is a flag on each relationship, not on an object; on a credential relationship it locks only the credential and how it is sent; locked prompt chain entries can be reordered (FR-017–FR-020, FR-193–FR-195). |
 | Q-3 | adminConnect generalisation | **RESOLVED r7 (A-25):** adminConnect works the same for every kind; no special rule (FR-015). |
 | Q-4 | Invocation rights | **RESOLVED 2026-12-10** (inputs §13.6): the console does not invoke agents. |
 | Q-5 | Credential value display | **RESOLVED r7** (inputs §19.2, A-24, A-36): anyone permitted to set the value may display it at any time; no audit-specific handling, time limit or overwrite protection (FR-016). |
 | Q-6 | Credential value source | **RESOLVED 2026-12-10** (inputs §13.8): the console reads and writes values (FR-046). Pre-existing entries: Q-57. |
 | Q-7 | Console authentication | **ACCEPTED r7 (A-23):** OIDC login; the admin group is set in the Helm values (FR-001, FR-002). |
-| Q-8 | Deletion | **RESOLVED r7 (A-24):** deleting a Credential deletes its value (FR-045). Delete blocking (`409`) **WITHDRAWN r7**; objects in use cannot be deleted: Q-46. |
+| Q-8 | Deletion | **RESOLVED r7 (A-24):** deleting a Credential deletes its value (FR-045). Delete blocking (`409`) **WITHDRAWN r7**; objects in use cannot be deleted: Q-46. **Revised r8** (inputs §20.3): an object with any relationship, in either direction, cannot be deleted by anyone; refusal is `409 inUse` (FR-037, FR-200). |
 | Q-9 | Prompt chain | **WITHDRAWN r7 (A-26):** nesting rule, separator, rendered cap, distinct-Prompt cap. Prompt size 64 KiB **RESOLVED** (inputs §18.8; FR-060). Separator: newline (Q-48). |
 | Q-10 | Invocation mode / concurrency | Mode part **RESOLVED r3/r4** (FR-186). Concurrency part **WITHDRAWN r7 (A-18)**. |
 | Q-11 | Webhook routing | **RESOLVED r2** (inputs §14.1): Endpoint URL (FR-175). |
 | Q-12 | Webhook verification | **RESOLVED r7 (A-21):** HMAC verification of the body with the shared secret (FR-172); replay window, failure rate limits, comparison detail and duplicate handling **WITHDRAWN r7**. Payload limit 1 MiB **WITHDRAWN r7** (inputs §19.6: all Endpoint payload limits removed). Signature format: Q-50. |
 | Q-13 | Credential rotation overlap | **WITHDRAWN r7 (A-15).** |
 | Q-14 | Branch rules | **RESOLVED 2026-12-10 / r2** (inputs §13.9, §14.2): reminder only (FR-113). |
-| Q-15 | GitOps layout and data-model details | **RESOLVED r7** (inputs §19.5, A-31): repo layout and commit format (`05` §8), Credential types, Prefix/Exact rules and envelope keys **ACCEPTED**; namespaces: one runtime namespace set in the Helm values, everything else in one namespace (FR-141); size caps (maximum counts) and the reveal copy **WITHDRAWN r7**; status ConfigMaps **WITHDRAWN r7 (A-28)**. |
+| Q-15 | GitOps layout and data-model details | **RESOLVED r7** (inputs §19.5, A-31): repo layout and commit format (`05` §8), Credential types, Prefix/Exact rules and envelope keys **ACCEPTED** (*Exact rules withdrawn 2026-12-12 r8, inputs §20.5: prefix only, FR-092*); namespaces: one runtime namespace set in the Helm values, everything else in one namespace (FR-141); size caps (maximum counts) and the reveal copy **WITHDRAWN r7**; status ConfigMaps **WITHDRAWN r7 (A-28)**. |
 | Q-16 | Status vocabulary and concurrent edits | Status vocabulary, `409` on stale version and `Error/SyncTimeout` **WITHDRAWN r7 (A-28)**. Concurrent edits **RESOLVED r7 (A-31)**: git branch-and-merge; a merge conflict fails the edit (FR-034). |
 | Q-17 | Invocation history | **RESOLVED 2026-12-10** (inputs §13.6): none. |
 | Q-18 | Audit storage | **WITHDRAWN r7 (A-29):** no separate audit log or retention; git history records the actor (FR-160). |
@@ -1590,12 +1846,12 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | Q-20 | NFR targets | **WITHDRAWN r7 (A-20).** |
 | Q-21 | Telemetry content & links | **WITHDRAWN r7 (A-26).** |
 | Q-22 | Connection details | **RESOLVED r2** (inputs §14.2); informational residue **WITHDRAWN r7 (A-32)**. |
-| Q-23 | Generated prompt sections | **ACCEPTED r7 (A-27):** Connection usage section; one clone-instruction form per GitRepository, default branch from `origin/HEAD`, no branch field (FR-102, FR-112). |
+| Q-23 | Generated prompt sections | **ACCEPTED r7 (A-27):** Connection usage section; one clone-instruction form per GitRepository, default branch from `origin/HEAD`, no branch field (FR-102, FR-112). Clone location **RESOLVED 2026-12-12 r8** (inputs §20.9): values-file clone root + console name, no clone-directory field (FR-215). |
 | Q-24 | Agent capabilities | **RESOLVED** (inputs §13.4, §15.5): own harness image (FR-103). |
 | Q-25 | 404 vs 401 | **RESOLVED 2026-12-10** (inputs §13.10); check order **ACCEPTED r6 (A-10)** (FR-179). |
 | Q-26 | Endpoint Credential flags | **WITHDRAWN r6** (inputs §18.7). |
-| Q-27 | Overlapping Connections | **WITHDRAWN r7 (A-17).** Rule precedence: most specific wins (Q-49). |
-| Q-28 | Contains-relation details | **RESOLVED r2** (inputs §14.6; FR-021). |
+| Q-27 | Overlapping Connections | **WITHDRAWN r7 (A-17).** Rule precedence: most specific wins (Q-49). *(Precedence moot 2026-12-12 r8, inputs §20.5: Q-49.)* |
+| Q-28 | Contains-relation details | **RESOLVED r2** (inputs §14.6; FR-021). Delete part **superseded r8** (inputs §20.3): FR-021 withdrawn; no object with a relationship can be deleted (FR-037). |
 | Q-29 | ESO mechanics for Credentials | **RESOLVED r2** (inputs §14.6): ExternalSecret for reads, PushSecret for writes; revisit later. |
 | Q-30 | Inbound Auth Proxy ownership | **RESOLVED r2** (inputs §14.4; FR-185). Performance residue **WITHDRAWN r7 (A-20)**. |
 | Q-31 | Proxy authentication of callers | **RESOLVED r2**: Endpoint types (FR-172). |
@@ -1613,10 +1869,10 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | Q-43 | Webhook conversion location | **RESOLVED r6** (inputs §18.3): in agentgateway (FR-088). Whether agentgateway can do it is unknown — spike required (see 09 group B). |
 | Q-44 | Agent card through Endpoints | **WITHDRAWN r7 (A-39).** |
 | Q-45 | Webhook accept timeout and dedupe | **RESOLVED r7 (A-40):** no dedupe, no accept timeout, no fallback design; whether kagent returns immediately is unknown — spike required (see 09 group B). |
-| Q-46 | Deleting a referenced object (new r7) | **RESOLVED r7** (inputs §19.6): an object in use cannot be deleted (FR-037, FR-183). |
+| Q-46 | Deleting a referenced object (new r7) | **RESOLVED r7** (inputs §19.6): an object in use cannot be deleted (FR-037, FR-183). **Extended r8** (inputs §20.3): also an object that holds a relationship; applies to admins too (FR-037, FR-200, UI-40). |
 | Q-47 | Renaming (new r7) | **RESOLVED r7** (inputs §19.6): renaming allowed; stable hidden identifier used by relations; name is an attribute (FR-036). Consequence: Runtime Agent ids and Endpoint URLs change on rename (FR-036, FR-175). |
 | Q-48 | Prompt chain separator (new r7) | **RESOLVED r7** (inputs §19.6): a newline after each prompt (FR-063). |
-| Q-49 | Egress rule precedence (new r7) | **RESOLVED r7** (inputs §19.6): the most specific matching criteria win (FR-092). |
+| Q-49 | Egress rule precedence (new r7) | **RESOLVED r7** (inputs §19.6): the most specific matching criteria win (FR-092). *Superseded 2026-12-12 r8 (inputs §20.5):* rules only allow and carry no credential (one credential per Connection), so no precedence is needed (FR-092, FR-094). |
 | Q-50 | Webhook signature format (new r7) | **RESOLVED r7** (inputs §19.6): Standard Webhooks v1.0.0 symmetric signatures (FR-172); its timestamp-tolerance and dedupe recommendations not adopted (A-21, A-40). |
 | Q-51 | Base URL not configured (new r7) | **RESOLVED r7** (inputs §19.6): the side's flag checkbox is greyed out; a Helm upgrade that removes a used base URL fails, naming the blocking objects (FR-174). |
 | Q-52 | Model API endpoint and credential per provider (new r7) | **RESOLVED r7** (inputs §19.6): Bedrock fields shown for Bedrock Models; the values file provides defaults for provider-required fields (FR-056). Bedrock authentication and endpoint mapping remain a spike (SP-38, see 09 group B). |
@@ -1626,3 +1882,4 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | Q-56 | Generated manifests after a Helm values change (new r7, inputs §19.5) | **CLOSED r7 — Design default (r7, not a product-owner decision):** console changes regenerate affected manifests in the same commit; on startup the console regenerates all generated manifests and commits any difference; the pre-upgrade hook reads the console-object ConfigMaps from the cluster (FR-139, FR-144). |
 | Q-57 | Pre-existing secret/ESO entries as Credentials (new r7, consistency pass) | **CLOSED r7 — Design default (r7, not a product-owner decision):** a console Credential is always created and owned by the console; attaching a pre-existing entry is withdrawn; externally managed values use a Kubernetes Secret name + key (FR-040, FR-046, FR-048). |
 | Q-58 | GitHub as a `webhook` sender (new r7, after inputs §19.6 Q-50) | **RESOLVED r7** (inputs §19.7): `webhook` Endpoints also accept GitHub's `X-Hub-Signature-256` signature, verified with the same credential; a call is authenticated by a valid signature in either format; no per-Endpoint format setting (FR-172, FR-191). |
+| Q-59 | Basic header built from a stored token (new 2026-12-12 r8, inputs §20.12) | **OPEN — unknown — spike required (see 09 group B, SP-39):** can agentgateway build `Authorization: Basic base64(<username>:<token>)` from a stored token and the GitRepository's username, for the Basic scheme (FR-217)? The console computes no encodings (FR-049); no fallback is specified. |

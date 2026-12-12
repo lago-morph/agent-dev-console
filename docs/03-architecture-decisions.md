@@ -43,6 +43,15 @@ per-Endpoint signature settings); every Endpoint payload limit is removed;
 Generate runs in the browser; the Credential value is held in a Kubernetes Secret and the
 PushSecret manifest is committed. Design defaults (r7, not product-owner decisions) are marked as
 such in `02`/`04`/`05`.
+Notes marked **Revised 2026-12-12 round 8** apply `00` §20 (prototype review); for egress
+(ADR-003, ADR-005): HTTPS only, optional prefix-only allow rules per Connection origin, one
+credential per Connection (§20.4, §20.5).
+Notes marked **Revised 2026-12-12 r8** apply `00` §20 (prototype review), cited as §20.N; among
+them: no object with a relationship (held or pointing at it) can be deleted by anyone (§20.3);
+a GitRepository is a single-remote Connection with derived egress, a credential scheme and a
+clone root from the Helm values (§20.6–§20.12; ADR-014 is new in r8); Admin relate is a flag on
+each relationship, not on an object, and on a credential relationship locks only the credential
+and how it is sent (§20.1, §20.2, §20.17; ADR-012 is new in r8).
 
 ## ADR-001 Console objects are ConfigMaps in the GitOps repo, behind a modular StorageBackend
 
@@ -202,6 +211,23 @@ routed through a per-Model agentgateway LLM route to apply reasoning effort (`00
 a documented future option; nothing is added on top of kagent ModelConfig. GitRepository egress is
 no longer derived from access modes (withdrawn r2, `00` §14.3); its rules are edited like a
 Connection's.
+*Revised 2026-12-12 round 8 (`00` §20.4, §20.5, §20.21):* all egress is **HTTPS only** (the
+gateway always originates TLS; no plain-HTTP external origin; the in-cluster agent → gateway
+hop is not a console URL field and is unchanged). A Connection has named origins
+with **optional** allow rules (path prefix + methods; no exact match, no rule names, hidden rule
+ids) and **one credential per Connection**: an origin without rules is routed as a single
+prefix match on the whole origin (every method, every path); an origin with rules gets one
+route rule per rule (default deny for anything else). The Connection's credential is injected
+on every route of every origin of that Connection — one credential policy per origin route,
+all naming the Connection's one credential, instead of one per rule (`06` §3.4). The research bullet above on per-route credential
+injection still holds; the console simply no longer uses it per rule.
+*Revised 2026-12-12 r8 (`00` §20.6, §20.7, §20.11, §20.12; ADR-014):* a GitRepository is no
+longer "translated identically" to an edited Connection: it has **one remote URL**, and its
+egress is **derived** — one origin (the remote's) with one route rule, path prefix = the remote
+URL's path, methods GET and POST (git smart HTTP), and its one credential with a scheme (Bearer,
+Basic + username, custom header). The sentence "its rules are edited like a Connection's" above
+is superseded. Whether agentgateway can build the Basic header from a stored token is unknown —
+spike required (`09` group B, `02` Q-59).
 
 ## ADR-004 Inbound calls: Endpoint → ingress (per flags) → Inbound Auth Proxy (auth only) → agentgateway (rewrite) → kagent A2A
 
@@ -303,8 +329,10 @@ timeout and the proxy-side fallback are withdrawn (A-18, A-21, A-40).
 *Rewritten 2026-12-11 r7 (`00` §19.2; replaces the `00` §13.8 "read and write existing provider
 entries" design).*
 
-* **Credential slot.** Wherever a credential is needed (Model, egress rule binding of a
+* **Credential slot.** Wherever a credential is needed (Model, the one credential of a
   Connection / GitRepository, Endpoint), the object holds **exactly one** of
+  *(revised 2026-12-12 round 8, `00` §20.5: was "egress rule binding"; rules no longer carry
+  credentials)*
   * `credentialRef` — a console **Credential**: the console controls the lifecycle of the Secret
     holding the value and, when the installation's secret store is outside Kubernetes, creates
     the ESO manifests that make the value available in the cluster; or
@@ -327,7 +355,10 @@ entries" design).*
   it from the Credential's Secret. No reveal copy, no time limit, no audit-specific handling, no
   overwrite protection (A-24, A-36).
 * **Delete:** deleting a Credential deletes its value (A-24). *Revised 2026-12-11 r7 (§19.6):* a
-  Credential (like any object) that is in use cannot be deleted (`02` FR-037).
+  Credential (like any object) that is in use cannot be deleted (`02` FR-037). *Revised
+  2026-12-12 r8 (`00` §20.3):* no object that holds a relationship or is referenced by one can
+  be deleted, by a user or an admin; the delete is refused with `409 inUse` (`02` FR-037,
+  FR-200). Nothing is ever deleted in cascade.
 * The runtime namespace and the console namespace receive Credential values via ESO
   `ExternalSecret` manifests that the Runtime Adapter generates into the GitOps repo (they hold
   references only, never values; ADR-002); unmanaged Secrets are referenced directly.
@@ -430,7 +461,10 @@ Endpoint identity accepted; mode enforcement for webhooks happens in agentgatewa
 template-injection safety rule added (`06` §3.3, §5). *Revised (2026-12-10):* include limit
 accounts for default-template data sources. *Revised 2026-12-10 r2–r5:* the GitRepository
 clone section is one key per GitRepository (identical for all Runtime Agents of a Worker); the
-per-Runtime-Agent branch-convention variant is withdrawn (`00` §14.2).
+per-Runtime-Agent branch-convention variant is withdrawn (`00` §14.2). *Revised 2026-12-12 r8
+(`00` §20.9; ADR-014):* the clone section names the directory `<clone root>/<GitRepository
+console name>`, the clone root coming from the Helm values; nothing clone-related is stored on
+the GitRepository.
 
 ## ADR-008 Worker → kagent objects; single harness and default AgentTemplate; Model fields
 
@@ -544,3 +578,68 @@ labels added.
 
 *Alternative considered:* hard-coded kind defaults in the schema (previous design). Rejected by
 the product owner: installations differ in how much they let developers self-serve.
+
+*Revised 2026-12-12 r8 (`00` §20.9):* `defaults.gitrepository` no longer carries a clone
+directory; the clone root is an installation setting of its own (ADR-014).
+
+*Revised 2026-12-12 r8 (`00` §20.1, §20.21; ADR-012):* objects carry only `adminEdit` and
+`adminConnect`, so `defaults.<kind>.permissions` has only those two keys; `adminRelate` is a flag
+on each relationship and has no per-kind default (a new relationship starts unlocked).
+
+## ADR-012 Admin relate is a flag on each relationship, not on an object
+
+*New 2026-12-12 r8 (`00` §20.1, §20.2, §20.17, §20.21; supersedes the object-level adminRelate
+of `00` §3, §13.5, §14.6 and the adminRelate default of §18.6).*
+
+* **Where it sits.** Every reference a containing object holds carries its own optional
+  `adminRelate` flag, stored on the reference itself in the containing object's ConfigMap
+  (`05` §2.2): each Worker prompt chain entry (Prompt reference or inline text) and each Worker
+  reference to a Model, Connection, GitRepository or Endpoint; and the credential relationship
+  of a Model, Endpoint (`credentialAdminRelate` beside the reference), Connection
+  (`credential.adminRelate`) and GitRepository (`auth.adminRelate`). Object `permissions` keep
+  only `adminEdit` and `adminConnect` (`02` FR-010, FR-017).
+* **What it locks.** For a user, a locked relationship cannot be removed, retargeted or have its
+  attributes changed (including inline prompt text); locked prompt chain entries can still be
+  reordered with the others (`02` FR-018, FR-195). On a credential relationship the lock covers
+  only which credential is used and how it is sent, never where it is sent (remote URL, origins
+  and rules stay under the object's adminEdit) (`02` FR-193).
+* **Enforcement.** The PolicyEngine compares the stored and submitted relationship sets of a
+  user save: every locked relationship in the stored object must be present unchanged in the
+  submission (position in the prompt chain may differ); no submitted relationship may set or
+  clear `adminRelate`. Violations return `403 adminRelate` naming the relationship; setting or clearing the flag returns `403 flagsAdminOnly`
+(`04` §4.2.2).
+  Deleting an object while relationships exist is governed separately (`00` §20.3, `02` FR-037).
+* **Why per relationship:** an admin wants to pin one mandatory prompt, Model or credential on
+  an object while leaving the rest of it to the user; an object-level flag forced all-or-nothing.
+
+*Alternative considered:* object-level adminRelate governing all contained lists (`00` §13.5,
+r2–r7 design) — superseded by §20.1.
+
+## ADR-014 GitRepository is a single-remote Connection with derived egress and a generated clone location
+
+*New 2026-12-12 r8 (`00` §20.6–§20.12, §20.21).*
+
+* **One remote, no egress editing.** A GitRepository stores only its remote URL (`https`, host
+  + path, `.git` optional) and an optional `auth` (one credential + scheme). It has no
+  `egress` block and no `cloneInstructions`. The Runtime Adapter derives its egress: the
+  remote's origin with a single allow rule, path prefix = the URL path, methods GET and POST —
+  the only methods of git smart HTTP (`02` FR-213, FR-214). Fetch and push share this egress;
+  whether push works is decided by the token's scopes (§20.11), so there is no read-only
+  variant.
+* **Credential scheme.** `auth.scheme` is `bearer`, `basic` (+ `username`) or `header` (+
+  `headerName`, `format`); the credential is injected on every request to the remote (ADR-003,
+  ADR-005). The console computes no encoding (`02` FR-049); for `basic` the egress path must
+  build `base64(username:token)` — unknown — spike required (`09` group B, `02` Q-59). No
+  fallback is designed.
+* **Clone location.** A Helm value (the **clone root**; prototype stand-in `GIT_CLONE_ROOT`,
+  `/workspace/repos`) gives the directory inside the agent's sandbox; each GitRepository is
+  cloned into `<clone root>/<console name>`. The console name is independent of the remote
+  repository name (§20.10), so two GitRepositories whose remotes share a repository name get
+  different directories.
+* **Why derived rather than edited:** the methods and paths git needs are fixed by the protocol;
+  letting admins edit them only allowed configurations that break git or that pretend to be
+  read-only while the token decides.
+
+*Alternatives considered:* (1) keep the GitRepository as a thin shell over an editable
+Connection (r2–r7 design, `00` §14.3) — superseded by §20.6; (2) a per-object clone-directory
+field — superseded by §20.9.

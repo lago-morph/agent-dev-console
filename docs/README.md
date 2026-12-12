@@ -14,7 +14,7 @@ model provider.
 
 | File | Description |
 |---|---|
-| [00-inputs.md](00-inputs.md) | Product-owner requirements and decisions, incl. §13–§19 (rounds 1–7); the authoritative source, never edited by design work. |
+| [00-inputs.md](00-inputs.md) | Product-owner requirements and decisions, incl. §13–§20 (rounds 1–8); the authoritative source, never edited by design work. |
 | [01-glossary.md](01-glossary.md) | Definitions only (`00` §18.11): canonical console terms and external terms. |
 | [02-spec.md](02-spec.md) | Functional specification: use cases (UC), functional / non-functional / UI requirements (FR, NFR, UI), permission matrix, spec questions (Q). |
 | [03-architecture-decisions.md](03-architecture-decisions.md) | ADR-001…ADR-011 (all Proposed, with "Revised" notes per decision round). |
@@ -31,7 +31,7 @@ model provider.
 
 ## Reading order
 
-1. `00-inputs.md` (start with §19, then §13–§18), then `01-glossary.md`
+1. `00-inputs.md` (start with §20, then §19, then §13–§18), then `01-glossary.md`
 2. `02-spec.md`
 3. `03-architecture-decisions.md`
 4. `05-data-model.md`, then `06-runtime-mapping.md` (with `research/`)
@@ -39,11 +39,11 @@ model provider.
 6. `07-integration-tests.md`, then `08-acceptance-criteria.md`
 7. `09-open-questions.md` — what still needs a decision or a spike
 
-Product owners can read `00` §19, `02` §1 and §3, and `09` group A only.
+Product owners can read `00` §20 and §19, `02` §1 and §3, and `09` group A only.
 
 ## Precedence rules (when documents disagree)
 
-1. `00-inputs.md` beats everything; within it, later sections supersede earlier ones (§19, incl.
+1. `00-inputs.md` beats everything; within it, later sections supersede earlier ones (§20 > §19, incl.
    §19.5 and §19.6, > §18 > … > §13 > §1–§12). `research/` beats any other document on kagent /
    agentgateway runtime behaviour.
 2. `02-spec.md` and `01-glossary.md`.
@@ -55,6 +55,17 @@ Product owners can read `00` §19, `02` §1 and §3, and `09` group A only.
 
 Where documents disagree and `00` does not settle it, the disagreement is an open question in
 `09` group A; no document decides it.
+
+## Round 8 (2026-12-11/12, `00` §20, prototype review)
+
+* **Prototype review decisions (§20).** §20.1–§20.20 are items 1–20 of
+  `prototype/devconsole/spec-changes.md`; §20.21 is its storage-shape section. Admin relate
+  moves from objects to individual references; an object with any relationship cannot be
+  deleted; all egress is HTTPS; Connection rules are optional prefix + methods with one
+  credential per Connection; a GitRepository has one remote, a credential scheme and a
+  values-file clone root; form-input, Prompt, Endpoint, Model and dark-mode details. Applied
+  to `01`–`09` on 2026-12-12 (new FR-193–195, FR-200, FR-205–206, FR-213–217, FR-226;
+  UI-36–37, UI-40, UI-43, UI-50–54; ADR-012, ADR-014; DM-INV-45; Q-59 / SP-39).
 
 ## Round 7 (2026-12-11, `00` §19)
 
