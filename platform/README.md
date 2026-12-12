@@ -221,6 +221,31 @@ Endpoints for producers (console, agentgateway, kagent runtimes; 04 §9.1
 DaemonSet): each pod reaches the collector on its own node. The collector listens on its pod IP
 only, so `kubectl port-forward` to it does not work; send from a pod.
 
+## tunnel (`tunnel/`, bead adc-njl.5)
+
+00 §21.1, §21.5; 04 §9.3. Ported from the spike's `deploy/dev-cluster/tunnel.sh` and
+`cloudflared.yaml` (branch `claude/spikes`). **Not run end to end: cloudflared cannot leave the
+cloud sandbox this was written in (see "Smoke results (tunnel)"); the owner runs it on the host.**
+
+| Where | What |
+| --- | --- |
+| Cloudflare | Remotely-managed tunnel **`agent-dev-console-mvp`** (found by name, created if missing). Ingress rules, written only when they differ: `adc.shareplay.com` (console) and `adc-api.shareplay.com` (external Endpoint base URL) -> `http://adc-edge.adc-system.svc.cluster.local:80`, catch-all `http_status:404`. No DNS record: external-dns publishes the two hosts as CNAMEs to `<tunnel-id>.cfargotunnel.com` (bead adc-njl.6). Vault is not exposed (adc-njl.1 question 4) |
+| `cloudflared` | ConfigMap `tunnel-info`, key `id`: the tunnel id (not a secret), for the external-dns target annotation `<id>.cfargotunnel.com` on the chart's Gateway `adc-edge` (SP-29, ASM-19; C9 / adc-njl.6 read it from here). Secret `cloudflared-token` (key `token`), piped straight from the API answer. Deployment `cloudflared`, 2 replicas, image `cloudflared.images.cloudflared` by digest (`tunnel/cloudflared.yaml`); restarted only when the token changed |
+
+Names are in `tunnel/settings.sh` (owner decisions of adc-njl.1). `tunnel/install.sh` needs
+`curl`, `jq` and `~/.secrets/cloudflare` (token with Cloudflare Tunnel Edit on the account), read
+only in a subshell; it retries a Cloudflare answer with error 971 (request throttling). It never
+reads or writes the dev cluster's tunnel `agent-dev-console-dev` or any DNS record.
+`tunnel/smoke.sh` only reads (cluster and Cloudflare API, GET).
+
+```sh
+platform/tunnel/install.sh   # idempotent; waits up to 3 min for both pods to be Ready (= connected)
+platform/tunnel/smoke.sh
+```
+
+The Gateway `adc-edge` and namespace `adc-system` are the console chart's (C9, 04 §9.5 step 2):
+until it is installed cloudflared answers 502 for the two hosts. Cloudflare cuts a response after
+about 125 s without bytes (SP-30).
 ## netpol
 
 Bead adc-njl.12; 04 §7 (T-10, T-17, R-03), §9.5 step 1; 06 §6.1. `netpol/install.sh` (idempotent,
@@ -230,9 +255,9 @@ stops a workload that goes around the Inbound Auth Proxy.
 
 | NetworkPolicy | Selects | Admits |
 | --- | --- | --- |
-| `kagent/adc-kagent-a2a` | the kagent controller pods (`app.kubernetes.io/name=kagent`, `app.kubernetes.io/component=controller`) | TCP 8083 (the A2A listener, the controller's only port) from the pods of Gateway `adc-ingress` in `<console-ns>`, and from Substrate's egress gateway (`app=atenet-egress` in `ate-system`): kagent's own agent runtimes reach the controller only through it (every actor's base egress policy holds `http://kagent-controller.kagent.svc.cluster.local:8083`, SP-03) |
+| `kagent/adc-kagent-a2a` | the kagent controller pods (`app.kubernetes.io/name=kagent`, `app.kubernetes.io/component=controller`) | TCP 8083 (the A2A listener, the controller's only port) from the pods of Gateway `adc-ingress` in `<console-ns>`; from the controller itself, which calls its own Service for RemoteMCPServer `kagent/kagent-api` (`http://kagent-controller.kagent.svc.cluster.local:8083/mcp`, created by `kagent install`; the controller is the only workload in namespace `kagent` that calls the port: no UI, tools or kmcp are installed, and the worker pods may only reach `atenet-egress`); and from Substrate's egress gateway (`app=atenet-egress` in `ate-system`): kagent's own agent runtimes reach the controller only through it (every actor's base egress policy holds `http://kagent-controller.kagent.svc.cluster.local:8083`, SP-03) |
 | `<console-ns>/adc-ingress-from-proxy` | the pods of Gateway `adc-ingress` | every port from the Inbound Auth Proxy pods; TCP 15020 from the OpenTelemetry Collector pods in `observability` (telemetry/collector scrapes every agentgateway proxy) |
-| `<console-ns>/adc-inbound-proxy-external-port` | the Inbound Auth Proxy pods | TCP 8081 (external port) only from the pods of Gateway `adc-edge` in `<edge-ns>`; every other TCP port from anywhere (internal 8080: in-cluster callers authenticate per Endpoint type, 06 I-06-13; ops 9090) |
+| `<console-ns>/adc-inbound-proxy-external-port` | the Inbound Auth Proxy pods | the external port (TCP 8081) only from the pods of Gateway `adc-edge` in `<edge-ns>`; every other TCP port from anywhere (internal 8080: in-cluster callers authenticate per Endpoint type, 06 I-06-13; ops 9090) |
 
 Pod labels the selectors rely on: Gateway pods carry
 `gateway.networking.k8s.io/gateway-name=<Gateway name>` (set by agentgateway v1.8.1; seen on a
@@ -245,8 +270,15 @@ change in `policies.yaml` if C7 settles on another label). The kubelet's probes 
 Settings (`netpol/settings.sh`): `<console-ns>` = `ADC_CONSOLE_NS`, default `adc-system`
 (adc-njl.1); `<edge-ns>` = `ADC_EDGE_GATEWAY_NS`, default `<console-ns>`, where the chart creates
 the side Gateways (04 §9.5 step 2). If 09 Q-63 is answered with the Gateways in another
-namespace, only this setting changes. `install.sh` creates `<console-ns>` if it does not exist
-(the policies must be there before the chart's pods are) and then runs `net/export-ca.sh` for it.
+namespace, only this setting changes. The proxy's external port = `ADC_PROXY_EXTERNAL_PORT`,
+default 8081: it must match the chart value `inbound.proxy.instances[].ports.external` (04 §9.1);
+with another chart value, set it and rerun `install.sh`.
+
+`install.sh` creates `<console-ns>` if it does not exist (the policies must be there before the
+chart's pods are) and runs `net/export-ca.sh` for it whenever ConfigMap `adc-private-ca` is
+missing there. Open point for C9 and the owner (comment on adc-b82): 04 §9.5 step 2 has
+`helm install adc` create the console namespace too, so the chart must accept an existing one
+(as it must for `<runtime-ns>`, which area gateway creates), or this step moves to the chart.
 
 Not here: an egress default policy on `adc-egress` (09 A-54 option b is a Gateway policy of the
 chart). Remove the policies: `kubectl --context kind-agent-dev-console-mvp delete networkpolicy -A -l app.kubernetes.io/part-of=adc-netpol`.
@@ -465,33 +497,97 @@ ALL PASS
 PLATFORM PASS
 ```
 
+### Smoke results (tunnel) (`tunnel/smoke.sh`, bead adc-njl.5)
+
+Checks: tunnel `agent-dev-console-mvp` exists once and is remotely managed; ConfigMap
+`cloudflared/tunnel-info` holds its id; the Secret's token is this tunnel's (only the token's
+tunnel-id field is read); the Deployment's image is the pin; 2/2 pods Ready; the Cloudflare API
+reports the tunnel `healthy` with connections registered; its remote configuration is exactly the
+two hosts -> `adc-edge` plus the 404 catch-all; the dev tunnel `agent-dev-console-dev` exists, is
+another tunnel, still forwards `vault.shareplay.com` and no MVP host; `vault.shareplay.com` is
+still the proxied CNAME to the dev tunnel. The request through the tunnel is the DNS bead's smoke
+(adc-njl.6).
+
+**Not run end to end: cloudflared cannot leave the cloud sandbox.** The bead's "Done when" is not
+met until the owner runs, on the host (cluster `agent-dev-console-mvp` up, `~/.secrets/cloudflare`
+present):
+
+```sh
+platform/tunnel/install.sh && platform/tunnel/smoke.sh    # want: 14 PASS, ALL PASS
+```
+
+The tunnel and its ingress rules already exist in Cloudflare (created from the sandbox, below);
+the host run finds them by name and only adds the cluster objects.
+
+2026-12-12, cloud sandbox. Evidence that cloudflared cannot connect from there: direct TCP to
+`region1.v2.argotunnel.com:7844` is refused, through the sandbox's HTTPS proxy the TLS handshake
+is reset on 7844 and 443, and pods have no DNS for outside names, so both pods stop at
+
+```
+ERR edge discovery: error looking up Cloudflare edge IPs: the DNS query failed error="lookup _v2-origintunneld._tcp.argotunnel.com on 10.96.0.10:53: no such host"
+```
+
+What ran there: `install.sh` created the tunnel and its rules (configuration version 1), the
+ConfigMap, the Secret and the Deployment, then stopped after 3 min as intended
+(`error: cloudflared is not Ready (it is Ready only once connected to Cloudflare)`, both pods
+crash-looping, exit 1). Two more runs with `ADC_TUNNEL_REPLICAS=0` (2 s each) changed nothing in
+Cloudflare (`tunnel ... exists`, `ingress rules already set`, configuration still version 1; the
+dev tunnel's still version 3) and left the Deployment at 0 replicas, not restarted. `smoke.sh`
+then (exit 1; the same three FAIL with the two pods crash-looping, `got '/2'`):
+
+```
+PASS tunnel agent-dev-console-mvp exists once
+PASS tunnel is remotely managed
+PASS ConfigMap cloudflared/tunnel-info holds the tunnel id
+PASS Secret cloudflared/cloudflared-token is this tunnel's token
+PASS cloudflared image is the pin
+FAIL cloudflared pods Ready (got '/0', want '2/2')
+FAIL Cloudflare API: tunnel status (got 'inactive', want 'healthy')
+FAIL Cloudflare API: connections registered (0) (got '', want 'yes')
+PASS remote configuration: adc.shareplay.com, adc-api.shareplay.com -> http://adc-edge.adc-system.svc.cluster.local:80, then 404
+PASS dev: tunnel agent-dev-console-dev exists once
+PASS dev: it is another tunnel
+PASS dev: its configuration still forwards vault.shareplay.com
+PASS dev: its configuration has no MVP host
+PASS dev: vault.shareplay.com is the proxied CNAME to the dev tunnel
+3 FAILED
+```
 ### Smoke results (`netpol/smoke.sh`, bead adc-njl.12)
 
 Checks, with busybox stand-in pods carrying the labels the policies select by (in `<console-ns>`
-an `adc-ingress` stand-in serving :8080, an Inbound Auth Proxy stand-in serving :8080 and :8081
-and an unlabelled pod; in `<edge-ns>` an `adc-edge` stand-in; in namespace `adc-smoke-netpol` a
-client) against the real kagent controller: the allowed paths answer, every other path gets no
-connection within 3 s. A stand-in never becomes Ready (a readiness gate nobody sets), so a
-Service of the console chart never sends it traffic. Stand-ins and namespace are deleted
-afterwards unless `KEEP=1`. Not covered: the real Gateways and proxy (slice S3, adc-80w) and the
-path of a running Agent through `atenet-egress` to the kagent controller.
+an `adc-ingress` stand-in serving :8080 and :15020, an Inbound Auth Proxy stand-in serving :8080
+and the external port, and an unlabelled pod; in `<edge-ns>` an `adc-edge` stand-in; in
+`observability` a collector stand-in; in namespace `adc-smoke-netpol` a client and two
+"lookalikes" carrying the `adc-ingress`, proxy, `adc-edge` and collector labels in the wrong
+namespace) against the real kagent controller, which also calls its own Service: the allowed
+paths answer, every other path gets no connection within 3 s. A stand-in never becomes Ready (a
+readiness gate nobody sets), so no Service ever sends it traffic. Stand-ins and namespace are
+deleted afterwards unless `KEEP=1`. Not covered: the real Gateways and proxy (slice S3, adc-80w)
+and the path of a running Agent through `atenet-egress` to the kagent controller.
 
 2026-12-12, in the cloud sandbox (below; Calico as on the owner's host): `install.sh` twice (the
-second run: three times `unchanged`), `smoke.sh` twice (40 s each), the same lines both times;
-with the three policies deleted the same script gave 13 FAILED (the three `present` lines and
-every `cannot reach` line with `got 'reached'`).
+second run: three times `unchanged`), `smoke.sh` twice (57 s each), the same lines both times.
+With the three policies deleted, the first version of the script (17 checks) gave 13 FAILED (the
+three `present` lines and every `cannot reach` line with `got 'reached'`).
 
 ```
 PASS NetworkPolicy kagent/adc-kagent-a2a present
 PASS NetworkPolicy adc-system/adc-ingress-from-proxy present
 PASS NetworkPolicy adc-system/adc-inbound-proxy-external-port present
 PASS adc-ingress stand-in reaches kagent-controller:8083
+PASS kagent controller reaches its own Service :8083 (RemoteMCPServer kagent-api)
 PASS proxy stand-in reaches the adc-ingress stand-in :8080
+PASS collector stand-in (observability) reaches the adc-ingress stand-in :15020
 PASS adc-edge stand-in reaches the proxy stand-in's external port :8081
 PASS pod in another namespace reaches the proxy stand-in's internal port :8080
 PASS pod in another namespace cannot reach kagent-controller:8083
 PASS pod in another namespace cannot reach the adc-ingress stand-in :8080
 PASS pod in another namespace cannot reach the proxy stand-in's external port :8081
+PASS pod labelled like adc-ingress in another namespace cannot reach kagent-controller:8083
+PASS pod labelled like the proxy in another namespace cannot reach the adc-ingress stand-in :8080
+PASS pod labelled like the collector in another namespace cannot reach the adc-ingress stand-in :15020
+PASS pod labelled like adc-edge in another namespace cannot reach the proxy stand-in's external port :8081
+PASS collector stand-in cannot reach the adc-ingress stand-in :8080
 PASS unlabelled pod in adc-system cannot reach kagent-controller:8083
 PASS unlabelled pod in adc-system cannot reach the adc-ingress stand-in :8080
 PASS unlabelled pod in adc-system cannot reach the proxy stand-in's external port :8081
@@ -502,13 +598,21 @@ PASS adc-ingress stand-in cannot reach the proxy stand-in's external port :8081
 ALL PASS
 ```
 
-Then `platform/smoke.sh` (5m54s): 127 PASS, 1 FAIL, 0 SKIP: the 109 PASS from before, the 17
-above, and `trust: ConfigMap adc-system/adc-private-ca holds the root`, a SKIP until the
-namespace existed. `gateway/smoke.sh` gave the same lines as before the policies, the kagent
-A2A 401 through `kubectl port-forward` included; its one FAIL is the sandbox's WorkerPool line
-(below). Because no Agent runs in the sandbox, the `atenet-egress` rule of `adc-kagent-a2a` is
-not exercised: on the owner's host run an Agent (a model call and an A2A answer) with the
-policies applied.
+RemoteMCPServer `kagent/kagent-api` (the controller calling its own Service): `Unauthorized`
+before any policy (kagent's own state in trusted-proxy mode), `context deadline exceeded` under
+the first version of `adc-kagent-a2a`, which did not admit the controller itself; with the rule
+for the controller, `wget http://kagent-controller.kagent.svc.cluster.local:8083/mcp` from the
+controller pod answers `401 Unauthorized` again, and at the controller's next retry the object's
+status went back to `... sending "initialize": Unauthorized`.
+
+Then `platform/smoke.sh` (6m19s): 145 PASS, 4 FAIL, 0 SKIP: the 109 PASS from before the
+policies, the 24 above, `trust: ConfigMap adc-system/adc-private-ca holds the root` (a SKIP until
+the namespace existed) and 11 of area tunnel, whose 3 FAIL lines are the cloudflared Deployment
+being scaled to 0 in the sandbox at the time. `gateway/smoke.sh` gave the same lines as before
+the policies, the kagent A2A 401 through `kubectl port-forward` included; its one FAIL is the
+sandbox's WorkerPool line (below). Because no Agent runs in the sandbox, the `atenet-egress`
+rule of `adc-kagent-a2a` is not exercised: on the owner's host run an Agent (a model call and an
+A2A answer) with the policies applied.
 
 ## Cloud sandbox
 
@@ -530,6 +634,7 @@ What differs, and the optional setting for each (all unset on the owner's host):
 | Docker Hub answers 429 (anonymous pull limit of the shared address) | `ADC_NODE_DOCKERHUB_MIRROR=https://mirror.gcr.io`: `cluster.sh` writes containerd's `certs.d/docker.io/hosts.toml` in the node, giving the mirror the capability `pull` only. Every docker.io reference, tag or digest, is still resolved to a digest at Docker Hub (one HEAD request); only the content, which containerd checks against that digest, comes from the mirror first. So the mirror cannot substitute an image. Images referenced by tag (Loki and Tempo from their charts) are whatever Docker Hub's tag names, as on the owner's host. The HEAD request can itself get 429 while the address's quota is used up (seen for `busybox:1.37`, while `grafana/loki:3.7.11` and a digest reference resolved); the kubelet retries |
 | cert-manager cannot reach Let's Encrypt, Cloudflare or a resolver on port 53 | `ADC_POD_HTTPS_PROXY`, `ADC_POD_CA_FILE` (ConfigMap `cert-manager/adc-egress-ca`, `SSL_CERT_DIR`) and `ADC_DNS01_NAMESERVERS=https://cloudflare-dns.com/dns-query` (`net/install.sh`; the last two are refused without the first, and a proxy URL with `user:password@` is refused) |
 | No IPv6: every agentgateway proxy stops with `Address family not supported by protocol (os error 97)` | `ADC_NO_IPV6=1` (`gateway/install.sh`): `IPV6_ENABLED=false` for the Gateways' proxies through AgentgatewayParameters `agentgateway-system/adc-no-ipv6`, set as the parameters of GatewayClass `agentgateway`, and for Substrate's `atenet-egress` and `atenet-router` by patching the Deployments (their chart has no value for it) |
+| cloudflared cannot connect to Cloudflare (no DNS or direct way out for pods; the proxy resets the tunnel's TLS) | `ADC_TUNNEL_REPLICAS=0` (`tunnel/install.sh`): everything is created, the Deployment has no pods and is not waited for. Nothing makes the tunnel work there: `tunnel/smoke.sh` fails (3 checks) |
 
 Not solved: **Substrate workers do not start on cgroup v1.** The `kagent-default` worker pods
 (namespaces `kagent` and `adc-runtime`) crash-loop with
@@ -542,8 +647,8 @@ so no Agent can run in the sandbox. The sandbox's own supervisor holds the cgrou
 pids hierarchies, so the host cannot be moved to cgroup v2. The cluster tests of the slices need
 the owner's host (or another cgroup v2 host).
 
-Not installed: cloudflared and the vault CLI (no script here uses them; area `tunnel` is not
-built yet).
+Not installed: the cloudflared and vault CLIs (no script here uses them; area `tunnel` runs
+cloudflared as a pod, which cannot connect from the sandbox, see above).
 
 ### Smoke results (cloud sandbox)
 
