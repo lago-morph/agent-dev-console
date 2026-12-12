@@ -24,6 +24,31 @@ input-only (no result retrieval); open Endpoints sharing one identity is accepte
 closed); inbound payload ≤ 1 MiB; A2A 1.0 names only; the proposed defaults A-01…A-13 of `09`
 are accepted except where `00` §18 changes them, marked "(accepted 2026-12-10 r6)".
 
+*Revised 2026-12-12 round 8 (`00` §20.16, §20.19):* the Prompt's `spec.format` is withdrawn
+(§3.3); the shipped Anthropic `maxTokens` field definition has no chart default, so a Model
+without a value writes no `maxTokens` to the ModelConfig and the provider decides (§3.2, §9).
+
+*Revised 2026-12-12 round 8 (`00` §20.4, §20.5, §20.21; Connection egress):* every origin is
+HTTPS (TLS origination always); an origin without rules becomes one `PathPrefix /c/<c>/<o>` route
+rule `all` with no method match (default allow), an origin with rules one route rule per rule
+named by the hidden rule id (default deny); prefix only (`Exact` / `ReplaceFullPath` withdrawn);
+the Connection's one credential is attached as `AgentgatewayPolicy <c>-<o>-cred` to the whole
+HTTPRoute of every origin (per-rule `<c>-<o>-<r>-cred` withdrawn); most-specific-rule precedence
+(Q-49) is moot (§1.2, §2.1, §2.3, §3.4, §5.2, §9.2, GAP-14).
+
+*Revised 2026-12-12 r8 (`00` §20.6–§20.12, §20.21; GitRepository):* a GitRepository is one
+remote URL; its egress is derived (origin `git`, one rule `git`: PathPrefix of the URL path,
+GET + POST) instead of translated from an edited `egress`; push is decided by the token's
+scopes; `auth.scheme` `bearer` / `header` map like a Connection credential, `basic` waits for a
+spike (GAP-40, V-34); the clone directory is Helm `gitRepositories.cloneRoot` + the
+GitRepository name and the per-object clone template is withdrawn (§3.5, §5.2, §9).
+
+*Revised 2026-12-12 r8 (`00` §20.1, §20.21; Admin relate):* object `permissions` hold only
+`adminEdit` and `adminConnect` (the Helm `defaults.<kind>.permissions.adminRelate` key is
+withdrawn, §9); the per-relationship `adminRelate` flags (Worker chain entries and references,
+`credentialAdminRelate`, `credential.adminRelate`, `auth.adminRelate`, `05` §2.2) are console
+permission data only and map to no runtime field.
+
 *Revised 2026-12-11 r7, third answer set (`00` §19.6; supersedes the paragraph below where they
 conflict):* the console namespace `<console-ns>` is the Helm release namespace; generated object
 names keep using console **names** (so a rename regenerates them and changes Runtime Agent ids and
@@ -112,7 +137,8 @@ MVP: one target cluster, one runtime namespace (DM-Q-2).
 ### 1.2 Naming scheme for generated objects
 
 `<w>` = Worker name (≤ 40), `<m>` = Model name (≤ 22), `<a>` = Runtime Agent id `<w>-<m>`
-(≤ 63), `<c>` = Connection or GitRepository name, `<o>` = origin name (≤ 20), `<r>` = rule name,
+(≤ 63), `<c>` = Connection or GitRepository name, `<o>` = origin name (≤ 20), `<r-id>` = the hidden
+rule id (`05` §3.3; *revised 2026-12-12 round 8, `00` §20.5:* was `<r>` = rule name),
 `<cred>` = Credential name, `<cred-id>` = Credential id (`05` §2.0; *new r7, Q-47*), `<p>` = Prompt name, `<e>` = Endpoint name (≤ 63), `<side>` =
 `internal` | `external`.
 
@@ -139,7 +165,7 @@ MVP: one target cluster, one runtime namespace (DM-Q-2).
 | `AgentgatewayBackend` | <console-ns> | `<c>-<o>` | origin of a used Connection/GitRepository |
 | `HTTPRoute` | <console-ns> | `<c>-<o>` | same |
 | `AgentgatewayPolicy` (access) | <console-ns> | `<c>-<o>-access` | same |
-| `AgentgatewayPolicy` (credential) | <console-ns> | `<c>-<o>-<r>-cred` | rule with a credentialBinding |
+| `AgentgatewayPolicy` (credential) | <console-ns> | `<c>-<o>-cred` (*revised 2026-12-12 round 8, `00` §20.5:* was `<c>-<o>-<r>-cred` per rule with a credentialBinding) | origin of a used Connection that has a `credential` |
 | ESO `ExternalSecret` → `Secret` (gateway keys) | <console-ns> | `adc-gwkeys-<c>` | used Connection/GitRepository |
 
 All names must be valid Kubernetes names (DNS subdomain, ≤ 253) and label values ≤ 63. Console
@@ -147,7 +173,7 @@ names are DNS labels (≤ 63) and the Runtime Agent id `<a>` is required to be o
 DM-INV-02, *revised 2026-12-11 r7:* the Worker 40 / Model 22 limits are withdrawn, A-22).
 Whether every derived name stays within the Kubernetes limits for long console names (e.g. an
 HTTPRoute rule name `ep-<e>` against the Gateway API `SectionName` length [GW], or
-`<c>-<o>-<r>-cred`) is not checked by the console; an invalid generated name is rejected by the
+`<c>-<o>-cred`) is not checked by the console; an invalid generated name is rejected by the
 API server when ArgoCD applies it (not monitored by the console, A-28). Connection and GitRepository
 names share one generated namespace (`<c>`); the console rejects a GitRepository whose name
 equals a Connection name and vice versa (DM-INV-04).
@@ -207,8 +233,10 @@ flowchart LR
 * Each Runtime Agent's kagent `EgressPolicy` allows **only** the in-cluster gateway origin
   (HTTP allowed for in-cluster services, [K] §4) and injects that agent's gateway token.
 * agentgateway: deny-by-default (unmatched request → 404, [A] §2), per-route API-key check
-  (only agents of Workers attached to the Connection/GitRepository), per-rule credential
-  injection, TLS origination to the real origin ([A] §2).
+  (only agents of Workers attached to the Connection/GitRepository), credential injection of the
+  Connection's one credential on every route of every origin (*revised 2026-12-12 round 8,
+  `00` §20.5:* was per-rule), TLS origination to the real origin ([A] §2; HTTPS only, `00`
+  §20.4).
 * *Revised 2026-12-10 r3 (`00` §15.4, ADR-003/ADR-008):* inference is **runtime-managed again**:
   kagent calls the provider directly with the Model's Credential (§3.2). *Revised r6 (`00`
   §18.2):* the per-Model LLM route through the egress Gateway is withdrawn **entirely** (no
@@ -256,15 +284,22 @@ Alternatives considered (ADR-003 left the choice to detailed design):
 
 Consequences of B:
 
-* Rule matching uses Gateway API `PathPrefix` / `Exact` on the prefixed path and a `URLRewrite`
-  that replaces the matched prefix (`ReplacePrefixMatch`) or full path (`ReplaceFullPath`) and
-  sets `hostname` to the origin host [GW]. Regex/glob rules cannot be prefix-stripped reliably,
-  hence `05` restricts `pathMatch` to `Prefix|Exact` (GAP-14).
+* Rule matching uses Gateway API `PathPrefix` on the prefixed path and a `URLRewrite` that
+  replaces the matched prefix (`ReplacePrefixMatch`) and sets `hostname` to the origin host
+  [GW]. An origin without rules is one `PathPrefix /c/<c>/<o>` match with no method (default
+  allow); an origin with rules gets one route rule per console rule and nothing else (default
+  deny). Regex/glob rules cannot be prefix-stripped reliably, hence `05` allows only prefixes
+  (GAP-14). *(Revised 2026-12-12 round 8, `00` §20.5: `Exact` / `ReplaceFullPath` withdrawn —
+  prefix only; rules are optional.)*
 * `PathPrefix` matching is segment-wise [GW]; `05` defines console prefix semantics identically.
 * Absolute URLs returned by origins (pagination `Link` headers, redirects to other hosts) do not
   go through the prefix; the generated prompt section tells agents to rewrite them (GAP-12).
 * Most-specific-wins (FR-092; `00` §19.6 Q-49) is Gateway API precedence (Exact over longer
-  prefix over shorter prefix) [GW] — no extra logic.
+  prefix over shorter prefix) [GW] — no extra logic. *(Withdrawn 2026-12-12 round 8, `00`
+  §20.5: rules only allow and the credential is per Connection, attached to the whole route, so
+  which rule matches no longer changes what is injected.)*
+* Every origin is `https://` (`00` §20.4): the Backend always originates TLS; there is no
+  plain-HTTP external origin. (The in-cluster agent → gateway hop is unchanged.)
 
 ### 2.4 Per-agent authorization: gateway token per Runtime Agent
 
@@ -366,7 +401,7 @@ Field facts: research `kagent-modelconfig.md` (kagent @ f5926c88, abbreviated [K
 
 | Provider block | Fields (type; kagent default) | Notes from [KM] |
 |---|---|---|
-| `anthropic` | `maxTokens` (integer; 8192 at runtime), `temperature` (decimal), `topP` (decimal), `topK` (integer), `promptCaching` (boolean; false), `cacheTTL` (`5m`\|`1h`; `5m`) | No thinking/effort, stop-sequence or timeout field. |
+| `anthropic` | `maxTokens` (integer; 8192 at runtime; *revised 2026-12-12 round 8, `00` §20.19:* no chart default — left blank, it is not written to the ModelConfig and the provider decides), `temperature` (decimal), `topP` (decimal), `topK` (integer), `promptCaching` (boolean; false), `cacheTTL` (`5m`\|`1h`; `5m`) | No thinking/effort, stop-sequence or timeout field. |
 | `bedrock` | `region` (string; required in the block, default `AWS_REGION`; marked `required` with a chart default, `00` §19.6 Q-52), `additionalModelRequestFields` (json; passed to Converse as-is), `promptCaching` (boolean; false), `cacheTTL` (`5m`\|`1h`; `5m`), `guardrail.identifier`, `guardrail.version` (strings; required together), `guardrail.trace` (`disabled`\|`enabled`\|`enabled_full`; `disabled`), `readTimeout` (integer s; 30 min), `connectTimeout` (integer s) | No maxTokens/temperature/topP in the CRD; sampling or thinking only via `additionalModelRequestFields`. Whether Converse accepts `{"thinking":{"type":"adaptive"},"output_config":{"effort":…}}` is not determined ([KH] "Bedrock path"). |
 | `openAI` | `organization` (string), `temperature`, `topP`, `frequencyPenalty`, `presencePenalty` (decimal), `maxTokens`, `maxCompletionTokens`, `seed`, `n`, `timeout` (integer; timeout 30 min), `reasoningEffort` (`none`\|`minimal`\|`low`\|`medium`\|`high`\|`xhigh`), `apiFormat` (`chatCompletions`\|`responses`; `chatCompletions`) | `organization` is not used by the kagent Go ADK harness (env name mismatch); `frequencyPenalty`, `presencePenalty`, `seed`, `n` are used with `chatCompletions` only; `reasoningEffort` is sent as `reasoning_effort` / `reasoning.effort` (V-31); supported values vary by model. |
 
@@ -393,7 +428,7 @@ new fields to `models.providers.anthropic.fields[]`; no console object or adapte
 | `metadata.name` | `ConfigMap.metadata.name` | `adc-prompt-<p>` | Label `kagent.dev/prompt-library: "true"` ([K] §5; it is a label, not an annotation). |
 | `spec.text` | `ConfigMap.data.prompt` | trailing newlines trimmed | Included verbatim; included text is **not** re-rendered ([K] §5), so `{{` in user text is inert. |
 | `spec.description` | annotation `console.adc.dev/description` | copy | kagent has no prompt description ([K] §5); our own annotation is harmless. |
-| `spec.format`, flags | — | not mapped | |
+| flags | — | not mapped | *(`spec.format`: Withdrawn 2026-12-12 round 8, `00` §20.16 — a Prompt has no format field.)* |
 
 Generated only while ≥ 1 Worker with ≥ 1 Runtime Agent references the Prompt.
 
@@ -408,16 +443,41 @@ are **withdrawn** (inbound → Endpoint; no Connector catalog).
 | `egress.origins[o]` | `AgentgatewayBackend <c>-<o>`: `spec.static.{host,port}` ([A] §2) | parse origin; port default 443 | Generated only when ≥ 1 Runtime Agent uses `<c>`. |
 | `origins[o]` host | `AgentgatewayBackend.spec.policies.tls.sni` ([A] §2) | host | TLS origination with the container's trusted CA roots (`00` §19.6, `05` DM-Q-25 closed). *(Rows `tls.sni`, `tls.caBundleRef`, `tls.insecureSkipVerify`: Withdrawn (2026-12-11 r7: not requested).)* |
 | `origins[o]` | `HTTPRoute <c>-<o>`: `parentRefs: [{name: adc-egress, sectionName: http}]` [GW] | — | No `hostnames` (path-prefix scheme). |
-| `rules[r]` | `HTTPRoute.spec.rules[]` with `name: <r>` [GW] | one `matches[]` entry per method: `path {type: PathPrefix|Exact, value: /c/<c>/<o><path>}`, `method` | Rule names allow per-rule policies via `sectionName` ([A] §1). |
-| `rules[r].pathMatch/path` | `filters[]: URLRewrite {hostname: <host>, path: ReplacePrefixMatch <path> | ReplaceFullPath <path>}` [GW] | Prefix `/` → `ReplacePrefixMatch: /` | |
+| `origins[o]` with **no rules** (*new 2026-12-12 round 8, `00` §20.5*) | `HTTPRoute.spec.rules[]`: exactly one rule `name: all`, one `matches[]` entry `path {type: PathPrefix, value: /c/<c>/<o>}` with **no** `method` | default allow: every method on every path of the origin | No collision with rule ids: the origin has no rules. |
+| `rules[r]` (origin with ≥ 1 rule) | `HTTPRoute.spec.rules[]` with `name: <r-id>` (the hidden rule `id`, `05` §3.3) [GW] | one `matches[]` entry per method: `path {type: PathPrefix, value: /c/<c>/<o><path>}`, `method` | Default deny: a request matching no rule gets 404 ([A] §2). *(Revised 2026-12-12 round 8, `00` §20.5: `type: Exact` and rule names withdrawn — prefix only, the rule id names the route rule.)* |
+| `rules[r].path` | `filters[]: URLRewrite {hostname: <host>, path: ReplacePrefixMatch <path>}` [GW] | Prefix `/` and the no-rules rule `all` → `ReplacePrefixMatch: /` | *(`ReplaceFullPath` for Exact rules: Withdrawn (2026-12-12 round 8, `00` §20.5).)* |
 | (always) | `filters[]: RequestHeaderModifier {remove: [X-ADC-Gateway-Token]}` [GW] | | §2.4 step 4. |
-| `rules[r]` | `backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: <c>-<o>}]` ([A] §2) | | |
-| `rules[r].credentialBinding` | `AgentgatewayPolicy <c>-<o>-<r>-cred`: `targetRefs [{kind: HTTPRoute, name: <c>-<o>, sectionName: <r>}]`, `backend.auth.secretRef {name, key}`, `backend.auth.location.header {name, prefix}` ([A] §2) | `credentialRef` → `adc-cred-<cred>` with key `value`; `secretRef` → `<name>` / `<key>` as given (§3.1); `prefix` = format text before `{{value}}`; the value is injected as stored (DM-Q-24) | Per-rule credential ([A] §2 "per-route credentials"). `in: query` → query `location` (field name unknown, V-7; GAP-13). |
+| `rules[r]` / rule `all` | `backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: <c>-<o>}]` ([A] §2) | | |
+| `credential` (one per Connection, *rewritten 2026-12-12 round 8, `00` §20.5, §20.21*) | per origin `<o>`: `AgentgatewayPolicy <c>-<o>-cred`: `targetRefs [{kind: HTTPRoute, name: <c>-<o>}]` (whole route, no `sectionName`), `backend.auth.secretRef {name, key}`, `backend.auth.location.header {name, prefix}` ([A] §2) | `credentialRef` → `adc-cred-<cred>` with key `value`; `secretRef` → `<name>` / `<key>` as given (§3.1); `prefix` = format text before `{{value}}`; the value is injected as stored (DM-Q-24); identical on every origin of the Connection; none when `credential` is absent | Sent on every request to every origin of the Connection. `in: query` → query `location` (field name unknown, V-7; GAP-13). *(Superseded: `rules[r].credentialBinding` → per-rule `AgentgatewayPolicy <c>-<o>-<r>-cred` with `sectionName: <r>`; withdrawn 2026-12-12 round 8, `00` §20.5.)* |
 | attached Workers' Runtime Agents | `AgentgatewayPolicy <c>-<o>-access`: `traffic.apiKeyAuthentication {secretRef: adc-gwkeys-<c>, location: header X-ADC-Gateway-Token}` ([A] §3) + `ExternalSecret adc-gwkeys-<c>` | keys = Runtime Agent ids | §2.4. |
 | `description` | — (prompt only) | copied into the generated `connections` prompt section (§5.2) | |
 | flags | — | not mapped | |
 
-### 3.5 GitRepository → its Connection-shaped egress + clone instructions
+### 3.5 GitRepository → its derived egress + clone instructions
+
+*Rewritten 2026-12-12 r8 (`00` §20.6–§20.12, §20.21; `05` §3.4; ADR-014; supersedes the r2
+paragraph and table below where they conflict):* a GitRepository has **one remote URL** and no
+`egress`. The adapter derives one origin and one rule from `url` and translates them with the
+§3.4 table, with `<c>` = GitRepository name and the fixed origin name `<o>` = `git` (the
+GitRepository has no user-named origin):
+
+| Console field | Runtime | Transform | Notes |
+|---|---|---|---|
+| `url` origin (`https://host[:port]`) | `AgentgatewayBackend <c>-git` (TLS origination, §3.4 rows 1–2), `HTTPRoute <c>-git`, `AgentgatewayPolicy <c>-git-access`, `ExternalSecret adc-gwkeys-<c>` | as §3.4 | HTTPS only (`00` §20.4). |
+| `url` path (derived rule, `00` §20.7, §20.11) | `HTTPRoute <c>-git` `spec.rules[]`: one rule `name: git` with two `matches[]`: `path {type: PathPrefix, value: /c/<c>/git<path of url>}` × `method: GET` / `method: POST`; `URLRewrite ReplacePrefixMatch <path of url>` | fixed; not shown or edited | Covers `…/info/refs?service=…` (GET), `…/git-upload-pack`, `…/git-receive-pack` (POST). No read-only variant: push is allowed by the route and decided by the token's scopes. Everything else is default deny. |
+| `auth` absent | no credential policy | — | e.g. public repository. |
+| `auth.scheme: bearer` | `AgentgatewayPolicy <c>-git-cred`: `backend.auth.secretRef`, `location.header {name: Authorization, prefix: "Bearer "}` | value as stored | As a Connection credential (§3.4). |
+| `auth.scheme: header` | same policy, `location.header {name: <headerName>, prefix: <format text before {{value}}>}` | value as stored | e.g. GitLab `PRIVATE-TOKEN` / `{{value}}`. |
+| `auth.scheme: basic` + `username` | header `Authorization: Basic base64(<username>:<value>)` | **unknown — spike required** (`09` group B, `02` Q-59): whether agentgateway can build this header from the stored token and the username | No mapping is designed until the spike reports; the console computes no encoding (`05` DM-Q-24). |
+| `auth.credentialRef` / `auth.secretRef` | `ExternalSecret adc-cred-<cred>` in the console namespace (key `value`) / the named Secret | §3.1 | |
+| `auth.adminRelate` | — | not mapped | Console permission only (`00` §20.1). |
+| `url` | agent-facing clone URL (derived, `05` §5) = `<runtime.egressGateway.baseUrl>/c/<c>/git<path of url>` | console | Used in the instructions. |
+| (Helm `gitRepositories.cloneRoot`, `00` §20.9) + `metadata.name` | `.Directory` = `<cloneRoot>/<c>` in key `git.<c>` of ConfigMap `adc-worker-<w>` | console template rendering (§5.2) | No per-object directory or template field. A rename changes the directory. |
+| (every GitRepository form) | — | console UI reminder only | `00` §13.9 / §20.11: branch rules / token scope decide what the agent can push. |
+| (future) | `Agent.spec.workspace.repositories[]` (unchanged from the table below) | §5.4 | Not used in MVP (GAP-04). |
+
+*Superseded (r2–r7; rows `egress.*`, `cloneInstructions.*` and the receive-pack reminder
+detection read "Withdrawn (2026-12-12 r8: `00` §20.6, §20.9, §20.11)"):*
 
 *Revised 2026-12-10 r2 (`00` §14.3):* a GitRepository is a **thin shell over a Connection**: its
 own `egress` (same `EgressSpec` as a Connection, `05` §3.4) is translated **exactly like a
@@ -577,7 +637,9 @@ Rules:
 ### 5.2 Generated sections
 
 `connections` (one per Worker; identical for all its agents) — rendered by the console from
-the Connection/GitRepository objects (agent-facing base URLs derived as in `05` §5) and rule lists:
+the Connection/GitRepository objects (agent-facing base URLs derived as in `05` §5) and rule lists
+(*revised 2026-12-12 round 8, `00` §20.5:* an origin without rules renders
+`Allowed: any method, any path`; with rules, one `<methods> <prefix>/…` entry per rule):
 
 ```text
 ## Available connections (system-generated)
@@ -590,7 +652,7 @@ Use curl for HTTP requests (jq is available for JSON).
 
 - github-api-ro: Read-only GitHub REST API for acme/widgets (issues, PRs, contents)
   Base URL: http://adc-egress.<console-ns>.svc.cluster.local:8080/c/github-api-ro/api  (= https://api.github.com)
-  Allowed: GET, HEAD /repos/acme/widgets/…; GET /rate_limit
+  Allowed: GET, HEAD /repos/acme/widgets/…; GET /rate_limit/…
 ```
 
 `git.<c>` (one per GitRepository the Worker uses; identical for all its Runtime Agents) —
@@ -598,7 +660,10 @@ rendered from the GitRepository's clone-instructions template (Helm default
 `gitRepositories.cloneInstructionsTemplate` below; overridable per GitRepository, `05` §3.4).
 Variables: `.Name .CloneURL .Directory .GatewayHeaderName .GatewayHeaderPlaceholder`
 (*revised 2026-12-10 r2:* `.DefaultBranch`, `.AccessMode`, `.BranchPrefix` withdrawn). The
-clone follows the remote's default branch (`origin/HEAD`).
+clone follows the remote's default branch (`origin/HEAD`). *Revised 2026-12-12 r8 (`00`
+§20.9):* the template comes only from the Helm values (the per-GitRepository override is
+withdrawn with `cloneInstructions`); `.Directory` = `<gitRepositories.cloneRoot>/<GitRepository
+name>`; `.CloneURL` = `<egress base URL>/c/<c>/git<path of url>` (§3.5).
 
 ```text
 ## Git repository {{.Name}} (system-generated)
@@ -613,9 +678,10 @@ Before working on this repository, make sure you have an up-to-date clone in {{.
 
 This template is evaluated by the **console** (Go `text/template`) when generating the
 ConfigMap; the output contains no template syntax and is included verbatim by kagent. Whether
-an agent may push is decided only by the routes the admin configured on the GitRepository
-(`git-receive-pack`) and by the token's scope and repository branch rules; the console shows
-the `00` §13.9 reminder when such a GitRepository is saved (`00` §14.2). *(The `rw-branch`
+an agent may push is decided only by the token's scope and repository branch rules: the derived
+route always allows `git-receive-pack` (*revised 2026-12-12 r8, `00` §20.11;* superseded: "by
+the routes the admin configured on the GitRepository (`git-receive-pack`)"); the console shows
+the `00` §13.9 reminder on the GitRepository form (`00` §14.2). *(The `rw-branch`
 branch convention `kagent/<worker>/…` and its instructions: Withdrawn 2026-12-10 r2 — Workers
 do not get their own branches.)*
 
@@ -1125,7 +1191,10 @@ generated in the Credential form — no inline creation, `00` §18.7);
 Models `alpha` (`claude-haiku-5-5`, fields `maxTokens: 8192, promptCaching: true, cacheTTL: 5m`)
 and `beta` (below); Prompts
 `base-rules`, `pr-review` (below); Connection `github-api-ro` (read-only GitHub API);
-GitRepository `widgets-repo` (clone/fetch only, rules `info-refs`, `upload-pack`); Endpoints
+GitRepository `widgets-repo` (*revised 2026-12-12 r8, `00` §20.6–§20.12:* `url:
+https://github.com/acme/widgets`, `auth: {scheme: basic, username: x-access-token}` with a
+token whose scopes allow fetch only; was "clone/fetch only, rules `info-refs`, `upload-pack`");
+Endpoints
 `github` (`webhook`, external only) and `api` (`bearer-token`, internal + external); Worker
 `review` (`05` §3.6) with chain [base-rules, pr-review, inline text], Models [alpha, beta],
 Connection github-api-ro, GitRepository widgets-repo, Endpoints [github, api].
@@ -1136,7 +1205,7 @@ Additional console manifests not shown in `05` (`spec.yaml` only; envelope as in
 ```yaml
 # model.beta
 description: Stronger tier for complex reviews
-permissions: {adminEdit: true, adminConnect: false, adminRelate: false}
+permissions: {adminEdit: true, adminConnect: false}
 provider: anthropic
 modelId: claude-sonnet-5-5
 baseUrl: https://api.anthropic.com
@@ -1144,7 +1213,7 @@ credentialRef: {name: anthropic-api-key}
 fields: {maxTokens: 16000}
 ---
 # prompt.pr-review
-permissions: {adminEdit: false, adminConnect: false, adminRelate: false}
+permissions: {adminEdit: false, adminConnect: false}
 text: |
   You review pull requests on acme/widgets. Clone the repository as instructed, read the diff,
   and report correctness, security and style findings with file and line references.
@@ -1188,20 +1257,21 @@ inbound:                                                     # §6.1
   proxy:
     instances: [{name: adc-inbound, sides: [internal, external], replicas: 2, ports: {internal: 8080, external: 8081, ops: 9090}}]
 gitRepositories:
+  cloneRoot: /tmp/repos                                      # r8, 00 §20.9: <cloneRoot>/<GitRepository name>
   cloneInstructionsTemplate: <default of §5.2>
 models:                                                      # r7, 05 §3.2.1 (fields abbreviated)
   providers:
-    anthropic: {models: [claude-haiku-5-5, claude-sonnet-5-5], fields: [{name: maxTokens, type: integer, default: 8192}, {name: promptCaching, type: boolean, default: false}, {name: cacheTTL, type: enum, values: ["5m", "1h"], default: "5m"}, …]}
+    anthropic: {models: [claude-haiku-5-5, claude-sonnet-5-5], fields: [{name: maxTokens, type: integer}, {name: promptCaching, type: boolean, default: false}, {name: cacheTTL, type: enum, values: ["5m", "1h"], default: "5m"}, …]}
     bedrock:   {models: [], fields: […]}
     openai:    {models: [], fields: […]}
 defaults:                                                    # new r6, 05 §2.2.1 (shipped chart defaults)
-  worker:        {permissions: {adminEdit: false, adminConnect: false, adminRelate: false}}
-  prompt:        {permissions: {adminEdit: false, adminConnect: false, adminRelate: false}}
-  model:         {permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}}
-  connection:    {permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}}
-  gitrepository: {permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}}
-  credential:    {permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}}
-  endpoint:      {permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}, internal: true, external: false}
+  worker:        {permissions: {adminEdit: false, adminConnect: false}}
+  prompt:        {permissions: {adminEdit: false, adminConnect: false}}
+  model:         {permissions: {adminEdit: true,  adminConnect: false}}
+  connection:    {permissions: {adminEdit: true,  adminConnect: false}}
+  gitrepository: {permissions: {adminEdit: true,  adminConnect: false}}
+  credential:    {permissions: {adminEdit: true,  adminConnect: false}}
+  endpoint:      {permissions: {adminEdit: true,  adminConnect: false}, internal: true, external: false}
 ```
 
 Labels are abbreviated below as `<owner labels>` (§1.3: `managed-by`, `owner-kind`,
@@ -1272,17 +1342,17 @@ data:
 
     - github-api-ro: Read-only GitHub REST API for acme/widgets (issues, PRs, contents)
       Base URL: http://adc-egress.<console-ns>.svc.cluster.local:8080/c/github-api-ro/api  (= https://api.github.com)
-      Allowed: GET, HEAD /repos/acme/widgets/…; GET /rate_limit
-    - widgets-repo (git): acme/widgets source (clone and fetch only)
-      Git URL: http://adc-egress.<console-ns>.svc.cluster.local:8080/c/widgets-repo/git/acme/widgets.git  (= https://github.com/acme/widgets.git)
-      Allowed: git clone/fetch
+      Allowed: GET, HEAD /repos/acme/widgets/…; GET /rate_limit/…
+    - widgets-repo (git): acme/widgets source
+      Git URL: http://adc-egress.<console-ns>.svc.cluster.local:8080/c/widgets-repo/git/acme/widgets  (= https://github.com/acme/widgets)
+      Allowed: git clone/fetch/push (what succeeds depends on the token's scopes)
   git.widgets-repo: |-
     ## Git repository widgets-repo (system-generated)
     Before working on this repository, make sure you have an up-to-date clone in /tmp/repos/widgets-repo:
       if [ -d /tmp/repos/widgets-repo/.git ]; then
         git -C /tmp/repos/widgets-repo fetch origin && git -C /tmp/repos/widgets-repo remote set-head origin --auto && git -C /tmp/repos/widgets-repo checkout --detach origin/HEAD
       else
-        git -c http.extraHeader="X-ADC-Gateway-Token: kagent-credential-injected" clone http://adc-egress.<console-ns>.svc.cluster.local:8080/c/widgets-repo/git/acme/widgets.git /tmp/repos/widgets-repo
+        git -c http.extraHeader="X-ADC-Gateway-Token: kagent-credential-injected" clone http://adc-egress.<console-ns>.svc.cluster.local:8080/c/widgets-repo/git/acme/widgets /tmp/repos/widgets-repo
         git -C /tmp/repos/widgets-repo config http.extraHeader "X-ADC-Gateway-Token: kagent-credential-injected"
       fi
 ---
@@ -1330,14 +1400,17 @@ translated with the same §3.4 table:
 | Object | `github-api-ro` | `widgets-repo` |
 |---|---|---|
 | `AgentgatewayBackend` | `github-api-ro-api` → `api.github.com:443`, SNI | `widgets-repo-git` → `github.com:443`, SNI |
-| `HTTPRoute` (rules) | `github-api-ro-api`: `repo-read` (PathPrefix `/c/github-api-ro/api/repos/acme/widgets`, GET/HEAD → `ReplacePrefixMatch /repos/acme/widgets`), `rate-limit` (Exact `/c/github-api-ro/api/rate_limit`, GET) | `widgets-repo-git`: `info-refs` (Exact `/c/widgets-repo/git/acme/widgets.git/info/refs`, GET → `ReplaceFullPath /acme/widgets.git/info/refs`), `upload-pack` (Exact `…/git-upload-pack`, POST). No `receive-pack` rule → pushing is impossible through the gateway. |
+| `HTTPRoute` (rules) | `github-api-ro-api`: `r-7f3a9c` (PathPrefix `/c/github-api-ro/api/repos/acme/widgets`, GET/HEAD → `ReplacePrefixMatch /repos/acme/widgets`), `r-2b81d0` (PathPrefix `/c/github-api-ro/api/rate_limit`, GET → `ReplacePrefixMatch /rate_limit`) (*revised 2026-12-12 round 8, `00` §20.5:* rule ids instead of names, no Exact) | `widgets-repo-git`: one derived rule `git` (PathPrefix `/c/widgets-repo/git/acme/widgets`, GET and POST → `ReplacePrefixMatch /acme/widgets`; *revised 2026-12-12 r8, `00` §20.6, §20.7, §20.11, §3.5*). Push requests pass the gateway; GitHub refuses them because the token cannot push. *(Superseded: Exact rules `info-refs` / `upload-pack`, "no `receive-pack` rule → pushing is impossible through the gateway".)* |
 | access policy | `github-api-ro-api-access` (`apiKeyAuthentication` on `adc-gwkeys-github-api-ro`) | `widgets-repo-git-access` (`adc-gwkeys-widgets-repo`) |
-| credential policies | `github-api-ro-api-repo-read-cred`, `…-rate-limit-cred`: `adc-cred-github-ro-token` key `value`, `Authorization: Bearer ` | `widgets-repo-git-info-refs-cred`, `…-upload-pack-cred`: `adc-cred-github-git-basic` key `value` (stored already encoded, DM-Q-24), `Authorization: Basic ` |
+| credential policies | `github-api-ro-api-cred` (targets the whole HTTPRoute `github-api-ro-api`; the Connection's one credential, r8 `00` §20.5): `adc-cred-github-ro-token` key `value`, `Authorization: Bearer ` | `widgets-repo-git-cred` for `auth.scheme: basic`, username `x-access-token`, `adc-cred-github-widgets-token` key `value` (the token as stored): building `Authorization: Basic base64(x-access-token:<token>)` is **unknown — spike required** (`09` group B, `02` Q-59); no manifest is shown until then (*revised 2026-12-12 r8, `00` §20.12; superseded: per-rule `…-info-refs-cred`, `…-upload-pack-cred` with a pre-encoded `adc-cred-github-git-basic`*) |
 | gateway keys | `adc-gwkeys-github-api-ro` keys `review-alpha`, `review-beta` | `adc-gwkeys-widgets-repo` keys `review-alpha`, `review-beta` |
 
 `ExternalSecret adc-cred-github-ro-token` serves the API Connection and `adc-cred-github-git-basic`
 the GitRepository (key `value` each; the git Credential holds `base64("x-access-token:" + token)`,
-Design default (r7, not a product-owner decision), `05` DM-Q-24, §3.1).
+Design default (r7, not a product-owner decision), `05` DM-Q-24, §3.1). *Revised 2026-12-12 r8
+(`00` §20.12):* the GitRepository's Credential is `adc-cred-github-widgets-token` and holds the
+plain token; the username is in `auth.username` (superseded: the pre-encoded
+`adc-cred-github-git-basic`).
 
 ### 9.3 Generated in the console namespace: inbound (Endpoints `github`, `api`)
 
@@ -1498,7 +1571,7 @@ which decisions wait for the result. Known limitations that need no spike say so
 | GAP-11 | Async push callbacks to in-cluster/HTTP URLs | kagent push defaults `allowHttp`/`allowPrivateNetworks` false ([K] §6, `config.push.*`) | Known limitation; concerns **callers** that register push URLs (platform sets the flags if needed). No console decision waits. |
 | GAP-12 | Absolute URLs / cross-host redirects from origins | Path-prefix scheme only routes URLs the agent builds from the base URL (§2.3) | Known limitation; prompt instruction to rewrite origins; the admin adds extra origins to the Connection where needed. |
 | GAP-13 | Credential injection into a query parameter (`in: query`) | Supported as a `location` kind in agentgateway, but the field name was not captured ([A] §2). **Unknown:** the field (V-7). | Waits for SP-19 (V-7): the generated `location` for `in: query`; whether `in: query` is offered in the MVP if it cannot be expressed is an open decision. |
-| GAP-14 | Glob/regex path rules | Prefix stripping per Connection works only with PathPrefix/Exact matches [GW] | Known limitation; `pathMatch: Prefix|Exact` only (`05` I-4). |
+| GAP-14 | Glob/regex path rules | Prefix stripping per Connection works only with PathPrefix/Exact matches [GW] | Known limitation; `pathMatch: Prefix|Exact` only (`05` I-4). *Revised 2026-12-12 round 8 (`00` §20.5):* prefix only — the product owner chose path prefixes, no exact match. |
 | GAP-15 | Status of agentgateway policies/backends | **Withdrawn (2026-12-11 r7: A-28)** — the console maps no runtime status. | — |
 | GAP-16 | ~~Streamed "thinking" in sync-streaming~~ | — | **Withdrawn (2026-12-10, `00` §13.6).** |
 | GAP-17 | Inference egress while an EgressPolicy is attached | kagent adds the model base-URL origin to the agent's egress destinations itself ([K:go/core/internal/translator/adkconfig/builder.go:295-316]). **Unknown:** whether this still holds with `egressPolicyRefs` (V-13). | Waits for SP-03 (V-13): whether Workers with Connections can reach their Model's `baseUrl`; if not, how inference egress is allowed is an open decision (A-30 says these APIs are permitted for the Worker's agents). |
@@ -1524,6 +1597,7 @@ which decisions wait for the result. Known limitations that need no spike say so
 | GAP-37 | ~~Effort for providers without a typed kagent effort field~~ | — | **Withdrawn (2026-12-11 r7: superseded by `00` §19.4)** — effort is no separate console concept; each provider exposes the fields kagent has (§3.2). Anthropic: GAP-01. |
 | GAP-38 | Webhook → A2A conversion in agentgateway (`00` §18.3) | Building blocks exist (CEL body transformation, `toJson`/`uuid`/`json`, `:status` response transformation, conditional `directResponse`; evidence §6.4). **Unknown:** whether the combination works end to end (V-32). | Waits for SP-35 (V-32): **where the conversion happens** (agentgateway or elsewhere) is an open decision if V-32 fails (I-06-26); the `202` body; non-UTF-8 bodies; `405` for non-POST (I-06-29). *(Dedupe, accept timeout and the proxy fallback design: Withdrawn (2026-12-11 r7: not requested) — A-40.)* |
 | GAP-39 | Bedrock Models (*new r7*, `00` §19.4): `baseUrl` and credential | `BedrockConfig` has `region` but no base-URL field; the research does not say how kagent authenticates to Bedrock (whether `apiKeySecret` is used, or AWS credentials) ([KM] Bedrock table; `actorJwt` "not for Bedrock"). **Unknown:** V-33. | Waits for SP-38 (V-33): how the Model's `baseUrl` and credential reach a Bedrock ModelConfig (mapping rows in §3.2); whether a Bedrock Model needs a different credential shape (`02`/`05` open). |
+| GAP-40 | GitRepository Basic scheme (*new 2026-12-12 r8*, `00` §20.12) | agentgateway `backend.auth` injects a Secret value with a header name and prefix ([A] §2); the research does not show a way to inject `base64(<username>:<stored token>)`. **Unknown:** V-34. | Waits for the spike (`09` group B, `02` Q-59): the `auth.scheme: basic` row of §3.5. No fallback is designed (the console computes no encodings, `05` DM-Q-24). |
 
 ---
 
@@ -1615,9 +1689,10 @@ and which decisions wait for the result. Fallbacks designed ahead of the result 
 | V-31 | OpenAI: `openAI.reasoningEffort` and the other `openAI.*` fields reach the provider (`reasoning_effort` / `reasoning.effort`) ([K573:go/adk/pkg/models/openai_adk.go:236-237], [K573:go/adk/pkg/models/openai_responses.go:87-89]); which values a given model accepts is model-specific. | smoke test (SP-34/SP-37). | None in the console (the field list comes from Helm; installers adjust `values`). |
 | V-32 | agentgateway webhook policy (§6.4): `directResponse` `405` evaluated before the request transformation; request body replaced by the CEL `toJson(...)` A2A 1.0 `SendMessage` (literal escaping of preamble/headers, non-UTF-8 bodies, A2A bodies wrapped like others, A-41); `A2A-Version` / `Content-Type` set; response transformation `:status: 202` + `{"taskId"}` (JSON path `result.task.id` assumed); body buffering limit (default 2 MiB) versus no Endpoint payload limit (`00` §19.6) (GAP-38). | [A:crates/agentgateway/src/http/transformation_cel.rs:263-268]; e2e test (SP-35). | **Where the webhook conversion happens** if agentgateway cannot do it (I-06-26); the `202` body; non-UTF-8 handling; whether `405` is produced (I-06-29). |
 | V-33 | *(New 2026-12-11 r7.)* Bedrock ModelConfig: how kagent authenticates to Bedrock (`apiKeySecret` vs AWS credentials) and whether / how a custom endpoint URL can be set (`BedrockConfig` has no `baseUrl`) ([KM] Bedrock table). | kagent source (`modelconfig_types.go`, `adkconfig/model.go`, `adk/pkg/agent/agent.go:392-408`) + smoke test (SP-38). | Mapping of `baseUrl` and the credential for `bedrock` Models (§3.2, GAP-39). |
+| V-34 | *(New 2026-12-12 r8, `00` §20.12.)* Whether agentgateway can build `Authorization: Basic base64(<username>:<token>)` from a stored token and a configured username (e.g. a CEL request transformation with base64 over a Secret value, or a native basic-auth backend option), so that a GitRepository with `auth.scheme: basic` works with a plain token. | agentgateway source / CRDs (`backend.auth`, transformation CEL functions and Secret access) + smoke test against a git smart-HTTP stub (spike, `09` group B). | `auth.scheme: basic` mapping (§3.5, GAP-40; `02` Q-59). |
 
 GAP numbering: §10 and this section are the **canonical** runtime GAP / V lists for all documents
-(`GAP-01`…`GAP-39`, `V-1`…`V-33`). Withdrawn: GAP-02, GAP-05, GAP-08, GAP-16, GAP-22, GAP-37 (r7);
+(`GAP-01`…`GAP-40`, `V-1`…`V-34`; GAP-40 / V-34 new 2026-12-12 r8). Withdrawn: GAP-02, GAP-05, GAP-08, GAP-16, GAP-22, GAP-37 (r7);
 V-5, V-6, V-20, V-22 (r7), V-8, V-16…V-18; resolved / closed: GAP-27, GAP-34, GAP-36, V-14, V-29.
 `04` refers to these IDs; `07` spikes (SP-xx) reference them.
 
@@ -1671,7 +1746,7 @@ Issues from the 2026-12-10 decisions, round 6 (`00` §18):
 | ID | Issue | Status |
 |---|---|---|
 | I-06-23 | **Agent card not routed** (`00` §18.3): the card is a `GET` on an extra path element; agentgateway forwards only the rewritten A2A `POST`. | **RESOLVED 2026-12-11 r7** (A-39: the agent card does not matter) — not routed; the r6 "later option" card rule is withdrawn (§6.6). |
-| I-06-24 | **New Helm keys** proposed in r6/r7: `defaults.<kind>.{permissions.{adminEdit, adminConnect, adminRelate}, …}` (`05` §2.2.1), `inbound.proxy.instances[].{name, sides, replicas, ports}`; *r7:* `models.providers.<provider>.{models[], fields[].{name, type, values, default}}` (`05` §3.2.1) replaces `models.available[]`; `inbound.proxy.webhook.{acceptTimeout, dedupeWindow}` and `runtime.egressGateway.allowInsecureTLS` withdrawn (not requested). | r6 keys RESOLVED (adopted by `04` §9.1, `04` I-30). r7 changes RESOLVED (2026-12-11 r7 consistency pass: `04` §9.1 has `models.providers` and lists the withdrawn keys). |
+| I-06-24 | **New Helm keys** proposed in r6/r7: `defaults.<kind>.{permissions.{adminEdit, adminConnect}, …}` (`05` §2.2.1; `adminRelate` withdrawn 2026-12-12 r8, `00` §20.1: it is a per-relationship flag with no default), `inbound.proxy.instances[].{name, sides, replicas, ports}`; *r7:* `models.providers.<provider>.{models[], fields[].{name, type, values, default}}` (`05` §3.2.1) replaces `models.available[]`; `inbound.proxy.webhook.{acceptTimeout, dedupeWindow}` and `runtime.egressGateway.allowInsecureTLS` withdrawn (not requested). | r6 keys RESOLVED (adopted by `04` §9.1, `04` I-30). r7 changes RESOLVED (2026-12-11 r7 consistency pass: `04` §9.1 has `models.providers` and lists the withdrawn keys). |
 | I-06-25 | **Console provider `openai`** added in r6 for effort mapping. | **Superseded 2026-12-11 r7** (`00` §19.4): providers are `anthropic`, `bedrock`, `openai` with model-specific fields from Helm (§3.2). |
 | I-06-26 | **Webhook conversion location** (`00` §18.3 "proxy does auth only"): design intent is agentgateway (§6.4); whether it works is unknown until V-32 (GAP-38). | OPEN — waits for V-32. If V-32 fails, **where conversion happens is an open decision** (`09` SP-35). *(The r6 proxy-side fallback design with dedupe, `deliveryIdHeader`, `acceptTimeout`, `dedupeWindow` and a proxy delivery id: Withdrawn (2026-12-11 r7: not requested) — A-40.)* |
 | I-06-27 | **A2A-shaped bodies on webhook Endpoints.** | **RESOLVED 2026-12-11 r7** (A-41): accepted and wrapped as the message text of a new async A2A `SendMessage`, like any other body; no `400` (§6.4, §7). |

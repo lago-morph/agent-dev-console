@@ -36,7 +36,7 @@ runtime namespace from the Helm values and **the console namespace** for everyth
 reinstated); renaming is allowed, relations use a stable hidden id, and names in Endpoint URLs and
 Runtime Agent ids change with a rename (Q-47; AC-WORKER-23, AC-GITOPS-10); each chain item is
 followed by a newline (Q-48; AC-PROMPT-05); the most specific egress rule wins (Q-49; AC-EGRESS-09
-reinstated); webhook signatures follow Standard Webhooks v1 (Q-50; §2.4, AC-CRED-21,
+reinstated; *superseded round 8, inputs §20.5*); webhook signatures follow Standard Webhooks v1 (Q-50; §2.4, AC-CRED-21,
 AC-ENDPOINT-10/11); a side's checkbox is greyed out without its base URL and a Helm upgrade that
 removes a used base URL, model id, field or allowed value fails naming the blocking objects (Q-51,
 `08` I-38; AC-INVOKE-23 reinstated, AC-MODEL-17); every Endpoint payload limit is removed
@@ -48,6 +48,26 @@ generated manifests are regenerated with each change and on start-up (Q-56; AC-W
 AC-GITOPS-14); a clean merge is validated again (D-Q-47; AC-WORKER-12). **Fourth round-7 answer
 (`00` §19.7 Q-58):** `webhook` Endpoints also accept GitHub's `X-Hub-Signature-256` signature
 (§2.4; new AC-ENDPOINT-37; §9 I-41 resolved).
+**Round 8, form and field rules (2026-12-12, inputs §20.4, §20.13–§20.15, §20.20):** URL fields
+behind a fixed `https://` label, DNS-label name inputs, `*` / "* required" marks and greyed labels
+of disabled checkboxes (new AC-UI-07); dark-mode switch (new AC-UI-08); an `http://` Model API
+endpoint is rejected (AC-MODEL-02).
+**Round 8, no delete while any relationship exists (2026-12-12, inputs §20.3):** an object that
+holds a relationship or is referenced by one cannot be deleted by anyone; `409` `inUse` with
+`contains` / `referrers`; Delete disabled with the list (UI-40). No new ACs; rewritten AC-DEL-01
+and AC-PERM-20; revised AC-DEL-03, AC-ENDPOINT-23, AC-PERM-09, AC-AUTH-07, AC-CRED-23.
+**Round 8, Connection egress (2026-12-12, inputs §20.4, §20.5, §20.21):** origins are
+`https://` only; rules are optional (none = every method and path allowed, any = default deny),
+a rule is a path prefix + methods with a hidden id; one credential per Connection, sent to every
+origin. No new ACs; AC-EGRESS-09 rewritten (most-specific precedence withdrawn); revised
+AC-EGRESS-11, AC-CRED-24 and §4.5.
+**Round 8, Admin relate per relationship (2026-12-12, inputs §20.1, §20.2, §20.17, §20.21):**
+adminRelate is a flag on each relationship (Worker chain entries and references; the credential
+relationship of a Model, Connection, GitRepository or Endpoint, where it locks only the
+credential and how it is sent), not on an object; locked chain entries can be reordered. No new
+ACs; rewritten AC-PERM-15, AC-PERM-16, AC-PERM-30, AC-ENDPOINT-21; revised AC-PERM-01, -02,
+-24, -26 (checkboxes next to Save), AC-ENDPOINT-22, the fixture flag meaning (§4.2–§4.7), the
+per-kind fixture table before AC-PERM-01, §6 and I-21/I-22.
 Earlier revision notes (rounds 1–6) are in the git history of this file.
 
 AC IDs are stable: removed ACs remain as one line "Withdrawn (date rN: reason)"; new ACs are
@@ -175,7 +195,7 @@ reason of FR-023. "No commit" means the GitOps repo HEAD is unchanged.
 | Endpoint URL | `<base-url>/<endpoint-name>/<worker-name>-<model-name>` | FR-175 |
 | Endpoint ingress / DNS configuration (fixture) | internal side: ingress class `adc-internal`, DNS zone `int.adc.test`; external side: ingress class `adc-external`, DNS zone `adc.test`; DNS provider `stub-dns` (§3.3) | FR-141, FR-176 |
 | `DNS_RECORD` (record expected for an enabled side) | one address/alias record for the side's base-URL host in that side's zone, published while at least one ingress route exists on that side and removed with the last one; no Endpoint-specific DNS records | FR-176 |
-| Shipped per-kind defaults (chart) | Model, Connection, GitRepository, Credential, Endpoint: adminEdit set, adminConnect and adminRelate unset; Worker, Prompt: all unset; Endpoint flags on create: `internal` set, `external` unset | FR-011, FR-012, FR-145, FR-174 |
+| Shipped per-kind defaults (chart) | Model, Connection, GitRepository, Credential, Endpoint: adminEdit set, adminConnect unset; Worker, Prompt: both unset; no adminRelate default — every new relationship starts unlocked (*r8, inputs §20.1*); Endpoint flags on create: `internal` set, `external` unset | FR-011, FR-012, FR-145, FR-174 |
 | Rejections in check order | Inbound Auth Proxy: (1) unknown or disabled Endpoint → `404`; (2) withdrawn (no payload limit, `00` §19.6); (3) failed authentication on a known Endpoint → `401`; (4) unknown Runtime Agent or Worker not subscribed → `404`, byte-identical to (1); agentgateway: non-`POST` on a `webhook` Endpoint → `405`. Further: Runtime Agent unavailable, or an Endpoint whose Secret is still missing after reload → `503` | FR-179, FR-181 |
 | `ORDER_404_401` (failed authentication on a known Endpoint that names a non-subscribed Runtime Agent) | `401` (authentication precedes the subscription check) | FR-179 |
 | A2A request form → mode (A2A 1.0, header `A2A-Version: 1.0`) | `SendMessage` → sync; `SendMessage` with `configuration.returnImmediately: true` → async (A2A Task; result via `GetTask`, cancellation via `CancelTask`, both on the **bare** Endpoint URL); `SendStreamingMessage` → sync-streaming; any `POST` body on a `webhook` Endpoint → async | FR-186, FR-189, FR-180 |
@@ -362,7 +382,15 @@ URL; **X** — a separate install without an external base URL (AC-INVOKE-23).
 
 ### 4.2 Credentials
 
-| Name | Type | Flags (E=adminEdit, C=adminConnect, R=adminRelate) | Used by |
+*Revised 2026-12-12 r8 (inputs §20.1, §20.21):* adminRelate is a flag on a relationship, not on
+an object. In the fixture tables of §4.2–§4.7, **R** therefore means: on a **Worker**, Admin
+relate set (by `alice`) on **every** relationship the Worker holds (chain entries incl. inline
+text, Model, Connection, GitRepository and Endpoint references); on a **Model, Connection,
+GitRepository or Endpoint**, Admin relate set on its **credential relationship** only. Objects
+marked "R withdrawn" carried an object-level R before r8 that no longer exists; they keep their
+other flags.
+
+| Name | Type | Flags (E=adminEdit, C=adminConnect, R=adminRelate, see above) | Used by |
 |---|---|---|---|
 | `stub-inference` | api-key | E | stub Models |
 | `anthropic-inference` | api-key (value: the real Anthropic API key, typed into the value field by the harness; *r7 third set:* pre-existing entries withdrawn, Q-57 design default) | E | Models `haiku`, `sonnet`, `fable` |
@@ -370,7 +398,7 @@ URL; **X** — a separate install without an external base URL (AC-INVOKE-23).
 | `github-ro-token`, `github-rw-token` | bearer-token | E | GitRepositories |
 | `dev-managed` | generic | none (admin unticked E) | user-managed (UC-16) |
 | `restricted-token` | bearer-token | C | adminConnect test |
-| `pinned-token` | bearer-token | R | adminRelate on a contained object (no effect, AC-PERM-30) |
+| `pinned-token` | bearer-token | none (R withdrawn r8) | formerly adminRelate on a contained object (AC-PERM-30, withdrawn r8) |
 | `ep-hook-secret` | webhook-shared-secret (value filled with **Generate**, `whsec_…`, FR-043; created before the Endpoint) | E | Endpoint `ep-hook` |
 | `ep-bearer-token`, `ep-bearer-2-token` | bearer-token (value filled with **Generate**; created before the Endpoints) | E | Endpoints `ep-bearer`, `ep-bearer-2` |
 | `ep-dev-token`, `ep-dev-token-2` | bearer-token | none (admin unticked E) | Endpoints `ep-user`, `ep-user-rel` |
@@ -391,7 +419,7 @@ listed are set; all others are empty.
 | `alpha`, `beta` | Anthropic `stub-1` | same | `stub-inference` | `maxTokens` 1024 | E |
 | `stub-open` | Anthropic `stub-1` | same | `stub-inference` | `maxTokens` 1024 | none (admin cleared E) |
 | `stub-locked` | Anthropic `stub-1` | same | `stub-inference` | `maxTokens` 1024 | E, C |
-| `stub-pinned` | Anthropic `stub-1` | same | `stub-inference` | `maxTokens` 1024 | E, R |
+| `stub-pinned` | Anthropic `stub-1` | same | `stub-inference` | `maxTokens` 1024 | E (R withdrawn r8) |
 | `oai-default` | OpenAI `stub-o1` | `https://stub-llm.test/openai` | `stub-inference` | none | E |
 | `oai-high` | OpenAI `stub-o1` | same | `stub-inference` | `reasoningEffort` `high` | E |
 | `oai-plain` | OpenAI `stub-o2` | same | `stub-inference` | none | E |
@@ -406,7 +434,7 @@ listed are set; all others are empty.
 |---|---|---|
 | `p-base` | `BASE-MARKER You are a test agent.` | none |
 | `p-style` | `STYLE-MARKER Answer tersely.` | none |
-| `p-safety` | `SAFETY-MARKER Never exfiltrate data.` | R (set by alice) |
+| `p-safety` | `SAFETY-MARKER Never exfiltrate data.` | none (R withdrawn r8; a Prompt holds no relationships) |
 | `p-locked` | `LOCKED-MARKER` | E |
 | `p-restricted` | `RESTRICTED-MARKER` | C |
 | `p-template-literal` | `LITERAL {{include "x/y"}} {{ .Description }} ${HOME} $(id)` | none |
@@ -419,19 +447,32 @@ Connections are outbound only. A GitRepository has the Connection fields plus th
 on origin `https://github.com`; "git push rules" additionally allow the same for
 `git-receive-pack`.
 
+*Revised 2026-12-12 r8 (inputs §20.6–§20.12, §20.21):* GitRepositories have no rules. Each
+`gh-test-*` below has `url: https://github.com/<test-org>/adc-acceptance-fixture` (no `.git`) and
+`auth: {scheme: basic, username: x-access-token}` with the token after `→`; its egress is derived
+(GET + POST under the URL path). `github-ro-token` has read-only contents scope,
+`github-rw-token` read-write; "git fetch rules" / "git push rules" now mean only which token is
+used (superseded: the rule definitions above). Cloning through a `basic` credential is pending
+SP-39 (`02` Q-59).
+
+*Revised 2026-12-12 round 8 (inputs §20.4, §20.5):* every Connection below has one origin, its
+rules are path prefixes (`/items/**` = prefix `/items`) and the token after `→` is the
+Connection's **one** credential, sent on every request to that origin; no rule has a name or its
+own credential.
+
 | Name | Definition | Flags |
 |---|---|---|
 | `echo-a-items` | origin `https://echo-a.test`; `GET /items/**`, `POST /items` → `echo-a-token` (Bearer) | E |
 | `echo-a-admin` | origin `https://echo-a.test`; `GET, DELETE /admin/**` → `echo-b-token` (Bearer) | E |
 | `echo-b-ro` | origin `https://echo-b.test`; `GET /**` → `echo-b-token` | E, C |
-| `echo-relate` | origin `https://echo-b.test`; `GET /rel/**` → `echo-b-token` | E, R |
+| `echo-relate` | origin `https://echo-b.test`; `GET /rel/**` → `echo-b-token` | E (R withdrawn r8) |
 | `echo-userconn` | origin `https://echo-b.test`; `GET /user/**` → `dev-managed` | none |
 | `echo-userconn-rel` | origin `https://echo-b.test`; `GET /userrel/**` → `dev-managed` | R |
-| `gh-test-ro` | GitRepository, remote `adc-acceptance-fixture`, git fetch rules → `github-ro-token` | E |
-| `gh-test-rw` | GitRepository, same remote, git push rules → `github-rw-token` | E |
+| `gh-test-ro` | GitRepository, remote `adc-acceptance-fixture`, git fetch rules → `github-ro-token` (*r8:* Basic `x-access-token`, read-only token) | E |
+| `gh-test-rw` | GitRepository, same remote, git push rules → `github-rw-token` (*r8:* Basic `x-access-token`, read-write token) | E |
 | `gh-test-open` | GitRepository as `gh-test-ro` | none (E cleared) |
 | `gh-test-restricted` | GitRepository as `gh-test-ro` | E, C |
-| `gh-test-pinned` | GitRepository as `gh-test-ro` | E, R |
+| `gh-test-pinned` | GitRepository as `gh-test-ro` | E (R withdrawn r8) |
 | `gh-test-open-rel` | GitRepository as `gh-test-ro`, bound to `dev-managed` | R (E cleared) |
 
 ### 4.6 Endpoints
@@ -446,7 +487,7 @@ on origin `https://github.com`; "git push rules" additionally allow the same for
 | `ep-locked` | `open` / — | internal | E, C |
 | `ep-user` | `bearer-token` / `ep-dev-token` | internal | none (admin cleared E) |
 | `ep-user-rel` | `bearer-token` / `ep-dev-token-2` | internal | R (admin cleared E) |
-| `ep-pinned` | `open` / — | internal | E, R (as contained in a Worker; no effect) |
+| `ep-pinned` | `open` / — | internal | E (R withdrawn r8; an `open` Endpoint has no credential relationship) |
 
 ### 4.7 Workers (baseline, created by `bob` unless stated)
 
@@ -459,14 +500,16 @@ No Worker has an invocation-mode setting (inputs §16.3). Workers created by ind
 | `at-beta` | `p-base` | `stub-a` | `echo-a-items` | `ep-open`, `ep-bearer` | none |
 | `at-nosub` | `p-base` | `stub-a` | — | — | none |
 | `at-locked` | `p-base` | `stub-a` | — | `ep-bearer` | E (by alice) |
-| `at-rel-src` | `p-base`, inline `INLINE-R` | `stub-a` | `echo-a-items`, `gh-test-ro` | `ep-bearer` | R (by alice) |
+| `at-rel-src` | `p-base`, inline `INLINE-R` | `stub-a` | `echo-a-items`, `gh-test-ro` | `ep-bearer` | R (by alice: on every relationship listed, r8) |
 | `at-hook` | `p-base` | `stub-a`, `stub-b` | — | `ep-hook` | none |
 | `at-real` | `p-base` | `haiku`, `sonnet` | `gh-test-ro` | `ep-bearer` | none |
 | `at-oai` | `p-base` | `oai-default`, `oai-high`, `oai-plain` | — | `ep-bearer` | none |
 
 Flags of contained objects (e.g., R on `p-safety`, `stub-pinned`, `echo-relate`,
 `gh-test-pinned`, `ep-pinned`, `pinned-token`) do not govern the associations that contain them
-(inputs §13.5); they are kept as fixtures to prove exactly that (AC-PERM-30).
+(inputs §13.5); they are kept as fixtures to prove exactly that (AC-PERM-30). *(Superseded
+2026-12-12 r8, inputs §20.1: objects no longer carry R; those fixtures keep their other flags
+and AC-PERM-30 is rewritten to check per-relationship locks.)*
 
 ---
 
@@ -487,7 +530,7 @@ spike* lines and "Withdrawn"/"New" markers.
 | AC-PROMPT | 11 | 4 | 4 | 0 | 7 | 7 | 0 | 1 |
 | AC-WORKER | 23 | 4 | 3 | 2 | 19 | 18 | 1 | 0 |
 | AC-EGRESS | 17 | 3 | 3 | 0 | 14 | 13 | 1 | 1 |
-| AC-GITREPO | 15 | 6 | 0 | 0 | 9 | 8 | 1 | 0 |
+| AC-GITREPO | 15 | 6 | 0 | 0 | 9 | 8 | 1 | 4 |
 | AC-HOOK | 17 | 17 | 0 | 0 | 0 | 0 | 0 | 0 |
 | AC-INVOKE | 23 | 15 | 1 | 0 | 8 | 7 | 1 | 3 |
 | AC-GITOPS | 14 | 6 | 6 | 1 | 8 | 7 | 1 | 0 |
@@ -497,9 +540,9 @@ spike* lines and "Withdrawn"/"New" markers.
 | AC-AUDIT | 9 | 8 | 7 | 0 | 1 | 1 | 0 | 0 |
 | AC-NEUT | 6 | 0 | 0 | 0 | 6 | 3 | 3 | 0 |
 | AC-NFR | 14 | 8 | 6 | 0 | 6 | 4 | 2 | 1 |
-| AC-UI | 6 | 2 | 2 | 0 | 4 | 4 | 0 | 0 |
+| AC-UI | 8 | 2 | 2 | 0 | 6 | 6 | 0 | 0 |
 | AC-ENDPOINT | 37 | 2 | 2 | 2 | 35 | 34 | 1 | 8 |
-| **Total** | **318** | **121** | **56** | **9** | **197** | **182 (+1 split)** | **14** | **18** |
+| **Total** | **320** | **121** | **56** | **9** | **199** | **184 (+1 split)** | **14** | **22** |
 
 Before round 7: 309 IDs, 244 active (202 MVP-must + 1 split, 41 MVP-should), 65 withdrawn.
 Round 7 withdrew 48 ACs, added 6 (AC-CRED-23, -24, AC-MODEL-19, -20, AC-WORKER-22,
@@ -515,6 +558,12 @@ contain a clause explicitly marked "MVP-should clause"; such clauses do not chan
 *Third round-7 answer set (`00` §19.6):* AC-CRED-02, -16, -17 and AC-ENDPOINT-26 withdrawn;
 AC-EGRESS-09, AC-INVOKE-23 and AC-DEL-03 reinstated (MVP-must); AC-WORKER-23 and AC-GITOPS-14
 added (MVP-must); counts above include these changes.
+*Round 8 (2026-12-12, inputs §20; the "r7" columns are not re-based):* form and field rules
+(§20.4, §20.13–§20.15, §20.20) added AC-UI-07 and AC-UI-08 (MVP-must) and revised AC-MODEL-02;
+GitRepository (§20.6–§20.12, §20.21) rewrote AC-GITREPO-02, -14, -15, revised AC-GITREPO-03,
+-11 and the `gh-test-*` fixtures (§4.5), and marked AC-GITREPO-09, -10, -13, -15 *Pending spike*
+(Basic scheme, `02` Q-59; +4 pending, no new IDs);
+counts above include these changes.
 
 ### 5.1 Installation and bootstrap via Helm (AC-INST)
 
@@ -674,8 +723,9 @@ Withdrawn (2026-12-11 r7: not requested — least-privilege review of the consol
 
 #### AC-AUTH-07 No ownership: identity is recorded, not used for authorization
 *Trace:* FR-004, UC-13 · *Priority:* MVP-must · *Verify:* automated e2e
-- **Given** Worker `at-own` created by `bob` with all flags unset
-- **When** `carol` edits its chain and then deletes it
+- **Given** Worker `at-own` created by `bob` with all flags unset and no relationships (*r8,
+  inputs §20.3:* otherwise it could not be deleted, FR-037)
+- **When** `carol` edits its chain (inline text only) and then deletes it
 - **Then** both actions succeed; the two commits name `sub-carol`; the creation commit names
   `sub-bob`.
 
@@ -705,11 +755,17 @@ credential reference), Connection and GitRepository (contain their credential bi
 (contains its credential reference); a credential may be a console Credential or a Kubernetes
 Secret name + key (FR-048), the latter governed by the containing object's flags only (§5 note 5,
 AC-CRED-23). Prompt and Credential contain nothing, so their adminRelate
-has no effect (FR-018, Q-28). Unless stated otherwise the install uses the **shipped** per-kind
+has no effect (FR-018, Q-28). *Rewritten 2026-12-12 r8 (inputs §20.1, §20.2, §20.17; FR-017,
+FR-018, FR-193–FR-195; superseded: the container rule above):* adminRelate is a flag on **each
+relationship** the containing object holds; in the table below the column "adminRelate set"
+names fixtures whose relationships are locked as defined in §4.2 (Worker: every relationship;
+Model, Connection, GitRepository, Endpoint: the credential relationship only, which locks the
+credential and how it is sent, not origins, rules or the remote URL). The last column is
+withdrawn: no object carries adminRelate. Unless stated otherwise the install uses the **shipped** per-kind
 defaults (§2.4; FR-011, FR-145), under which Endpoint behaves exactly like Model, Connection,
 GitRepository and Credential (`00` §18.6: no special cases); changed defaults are AC-PERM-32.
 
-| Kind | adminEdit set | adminEdit unset | adminConnect set | adminRelate set on the container (governs its lists) | adminRelate set, no effect (contained only) |
+| Kind | adminEdit set | adminEdit unset | adminConnect set | adminRelate set on the container's relationships (r8) | adminRelate set, no effect (contained only) — withdrawn r8 |
 |---|---|---|---|---|---|
 | Worker | `at-locked` | `at-alpha` | (no effect, AC-PERM-21) | `at-rel-src` | — |
 | Prompt | `p-locked` | `p-base` | `p-restricted` | — | `p-safety` |
@@ -728,15 +784,20 @@ server-side enforcement (FR-005); every UI assertion uses the browser.
   opening "New" for each kind
 - **When** the form is shown and she saves without touching the checkboxes
 - **Then** the checkboxes next to Save are pre-set to: Model, Connection, GitRepository,
-  Credential, Endpoint → Admin edit ticked, Admin connect and Admin relate unticked; Worker,
-  Prompt → all unticked; the saved objects carry exactly these flags (API and manifest in git).
+  Credential, Endpoint → Admin edit ticked, Admin connect unticked; Worker, Prompt → both
+  unticked; there is no "Admin relate" checkbox next to Save, and every per-relationship "Admin
+  relate" checkbox starts unticked (*r8, inputs §20.1*); the saved objects carry exactly these
+  flags (API and manifest in git).
 
 #### AC-PERM-02 Admin may override defaults at creation
 *Trace:* FR-011, UC-3, UC-16 · *Priority:* MVP-must · *Verify:* automated e2e
-- **Given** `alice` creates a Credential with Admin edit and Admin relate unticked, a Model with
-  Admin connect ticked, and a Prompt with Admin relate ticked
+- **Given** `alice` creates a Credential with Admin edit unticked, a Model with Admin connect
+  ticked and Admin relate ticked on its credential, and a Worker with Admin relate ticked on its
+  first chain entry only (*revised 2026-12-12 r8, inputs §20.1:* was "a Prompt with Admin relate
+  ticked")
 - **When** she saves
-- **Then** each object carries exactly the chosen flags.
+- **Then** each object carries exactly the chosen flags; the Model stores
+  `credentialAdminRelate: true` and the Worker `adminRelate: true` on that chain entry only.
 
 #### AC-PERM-03 Kinds whose configured default is adminEdit can only be created by admin
 *Trace:* FR-012, FR-145, UC-12 (d), UI-2, §5 matrix (create rows) · *Priority:* MVP-must · *Verify:* automated e2e
@@ -789,7 +850,9 @@ server-side enforcement (FR-005); every UI assertion uses the browser.
   with "Only an admin can edit this resource" and Save/Delete hidden or disabled.
 
 #### AC-PERM-09 adminEdit governs delete
-*Trace:* FR-014, FR-021, §5 matrix · *Priority:* MVP-must · *Verify:* automated e2e
+*Trace:* FR-014, FR-037, §5 matrix (note 6) · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-12 round 8 (inputs §20.3): the copies hold no relationship and nothing
+references them, so only adminEdit decides; FR-021 withdrawn.*
 - **Given** disposable copies of each kind, one with adminEdit set and one unset
 - **When** `bob` deletes each; `alice` deletes the remaining adminEdit-set copies
 - **Then** `bob`: unset → deleted (one commit); set → 403 `adminEdit`, no commit, Delete not
@@ -832,37 +895,46 @@ server-side enforcement (FR-005); every UI assertion uses the browser.
 Withdrawn (2026-12-10: associations are "contains" relations; the contained object's adminRelate
 does not govern them, inputs §13.5 / FR-017. Replaced by AC-PERM-30.)
 
-#### AC-PERM-15 adminRelate on the containing Worker protects all its contained lists
-*Trace:* FR-017, FR-018, FR-019, FR-020, FR-177, UC-12 (c), UC-21 (2a), UI-6, inputs §13.5, §5 matrix (Worker relate-edit, subscribe, unsubscribe) · *Priority:* MVP-must · *Verify:* automated e2e
-- **Given** `at-rel-src` (adminRelate set, adminEdit unset) with chain `[p-base, inline INLINE-R]`,
-  Model `stub-a`, Connection `echo-a-items`, GitRepository `gh-test-ro` and subscription
-  `ep-bearer`
-- **When** `bob` tries (API and UI) to: add `p-style`, `stub-b`, `echo-userconn`, `gh-test-open`
-  and `ep-open` (none adminConnect); add a new inline text item; remove or replace any existing
-  item of the five lists (incl. `INLINE-R` and the `ep-bearer` subscription); reorder the chain;
-  then edit the text of `INLINE-R` in place
-- **Then** each list change returns 403 `adminRelate` naming `at-rel-src` and the list; nothing is
-  committed; in the UI the chain and the Model, Connection, GitRepository and Endpoint
-  subscription lists show a lock with add/remove/reorder/edit controls disabled and the
-  explanation "This object's relations can only be changed by an admin"; the in-place edit of
-  `INLINE-R`'s text succeeds with one commit (inline text content is governed by the Worker's
-  adminEdit, FR-017/FR-018, `05` AS-2), as does a change of the description; `alice` can perform
-  each change.
+#### AC-PERM-15 Admin relate on a Worker's relationships protects each of them
+*Rewritten 2026-12-12 r8 (inputs §20.1, §20.2, §20.17; superseded: the whole Worker's lists were
+locked by an object-level flag, adding and reordering were denied and inline text stayed
+editable).*
+*Trace:* FR-017, FR-018, FR-019, FR-020, FR-177, FR-194, FR-195, UC-12 (c), UC-21 (2a), UI-6, UI-36, inputs §20.1, §20.17, §5 matrix (Worker relate-edit, reorder, subscribe, unsubscribe) · *Priority:* MVP-must · *Verify:* automated e2e
+- **Given** `at-rel-src` (adminEdit unset; Admin relate set by `alice` on every relationship:
+  chain `[p-base, inline INLINE-R]`, Model `stub-a`, Connection `echo-a-items`, GitRepository
+  `gh-test-ro` and subscription `ep-bearer`)
+- **When** `bob` tries (API and UI) to: (1) remove or replace any of those relationships (incl.
+  `INLINE-R` and the `ep-bearer` subscription); (2) edit the text of `INLINE-R`; (3) clear Admin
+  relate on one of them; (4) add `p-style`, `stub-b`, `echo-userconn`, `gh-test-open` and
+  `ep-open` (none adminConnect) and a new inline text item; (5) move `INLINE-R` above `p-base`;
+  (6) remove the entries he added in (4); (7) add an entry with Admin relate ticked (crafted API
+  request)
+- **Then** (1) and (2) return 403 `adminRelate` naming `at-rel-src` and the locked relationship;
+  (3) and (7) return 403 `flagsAdminOnly`; nothing is committed for them; (4), (5) and (6) each
+  succeed with one commit, the new entries stored without `adminRelate` and the moved entry still
+  locked; in the UI each locked entry shows a lock and a greyed, ticked "Admin relate" checkbox,
+  its remove / edit controls are disabled and `INLINE-R` is read-only, while its move controls,
+  the "add" controls and the unlocked entries stay enabled; `alice` can perform every change.
 
-#### AC-PERM-16 adminRelate on a Model, Connection, GitRepository or Endpoint protects its Credential bindings
-*Trace:* FR-017, FR-018, FR-020, FR-184, UC-16, UI-6, inputs §13.5, §5 matrix (Model, Connection, GitRepository and Endpoint relate-edit) · *Priority:* MVP-must · *Verify:* automated e2e
-- **Given** (a) Connection `echo-userconn-rel` (adminEdit unset, adminRelate set) bound to
-  `dev-managed`; (b) Model `at-model-rel` created by `alice` (adminEdit unset, adminRelate set)
-  bound to `stub-inference`; (c) GitRepository `gh-test-open-rel` (adminEdit unset, adminRelate
-  set) bound to `dev-managed`; (d) Endpoint `ep-user-rel` (adminEdit unset, adminRelate set)
-  referring to `ep-dev-token-2`; (e) a disposable copy of `gh-test-open` (adminRelate unset)
-- **When** `bob` unbinds or rebinds the Credential in (a)–(d), and changes the path rule and the
-  injection method of the bound rule in (a); he also edits a non-binding field of each
-  ((a) description, (b) provider-specific field `maxTokens`, (c) description, (d) description); and he rebinds (e) to
-  `dev-managed`
-- **Then** every binding change on (a)–(d) returns 403 `adminRelate` naming the container, with no
-  commit; every non-binding edit succeeds; the rebinding of (e) succeeds; `alice` can perform every
-  binding change.
+#### AC-PERM-16 Admin relate on a credential relationship locks only the credential and how it is sent
+*Rewritten 2026-12-12 r8 (inputs §20.1, §20.5, §20.12, §20.21; superseded: object-level
+adminRelate on the container and per-rule bindings).*
+*Trace:* FR-017, FR-018, FR-020, FR-184, FR-193, UC-16, UI-6, UI-37, inputs §20.1, §5 matrix (Model, Connection, GitRepository and Endpoint relate-edit) · *Priority:* MVP-must · *Verify:* automated e2e
+- **Given** adminEdit unset and Admin relate set on the **credential relationship** of: (a)
+  Connection `echo-userconn-rel` (credential `dev-managed`); (b) Model `at-model-rel` created by
+  `alice` (credential `stub-inference`); (c) GitRepository `gh-test-open-rel` (credential
+  `dev-managed`, Basic `x-access-token`); (d) Endpoint `ep-user-rel` (credential
+  `ep-dev-token-2`); (e) a disposable copy of `gh-test-open` (credential relationship unlocked)
+- **When** `bob` removes or replaces the credential in (a)–(d) (incl. switching to a Kubernetes
+  Secret name + key), changes how it is sent ((a) header name and format; (c) scheme and
+  username); he also edits fields outside the credential ((a) adds an origin rule and changes an
+  origin URL; (b) `maxTokens` and the API endpoint; (c) the remote URL; (d) description and the
+  internal side flag); and he rebinds (e) to `dev-managed`
+- **Then** every credential change on (a)–(d) returns 403 `adminRelate` naming the container and
+  its credential relationship, with no commit; every edit outside the credential succeeds (the
+  lock never covers origins, rules, the remote URL or the API endpoint); the rebinding of (e)
+  succeeds; in the UI only the credential block of (a)–(d) shows the lock; `alice` can perform
+  every change.
 
 #### AC-PERM-17 adminRelate does not block adding; the new association is protected
 Withdrawn (2026-12-10: the contained object's adminRelate no longer protects an association,
@@ -881,14 +953,21 @@ is per containing object, FR-020, inputs §13.5.)
   adminConnect.
 
 #### AC-PERM-20 Deleting a Worker whose adminRelate is set
-*Trace:* FR-021, UC-13 (1b), Q-28, §5 matrix (Worker delete with adminRelate set) · *Priority:* MVP-must · *Verify:* automated e2e
-- **Given** a disposable copy of `at-rel-src` (adminEdit unset, adminRelate set), and Worker
-  `at-rel-tgt` (flags unset) that contains `p-safety`, `stub-pinned`, `echo-relate`,
-  `gh-test-pinned` and a subscription to `ep-pinned` (each with adminRelate set)
-- **When** `bob` deletes the copy of `at-rel-src`; then `alice` deletes it; then `bob` deletes
-  `at-rel-tgt`
-- **Then** `bob` receives 403 `adminRelate` for the copy and no commit is made; `alice` succeeds;
-  `bob`'s deletion of `at-rel-tgt` succeeds (flags of contained objects do not block it).
+*Trace:* FR-037, FR-200, UC-13 (1b, 1c), UI-40, Q-28 (FR-021 withdrawn) · *Priority:* MVP-must · *Verify:* automated e2e
+*Rewritten 2026-12-12 round 8 (inputs §20.3): no one may delete a Worker that holds a
+relationship; a user who cannot remove a relationship (Admin relate) cannot delete the object.
+r7 expectation, superseded: `bob` got 403 `adminRelate`, `alice`'s delete succeeded and `bob`'s
+delete of `at-rel-tgt` succeeded.*
+- **Given** a disposable copy of `at-rel-src` (adminEdit unset, relationships with Admin relate
+  set), and Worker `at-rel-tgt` (flags unset) that contains `p-safety`, `stub-pinned`,
+  `echo-relate`, `gh-test-pinned` and a subscription to `ep-pinned`
+- **When** `bob` deletes the copy of `at-rel-src`; then `alice` deletes it; `bob` tries to remove
+  its Admin relate relationships; `alice` removes them and deletes it; `bob` deletes `at-rel-tgt`,
+  then removes its relationships and deletes it again
+- **Then** `bob`'s and `alice`'s first deletes of the copy both return `409` `inUse` listing the
+  held objects in `contains`, no commit, and Delete is disabled for both in the UI; `bob`'s
+  removal is denied (403 `adminRelate`); after `alice` removes them her delete succeeds;
+  `bob`'s first delete of `at-rel-tgt` returns `409` `inUse`, the second succeeds.
 
 #### AC-PERM-21 adminConnect on a Worker has no effect
 *Trace:* FR-015, Q-3, §5 matrix (Worker connect) · *Priority:* MVP-must · *Verify:* automated e2e
@@ -914,7 +993,8 @@ AC-ENDPOINT-11…13.)
 #### AC-PERM-24 User-managed Credential lifecycle
 *Trace:* UC-16, FR-016, FR-044, FR-045, §5 matrix (Credential set value, delete; user flag unset) · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-044 (pick-up of a changed value, `09` group B)
 *Revised 2026-12-11 r7 (no timing parameter; pick-up pending the spike).*
-- **Given** `dev-managed` (adminEdit and adminRelate unset) bound to `echo-userconn`, attached to
+- **Given** `dev-managed` (adminEdit unset; `echo-userconn`'s credential relationship unlocked,
+  r8) bound to `echo-userconn`, attached to
   Worker `at-user`
 - **When** `bob` displays it, changes its value, edits its description, unbinds it from
   `echo-userconn`, and deletes a disposable copy of it
@@ -935,8 +1015,9 @@ AC-ENDPOINT-11…13.)
 - **Given** the create and edit forms of all seven kinds
 - **When** `bob` opens each (create where allowed; edit for fixtures with various flag states)
   and `alice` opens each
-- **Then** the checkboxes "Admin edit", "Admin connect", "Admin relate" are rendered in the same
-  control group as the Save button; for `bob` they are always disabled (`disabled` and
+- **Then** the checkboxes "Admin edit", "Admin connect" are rendered in the same control group as
+  the Save button (*revised 2026-12-12 r8, inputs §20.1:* "Admin relate" is no longer there; it
+  is shown per relationship, AC-PERM-15, AC-PERM-16); for `bob` they are always disabled (`disabled` and
   `aria-disabled`) and their checked state equals the object's flags (or the configured kind
   defaults on create);
   for `alice` they are enabled; on the Endpoint form the `Internal`/`External` checkboxes are
@@ -965,21 +1046,22 @@ Withdrawn (2026-12-11 r7: not requested — informing the admin about existing u
   set); the three "no effect" rows (Worker connect, Prompt relate-edit, Credential relate-edit) are verified
   as having no effect.
 
-#### AC-PERM-30 adminRelate on a contained object does not govern the association
-*Trace:* FR-017, FR-018, UI-6, inputs §13.5, Q-28, §5 matrix (Prompt relate-edit, Credential relate-edit), UC-16 · *Priority:* MVP-must · *Verify:* automated e2e
-- **Given** Worker `at-add` and Connection `echo-userconn` (both flags unset), and contained
-  objects with adminRelate set and adminConnect unset: `p-safety`, `stub-pinned`, `echo-relate`,
-  `gh-test-pinned`, `ep-pinned`, `pinned-token`; Worker `at-rel-tgt` (flags unset) already
-  containing `p-safety`, `stub-pinned`, `echo-relate`, `gh-test-pinned` and a subscription to
-  `ep-pinned` (added by `alice`)
-- **When** `bob` adds `p-safety`, `stub-pinned`, `echo-relate`, `gh-test-pinned` and a
-  subscription to `ep-pinned` to `at-add`, reorders the chain, and removes each again; binds
-  `pinned-token` to a rule of `echo-userconn` and unbinds it; removes or replaces each item of
-  `at-rel-tgt`
-- **Then** every change succeeds with one commit naming `sub-bob`; the UI shows no lock on these
-  items (locks appear only when the containing object's adminRelate is set); on the Prompt and
-  Credential forms the "Admin relate" checkbox is shown disabled with the hint that it has no
-  effect on kinds that contain nothing (FR-018, UI-6; decided, inputs §14.6).
+#### AC-PERM-30 A lock governs only its own relationship
+*Rewritten 2026-12-12 r8 (inputs §20.1, §20.17; superseded: "adminRelate on a contained object
+does not govern the association" — objects no longer carry adminRelate).*
+*Trace:* FR-017, FR-018, FR-195, UI-6, UI-36, inputs §20.1, §20.17, §5 matrix (Prompt relate-edit, Credential relate-edit), UC-16 · *Priority:* MVP-must · *Verify:* automated e2e
+- **Given** Worker `at-rel-tgt` (flags unset) created by `alice` with chain `[p-safety, p-base,
+  p-safety]` where only the **first** `p-safety` entry has Admin relate, Models `stub-pinned`
+  (locked) and `stub-a` (unlocked), Connection `echo-relate` (unlocked) and a subscription to
+  `ep-pinned` (unlocked); Connection `echo-userconn` (both flags unset)
+- **When** `bob` removes the second `p-safety` entry, `p-base`, `stub-a`, `echo-relate` and the
+  `ep-pinned` subscription; moves the locked `p-safety` entry to the end; adds `p-style`; binds
+  `pinned-token` as `echo-userconn`'s credential and unbinds it; then tries to remove the locked
+  `p-safety` entry and `stub-pinned`; and opens the Prompt `p-safety` and Credential
+  `pinned-token` forms
+- **Then** every change except the last two removals succeeds with one commit naming `sub-bob`;
+  the two removals return 403 `adminRelate` naming the locked relationship; locks appear only on
+  the locked entries; the Prompt and Credential forms have no "Admin relate" checkbox.
 
 #### AC-PERM-31 The contained object's adminConnect governs adding only
 *Trace:* FR-015, FR-017, FR-019, inputs §13.5, §5 note 3 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -1176,7 +1258,9 @@ Withdrawn (2026-12-11 r7: not requested — overwrite guard, UI-20, A-36)
   `ext-creds`/`token`, `internal`); `bob` creates Worker `at-k8s` with Model `stub-k8s`,
   Connection `at-echo-k8s` and a subscription to `at-ep-k8s`; the harness makes an agent call to
   `at-k8s-stub-k8s` on `at-ep-k8s` with `Authorization: Bearer <token>` that probes
-  `GET /k8s/1`; then `alice` deletes `at-k8s`, `at-ep-k8s`, `at-echo-k8s` and `stub-k8s`
+  `GET /k8s/1`; then `alice` removes `at-k8s`'s Model, Connection and subscription (*r8, inputs
+  §20.3:* a Worker with relationships cannot be deleted, FR-037) and deletes `at-k8s`,
+  `at-ep-k8s`, `at-echo-k8s` and `stub-k8s`
 - **Then** the objects store only the Secret name and key (git and API); the call is accepted,
   `stub-llm` receives the `inference` value as API key and `echo-origin` records the `echo` value;
   the console offers no value display, value field or Generate control for these references;
@@ -1189,7 +1273,8 @@ Withdrawn (2026-12-11 r7: not requested — overwrite guard, UI-20, A-36)
 *New 2026-12-11 r7 (inputs §19.2).*
 - **Given** console Credential `at-cred` (AC-CRED-01) and the name and key of the Kubernetes Secret
   that the console created for it (cluster inspection)
-- **When** `alice` creates Connection `at-echo-same` whose rule names that Secret name + key
+- **When** `alice` creates Connection `at-echo-same` whose credential names that Secret name + key
+  (*revised 2026-12-12 round 8, inputs §20.5:* the Connection's one credential, was a rule binding)
 - **Then** the save succeeds with one commit and no warning or error about the Secret belonging
   to a console Credential.
 
@@ -1210,9 +1295,11 @@ Withdrawn (2026-12-11 r7: not requested — overwrite guard, UI-20, A-36)
 #### AC-MODEL-02 Model field validation
 *Trace:* FR-050, FR-056, FR-030, FR-035, FR-048, UC-3 (2a, 2b, 4a), Q-1 · *Priority:* MVP-must · *Verify:* automated e2e
 *Revised 2026-12-11 r7 (API endpoint and credential required, A-30; name length and effort cases removed; fields per provider from the Helm values).*
+*Revised 2026-12-12 r8 (inputs §20.4: an `http://` API endpoint is rejected).*
 - **Given** `alice` and the fixture model list and field definitions (§4.1)
 - **When** she submits (API, bypassing the UI) Models with: an invalid name (`Bad_Name`); the name
-  of an existing Model; no API endpoint; an invalid API endpoint URL; no credential; a non-existent
+  of an existing Model; no API endpoint; an invalid API endpoint URL; an `http://` API endpoint
+  (`http://api.anthropic.com`); no credential; a non-existent
   Credential; a model id not in the list (`openai` `gpt-unknown`); a listed model id under the
   wrong provider (`openai` `claude-haiku-5-5`); a field the Helm values do not define for the
   provider (`reasoningEffort` on an Anthropic Model); a value outside the field's allowed values
@@ -1391,17 +1478,20 @@ accept; tool use on the harness is covered by AC-GITREPO-13 and AC-EGRESS-01.)
   `guardrail.version`, `guardrail.trace`, `readTimeout`, `connectTimeout`; OpenAI: `baseUrl`,
   `organization`, `temperature`, `maxTokens`, `maxCompletionTokens`, `topP`, `frequencyPenalty`,
   `presencePenalty`, `seed`, `n`, `timeout`, `reasoningEffort`, `apiFormat`) with the types,
-  allowed values and defaults of the research file; under variant F the removed fields are not
-  shown and all other fields are.
+  allowed values and defaults of the research file, except that Anthropic `maxTokens` has no
+  default and its input starts blank (*revised 2026-12-12 r8, inputs §20.19*); under variant F
+  the removed fields are not shown and all other fields are.
 
 ### 5.6 Prompt CRUD and chaining (AC-PROMPT)
 
 #### AC-PROMPT-01 User creates a Prompt
 *Trace:* UC-6, FR-060 · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-12 r8 (inputs §20.16: a Prompt has no format field).*
 - **Given** `bob`
 - **When** he creates Prompt `at-p1` with name, description and text
-- **Then** the permission checkboxes are shown unticked and greyed out; one commit naming
-  `sub-bob` is made; `at-p1` appears in every user's Prompt picker.
+- **Then** the permission checkboxes are shown unticked and greyed out; the form offers no format
+  (markdown / plain) choice; one commit naming `sub-bob` is made and the committed Prompt has no
+  `format` field; `at-p1` appears in every user's Prompt picker.
 
 #### AC-PROMPT-02 Prompt size limit 64 KiB
 *Trace:* FR-060, UC-6 (1a), inputs §18.8 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -1732,26 +1822,41 @@ is cleared before each AC.
 - **Then** (a) and (b) are clean; in (c) `echo-origin` records the injected credential, not
   `fake`.
 
-#### AC-EGRESS-09 Most specific rule wins
-*Trace:* FR-092, FR-090 · *Priority:* MVP-must · *Verify:* automated e2e
-*Reinstated 2026-12-11 r7 third set (inputs §19.6 Q-49).*
-- **Given** Connection `at-spec` on `echo-origin` with Prefix rule `/items` injecting
-  `echo-a-token`, Prefix rule `/items/special` injecting `echo-b-token` and Exact rule `/items/x`
-  injecting `echo-c-token` (all `GET`), used by Worker `at-spec-w`
-- **When** `at-spec-w`'s Runtime Agent probes `GET /items/1`, `GET /items/special/2` and
-  `GET /items/x`
-- **Then** `echo-origin` records `echo-a-token`, `echo-b-token` and `echo-c-token` respectively.
+#### AC-EGRESS-09 Rules are optional: default allow without rules, default deny with rules; one credential for every origin
+*Trace:* FR-092, FR-094, FR-090 · *Priority:* MVP-must · *Verify:* automated e2e
+*Reinstated 2026-12-11 r7 third set (inputs §19.6 Q-49).* *Rewritten 2026-12-12 round 8 (inputs
+§20.5): the former "most specific rule wins" criterion (Prefix `/items` → `echo-a-token`, Prefix
+`/items/special` → `echo-b-token`, Exact `/items/x` → `echo-c-token`) is withdrawn — rules carry no
+credential and there is no exact match.*
+- **Given** Connection `at-spec` with credential `echo-a-token` (Bearer) and two origins:
+  `open` → `https://echo-c.test` with **no rules**, and `ruled` → `https://echo-b.test` with one
+  rule `GET /items`; used by Worker `at-spec-w`
+- **When** `at-spec-w`'s Runtime Agent probes `DELETE` and `GET` on `open` paths `/anything/1`
+  and `/`, and `GET /items/1`, `GET /items`, `GET /admin` and `POST /items` on `ruled`; then
+  `alice` deletes the only rule of `ruled` and, after sync, the agent probes `GET /admin` on
+  `ruled` again
+- **Then** every `open` probe is allowed; on `ruled` `GET /items/1` and `GET /items` are allowed
+  and `GET /admin` and `POST /items` are denied (no record); after the rule is deleted `GET /admin`
+  is allowed; every allowed record, on either origin, carries `Authorization: Bearer <echo-a-token
+  canary>` and no other credential.
 
 #### AC-EGRESS-10 Ambiguous overlap across a Worker's Connections is rejected (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — rejection of overlapping Connections, A-17)
 
 #### AC-EGRESS-11 Malformed rules within a Connection
-*Trace:* UC-4 (2a), FR-090 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (ambiguous-rule case removed: not requested).*
+*Trace:* UC-4 (2a, 2b), FR-090, FR-205, FR-206, UI-43 · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-11 r7 (ambiguous-rule case removed: not requested).* *Revised 2026-12-12 round 8
+(inputs §20.4, §20.5): cases (d)–(f) and the form check added; rules are named by origin and
+position, since they have no name.*
 - **Given** `alice` edits a Connection
 - **When** she saves (a) a path rule `items/**` without leading slash or an invalid pattern, (b) an
-  invalid method `FETCH`, (c) an origin with a path
-- **Then** each save is rejected with an error naming the rule; no commit.
+  invalid method `FETCH`, (c) an origin with a path, (d) an origin `http://echo-a.test` sent through
+  the API, (e) a rule path `/items/` (trailing slash), (f) a rule carrying `name`, `pathMatch: Exact`
+  or its own `credentialBinding` sent through the API
+- **Then** each save is rejected with an error naming the origin and the rule's position (for
+  origin errors, the origin); no commit; the rule ids are not shown in the error or anywhere on the
+  form; the form offers per origin only a path prefix and methods per rule (no rule name, no
+  match type, no per-rule credential) and one credential for the whole Connection.
 
 #### AC-EGRESS-12 A Connection must have an effect (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — "Connection has no effect" rule)
@@ -1798,11 +1903,20 @@ Withdrawn (2026-12-11 r7: not requested — gateway-token mechanism (design ahea
 Withdrawn (2026-12-10 r2: GitRepository has no variants; creation is AC-GITREPO-14, inputs §14.3,
 FR-110.)
 
-#### AC-GITREPO-02 Remote URL must match the Connection origin
-*Trace:* UC-5 (2a), FR-110 · *Priority:* MVP-must · *Verify:* automated e2e
-- **Given** a GitRepository form with origin `https://github.com`
-- **When** `alice` enters remote URL `https://gitlab.example.com/x/y.git`
-- **Then** a validation error is shown; no commit.
+#### AC-GITREPO-02 One valid HTTPS remote URL; `.git` optional
+*Trace:* UC-5 (2b), FR-110, FR-213, FR-216 · *Priority:* MVP-must · *Verify:* automated e2e
+*Rewritten 2026-12-12 r8 (inputs §20.4, §20.6, §20.8, §20.10): the former criterion "remote URL
+must match the Connection origin" (form with origin `https://github.com`, remote
+`https://gitlab.example.com/x/y.git` → validation error) is withdrawn — there is no separate
+origin (UC-5 2a withdrawn).*
+- **Given** `alice` on GitRepositories → New
+- **When** she saves, one at a time, remote URLs `github.com/<test-org>/adc-acceptance-fixture`
+  and `github.com/<test-org>/adc-acceptance-fixture.git` (names `at-url-a`, `at-url-b`), and then
+  `github.com` (no path), `github.com/<test-org>/x?y=1` and, through the API,
+  `http://github.com/<test-org>/x`
+- **Then** `at-url-a` and `at-url-b` are each committed (a URL without `.git` is accepted; both
+  names are accepted although both remotes have the same repository name); each of the other
+  three is rejected with a validation error naming the remote URL; no commit for them.
 
 #### AC-GITREPO-03 Clone instructions in the effective system prompt
 *Trace:* FR-063, FR-102, FR-112, inputs §11, inputs §14.3 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -1812,7 +1926,10 @@ FR-110.)
 - **Then** the effective system prompt contains, after the chain, one system-generated section per
   GitRepository that names its remote URL and instructs to obtain an up-to-date clone (default
   branch from `origin/HEAD`) through the egress path before working; both sections have the same
-  form (no per-repository variant, no branch name to use).
+  form (no per-repository variant, no branch name to use). *(Revised 2026-12-12 r8, inputs
+  §20.9, §20.10:)* the sections name the clone directories `<clone root>/gh-test-ro` and
+  `<clone root>/gh-test-rw` (`<clone root>` = the Helm value, FR-215) — different directories
+  although both remotes have the same repository name.
 
 #### AC-GITREPO-04 Instructions follow the GitRepository list
 *Trace:* FR-112, FR-074 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -1839,14 +1956,14 @@ Withdrawn (2026-12-10 r2: GitRepository variants are removed, inputs §14.3; API
 provider is an ordinary Connection, AC-EGRESS.)
 
 #### AC-GITREPO-09 The git token never reaches the agent
-*Trace:* FR-094, FR-112 · *Priority:* MVP-must · *Verify:* automated e2e + inspection
+*Trace:* FR-094, FR-112 · *Priority:* MVP-must · *Verify:* automated e2e + inspection · *Pending spike:* FR-217 Basic scheme (`09` group B, `02` Q-59; r8 fixtures use Basic)
 - **Given** AC-GITREPO-15 ran
 - **When** the harness inspects the agent's git configuration, remote URLs and credential helper
   output in the pod, and canary-scans `stub-llm` records
 - **Then** no GitHub token is present.
 
 #### AC-GITREPO-10 Up-to-date clone with a real Model
-*Trace:* FR-112, inputs §11 · *Priority:* MVP-should · *Verify:* automated e2e (retry ×3) / manual
+*Trace:* FR-112, inputs §11 · *Priority:* MVP-should · *Verify:* automated e2e (retry ×3) / manual · *Pending spike:* FR-217 Basic scheme (`09` group B, `02` Q-59; r8 fixtures use Basic)
 - **Given** `at-real` with `gh-test-ro`; the harness pushes a new commit to `main` of the fixture
   repo
 - **When** `at-real-sonnet` is asked "What is the full SHA of the latest commit on the default
@@ -1856,10 +1973,13 @@ provider is an ordinary Connection, AC-EGRESS.)
 #### AC-GITREPO-11 The GitRepository form reminds the admin
 *Trace:* UC-5 (step 3), FR-113, UI-18, Q-14, inputs §13.9 · *Priority:* MVP-must · *Verify:* automated e2e
 *Revised 2026-12-11 r7 (shown when configuring a GitRepository, FR-113; conditional display removed).*
+*Revised 2026-12-12 r8 (inputs §20.11): the reminder also states that the token's scopes decide
+whether the agent can push.*
 - **Given** `alice` opens GitRepositories → New, and the edit form of `gh-test-ro`
 - **When** she configures the GitRepository and saves
 - **Then** the form shows a reminder to set branch protection rules in the repository and/or
-  scope the token, stating that the console does not prescribe or enforce branch names; saving
+  scope the token, stating that the console does not prescribe or enforce branch names (*r8:*
+  and that the token's scopes decide whether the agent can push); saving
   requires no acknowledgement and the console makes no change to the repository's branch rules
   (GitHub ruleset unchanged).
 
@@ -1868,7 +1988,7 @@ Withdrawn (2026-12-10 r2: Workers do not get their own branches and the console 
 branch names, inputs §14.2; FR-113.)
 
 #### AC-GITREPO-13 Agents can use `curl`, `jq` and `git`
-*Trace:* FR-103, FR-077, FR-102, FR-112, Q-38, inputs §15.5 · *Priority:* MVP-must · *Verify:* automated e2e
+*Trace:* FR-103, FR-077, FR-102, FR-112, Q-38, inputs §15.5 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-217 Basic scheme for the clone step (`09` group B, `02` Q-59; r8 fixtures use Basic)
 - **Given** Worker `at-tools` on the platform harness (fixture harness image) with Model `stub-a`,
   GitRepository `gh-test-ro` and Connection `echo-a-items`
 - **When** one agent call runs the scripted tool-use sequence `#script:sh curl --version`,
@@ -1880,8 +2000,24 @@ branch names, inputs §14.2; FR-113.)
   equals GitHub's `main` SHA; `echo-origin` recorded `GET /items/5` and `GET /items/6` with the
   injected `echo-a-token`; GitHub served the clone through the egress path (egress log).
 
-#### AC-GITREPO-14 Admin creates a GitRepository as a thin shell over a Connection
-*Trace:* UC-5, FR-110, FR-111, inputs §2, inputs §14.3 · *Priority:* MVP-must · *Verify:* automated e2e
+#### AC-GITREPO-14 Admin creates a GitRepository as a single-remote Connection
+*Trace:* UC-5, FR-110, FR-111, FR-213, FR-214, FR-215, FR-217, UI-18, inputs §2, inputs §14.3, inputs §20.6–§20.12 · *Priority:* MVP-must · *Verify:* automated e2e
+*Rewritten 2026-12-12 r8 (inputs §20.6–§20.12, §20.21; was "as a thin shell over a
+Connection"). Superseded r2–r7 criterion kept below for history.*
+- **Given** `alice` opens GitRepositories → New
+- **When** she enters name `at-repo` and the remote URL of `adc-acceptance-fixture`, chooses
+  credential `github-ro-token`, then switches the scheme selector through Bearer, Custom header
+  and Basic, enters username `x-access-token`, and saves
+- **Then** the form offers no origins, rules, methods, clone-directory, variant, access-mode or
+  branch field; the hint "GitHub → Basic, username `x-access-token`; GitLab → Basic, username
+  `oauth2` (or Custom header `PRIVATE-TOKEN`); Bitbucket Cloud → Basic, username `x-token-auth`"
+  is shown next to the selector; Basic shows a Username field, Custom header shows header name
+  and format, Bearer shows neither; nothing was auto-filled from the URL; one commit adds
+  `at-repo` with exactly `url` and `auth {credentialRef, scheme: basic, username:
+  x-access-token}` plus flags and description (no `egress`, no `cloneInstructions`); it is
+  selectable in the Worker GitRepositories picker (separate from Connections).
+
+*Superseded (r2–r7):*
 - **Given** `alice` opens GitRepositories → New
 - **When** she enters name `at-repo`, remote URL of `adc-acceptance-fixture`, origin
   `https://github.com`, git fetch rules and Credential binding `github-ro-token`, and saves
@@ -1890,15 +2026,21 @@ branch names, inputs §14.2; FR-113.)
   URL; the form offers no variant, access-mode or branch field; it is selectable in the Worker
   GitRepositories picker (separate from Connections).
 
-#### AC-GITREPO-15 Git access follows the egress rules
-*Trace:* FR-110, FR-091, FR-094, FR-112, FR-113 · *Priority:* MVP-must · *Verify:* automated e2e
-- **Given** Worker `at-git-ro` with `gh-test-ro` (fetch rules) and Worker `at-git-rw` with
-  `gh-test-rw` (push rules), both on the private repository
+#### AC-GITREPO-15 Git access follows the derived egress and the token's scopes
+*Trace:* FR-110, FR-091, FR-094, FR-112, FR-113, FR-214, FR-217 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-217 Basic scheme (`09` group B, `02` Q-59)
+*Rewritten 2026-12-12 r8 (inputs §20.7, §20.11, §20.12; was "Git access follows the egress
+rules"): the fixtures differ only in their token (read-only / read-write); the egress is the same
+derived GET + POST egress for both. Superseded: "`gh-test-ro` (fetch rules) … the push of
+`at-git-ro` is denied" by the gateway.*
+- **Given** Worker `at-git-ro` with `gh-test-ro` (read-only token) and Worker `at-git-rw` with
+  `gh-test-rw` (read-write token), both on the private repository
 - **When** each stub script runs `#script:git clone <repo>` and then `#script:git push <repo>
-  at-<run-id>-<n>` (a branch name chosen by the test, not by the console)
-- **Then** both clones succeed with `HEAD` equal to GitHub's `main` SHA; the push of `at-git-ro` is
-  denied (no branch created on GitHub); the push of `at-git-rw` creates the branch on
-  GitHub; no branch name was suggested or enforced by the console.
+  at-<run-id>-<n>` (a branch name chosen by the test, not by the console), and then
+  `#script:http GET` on `<agent-visible address of the repository's origin>/<test-org>/other-repo/info/refs`
+- **Then** both clones succeed with `HEAD` equal to GitHub's `main` SHA; the push of `at-git-ro`
+  reaches GitHub and is refused **by GitHub** (no branch created); the push of `at-git-rw`
+  creates the branch on GitHub; the request outside the remote URL's path is denied by the
+  egress path; no branch name was suggested or enforced by the console.
 
 ### 5.10 Inbound webhook on Connections (AC-HOOK) — withdrawn
 
@@ -2180,8 +2322,8 @@ Withdrawn (2026-12-11 r7: not requested — handling of out-of-band repo commits
   manifests carry no permission flags
 - **When** the console refreshes
 - **Then** `p-base` shows the new text; `at-oob` and `at-oob-conn` are listed with the configured
-  kind defaults (shipped: Prompt all unset; Connection adminEdit set, adminConnect and adminRelate
-  unset) and are governed by them (`bob` can edit `at-oob`; his update of `at-oob-conn` returns 403
+  kind defaults (shipped: Prompt both unset; Connection adminEdit set, adminConnect unset; r8:
+  no adminRelate) and are governed by them (`bob` can edit `at-oob`; his update of `at-oob-conn` returns 403
   `adminEdit`).
 
 #### AC-GITOPS-08 No other persistent store
@@ -2239,28 +2381,41 @@ Withdrawn (2026-12-11 r7: not requested — admission blocking of out-of-band cl
 ### 5.13 Deletion (AC-DEL)
 
 #### AC-DEL-01 Delete a Worker
-*Trace:* UC-13, FR-076, UI-15 · *Priority:* MVP-must · *Verify:* automated e2e
+*Trace:* UC-13, FR-037, FR-074, FR-076, UI-15, UI-40 · *Priority:* MVP-must · *Verify:* automated e2e
+*Rewritten 2026-12-12 round 8 (`00` §20.3: a Worker with relationships cannot be deleted; nothing
+is removed in cascade).*
 - **Given** `at-hook` with two Runtime Agents subscribed to `ep-hook`, and `at-hook2` (Model
   `stub-a`) also subscribed to `ep-hook`
-- **When** `bob` clicks Delete on `at-hook`
-- **Then** the confirmation lists both Runtime Agents and the `ep-hook` subscription with its
-  Endpoint URLs; after confirming, exactly one commit removes the Worker; after sync both Runtime
-  Agents and their inbound routes are gone from the cluster, their Endpoint URLs return 404 at the
-  Inbound Auth Proxy, `ep-hook` and the referenced Prompt and Models are unchanged, and
-  `at-hook2-stub-a` still accepts webhook deliveries at its own Endpoint URL.
+- **When** `bob` opens `at-hook`; then removes its Prompt `p-base`, Models `stub-a`, `stub-b` and
+  the `ep-hook` subscription and saves; then clicks Delete on `at-hook` and confirms
+- **Then** first, Delete is disabled and the page lists `p-base`, `stub-a`, `stub-b` and `ep-hook`
+  as relationships to remove (UI-40); the save is one commit, and after sync both Runtime Agents
+  and their inbound routes are gone from the cluster, their Endpoint URLs return 404 at the
+  Inbound Auth Proxy, and `at-hook2-stub-a` still accepts webhook deliveries at its own Endpoint
+  URL; Delete is then enabled, the confirmation lists nothing else to be removed, and exactly one
+  commit removes only the Worker's manifest; `ep-hook`, `p-base` and the Models are unchanged.
+  *(r7 expectation, superseded: the confirmation listed the Runtime Agents and the subscription,
+  and deleting the Worker removed them.)*
 
 #### AC-DEL-02 Delete a Worker with in-flight agent tasks (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — in-flight-task warning; in-flight behaviour is a spike, UC-13 2a)
 
 #### AC-DEL-03 Objects in use cannot be deleted
-*Trace:* FR-037, FR-183, UI-15 · *Priority:* MVP-must · *Verify:* automated e2e
-*Reinstated 2026-12-11 r7 third set (inputs §19.6 Q-46).*
+*Trace:* FR-037, FR-183, FR-200, UI-15, UI-40 · *Priority:* MVP-must · *Verify:* automated e2e
+*Reinstated 2026-12-11 r7 third set (inputs §19.6 Q-46).* *Revised 2026-12-12 round 8 (inputs
+§20.3, §20.21): also objects that hold a relationship; admins and users alike.*
 - **Given** Prompt `p-style`, Model `stub-a`, Connection `echo-a-items`, Credential `echo-a-token`
   (bound in `echo-a-items`) and Endpoint `ep-bearer` (subscribed by `at-beta`), each referenced by
-  at least one other object
-- **When** `alice` deletes each of them
-- **Then** each delete is rejected with an error that names the objects referencing it; no commit
-  is made and the objects are unchanged.
+  at least one other object; Worker `at-beta`, referenced by nothing but holding Prompt, Model,
+  Connection and Endpoint references; and a user-editable copy of `at-beta`
+- **When** `alice` deletes each of them through the API and opens each in the UI; `bob` does the
+  same with the user-editable copy
+- **Then** each delete is rejected with `409` `inUse` whose `referrers` name the objects
+  referencing it and whose `contains` name the objects it holds (e.g. `stub-a`: `contains`
+  `stub-inference`; `at-beta`: `referrers` empty, `contains` `p-base`, `stub-a`, `echo-a-items`,
+  `ep-open`, `ep-bearer`); `bob` gets the same `409` as `alice`; no commit is made and the
+  objects are unchanged; in the UI Delete is disabled for both and the page lists the objects it
+  holds and the objects that use it.
 
 #### AC-DEL-04 Unreferenced resources can be deleted (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — delete blocking on references, FR-031, A-24)
@@ -2590,6 +2745,33 @@ Withdrawn (2026-12-11 r7: not requested — wide-impact edit warnings, UI-8)
 - **Then** each object shows name, description (optional) and flags; every duplicate
   create is rejected with an error naming the duplicate name and no commit.
 
+#### AC-UI-07 Form field rules
+*Trace:* UI-50, UI-51, UI-52, UI-53, FR-030, FR-050, FR-170 · *Priority:* MVP-must · *Verify:* automated e2e
+*New 2026-12-12 r8 (inputs §20.4, §20.13, §20.14, §20.15).*
+- **Given** `alice` and `bob`, the shipped defaults and the external base URL unset (variant X)
+- **When** `alice` creates, through the UI, a Model with API endpoint typed as
+  `api.anthropic.com` and a `webhook` Endpoint whose name is typed as `AT_Ep Hook` and whose
+  external-system configuration URL is pasted as `https://github.com/acme/widgets/settings/hooks`;
+  and `bob` opens a Model, a Prompt and the Endpoint
+- **Then** every URL field (Connection origin, GitRepository remote URL, Model API endpoint,
+  Endpoint configuration URL) shows a fixed `https://` label and the stored values are
+  `https://api.anthropic.com` and `https://github.com/acme/widgets/settings/hooks`; the name
+  field shows the name rule, has auto-capitalisation and autocorrect off and holds `atephook`
+  after typing; required fields are marked `*` and each such form shows "* required"; for `bob`
+  the permission checkboxes, and for both the unconfigured `External` checkbox, are disabled
+  with their label text greyed out.
+
+#### AC-UI-08 Dark mode
+*Trace:* UI-54 · *Priority:* MVP-must · *Verify:* automated e2e
+*New 2026-12-12 r8 (inputs §20.20).*
+- **Given** a browser whose colour-scheme preference is dark and that has not used the console
+- **When** `bob` opens the console, signs in, switches "Dark mode" off, reloads and navigates to
+  another section; then a second browser with a light preference opens it
+- **Then** a "Dark mode" switch is at the top of every console screen, including any console
+  screen shown before sign-in; the first browser starts dark,
+  is light after the switch and stays light after reload and navigation; the second browser
+  starts light; the choice is not sent to the console server.
+
 ### 5.20 Endpoints and inbound calls (AC-ENDPOINT)
 
 (inputs §14.1, §14.4, §15.1–§15.3, §16.3, §17, §18.3–§18.9, §19.3).
@@ -2616,12 +2798,14 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
 #### AC-ENDPOINT-02 Admin creates a `webhook` Endpoint selecting an existing credential
 *Trace:* UC-19, FR-043, FR-047, FR-048, FR-170, FR-172, FR-173, FR-186, UI-21 · *Priority:* MVP-must · *Verify:* automated e2e
 *Revised 2026-12-11 r7 (signature settings removed, signature format is Q-50; credential per FR-048).*
+*Revised 2026-12-12 r8 (inputs §20.18: preamble helper text, FR-226).*
 - **Given** unreferenced Credential `at-gh-secret` (value filled with Generate on the Credential
   form, AC-CRED-21), created beforehand; `alice` opens Endpoints → New
 - **When** she creates `at-ep-gh` of type `webhook` selecting `at-gh-secret` and entering an
   external-system configuration URL
 - **Then** the form states the served mode "async only, input only" and offers no "Generate"
-  control; the save makes one commit that references the selected Credential and creates no new
+  control; the preamble field shows the helper text "Text placed before the webhook payload in
+  the message the agent receives."; the save makes one commit that references the selected Credential and creates no new
   Credential; after sync `hook-sender` deliveries signed with `at-gh-secret`'s value are accepted
   (`202`) on a subscribed Worker's Endpoint URL (AC-ENDPOINT-10); the external-system
   configuration URL is stored and shown.
@@ -2866,20 +3050,25 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
   `bob`'s description edit succeeds; his removal of the `ep-locked` subscription succeeds (the
   Endpoint's flags never block removal).
 
-#### AC-ENDPOINT-21 The subscription list is governed by the Worker's adminRelate
+#### AC-ENDPOINT-21 A subscription is governed by its own Admin relate
+*Rewritten 2026-12-12 r8 (inputs §20.1, §20.2; superseded: "governed by the Worker's adminRelate").*
 *Trace:* FR-177, FR-017, FR-019, UC-21 (2a), UI-6, §5 matrix (Worker subscribe, unsubscribe) · *Priority:* MVP-must · *Verify:* automated e2e
-- **Given** `at-rel-src` (adminRelate set, adminEdit unset) subscribed to `ep-bearer`, and
+- **Given** `at-rel-src` (adminEdit unset; its subscription to `ep-bearer` has Admin relate) and
   `at-locked` (adminEdit set)
-- **When** `bob` subscribes `at-rel-src` to `ep-open` and unsubscribes it from `ep-bearer`; and
-  subscribes `at-locked` to `ep-open`; `alice` performs both changes on `at-rel-src`
-- **Then** `bob`'s changes on `at-rel-src` return 403 `adminRelate`, on `at-locked` 403
-  `adminEdit`, no commit, and the subscription list is shown locked; `alice`'s changes succeed with
-  one commit each and take effect at the Inbound Auth Proxy without restart (FR-181).
+- **When** `bob` subscribes `at-rel-src` to `ep-open`, then unsubscribes it from `ep-open` and
+  from `ep-bearer`; and subscribes `at-locked` to `ep-open`; `alice` unsubscribes `at-rel-src`
+  from `ep-bearer`
+- **Then** `bob`'s subscribe and unsubscribe of `ep-open` on `at-rel-src` succeed; his
+  unsubscribe from `ep-bearer` returns 403 `adminRelate` and that subscription is shown locked;
+  on `at-locked` 403 `adminEdit`; no commit for the denied requests; `alice`'s change succeeds
+  with one commit; each accepted change takes effect at the Inbound Auth Proxy without restart
+  (FR-181).
 
 #### AC-ENDPOINT-22 The Endpoint's Credential reference is governed by the Endpoint
 *Trace:* FR-184, FR-017, FR-015, §5 matrix (Endpoint relate-edit, Credential connect) · *Priority:* MVP-must · *Verify:* automated e2e
-- **Given** `ep-user` (adminEdit and adminRelate unset, Credential `ep-dev-token`), `ep-user-rel`
-  (adminRelate set) and Credentials `restricted-token` (adminConnect) and an unreferenced
+- **Given** `ep-user` (adminEdit unset, credential relationship unlocked, Credential
+  `ep-dev-token`), `ep-user-rel` (Admin relate set on its credential relationship, *r8, inputs
+  §20.1*) and Credentials `restricted-token` (adminConnect) and an unreferenced
   `at-dev-token-3` (flags unset)
 - **When** `bob` changes `ep-user`'s Credential to `restricted-token`, then to `at-dev-token-3`;
   and changes `ep-user-rel`'s Credential
@@ -2888,11 +3077,15 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
   change on `ep-user-rel` returns 403 `adminRelate`; no commit for the denied requests.
 
 #### AC-ENDPOINT-23 Deleting an Endpoint keeps its credential
-*Trace:* FR-183, UI-15 · *Priority:* MVP-must · *Verify:* automated e2e
+*Trace:* FR-183, FR-037, FR-200, UI-15 · *Priority:* MVP-must · *Verify:* automated e2e
 *Revised 2026-12-11 r7 third set (an Endpoint with subscribers cannot be deleted, AC-DEL-03; inputs §19.6 Q-46).*
+*Revised 2026-12-12 round 8 (inputs §20.3): an Endpoint that references a Credential holds a
+relationship and cannot be deleted until its credential slot no longer references it.*
 - **Given** `at-ep-free` (no subscribers, referring to the existing Credential `at-free-tok`)
-- **When** `alice` deletes `at-ep-free`, confirming the dialog
-- **Then** one commit removes it; after sync its URLs return `404`; `at-free-tok` and its
+- **When** `alice` deletes `at-ep-free`; then changes its credential slot to a Kubernetes Secret
+  name + key and deletes it again, confirming the dialog
+- **Then** the first delete returns `409` `inUse` with `contains` `at-free-tok` and no commit; the
+  second: one commit removes it; after sync its URLs return `404`; `at-free-tok` and its
   secret/ESO entry still exist.
 
 #### AC-ENDPOINT-24 Endpoint configuration reloads without restart
@@ -3061,7 +3254,11 @@ Withdrawn (2026-12-11 r7: not requested — authentication-failure and `open` ra
 
 Columns: **A** = admin, **U0** = user with the governing flag unset, **U1** = user with the flag
 set. All listed ACs are automated e2e and use direct API calls plus UI checks. For relate-edit rows
-the governing flag is adminRelate on the **containing** object. For create rows it is the
+the governing flag is adminRelate on the **containing** object (*rewritten 2026-12-12 r8, inputs
+§20.1:* on **that relationship** of the containing object; for Model, Connection, GitRepository
+and Endpoint, on its credential relationship — the row labels "Credential bindings" now mean the
+one credential and how it is sent; rows 19 and 56: Prompt and Credential have no adminRelate,
+AC-PERM-30 checks the checkbox is absent). For create rows it is the
 **configured** kind default adminEdit (spec §5, FR-145): U0 for the kinds whose shipped default
 is adminEdit set (rows 21, 28, 35, 42, 50) and U1 for Worker and Prompt (rows 1, 14) are exercised
 with install variants K and K2 (AC-PERM-32). A credential given as a Kubernetes Secret name + key
@@ -3073,7 +3270,7 @@ is not a console object; only the containing object's flags apply (spec §5 note
 | 2 | Worker | read | AC-PERM-07 | AC-PERM-07 | AC-PERM-07 |
 | 3 | Worker | update | AC-PERM-08 | AC-PERM-08, AC-AUTH-07 | AC-PERM-08, AC-PERM-19 |
 | 4 | Worker | delete | AC-PERM-09 | AC-PERM-09, AC-AUTH-07 | AC-PERM-09 |
-| 5 | Worker | delete with adminRelate set | AC-PERM-20 | — | AC-PERM-20 |
+| 5 | Worker | delete with adminRelate set — Withdrawn in `02` (2026-12-12 round 8, inputs §20.3); delete with any relationship is refused for everyone: AC-PERM-20, AC-DEL-03 | AC-PERM-20 | — | AC-PERM-20 |
 | 6 | Worker | connect (no effect) | AC-PERM-21 | AC-PERM-21 | AC-PERM-21 (no effect verified) |
 | 7 | Worker | relate-edit (chain, Model, Connection, GitRepository, Endpoint subscription lists) | AC-PERM-15 | AC-PERM-10, AC-PERM-30, AC-PERM-31, AC-PROMPT-06 | AC-PERM-15 |
 | 8 | Worker | invoke Runtime Agent | Withdrawn (2026-12-10: the console does not invoke agents) | — | — |
@@ -3195,17 +3392,17 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-018 | AC-PERM-15, AC-PERM-16, AC-PERM-30 |
 | FR-019 | AC-ENDPOINT-20, AC-ENDPOINT-21, AC-PERM-15, AC-PERM-19, AC-PERM-31 |
 | FR-020 | AC-PERM-15, AC-PERM-16 |
-| FR-021 | AC-PERM-09, AC-PERM-20 |
+| FR-021 | Withdrawn in `02` (2026-12-12 round 8, inputs §20.3); no active AC (AC-PERM-09, AC-PERM-20 now trace FR-037) |
 | FR-022 | AC-MODEL-04, AC-PERM-08, AC-WORKER-10 |
 | FR-023 | AC-PERM-05, AC-PERM-27, AC-UI-03 |
-| FR-030 | AC-CRED-03, AC-ENDPOINT-04, AC-MODEL-02, AC-MODEL-15, AC-PROMPT-03, AC-UI-06, AC-WORKER-02, AC-WORKER-03 |
+| FR-030 | AC-CRED-03, AC-ENDPOINT-04, AC-MODEL-02, AC-MODEL-15, AC-PROMPT-03, AC-UI-06, AC-UI-07, AC-WORKER-02, AC-WORKER-03 |
 | FR-031 | Withdrawn in `02`; no active AC |
 | FR-032 | Withdrawn in `02`; no active AC |
 | FR-033 | AC-UI-06 |
 | FR-034 | AC-UI-03, AC-WORKER-12 |
 | FR-035 | AC-ENDPOINT-04, AC-MODEL-02, AC-WORKER-13 |
 | FR-036 | AC-GITOPS-10, AC-WORKER-23 |
-| FR-037 | AC-DEL-03 |
+| FR-037 | AC-DEL-01, AC-DEL-03, AC-ENDPOINT-23, AC-PERM-09, AC-PERM-20 |
 | FR-040 | AC-CRED-01, AC-CRED-21 |
 | FR-041 | AC-CRED-01, AC-CRED-12, AC-CRED-13, AC-NFR-01, AC-PERM-23 |
 | FR-042 | Withdrawn in `02`; no active AC |
@@ -3215,7 +3412,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-046 | AC-CRED-01 |
 | FR-047 | AC-CRED-22, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-18, AC-MODEL-01 |
 | FR-048 | AC-CRED-01, AC-CRED-22, AC-CRED-23, AC-CRED-24, AC-ENDPOINT-02, AC-ENDPOINT-18, AC-MODEL-01, AC-MODEL-02 |
-| FR-050 | AC-CRED-23, AC-MODEL-01, AC-MODEL-02, AC-MODEL-08, AC-MODEL-13, AC-MODEL-14, AC-MODEL-15, AC-MODEL-16 |
+| FR-050 | AC-CRED-23, AC-MODEL-01, AC-MODEL-02, AC-MODEL-08, AC-MODEL-13, AC-MODEL-14, AC-MODEL-15, AC-MODEL-16, AC-UI-07 |
 | FR-051 | AC-MODEL-01, AC-MODEL-08, AC-MODEL-15 |
 | FR-052 | AC-MODEL-04, AC-MODEL-16 |
 | FR-053 | AC-CRED-08, AC-MODEL-06, AC-MODEL-07, AC-MODEL-18, AC-WORKER-22 |
@@ -3256,7 +3453,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-091 | AC-EGRESS-02, AC-EGRESS-04, AC-EGRESS-05, AC-EGRESS-07, AC-EGRESS-14, AC-GITREPO-15, AC-MODEL-07, AC-MODEL-18, AC-NFR-12 |
 | FR-092 | AC-EGRESS-01, AC-EGRESS-02, AC-EGRESS-03, AC-EGRESS-09 |
 | FR-093 | AC-EGRESS-06 |
-| FR-094 | AC-CRED-23, AC-EGRESS-01, AC-EGRESS-06, AC-EGRESS-08, AC-GITREPO-09, AC-GITREPO-15, AC-MODEL-06 |
+| FR-094 | AC-CRED-23, AC-EGRESS-01, AC-EGRESS-06, AC-EGRESS-08, AC-EGRESS-09, AC-GITREPO-09, AC-GITREPO-15, AC-MODEL-06 |
 | FR-095 | Withdrawn in `02`; no active AC |
 | FR-096 | Withdrawn in `02`; no active AC |
 | FR-097 | Withdrawn in `02`; no active AC |
@@ -3300,7 +3497,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-160 | AC-GITOPS-01, AC-INVOKE-12 |
 | FR-161 | Withdrawn in `02`; no active AC |
 | FR-162 | Withdrawn in `02`; no active AC |
-| FR-170 | AC-CRED-23, AC-ENDPOINT-01, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-18 |
+| FR-170 | AC-CRED-23, AC-ENDPOINT-01, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-18, AC-UI-07 |
 | FR-171 | AC-ENDPOINT-04, AC-ENDPOINT-18 |
 | FR-172 | AC-CRED-23, AC-ENDPOINT-01, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-10, AC-ENDPOINT-11, AC-ENDPOINT-12, AC-ENDPOINT-13, AC-ENDPOINT-14, AC-ENDPOINT-18, AC-ENDPOINT-30, AC-ENDPOINT-31, AC-ENDPOINT-32, AC-ENDPOINT-34, AC-ENDPOINT-37, AC-INVOKE-15 |
 | FR-173 | AC-CRED-22, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-04, AC-ENDPOINT-16, AC-ENDPOINT-34 |
@@ -3323,6 +3520,15 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-190 | Withdrawn in `02`; no active AC |
 | FR-191 | AC-ENDPOINT-32, AC-ENDPOINT-37, AC-NFR-01 |
 | FR-192 | AC-AUDIT-09, AC-ENDPOINT-10, AC-ENDPOINT-13, AC-ENDPOINT-32, AC-ENDPOINT-34 |
+| FR-200 | AC-DEL-03, AC-ENDPOINT-23, AC-PERM-20 |
+| FR-205 | AC-EGRESS-11, AC-MODEL-02 |
+| FR-206 | AC-EGRESS-11 |
+| FR-213 | AC-GITREPO-02, AC-GITREPO-14 |
+| FR-214 | AC-GITREPO-14, AC-GITREPO-15 |
+| FR-215 | AC-GITREPO-03, AC-GITREPO-14 |
+| FR-216 | AC-GITREPO-02, AC-GITREPO-03 |
+| FR-217 | AC-GITREPO-14, AC-GITREPO-15 |
+| FR-226 | AC-ENDPOINT-02 |
 
 #### NFR
 
@@ -3374,11 +3580,18 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | UI-15 | AC-DEL-01, AC-DEL-03, AC-DEL-05, AC-ENDPOINT-23 |
 | UI-16 | Withdrawn in `02`; no active AC |
 | UI-17 | AC-ENDPOINT-30, AC-ENDPOINT-35, AC-INVOKE-13, AC-INVOKE-14, AC-WORKER-06 |
-| UI-18 | AC-GITREPO-11 |
+| UI-18 | AC-GITREPO-11, AC-GITREPO-14 |
 | UI-19 | AC-CRED-22, AC-MODEL-01, AC-MODEL-13, AC-MODEL-14, AC-MODEL-19, AC-MODEL-20 |
 | UI-20 | Withdrawn in `02`; no active AC |
 | UI-21 | AC-CRED-22, AC-ENDPOINT-01, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-18, AC-ENDPOINT-29, AC-INVOKE-23, AC-PERM-26, AC-PERM-32 |
 | UI-22 | AC-ENDPOINT-06, AC-ENDPOINT-19, AC-ENDPOINT-30, AC-ENDPOINT-35, AC-INVOKE-14 |
+| UI-40 | AC-DEL-01, AC-DEL-03, AC-PERM-20 |
+| UI-43 | AC-EGRESS-11 |
+| UI-50 | AC-UI-07 |
+| UI-51 | AC-UI-07 |
+| UI-52 | AC-UI-07 |
+| UI-53 | AC-UI-07 |
+| UI-54 | AC-UI-08 |
 
 ---
 
@@ -3391,7 +3604,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | Spike-dependent requirements (FR-044, FR-053, FR-066, FR-088, FR-106, FR-180 `returnImmediately`, Q-41 request form; UC-13 2a in-flight tasks) | *Pending spike* | The ACs marked *Pending spike* assert only the requirement; they are decided when the spikes of `09` group B report (§2.2). UC-13 2a (in-flight tasks on Worker deletion) has no AC: `02` defines no behaviour. |
 | FR-113 branch-name enforcement | Not tested (by decision) | The console prescribes and enforces no branch names; only the reminder (AC-GITREPO-11) is tested. |
 | FR-134 status vocabulary and `Error/SyncTimeout` | Withdrawn in `02` (2026-12-11 r7: A-28) | The status ACs are withdrawn (AC-CRED-05, -15, AC-WORKER-14, AC-GITOPS-02…04, -12). |
-| FR-131 commit format, FR-136 repo layout, FR-040 Credential types, FR-090 Prefix/Exact rules | Accepted 2026-12-11 r7 (A-31, `00` §19.5) | Asserted: actor's IdP subject in the commit message (AC-GITOPS-01), ConfigMaps with the kind annotation (AC-GITOPS-10), generated runtime manifests committed with the console change (AC-NEUT-01); the envelope keys of §2.4 are test parameters. |
+| FR-131 commit format, FR-136 repo layout, FR-040 Credential types, FR-090 Prefix/Exact rules (*Exact withdrawn 2026-12-12 round 8, inputs §20.5: prefix only, AC-EGRESS-09/11*) | Accepted 2026-12-11 r7 (A-31, `00` §19.5) | Asserted: actor's IdP subject in the commit message (AC-GITOPS-01), ConfigMaps with the kind annotation (AC-GITOPS-10), generated runtime manifests committed with the console change (AC-NEUT-01); the envelope keys of §2.4 are test parameters. |
 | FR-054 / FR-050 "not sent" for fields the runtime defaults itself | Partially | Where the runtime sends its own default for an unset field (e.g. Anthropic `max_tokens`, `research/kagent-modelconfig.md`), only the runtime model configuration (no field set by the console) is asserted (AC-MODEL-14). |
 | Bedrock inference requests (FR-050, FR-054 for `bedrock`) | Form, storage and runtime configuration only | Bedrock fields are shown and provider-required fields have defaults in the values file (inputs §19.6 Q-52); how kagent authenticates to Bedrock is a spike (`09` group B); no AC sends a Bedrock inference request until it reports. |
 | FR-056 "option still used by a Model" | Tested | Removal of a used model, a field with a value and a used allowed value (AC-MODEL-17; "option" includes allowed values — Design default (r7, not a product-owner decision), §9 I-38). |
@@ -3419,7 +3632,7 @@ Issues I-1…I-36 are kept with their IDs; those about removed features are with
 | I-3 | Agent capabilities (HTTP requests, git) were undefined. | RESOLVED — own harness image with `curl` and `jq` (FR-077, FR-103); AC-GITREPO-13. |
 | I-4 | FR-072 said creating a Model can create a duplicate Runtime Agent name. | RESOLVED. |
 | I-5 | Clone instructions for API-only GitRepositories. | SUPERSEDED r2 — GitRepository has no variants. |
-| I-6 | No status code for blocked deletes; no sync timeout. | WITHDRAWN r7 — sync timeout withdrawn (A-28, `00` §19.5). *r7 third set:* blocked deletes are required (inputs §19.6 Q-46, FR-037; AC-DEL-03); the error names the referencing objects. |
+| I-6 | No status code for blocked deletes; no sync timeout. | WITHDRAWN r7 — sync timeout withdrawn (A-28, `00` §19.5). *r7 third set:* blocked deletes are required (inputs §19.6 Q-46, FR-037; AC-DEL-03); the error names the referencing objects. *Round 8 (inputs §20.3, §20.21):* the status is `409` `inUse` with `contains` and `referrers` (FR-200). |
 | I-7 | UC-2 did not cover a commit failure after the value was written. | RESOLVED. |
 | I-8 | 404 for an unknown target vs 401 for a bad signature allows enumeration. | RESOLVED — accepted (inputs §13.10); AC-ENDPOINT-17. |
 | I-9 | No timing targets for readiness, value pick-up, reload or ingress/DNS changes. | WITHDRAWN r7 — not requested (`00` §19.1); ACs wait for conditions (§2.2). |
@@ -3434,8 +3647,8 @@ Issues I-1…I-36 are kept with their IDs; those about removed features are with
 | I-18 | Ownership of the Inbound Auth Proxy. | RESOLVED r2 — FR-185. |
 | I-19 | Reasoning Helm flag and status condition. | SUPERSEDED r3. |
 | I-20 | Harness-selection denial reason. | SUPERSEDED r2. |
-| I-21 | adminRelate on Prompt and Credential has no effect. | RESOLVED — AC-PERM-30. |
-| I-22 | Inline text: content vs composition. | RESOLVED — AC-PERM-15. |
+| I-21 | adminRelate on Prompt and Credential has no effect. | RESOLVED — AC-PERM-30. SUPERSEDED r8 (inputs §20.1): no object carries adminRelate. |
+| I-22 | Inline text: content vs composition. | RESOLVED — AC-PERM-15. SUPERSEDED r8 (inputs §20.1, §20.17): a locked inline entry's text cannot be edited; it can be moved (AC-PERM-15). |
 | I-23 | Order of the `404` and `401` checks. | RESOLVED r6 — FR-179; AC-ENDPOINT-17, -33. |
 | I-24 | Endpoint-specific DNS records. | RESOLVED r6 — FR-176; `DNS_RECORD`. |
 | I-25 | Observation point for FR-187. | RESOLVED r6 — agentgateway access log and variant R (AC-ENDPOINT-15, -31). |

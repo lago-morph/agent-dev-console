@@ -126,13 +126,16 @@ superseded 2026-12-11 r7 by the `secretRef` slot, `00` §19.2*).
 conflict):*
 
 * **Objects:** an object in use cannot be deleted (Q-46: E8 / E43 → 409 `inUse` naming the
-  referencing objects); every object has a stable hidden id used by all relations and as the
+  referencing objects; *revised 2026-12-12 round 8, `00` §20.3:* nor one that holds a
+  relationship, for admins too — the 409 names both, `contains` and `referrers`); every object has a stable hidden id used by all relations and as the
   ConfigMap / file name, the name is a renamable attribute (Q-47, `05` §2.0, DM-INV-43). The API
   and UI keep addressing objects by name; C4's ObjectCodec maps names ↔ ids. Stated consequence:
   Runtime Agent ids and Endpoint URLs are built from names, so a rename changes them (old URL →
   `404`).
 * **Prompt chain:** a newline after each item (Q-48, C13). **Egress:** the most specific
-  matching rule wins (Q-49, `06` §2.3).
+  matching rule wins (Q-49, `06` §2.3). *(Superseded 2026-12-12 round 8, `00` §20.5: rules only
+  allow and carry no credential; one credential per Connection — see the round-8 Connection
+  egress note below.)*
 * **Webhooks:** Standard Webhooks v1 symmetric signatures (Q-50, §4.2.11) or GitHub's
   `X-Hub-Signature-256` (`00` §19.7 Q-58, §4.2.11); per-Endpoint signature settings withdrawn;
   Generate produces `whsec_` + base64 of 32 random bytes in the browser only
@@ -155,6 +158,49 @@ conflict):*
   start-up, pre-upgrade hook reads the console-object ConfigMaps from the cluster (`02` Q-56,
   D-Q-45); validation re-run after a clean merge (D-Q-47); file layout of `generated/` (D-Q-44,
   §3.6).
+
+*Revised (2026-12-12 round 8, `00` §20.4, §20.13–§20.15, §20.20 — form and field rules):* C1
+builds every form from shared controls (§3.1 "Shared form controls"): URL fields with a fixed
+`https://` label (UI-50), DNS-label inputs that show the rule and lowercase / filter as typed
+(UI-51), greyed labels on disabled checkboxes (UI-52), `*` marks with a "* required" note
+(UI-53) and a "Dark mode" switch on every screen, remembered per browser and defaulting to the
+system preference (UI-54). The API rejects a Model `baseUrl` or Endpoint `externalConfigUrl`
+that is not `https://` (§3.2 step 5).
+
+*Revised (2026-12-12 round 8, `00` §20.16, §20.18, §20.19 — Prompt, Endpoint preamble, Model
+fields):* a Prompt has no format field (`05` §3.5); the `webhook` Endpoint form gives the
+`preamble` field the helper text "Text placed before the webhook payload in the message the
+agent receives." (FR-226, UI-21); the shipped Helm field definition of Anthropic `maxTokens` has
+no default (§9.1) — left blank it is not stored or sent and the provider decides (`00` §19.4).
+
+*Revised (2026-12-12 round 8, `00` §20.4, §20.5, §20.21 — Connection egress):* HTTPS only — the
+API rejects any non-`https` Connection origin (`02` FR-205, `05` DM-INV-17); an origin's rules are
+optional (none = default allow, any = default deny); a rule is a segment-wise path prefix +
+methods with a hidden `id` that the API assigns when a submitted rule has none and keeps on later
+edits (`02` FR-206); the UI never shows the id, and validation messages name the origin and the
+rule's position. The Connection spec's `credential` (§4.3.2) is the one credential of the
+Connection, injected on every request to every origin; `ConnectionSync` (§3.7) generates one
+credential policy per origin route instead of one per rule (`06` §3.4). The Connection form
+follows `02` UI-43 (C1, §3.1).
+
+*Revised (2026-12-12 r8, `00` §20.6–§20.12, §20.21 — GitRepository; ADR-014):* a GitRepository
+is `{url, auth?}` (`05` §3.4): one HTTPS remote URL (`.git` optional), no `egress`, no
+`cloneInstructions`. ConnectionSync (§3.7) derives its egress (origin `git`, one rule: GET + POST
+under the URL path; push is decided by the token's scopes) and its credential policy from
+`auth.scheme` (`bearer`, `header`; `basic` waits for SP-39, §10.3); the Prompt Renderer (§3.13)
+clones into `<gitRepositories.cloneRoot>/<name>` (new Helm key, §9.1); the GitRepository form
+(C1, §3.1) has a scheme selector with the provider hint (`02` UI-18).
+
+*Revised (2026-12-12 round 8, `00` §20.1, §20.2, §20.17, §20.21 — Admin relate per
+relationship; ADR-012):* `core.Flags` holds only adminEdit and adminConnect; adminRelate is
+`core.Association.AdminRelate`, one per relationship (each Worker chain entry and Model,
+Connection, GitRepository, Endpoint reference; the credential relationship of a Model,
+Connection, GitRepository, Endpoint). PolicyEngine step 4 (§4.2.2) checks that every locked
+association of the stored object is still present unchanged in a user's save (chain position
+may change) and step 1/2 reject a user setting or clearing the flag; a credential lock covers
+the credential and its sending fields only, never origins, rules or the remote URL. The UI
+shows an Admin relate checkbox per relationship (C1; `02` UI-6, UI-36, UI-37); §5.8 and the 403
+example are updated. No per-kind default for adminRelate (§3.2 `default` step).
 
 Withdrawn components, interfaces, endpoints and questions keep their IDs with the marker
 **Withdrawn (2026-12-10)**, **Withdrawn (2026-12-10 rN: reason)** (N = 2…6) or **Withdrawn
@@ -423,11 +469,16 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
 
 ### 3.1 C1 Console UI (SPA)
 
-* **Responsibilities:** all screens UI-1…UI-22 (UI-10 and UI-13 withdrawn); form validation
+* **Responsibilities:** all screens UI-1…UI-22 (UI-10 and UI-13 withdrawn); the shared form
+  controls and the dark-mode switch of UI-50…UI-54 (*new 2026-12-12 round 8, `00` §20.4,
+  §20.13–§20.15, §20.20*; "Shared form controls" below); form validation
   mirroring server rules (names, sizes, derived Runtime Agent ids, collision warnings); greying-out
   driven by the server-computed `allowedActions` on each resource (never computes authorization
-  itself, FR-005); lock display of contained lists when the **containing** object has adminRelate
-  set (UI-6, incl. the Worker's Endpoint subscription list and an Endpoint's Credential); prompt
+  itself, FR-005); *(rewritten 2026-12-12 r8, `00` §20.1, §20.17)* a per-relationship "Admin
+  relate" checkbox (enabled for admins) and lock display on each relationship that has it set —
+  each prompt chain entry, Model, Connection, GitRepository and Endpoint reference of a Worker,
+  and the credential block of a Model, Connection, GitRepository or Endpoint (UI-6, UI-37);
+  locked chain entries keep their move controls (UI-36); prompt
   chain editor (*live preview: Withdrawn 2026-12-11 r7: not requested, FR-065*);
   *(sync-progress badges and the `/api/v1/watch` stream: Withdrawn 2026-12-11 r7, A-28)*; every
   edit page remembers the GitOps commit it was loaded from and sends it with the save (A-31);
@@ -447,9 +498,12 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
     Helm `defaults.endpoint.internal` / `.external`; "Disabled" indicator when neither is set;
     a side's checkbox is greyed out when `inbound.<side>.baseUrl` is not configured, E2,
     `00` §19.6 Q-51), visually separate from the permission checkboxes next to Save; for
-    `webhook` the optional external-system configuration URL and the payload settings (`05` §3.8,
+    `webhook` the optional external-system configuration URL (*revised 2026-12-12 round 8, `00`
+    §20.4:* a URL field behind the fixed `https://` label, UI-50) and the payload settings (`05` §3.8,
     collapsed "Advanced"; *signature settings, payload limit and delivery-id setting withdrawn
-    r7*); warning for `open` + `External`
+    r7*; *revised 2026-12-12 round 8, `00` §20.18:* the `preamble` field has the helper text
+    "Text placed before the webhook payload in the message the agent receives.", FR-226);
+    warning for `open` + `External`
     (accepted 2026-12-10 r6, A-11 (f)). Create is offered to users only when the configured
     `defaults.endpoint.permissions.adminEdit` is false (FR-012, E2 `kindDefaults`; no Endpoint
     special case).
@@ -458,10 +512,13 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
     Runtime Agent, its Endpoint URL(s) with copy buttons (E44; computed from git and Helm values,
     C18); *(ingress / DNS / proxy state per side: Withdrawn 2026-12-11 r7, A-28)*; "used by" count in the list view (UI-2);
     an Endpoint with subscribing Workers is in use and cannot be deleted; the error lists them
-    (FR-037, FR-183, `00` §19.6 Q-46; 409 `inUse`).
+    (FR-037, FR-183, `00` §19.6 Q-46; 409 `inUse`). *Revised 2026-12-12 round 8 (`00` §20.3):*
+    nor can an Endpoint that references a console Credential; Delete is disabled and the page
+    lists the relationships to remove (UI-40).
   * **Worker form (UI-7):** Endpoints picker (subscriptions) showing each Endpoint's type, served
     modes and enabled sides, disabled Endpoints marked, adminConnect Endpoints greyed out for
-    users (UI-5); locked when the Worker has adminRelate (UI-6). Models multi-select with derived
+    users (UI-5); each subscription locked individually when its Admin relate is set (UI-6;
+    revised 2026-12-12 r8, `00` §20.1). Models multi-select with derived
     Runtime Agent ids `<worker>-<model>` (e.g. `review-alpha`, `review-beta`) and, next to each
     selected Model, the informational message of FR-058 (*new r7*, A-30): the Model's `baseUrl`
     (URL and path, read from the Model in git) and a general note that
@@ -476,26 +533,49 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
     and, for `webhook` Endpoints, "input only — no result retrieval" (`00` §18.4). *(Agent-card
     URL: withdrawn r6/r7, A-39.)* Subscriptions to disabled Endpoints are listed as "disabled" without
     URLs; no URLs when the Worker has no Models (UC-8) or no enabled subscribed Endpoint.
-  * **Write-access reminder (UI-18, FR-113):** the GitRepository form shows, when its egress
-    rules allow writing (e.g. a `git-receive-pack` POST rule), a reminder to configure branch rules
-    in the repository and/or scope the token; the console does not prescribe or enforce branch
-    names. No other branch-related validation.
+  * **Connection form (UI-43, FR-090, FR-092, FR-094, FR-206; *new 2026-12-12 round 8, `00`
+    §20.5*):** a list of origins (name + `https://` URL field) each with its own rule list; a
+    rule row is a path-prefix input plus method checkboxes and a remove button — no name, no
+    match-type selector, no credential, the rule id is carried in the form model only (a new
+    row gets a fresh id, the API fills a missing one). An origin with no rules shows "No rules:
+    every method on every path is allowed"; with rules, "Only requests matching a rule are
+    allowed". One credential section below the origins ("Sent on every request to every
+    origin"), offering the FR-048 choice.
+  * **GitRepository form (UI-18, FR-110, FR-113, FR-213–FR-217; *rewritten 2026-12-12 r8*, `00`
+    §20.6–§20.12):** name (DNS-label input, independent of the repository name in the URL,
+    FR-216); **remote URL** (URL field, UI-50; host + path, `.git` optional, FR-213); a
+    **credential** section (optional; FR-048 choice of console Credential or Kubernetes Secret)
+    with a **scheme** selector — Bearer; Basic, which shows a **Username** input; Custom header,
+    which shows **header name** and **format** (default `{{value}}`) — and the hint next to the
+    selector "GitHub → Basic, username `x-access-token`; GitLab → Basic, username `oauth2` (or
+    Custom header `PRIVATE-TOKEN`); Bitbucket Cloud → Basic, username `x-token-auth`" (FR-217;
+    nothing is auto-filled from the host). No origins, rules, methods or clone-directory inputs
+    (FR-214, FR-215). The form always shows the reminder to configure branch rules in the
+    repository and/or scope the token, because the token's scopes decide whether the agent can
+    push (FR-113); the console does not prescribe or enforce branch names. No other
+    branch-related validation. *(Superseded: the reminder shown only "when its egress rules
+    allow writing (e.g. a `git-receive-pack` POST rule)" — the derived egress always allows it,
+    `00` §20.11.)* Credential Admin relate on the form: §20.1 (FR-111).
   * **Model form (UI-19, FR-050, FR-056, FR-057; *rewritten r7*, `00` §19.3 A-30, §19.4):**
     provider selector (Anthropic, Bedrock, OpenAI; from E45); model selector listing
-    `models.providers.<provider>.models` (E45); **API endpoint** (`baseUrl`, required);
+    `models.providers.<provider>.models` (E45); **API endpoint** (`baseUrl`, required;
+    *revised 2026-12-12 round 8, `00` §20.4:* `https://` only, a URL field behind the fixed
+    `https://` label, UI-50);
     **credential** (required): a console Credential (picker of existing Credentials only, FR-047)
     **or** a Kubernetes Secret name + key (`secretRef`); one input per field of
     `models.providers.<provider>.fields[]` (E45; input kind from the field `type`, enum values
     from `values`, chart default shown as placeholder; a `required` field is pre-filled with its
     chart default and cannot be emptied, `00` §19.6 Q-52), plus one input per
     `models.commonFields` entry (Q-53). For a Bedrock Model the Bedrock fields are shown (Q-52).
-    Empty fields are not stored and not sent (`05` §3.2.1). Changing the provider when it would erase entered field values asks for
+    Empty fields are not stored and not sent (`05` §3.2.1); a field without a chart default (e.g.
+    Anthropic `maxTokens`, *revised 2026-12-12 round 8, `00` §20.19*) starts blank and, left blank,
+    the provider decides. Changing the provider when it would erase entered field values asks for
     confirmation first (FR-057). Model names are free-form. *(Effort dropdown: Withdrawn
     2026-12-11 r7, superseded by provider fields, `00` §19.4.)* Bedrock: whether kagent uses
     the endpoint and credential is unknown (`06` GAP-39 / V-33, spike SP-38); the form keeps both
     required (A-30).
-  * **Create forms (UI-3, FR-145; new r6):** flags and other per-kind defaults (Endpoint sides,
-    clone directory) are preset from the configured
+  * **Create forms (UI-3, FR-145; new r6):** flags and other per-kind defaults (Endpoint sides;
+    clone directory: withdrawn 2026-12-12 r8, `00` §20.9) are preset from the configured
     `defaults.<kind>` (E2 `kindDefaults`); "New" is offered to users only for kinds whose
     configured `adminEdit` default is false (FR-012).
   * **Credential form (UC-2, UI-12, FR-043, FR-016; *rewritten r7*, `00` §19.2):** name,
@@ -511,6 +591,31 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
   * **Credential slots elsewhere (`00` §19.2, FR-048; new r7):** the Model, Connection /
     GitRepository binding and Endpoint forms offer "console Credential" or "Kubernetes Secret
     (name + key)" as a choice of exactly one; the Secret is not looked up or checked.
+  * **Shared form controls (new 2026-12-12 round 8, `00` §20.4, §20.13–§20.15, §20.20):** every
+    form is built from these components, so each rule holds on every screen:
+    * **URL field (UI-50, §20.4):** a fixed, non-editable `https://` label followed by a text input
+      for the rest of the URL. A leading `https://` typed or pasted into the input is removed; the
+      value bound to the form model and sent to the API is `https://` + the input, or absent when
+      the input is empty. Used for Connection origin URLs, the GitRepository remote URL, the
+      Model `baseUrl` and the Endpoint `externalConfigUrl`. The API validates each URL itself
+      (step 5 of §3.2; `05` DM-INV-41 and the Endpoint `externalConfigUrl` pattern); the field
+      only presents the scheme.
+    * **DNS-label input (UI-51, §20.13):** used for every object name (FR-030, FR-171) and every
+      Connection origin name. Shows the FR-030 rule as text next to the field; sets
+      `autocapitalize="off"`, `autocorrect="off"` and `spellcheck="false"`; on each input event
+      lowercases the value and drops every character other than `a-z`, `0-9` and `-` (typed or
+      pasted), keeping the caret in place. Server validation (FR-030) is unchanged.
+    * **Checkbox (UI-52, §20.14):** the box and its label text form one `<label>`; when the box is
+      disabled the label text gets the disabled (greyed) style too. Applies to the permission
+      checkboxes (UI-3, UI-6), the Endpoint side checkboxes (UI-21) and every other checkbox.
+    * **Required mark (UI-53, §20.15):** a required field's label ends with `*`; every form that
+      has at least one required field shows the note "* required".
+    * **Dark-mode switch (UI-54, §20.20):** a switch labelled "Dark mode" in the page header of
+      every console screen, including console screens shown before sign-in. The theme is set on
+      the document root before the first render (no flash of the other theme). The choice is
+      stored in the browser's `localStorage` (not secret, not sent to the server); while nothing
+      is stored the theme follows `prefers-color-scheme`; if storage is unavailable the choice
+      lasts for the page only. Both themes use the same components; only colours change.
 * **Withdrawn (2026-12-10):** invocation/chat panel (UI-10), Activity/Invocations section,
   invocation SSE handling. **Withdrawn (2026-12-10 r2–r5):** the template gallery (UI-13), the
   inbound-webhook part of the Connection form and its URL display, the harness selection on the
@@ -520,8 +625,9 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
   FR-047), the agent-card URL display. **Withdrawn (2026-12-11 r7: not requested):** live
   preview, presets panel (A-16), telemetry links (UI-11), Model effort dropdown, Credential
   existing-entry source and overwrite guard (UI-20), the 30 s auto-hide of displayed values.
-* **Owned data:** none persistent. Never stores secret values in browser storage (NFR-001): a
-  displayed value is held only in component state and cleared on navigation.
+* **Owned data:** none persistent on the server. Never stores secret values in browser storage (NFR-001): a
+  displayed value is held only in component state and cleared on navigation. The only value kept
+  in browser storage is the dark-mode choice (UI-54; *new 2026-12-12 round 8, `00` §20.20*).
 * **Dependencies:** Console API (same origin, OIDC login; session mechanics are outside this
   effort, `00` §19.1.3).
 * **Deployment unit:** static files embedded in the `adc-console` binary (`go:embed`), served
@@ -551,9 +657,11 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
      check and the 409 `conflict` on a stale version: Withdrawn 2026-12-11 r7, A-31 — no
      conflict detection other than the git merge.)*
   4. `default` — *revised r6 (`00` §18.6, ADR-011):* on create, the configured per-kind
-     defaults of Helm `defaults.<kind>` (`KindDefaults`, §4.2.2): the three flags (written
-     explicitly into `spec.permissions`, `05` §2.2) and the other create-time defaults (Endpoint
-     `internal` / `external`, GitRepository clone directory), then kind-independent defaults (`05` §2.2.1). *(Model `effort`, Credential
+     defaults of Helm `defaults.<kind>` (`KindDefaults`, §4.2.2): the object flags (two since
+     r8, `00` §20.1; written explicitly into `spec.permissions`, `05` §2.2; associations are
+     written without `adminRelate` unless an admin set it, FR-194) and the other create-time defaults (Endpoint
+     `internal` / `external`; GitRepository clone directory: withdrawn 2026-12-12 r8, `00`
+     §20.9), then kind-independent defaults (`05` §2.2.1). *(Model `effort`, Credential
      rotation / generation defaults: Withdrawn 2026-12-11 r7.)* Model `fields` get no console
      default: an unset field is not stored (`00` §19.4). No kind default is hard-coded. *(The former Helm Worker
      defaults for invocation mode and harness: Withdrawn 2026-12-10 r2/r4.)*
@@ -568,7 +676,9 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
      *r7 §19.6:* names unique per kind on create and rename (DM-INV-04, DM-INV-43); *(one
      Endpoint per Credential DM-INV-35 and the payload limit DM-INV-40: Withdrawn r7)*; *rewritten r7:* Model
      `provider` / `modelId` / `fields` against Helm `models.providers` and required `baseUrl` +
-     credential (DM-INV-41, 422 `ModelNotAvailable` / `FieldNotAvailable`); references to
+     credential (DM-INV-41, 422 `ModelNotAvailable` / `FieldNotAvailable`); *revised 2026-12-12
+     round 8, `00` §20.4:* Model `baseUrl` and Endpoint `externalConfigUrl` must be `https://`
+     URLs (422 `validation`, field path `spec.baseUrl` / `spec.webhook.externalConfigUrl`); references to
      Credentials only to **existing** ones (FR-047). *(Withdrawn 2026-12-11 r7: not requested —
      name immutability FR-032, the `18 − D` Prompt-ref capability, size limits FR-067 beyond
      64 KiB / 1 MiB, DM-INV-37, rule ambiguity DM-INV-18, `EffortNotAvailable`, CEL / admission
@@ -649,8 +759,8 @@ edit conflicts are git merges (A-31).
     git, not a cluster state), refreshed by: periodic fetch (default 30 s) and after own commits. *(Push hook `/hooks/gitops`:
     Withdrawn 2026-12-11 r7: not requested.)*
   * Indexes: by kind/name; **containers index** (contained object → containing objects, i.e.
-    referrers, "used by" counts UI-2, delete confirmations UI-15; for an Endpoint: its
-    subscribing Workers);
+    referrers, "used by" counts UI-2, delete blockers UI-40 (*revised 2026-12-12 round 8, `00`
+    §20.3*; was "delete confirmations UI-15"); for an Endpoint: its subscribing Workers);
     Runtime Agent id index (FR-072); name ↔ id index per kind (`05` DM-INV-43, *r7*). *(Credential → Endpoint index DM-INV-35: Withdrawn r7, Q-54. The former
     webhook-path index: Withdrawn 2026-12-10 r2 — the Endpoint name is unique per kind.)*
   * Read the tree at any commit a page was loaded from (`baseCommit`, A-31), fetching it if
@@ -719,7 +829,7 @@ policies and the rotation overlap `previous`: Withdrawn 2026-12-11 r7: not reque
   * **Delete** (FR-045, DM-INV-24, A-24): delete `adc-push-<cred-id>`; for a store outside
     Kubernetes also delete the remote entry — whether the PushSecret deletion policy or the
     provider does this is unknown (`06` V-23, GAP-29; spike SP-24). A Credential in use cannot be
-    deleted (`00` §19.6 Q-46, DM-INV-44; checked by the API before C5 is called).
+    deleted (`00` §19.6 Q-46, §20.3, DM-INV-44; checked by the API before C5 is called).
   * The **git-side** effect of a value write (bump of `spec.valueVersion`, commit verb
     `write-value`, `05` §3.1 / §8.3) is performed by the API via the Object Store, not by C5.
     *(Annotations `console.adc.dev/value-written-at|by` and the verb `rotate`: Withdrawn
@@ -828,7 +938,7 @@ is authoritative for them. When `StorageBackend.Capabilities().ComposesRuntimeOb
 | **CredentialSync** † | Credential | ESO `ExternalSecret` `adc-cred-<credential>` per consumer namespace — `<runtime-ns>` (Model inference keys, *revised r3*), `<console-ns>` (Connection/GitRepository bindings; Endpoint Credentials — webhook shared secrets and bearer tokens — read by C17, key `value`) — reading `source.remoteRef`; created only where a consumer references the Credential through `credentialRef`. A `secretRef` generates nothing: the named Secret is referenced as-is in the consumer namespace (Model → `<runtime-ns>`, binding and Endpoint → `<console-ns>`; not checked, `00` §19.2). *(`previous` key: Withdrawn 2026-12-11 r7: not requested, A-15.)* | ADR-005, `05` §3.1, `06` §3.1 |
 | **ModelSync** † (*rewritten r3; rewritten r7*) | Model | kagent `ModelConfig` `adc-model-<m>` per `06` §3.2: provider `anthropic` → `Anthropic`, `bedrock` → `Bedrock`, `openai` → `OpenAI`; `model` = `spec.modelId`; `spec.baseUrl` → `anthropic.baseUrl` / `openAI.baseUrl` (**Bedrock: unknown**, `BedrockConfig` has no base-URL field — `06` GAP-39 / V-33); credential: `credentialRef` → `apiKeySecret: adc-cred-<cred>` / `apiKeySecretKey: value` materialised in `adc-runtime`, `secretRef` → `apiKeySecret: <name>` / `apiKeySecretKey: <key>` (the Secret must be in `<runtime-ns>`; Bedrock: whether `apiKeySecret` is used is unknown, GAP-39); each non-empty `spec.fields.<name>` copied to `spec.<block>.<name>` (`.` = nesting; decimals as strings, `json` as object); unset fields are not written; `stream: true`. Nothing else is added. *(Effort mapping, `EffortValues`, `unappliedSettings`, the `maxTokens` → `maxCompletionTokens` translation: Withdrawn 2026-12-11 r7, superseded by `00` §19.4.)* Inference traffic goes directly from the Runtime Agent through kagent's model client (key injected by kagent); nothing is added on top of the ModelConfig. *(Per-Model LLM route — also as a future option —, gateway key, `-claude` ModelConfig variant and the reasoning switch: Withdrawn 2026-12-10 r2–r3, r6.)* | ADR-003, ADR-008, `06` §3.2 |
 | **PromptSync** † | Prompt | ConfigMap `adc-prompt-<p>` (key `prompt`, label `kagent.dev/prompt-library: "true"`), generated **only while** at least one Worker with at least one Runtime Agent contains the Prompt | ADR-007, `06` §3.3 |
-| **ConnectionSync** † (incl. GitRepository) | Connection / GitRepository | in `<console-ns>`, per used origin `<o>`: `AgentgatewayBackend` `<c>-<o>`, `HTTPRoute` `<c>-<o>` (listener `http`; one named rule per path rule: path-prefix + method match, `URLRewrite`, header strip), access `AgentgatewayPolicy` `<c>-<o>-access` (`traffic.apiKeyAuthentication`), credential `AgentgatewayPolicy` `<c>-<o>-<r>-cred` per rule with a binding (`backend.auth`); ExternalSecret `adc-gwkeys-<c>`. A GitRepository is translated exactly like a Connection (thin shell, `00` §14.3) and adds only its clone instructions. *(Inbound webhook objects on Connections: Withdrawn 2026-12-10 r2.)* | ADR-003, `06` §3.4–§3.5 |
+| **ConnectionSync** † (incl. GitRepository) | Connection / GitRepository | in `<console-ns>`, per used origin `<o>`: `AgentgatewayBackend` `<c>-<o>`, `HTTPRoute` `<c>-<o>` (listener `http`; one route rule named by the hidden rule id per console rule: path-prefix + method match, `URLRewrite`, header strip — or, for an origin without rules, one rule `all` matching `PathPrefix /c/<c>/<o>` with no method, *r8, `00` §20.5*), access `AgentgatewayPolicy` `<c>-<o>-access` (`traffic.apiKeyAuthentication`), credential `AgentgatewayPolicy` `<c>-<o>-cred` per origin when the Connection has a `credential` (`backend.auth`, whole route; *revised 2026-12-12 round 8, `00` §20.5:* was `<c>-<o>-<r>-cred` per rule with a binding); ExternalSecret `adc-gwkeys-<c>`. A GitRepository is translated exactly like a Connection (thin shell, `00` §14.3) and adds only its clone instructions. *(Revised 2026-12-12 r8, `00` §20.6, §20.7, §20.12; ADR-014:)* a GitRepository has no `egress`: ConnectionSync derives origin `<o>` = `git` from its `url` with one route rule `git` (PathPrefix `/c/<c>/git<url path>`, methods GET and POST) and one credential policy `<c>-git-cred` from `auth` (`bearer` / `header` as a Connection credential; `basic`: unknown — spike required, `06` GAP-40 / V-34, `02` Q-59). *(Inbound webhook objects on Connections: Withdrawn 2026-12-10 r2.)* | ADR-003, `06` §3.4–§3.5 |
 | **WorkerSync** | WorkerDesired | per Runtime Agent `<a>` = `<worker>-<model>`: kagent `AgentTemplate` `<a>` = **merge** of the single default AgentTemplate `runtime.kagent.defaultTemplate.name` (`06` §3.6.1: console owns `modelConfig`, `description`, `systemPrompt`, `promptTemplate` — console data sources appended after the default's; `tools`, `skills`, `plugins`, `outputSchema*` and unknown fields copied verbatim; a default `systemPrompt` is ignored with Worker warning `DefaultTemplateFieldIgnored`) and `Agent` `<a>` (`template.ref: <a>`, `harnessRef.name: <runtime.kagent.harness.name>` — the same for every Worker, `egressPolicyRefs: [<a>-egress]` only with Connections/GitRepositories); per Worker: ConfigMap `adc-worker-<w>` (inline text, `connections`, `git.<c>`) | ADR-007, ADR-008, `06` §3.6, §5 |
 | **EndpointSync** (*new r2; revised r6*) | EndpointDesired | in `<console-ns>` (or the side Gateway's namespace): per enabled side whose Helm side config has an `ingress`: Gateway API `HTTPRoute adc-ep-<e>-<side>` (parentRef `inbound.<side>.ingress.gateway`, hostname `inbound.<side>.ingress.hostname`, `PathPrefix <basePath>/<e>`, backend = the Service of the **proxy instance serving `<side>`** (`inbound.proxy.instances[].name`, MVP `adc-inbound`) on its `ports.<side>`, no rewrite); DNS: nothing generated per Endpoint — with `inbound.<side>.dns.provider: external-dns` the route's `hostnames` are published by external-dns (accepted 2026-12-10 r6, A-12; mechanics `06` §6.2, GAP-33, V-26); the Endpoint Credential's ExternalSecret via CredentialSync (kept while the Endpoint is disabled, accepted r6, A-07); the Endpoint's entry in the routing table (via InboundSync). Clearing a side flag deletes that side's route; disabling deletes both (desired-set diff). | ADR-004, `06` §3.7, §6.2 |
 | **InboundSync** (*rewritten r2–r6*) | RouteTable (all Endpoints + subscriptions) and WorkerDesired | in `<console-ns>`: per Runtime Agent whose Worker subscribes to ≥ 1 enabled Endpoint: `HTTPRoute <a>-inbound` on Gateway `adc-ingress` with **one rule `ep-<e>` per subscribed enabled Endpoint** (`PathPrefix /<e>/<a>`, method `POST`, `URLRewrite ReplaceFullPath /agents/<runtime-ns>/<a>`, backend `AgentgatewayBackend adc-kagent-a2a`) and the agentgateway policies rendered by the `InboundPolicyGenerator` (§4.2.16; *r6*, `06` §6.3–§6.4): `<a>-inbound-rewrite` (`:path` set to the kagent path, so the extra path **and** the query are dropped; V-30) on every rule, and `<a>-ep-<e>-webhook` on rules of `webhook` Endpoints (`405` for non-POST; **every** POST body — including an A2A request, A-41 — wrapped as the message body of a new async A2A 1.0 `SendMessage`; `202 {taskId}`; whether agentgateway can do this is unknown until spike SP-35, GAP-38 / V-32); the **routing table** ConfigMap `adc-inbound-routes`, key `routes.yaml` (`06` §6.5; §4.2.14): sides with their serving instance, enabled Endpoints (type, sides, credential Secret name and key, signature settings, forward headers, per-Endpoint hash) and one route per (Endpoint, Runtime Agent) subscription — nothing else is routed (no fan-out) | ADR-004, ADR-006, `06` §6.3–§6.5 |
@@ -984,7 +1094,10 @@ GAP-12, GAP-19) is now the admin's responsibility when creating those Connection
   optional per-GitRepository template (`cloneInstructions`, Helm default
   `gitRepositories.cloneInstructionsTemplate`, `06` §3.5, §5.2). The instructions obtain an
   up-to-date clone of the remote's default branch; they name no branch convention (*revised r2*,
-  `00` §14.2/§14.3). They may use `git`, `curl` and `jq` (this project's harness image).
+  `00` §14.2/§14.3). *Revised 2026-12-12 r8 (`00` §20.6, §20.9):* the origin segment is the
+  fixed `git`; the clone directory is `<gitRepositories.cloneRoot>/<GitRepository name>`; the
+  template comes only from the Helm values (the per-GitRepository `cloneInstructions` override
+  and directory are withdrawn). They may use `git`, `curl` and `jq` (this project's harness image).
 * **Owned data:** none.
 
 ### 3.14 C14 Audit Logger — Withdrawn (2026-12-11 r7: not requested)
@@ -1213,11 +1326,12 @@ type ObjectRef struct {
     Name string
 }
 
-// Flags are the three permission flags (FR-010), mirrored from spec.permissions (05 §2.2).
+// Flags are the object permission flags (FR-010), mirrored from spec.permissions (05 §2.2).
+// Rewritten 2026-12-12 r8 (00 §20.1, §20.21): AdminRelate is withdrawn here; it is
+// Association.AdminRelate, one per relationship.
 type Flags struct {
     AdminEdit    bool `json:"adminEdit"`
     AdminConnect bool `json:"adminConnect"`
-    AdminRelate  bool `json:"adminRelate"`
 }
 
 // Object is the kind-agnostic view used by store, policy and API layers.
@@ -1239,17 +1353,29 @@ type Association struct {
     Target ObjectRef // zero Target for inline chain text (AS-2, not a relation to an object)
     // Role distinguishes multiple associations between the same pair, e.g.
     // "promptChain[3]", "model", "connection", "gitRepository", "endpoint" (AS-11),
-    // "credential.inference" (AS-6), "credential.rule/<origin>/<rule-name>" (AS-7, AS-9),
+    // "credential.inference" (AS-6), "credential.connection" (AS-7; revised 2026-12-12 round 8,
+    // 00 §20.5: was "credential.rule/<origin>/<rule-name>", one per rule), AS-9 (GitRepository),
     // "credential.endpoint" (AS-12). ("credential.webhook", "credential.git": Withdrawn r2.)
-    // A secretRef slot (00 §19.2, r7) is not an Association: it names no console object;
-    // changing it is a field change of the containing object (PolicyEngine step 2).
+    // A secretRef slot (00 §19.2, r7) names no console object; changing it is a field change
+    // of the containing object (PolicyEngine step 2). Revised 2026-12-12 r8 (00 §20.1): it is
+    // listed as an Association with zero Target (see Attrs) only so that its Admin relate
+    // lock is checked (step 4); no adminConnect applies to it.
     Role string
     // AS is the 05 §1.3 relation id (AS-1 … AS-12).
     AS string
     // Attrs are association attributes whose change counts as relate-edit (FR-020),
     // e.g. binding injection (AS-7, AS-9). (Connection use flags and inbound target Model:
-    // Withdrawn r2/r3.)
+    // Withdrawn r2/r3.) Revised 2026-12-12 r8 (00 §20.1, §20.12, §20.17; 02 FR-193): Attrs of
+    // AS-7 are the Connection credential's in/name/format, of AS-9 the GitRepository auth's
+    // scheme/username/headerName/format; an inline chain item (AS-2) is an Association with
+    // zero Target and Attrs["text"] = its text; a secretRef credential slot is an Association
+    // with zero Target and Attrs["secretRef"] = "<name>/<key>" so that its lock can be
+    // checked (it still has no flags of its own). Never: egress origins/rules, the
+    // GitRepository url, a Model baseUrl.
     Attrs map[string]string
+    // AdminRelate is the relationship's Admin relate flag (new 2026-12-12 r8, 00 §20.1,
+    // §20.21; 02 FR-017; 05 RelationLock / credentialAdminRelate).
+    AdminRelate bool
 }
 
 // Version (per-file blob SHA used as ETag) — Withdrawn (2026-12-11 r7, A-31: edit conflicts
@@ -1290,7 +1416,7 @@ problems (§4.3.3).
 | `*ValidationError` | `Fields []FieldError` (`path`, `code`, `message`) | Input invalid (FR-030, FR-035, FR-072, DM-INV-xx; Endpoint field codes `CredentialRequired`, `CredentialForbidden` (DM-INV-33), `CredentialTypeMismatch` (DM-INV-34), `ReservedName` (DM-INV-39); `AuthHeaderNotForwardable` (DM-INV-42), `PromptTooLarge` (64 KiB, DM-INV-20); *r7:* `CredentialSlotInvalid` (not exactly one of `credentialRef` / `secretRef`, `00` §19.2), `ModelNotAvailable`, `FieldNotAvailable` (DM-INV-41), `BaseUrlRequired` (A-30), duplicate name / Runtime Agent id (A-22). *Withdrawn r7:* `ExternalBaseUrlNotConfigured` (DM-INV-37), `EffortNotAvailable`, FR-093 rule-ambiguity rejection; `CredentialAlreadyUsedByEndpoint` (DM-INV-35, Q-54) and `PayloadLimitTooHigh` (DM-INV-40, payload limits removed). *New r7 §19.6:* `mergeValidationFailed` (D-Q-47, also names the change and target commits)) | 422 |
 | `*ForbiddenError` | `Reasons []DenialReason` | PolicyEngine denial (FR-023) | 403 |
 | `*ReferencedError` | — | **Withdrawn (2026-12-11 r7: not requested)** — A-24; replaced by `*InUseError` | — |
-| `*InUseError` | `Referrers []core.ObjectRef` | *New r7 (`00` §19.6 Q-46, FR-037, DM-INV-44):* delete of an object that another object references | 409 `inUse` (body names the referencing objects) |
+| `*InUseError` | `Contains, Referrers []core.ObjectRef` | *New r7 (`00` §19.6 Q-46, FR-037, DM-INV-44):* delete of an object that another object references. *Revised 2026-12-12 round 8 (`00` §20.3, §20.21; FR-200):* also of an object that holds a relationship; `Contains` = objects it references, `Referrers` = objects referencing it; raised for admins too | 409 `inUse` (body `contains`, `referrers`) |
 | `*ExternallyManagedError` | — | **Withdrawn (2026-12-10)** | — |
 | `*ValueReadOnlyError` | — | **Withdrawn (2026-12-11 r7: not requested)** — version pins withdrawn (DM-INV-32) | — |
 | `*OverwriteRequiredError` | — | **Withdrawn (2026-12-11 r7: not requested)** — no overwrite protection (A-36, UI-20) | — |
@@ -1358,6 +1484,11 @@ adminRelate); the harness-selection rule, its reason code and `HarnessDefaults` 
 engine is constructed with the configured per-kind defaults (`KindDefaults`, Helm
 `defaults.<kind>.permissions`) and derives admin-only creation from the configured `adminEdit`
 default of each kind — Endpoint has no special case (FR-011, FR-012, DM-INV-07, DM-INV-10).
+*Rewritten 2026-12-12 r8 (`00` §20.1, §20.2, §20.17, §20.21; `02` FR-017–FR-020, FR-193–FR-195;
+ADR-012; supersedes the container-level rule above):* adminRelate is a flag on **each
+association** (`core.Association.AdminRelate`); a locked association may not be removed,
+retargeted or have its Attrs changed by a user, a locked Prompt chain item may be moved, and
+unlocked associations of the same object stay free (subject to adminEdit and adminConnect).
 
 ```go
 package authz
@@ -1390,8 +1521,8 @@ const (
 
 type DenialReason struct {
     Code        ReasonCode
-    Resource    core.ObjectRef      // resource carrying the flag (for adminRelate: the containing object)
-    Association *core.Association   // set for adminConnect / adminRelate
+    Resource    core.ObjectRef      // resource carrying the flag (for adminRelate: the containing object holding the relationship)
+    Association *core.Association   // set for adminConnect / adminRelate (r8: the locked association) / flagsAdminOnly on an association
 }
 
 type Decision struct {
@@ -1417,7 +1548,8 @@ type KindDefault struct {
 
 // KindDefaults holds one entry per console kind; a kind missing from the Helm values gets the
 // chart's shipped default (05 §2.2.1: adminEdit true for Model, Connection, GitRepository,
-// Credential, Endpoint; false for Worker, Prompt; adminConnect/adminRelate false everywhere).
+// Credential, Endpoint; false for Worker, Prompt; adminConnect false everywhere; r8, 00 §20.1:
+// no adminRelate default — a new association starts unlocked).
 type KindDefaults map[core.Kind]KindDefault
 
 // AdminOnlyCreate reports whether only admins may create objects of kind k
@@ -1446,10 +1578,11 @@ type PolicyEngine interface {
 
 type AllowedActions struct {
     Update, Delete, ChangeFlags, DisplayValue, WriteValue bool
-    ChangeContainedLists bool              // false if obj.AdminRelate (container) and p is user (UI-6)
+    ChangeContainedLists bool              // r8: false only if p may not update obj (adminEdit); adding / reordering
     // SetHarnessOverride — Withdrawn (2026-12-10 r2)
     // Invoke — Withdrawn (2026-12-10)
-    ProtectedAssociations []core.Association // contained entries p may not change (all, when ChangeContainedLists=false)
+    ProtectedAssociations []core.Association // r8 (00 §20.1): the associations with AdminRelate set, for a user (UI-6, UI-37); movable in the chain (UI-36)
+    EditRelateFlags bool                     // r8: p may tick/clear Admin relate on associations (admin only, FR-194)
 }
 ```
 
@@ -1462,13 +1595,16 @@ below are for `RoleUser`; every failed check appends a reason):
    special-cased: an installer who sets e.g. `defaults.endpoint.permissions.adminEdit: false`
    lets users create Endpoints, and the rest of the algorithm applies unchanged. If
    `after.Flags() != defaults[kind].Permissions` → `flagsAdminOnly` (FR-010, FR-011,
-   DM-INV-10).
+   DM-INV-10). *(r8, `00` §20.1:)* any association of `after` with `AdminRelate` set →
+   `flagsAdminOnly` (FR-194).
 2. **Update/delete of the object itself:** if `before.Flags().AdminEdit` → `adminEdit` (FR-014,
    DM-INV-08). For an Endpoint, every change of its own fields — `type`, `description`,
    webhook settings and the `internal` / `external` side flags (enable / disable, UC-20) — is an
    update governed by adminEdit like for every other kind (shipped default set, so admin-only by
    default; `02` §5). Update: if
-   `after.Flags() != before.Flags()` → `flagsAdminOnly`.
+   `after.Flags() != before.Flags()` → `flagsAdminOnly`; *(r8, `00` §20.1)* also if an
+   association of `after` has `AdminRelate` set and no locked association of `before` matches
+   it (step 4), i.e. a user locked a new or existing relationship (FR-010, FR-194).
 3. **Contained-list diff** on the object as container: `D = diff(before.Associations(),
    after.Associations())` (delete: all of before are removed) producing `added`, `removed`,
    `changed` (same Source+Role key, different Target or Attrs) and `reordered`. For the Prompt
@@ -1483,26 +1619,40 @@ below are for `RoleUser`; every failed check appends a reason):
    contained lists like any other. A **`secretRef`** slot (Model, binding, Endpoint; `00`
    §19.2) is not an association: changing it is a change of the containing object's own fields
    and is governed by step 2 (the container's adminEdit) only; the named Secret has no flags.
-4. **adminRelate of the container** (FR-017, FR-018, FR-020, FR-177, FR-184, DM-INV-12): if `D`
-   is non-empty and `before.Flags().AdminRelate` (the **containing** object; for create there is
-   no before, so no check) → one `adminRelate` reason per changed entry, `Resource` = the
-   container. Hence: subscribing or unsubscribing a Worker is governed by the **Worker's**
-   adminRelate; changing an Endpoint's Credential by the **Endpoint's** adminRelate (and its
-   adminEdit, step 2, because the reference is a field of the Endpoint). The flags of the
-   contained objects are not consulted here.
+   *(Revised 2026-12-12 r8, `00` §20.1, §20.17: `D` is now used only for step 5 (adds); inline
+   text edits and `secretRef` changes are additionally checked against locks in step 4, and
+   moving chain items is never a violation.)*
+4. **adminRelate of each association** *(rewritten 2026-12-12 r8, `00` §20.1, §20.17; FR-017,
+   FR-018, FR-020, FR-177, FR-184, FR-193, FR-195, DM-INV-12, DM-INV-13)*: for each association
+   `a` of `before` with `a.AdminRelate` set, `after` must contain a matching association — same
+   Role class (chain item, `model`, `connection`, `gitRepository`, `endpoint`, or the credential
+   role), same Target, same Attrs (inline text, `secretRef`, credential sending fields) and
+   `AdminRelate` still set. Chain items are matched as a multiset regardless of position, so a
+   locked item may move (FR-195); every other match is by Role. Each unmatched locked
+   association → one `adminRelate` reason with `Resource` = the container and `Association` =
+   `a`. Unlocked associations are not checked here. Hence: unsubscribing a Worker from an
+   Endpoint is denied only if that subscription is locked; changing a credential is denied only
+   if that credential relationship is locked, while a Connection's origins and rules or a
+   GitRepository's URL — never in Attrs — stay governed by step 2 alone. Delete does not reach
+   this step (step 6). The flags of the contained objects are not consulted here. *(Superseded
+   r2–r7: "if `D` is non-empty and `before.Flags().AdminRelate` (the containing object) → one
+   `adminRelate` reason per changed entry"; also superseded: editing inline text in place
+   governed by adminEdit only.)*
 5. **adminConnect of the contained object on add** (FR-015, FR-177, FR-184, DM-INV-11): for each
    `added` association (including a changed Target, which is an add of the new target), if
    `flags(Target).AdminConnect` → `adminConnect` with `Resource` = the contained object. Hence:
    **subscribing a Worker to an Endpoint with adminConnect set is admin-only**; unsubscribing is
    not affected by the Endpoint's flags. Re-saving an existing association is not an add.
-6. **Delete of a containing object** with `before.Flags().AdminRelate` that contains at least one
-   object → `adminRelate` (FR-021, DM-INV-23; decided `00` §14.6, Q-28) — e.g. a Worker with
-   adminRelate and ≥ 1 subscription, or an Endpoint with adminRelate and a Credential. Deleting a
-   *contained* object is governed only by its own adminEdit (step 2); a delete of an object
-   in use is rejected by the API's validation, not by the PolicyEngine (409 `inUse`, `00` §19.6
-   Q-46, DM-INV-44).
+6. Withdrawn (2026-12-12 round 8, `00` §20.3: FR-021 and the policy part of DM-INV-23
+   withdrawn; was "delete of a containing object with adminRelate that contains at least one
+   object → `adminRelate`"). Delete is governed by the object's own adminEdit only (step 2);
+   a delete of an object that holds any relationship or is referenced by one is rejected for
+   every actor, admin included, by the API's validation, not by the PolicyEngine (409 `inUse`
+   with `contains` and `referrers`, FR-037, FR-200, DM-INV-44). Since a delete never removes an
+   association, step 3's `D` is empty for a delete that passes that check.
 
-adminRelate on objects that contain nothing (Prompt, Credential) has no effect (FR-018, decided
+*(Rewritten 2026-12-12 r8, `00` §20.1:)* objects carry no adminRelate; Prompt and Credential
+hold no associations (superseded: "adminRelate on objects that contain nothing has no effect",
 `00` §14.6 / `05` DM-Q-12). FR-019's composite rule is the conjunction of steps 2, 4 and 5.
 
 `AuthorizeAction` (*revised r7*, `00` §19.2): `displayValue` and `writeValue` are allowed to
@@ -1734,7 +1884,9 @@ type ChainItem struct {
 
 type GitRepoInfo struct {
     Name, RemoteURL, GatewayURL string // GatewayURL = gateway clone URL (06 §3.5), computed
-    CloneDirectory, CloneTemplate string // cloneInstructions (05 §3.4); "" = Helm default
+    // CloneDirectory = Helm gitRepositories.cloneRoot + "/" + Name (r8, 00 §20.9); the
+    // template is always the Helm one (per-object CloneTemplate withdrawn r8).
+    CloneDirectory string
 }
 
 type RenderInput struct {
@@ -2243,7 +2395,7 @@ keys, no pagination limits, no CSRF / bearer-token design (outside this effort).
 export type Kind = "Worker" | "Model" | "Connection" | "GitRepository" | "Prompt" | "Credential" | "Endpoint";
 export type KindPlural = "workers" | "models" | "connections" | "gitrepositories" | "prompts" | "credentials" | "endpoints";
 
-export interface Flags { adminEdit: boolean; adminConnect: boolean; adminRelate: boolean; }
+export interface Flags { adminEdit: boolean; adminConnect: boolean; }   // r8 (00 §20.1): adminRelate is per relationship, stored in the spec on each reference (05 §2.2)
 
 export interface Metadata {
   name: string;                  // ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ (FR-030, FR-171)
@@ -2277,13 +2429,15 @@ export interface EndpointUrl {
 
 export interface AllowedActions {
   update: boolean; delete: boolean; changeFlags: boolean;
-  changeContainedLists: boolean;                  // false when the containing object has adminRelate (UI-6)
+  changeContainedLists: boolean;                  // r8: false only when the principal may not update the object (adminEdit)
   displayValue?: boolean; writeValue?: boolean;   // Credential (r7: formerly revealValue)
-  protectedAssociations: AssociationRef[];        // locked for this principal (UI-6)
+  protectedAssociations: AssociationRef[];        // r8 (00 §20.1): relationships with adminRelate set, locked for a user (UI-6, UI-37); chain items stay movable (UI-36)
+  editRelateFlags: boolean;                       // r8: Admin relate checkboxes enabled (admin only, FR-194)
   denialHints: Problem["violations"];             // why update/delete are false
 }
 
-// container = the containing object that owns the relation and its adminRelate (00 §13.5)
+// container = the containing object that holds the relation (00 §13.5); the relation's own
+// adminRelate is in the container's spec (r8, 00 §20.1)
 export interface AssociationRef { container: ObjRef; target?: ObjRef; role: string; as: string; }
 export interface ObjRef { kind: Kind; name: string; }
 
@@ -2366,8 +2520,11 @@ export interface KindDefaultsDTO {
   [kind: string]: { permissions: Flags; adminOnlyCreate: boolean; other?: Record<string, unknown> };
 }
 
-// Connection / GitRepository bindings carry the same slot per rule binding:
-// credentialRef?: {name} | secretRef?: SecretKeyRef (Secret in <console-ns>), 05 §3.3.
+// Connection bindings carry the same slot (05 §3.3): credentialRef?: {name} | secretRef?:
+// SecretKeyRef (Secret in <console-ns>). Revised 2026-12-12 round 8 (00 §20.5, §20.21): one
+// binding per Connection, spec.credential — no per-rule binding. Rules are
+// { id?: string; path: string; methods: string[] } (id assigned by the API when absent, never
+// shown, 02 FR-206); an origin's rules may be empty (default allow).
 
 // Credential create adds a write-only value input (never echoed back). The value is typed or
 // filled by the UI's Generate button (r7, 00 §19.2); the API receives it like a typed value.
@@ -2414,7 +2571,7 @@ components:
             required: [reason, resource]
             properties:
               reason:      {type: string, enum: [adminEdit, adminConnect, adminRelate, adminOnlyKind, flagsAdminOnly, credentialValue]}
-              resource:    {$ref: "#/components/schemas/ObjRef"}     # for adminRelate: the containing object
+              resource:    {$ref: "#/components/schemas/ObjRef"}     # for adminRelate: the containing object (r8: association = the locked relationship)
               association: {$ref: "#/components/schemas/AssociationRef"}
         fieldErrors:           # 422
           type: array
@@ -2425,21 +2582,25 @@ components:
             conflicts:    {type: array, items: {type: string}}   # the conflict(s) git detected
             changeCommit: {type: string}                         # the commit of the change
             targetCommit: {type: string}                         # the commit it attempted to merge into
+        contains:              # 409 inUse (new 2026-12-12 round 8, 00 §20.3, §20.21; 02 FR-200): objects the deleted object holds a relationship to
+          type: array
+          items: {$ref: "#/components/schemas/ObjRef"}
+        referrers:             # 409 inUse (new 2026-12-12 round 8, 00 §20.3): objects that hold a relationship to it
+          type: array
+          items: {$ref: "#/components/schemas/ObjRef"}
         # referrers (409 referenced), currentVersion (409 conflict) — Withdrawn (2026-12-11 r7)
 ```
 
-Example 403 (UC-12 cases (b) and (c): user adds Model `fable` and subscribes Endpoint `api` (adminConnect set) on a Worker whose adminRelate is set):
+Example 403 (UC-12 cases (b) and (c); *rewritten 2026-12-12 r8, `00` §20.1*: user adds Model `fable` and subscribes Endpoint `api` (adminConnect set), and removes the locked reference to Model `alpha` from Worker `review`):
 
 ```json
 {
   "type": "https://adc.dev/problems/forbidden", "title": "Forbidden", "status": 403,
-  "code": "forbidden", "detail": "Only an admin can change the contained lists of Worker 'review', attach Model 'fable' and subscribe it to Endpoint 'api'.",
+  "code": "forbidden", "detail": "Only an admin can remove the locked Model 'alpha' from Worker 'review', attach Model 'fable' and subscribe it to Endpoint 'api'.",
   "instance": "/api/v1/workers/review", "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
   "violations": [
     {"reason": "adminRelate", "resource": {"kind": "Worker", "name": "review"},
-     "association": {"container": {"kind": "Worker", "name": "review"}, "target": {"kind": "Model", "name": "fable"}, "role": "model", "as": "AS-3"}},
-    {"reason": "adminRelate", "resource": {"kind": "Worker", "name": "review"},
-     "association": {"container": {"kind": "Worker", "name": "review"}, "target": {"kind": "Endpoint", "name": "api"}, "role": "endpoint", "as": "AS-11"}},
+     "association": {"container": {"kind": "Worker", "name": "review"}, "target": {"kind": "Model", "name": "alpha"}, "role": "model", "as": "AS-3"}},
     {"reason": "adminConnect", "resource": {"kind": "Model", "name": "fable"},
      "association": {"container": {"kind": "Worker", "name": "review"}, "target": {"kind": "Model", "name": "fable"}, "role": "model", "as": "AS-3"}},
     {"reason": "adminConnect", "resource": {"kind": "Endpoint", "name": "api"},
@@ -2465,8 +2626,8 @@ E3–E11 apply to every kind including `endpoints`.
 | E5 | `GET /api/v1/{kindPlural}/{name}` | read (from git) | auth | 200 + `X-ADC-Commit` | 404 |
 | E6 | `PUT /api/v1/{kindPlural}/{name}` | full replace (metadata.labels, flags?, spec); *r7:* a different `name` in the body renames the object (Q-47, DM-INV-43) | `AuthorizeChange(before, after)`: adminEdit (FR-014; also for any `secretRef` change), flags (FR-010), **container's adminRelate** for any change to its contained lists incl. a Worker's `endpointRefs` and an Endpoint's `credentialRef` (FR-017–FR-020, FR-177, FR-184), contained object's adminConnect for added entries (FR-015) | 200 + `X-ADC-Commit` | 403, 404, 409 mergeConflict, 428, 422, 503 |
 | E7 | `PATCH /api/v1/{kindPlural}/{name}` | JSON Merge Patch — same semantics as E6 after merge | as E6 | 200 | as E6 |
-| E8 | `DELETE /api/v1/{kindPlural}/{name}` | delete (*revised r7 §19.6*: rejected while the object is in use, Q-46; a Credential's value is deleted too, FR-045) | adminEdit; for a containing object with adminRelate set and ≥ 1 contained entry: admin only (FR-021, DM-INV-23 policy part) | 200 + `X-ADC-Commit` | 403, 404, 409 inUse / mergeConflict, 428 |
-| E9 | `GET /api/v1/{kindPlural}/{name}/referrers` | "used by" list from git (containing objects; for an Endpoint: subscribing Workers) — shown in delete confirmations (UI-15) | auth | 200 | 404 |
+| E8 | `DELETE /api/v1/{kindPlural}/{name}` | delete (*revised r7 §19.6*: rejected while the object is in use, Q-46; a Credential's value is deleted too, FR-045; *revised 2026-12-12 round 8, `00` §20.3:* rejected for every actor while the object holds or is held by any relationship, FR-037, FR-200) | adminEdit (*round 8:* the adminRelate admin-only rule, FR-021 / DM-INV-23 policy part, is withdrawn) | 200 + `X-ADC-Commit` | 403, 404, 409 inUse / mergeConflict, 428 |
+| E9 | `GET /api/v1/{kindPlural}/{name}/referrers` | "used by" list from git (containing objects; for an Endpoint: subscribing Workers) — shown as delete blockers with the object's own references (UI-40; *revised 2026-12-12 round 8, `00` §20.3*, was "delete confirmations (UI-15)") | auth | 200 | 404 |
 | E10 | *(lifecycle status)* | **Withdrawn (2026-12-11 r7: not requested, A-28)** | — | — | — |
 | E11 | `PUT /api/v1/{kindPlural}/{name}/flags` | change flags only (UC-11) | admin only (`flagsAdminOnly`) | 200 | 403, 409 mergeConflict, 428 |
 | E12 | `GET /api/v1/credentials/{name}/value` | value metadata (no value): `valueVersion`, last writer / time from git | auth | 200 | 404 |
@@ -2499,8 +2660,8 @@ E3–E11 apply to every kind including `endpoints`.
 | E39 | `POST /api/v1/endpoints` | create an Endpoint (UC-19) — E4 on `endpoints`; credential slot = an existing Credential (`credentialRef`) or a `secretRef` | as E4; referencing a Credential: its adminConnect (FR-184) | 201 | 403, 409, 422 (DM-INV-33/34/39/42), 428, 503 |
 | E40 | `GET /api/v1/endpoints` | list Endpoints with type, modes, sides, enabled flag, subscriber count (UI-2) — E3 | auth | 200 | 401 |
 | E41 | `GET /api/v1/endpoints/{name}` | read an Endpoint (UI-22) — E5. *(`status.sides[]`, `subscribers[]`, `proxyConfigHash`: Withdrawn r7, A-28.)* | auth | 200 | 404 |
-| E42 | `PUT` / `PATCH /api/v1/endpoints/{name}` | update type, description, webhook settings, side flags (UC-20), credential slot — E6/E7 | adminEdit; `credentialRef` change additionally Endpoint adminRelate + Credential adminConnect (FR-184); `secretRef` change: adminEdit only | 200 | 403, 404, 409 mergeConflict, 422, 428 |
-| E43 | `DELETE /api/v1/endpoints/{name}` | delete an Endpoint; its Credential is not deleted (FR-183); *revised r7 §19.6:* rejected while Workers subscribe (Q-46) | adminEdit; Endpoint adminRelate with a Credential → admin only (FR-021) | 200 | 403, 404, 409 inUse / mergeConflict |
+| E42 | `PUT` / `PATCH /api/v1/endpoints/{name}` | update type, description, webhook settings, side flags (UC-20), credential slot — E6/E7 | adminEdit; `credentialRef` change additionally the credential relationship's adminRelate (`credentialAdminRelate`; r8, `00` §20.1) + Credential adminConnect (FR-184); `secretRef` change: adminEdit and, r8, the credential relationship's adminRelate (FR-193) | 200 | 403, 404, 409 mergeConflict, 422, 428 |
+| E43 | `DELETE /api/v1/endpoints/{name}` | delete an Endpoint; its Credential is not deleted (FR-183); *revised r7 §19.6:* rejected while Workers subscribe (Q-46); *revised 2026-12-12 round 8, `00` §20.3:* also while it references a console Credential, for every actor (FR-037, FR-200) | adminEdit (*round 8:* "Endpoint adminRelate with a Credential → admin only", FR-021, withdrawn) | 200 | 403, 404, 409 inUse / mergeConflict |
 | E44 | `GET /api/v1/endpoints/{name}/urls` | Endpoint URLs per subscribed Runtime Agent and enabled side (UI-22, FR-175), from git + Helm | auth | 200 | 404 |
 | E45 | `GET /api/v1/models/providers` (*rewritten r7*; was `/models/available`) | configured providers, model ids and fields (`ProviderDTO[]`, §4.3.2; `ModelCatalog.Providers`, §4.2.17) for the Model form (UI-19, FR-056) | auth | 200 | 401 |
 
@@ -2574,12 +2735,21 @@ DM-INV-05); the same commit regenerates the generated manifests named after it. 
 consequence: Runtime Agent ids and Endpoint URLs built from the old name change and the old URLs
 answer `404`.
 
-**E8 Delete** (*revised r7*). Pre: PolicyEngine allows; the object is not in use — otherwise
-409 `inUse` naming the referencing objects (`00` §19.6 Q-46, FR-037, DM-INV-44). Post: one change
-commit removing the manifest (and the generated manifests that depended on it); for a Credential
-the value is deleted (FR-045, DM-INV-24; §4.2.6) after the merge succeeds. Runtime objects
-disappear when ArgoCD prunes them (ASM-17). The UI's delete confirmation lists the referrers
-(E9, UI-15).
+**E8 Delete** (*revised r7; revised 2026-12-12 round 8, `00` §20.3, §20.21*). Pre: PolicyEngine
+allows (adminEdit, step 2; checked first, so a user denied by adminEdit gets 403); the object
+holds no relationship (none of its `Associations()` targets a console object; inline prompt
+text and `secretRef` slots do not count) and no object references it
+(`Snapshot.Referrers` is empty), checked in the tree at `baseCommit` and again on the merged
+result (D-Q-47) — otherwise 409 `inUse` with `contains` (objects it references) and `referrers`
+(objects referencing it), for admins and users alike (FR-037, FR-200, DM-INV-44). Post: one
+change commit removing the object's manifest only; a deletable object has no relationships, so
+no other console object and no generated manifest depends on it (a Worker has no Models, hence
+no Runtime Agents, FR-076). For a Credential the value is deleted (FR-045, DM-INV-24; §4.2.6)
+after the merge succeeds. The UI disables Delete and lists both sides while relationships exist
+(E9 plus the object's own references, UI-40); the confirmation itself lists nothing to be
+removed (UI-15). *(r7 text, superseded: "the object is not in use … removing the manifest (and
+the generated manifests that depended on it) … Runtime objects disappear when ArgoCD prunes
+them (ASM-17). The UI's delete confirmation lists the referrers (E9, UI-15).")*
 
 **E39 / E42 Create or update an Endpoint** (UC-19, UC-20; `05` §3.8).
 
@@ -2882,7 +3052,7 @@ sequenceDiagram
   RA->>SUB: GET http://adc-egress.<console-ns>.svc.cluster.local:8080/c/github-api/api/repos/acme/app/issues<br/>X-ADC-Gateway-Token: kagent-credential-injected, traceparent
   SUB->>SUB: origin allowed? (only gateway origin) else deny
   SUB->>AGW: replace X-ADC-Gateway-Token with agent token from Secret review-alpha-gw-token
-  AGW->>AGW: HTTPRoute github-api-api, rule read: PathPrefix /c/github-api/api/repos/acme/app + GET
+  AGW->>AGW: HTTPRoute github-api-api, rule <rule-id>: PathPrefix /c/github-api/api/repos/acme/app + GET (no rules on the origin → rule "all", any method)
   AGW->>AGW: apiKeyAuthentication (policy github-api-api-access): token is a key in Secret adc-gwkeys-github-api?
   alt no route match (path or method)
     AGW-->>RA: 404 route not found (logged as denied)
@@ -2903,7 +3073,9 @@ continuity through the Substrate egress hop is **06 GAP-23**.
 ### 5.8 Permission-denied flows (UC-12)
 
 *Revised (2026-12-10, `00` §13.5):* the lock on the Worker's lists comes from the **Worker's**
-adminRelate (containing object), not from flags on the contained Prompt.
+adminRelate (containing object), not from flags on the contained Prompt. *Rewritten 2026-12-12
+r8 (`00` §20.1, §20.17):* the lock sits on individual relationships of the Worker — here the
+chain entry Prompt `p` and the reference to Model `alpha`; the rest stays editable.
 
 ```mermaid
 sequenceDiagram
@@ -2913,19 +3085,19 @@ sequenceDiagram
   participant API
   participant PE as PolicyEngine
   participant OS as Object Store
-  U->>UI: open Worker w (adminRelate set, adminEdit unset)
+  U->>UI: open Worker w (adminEdit unset; chain entry p and Model alpha have adminRelate set)
   UI->>API: GET /workers/w, GET /models
   API->>PE: AllowedActions per resource
-  API-->>UI: resources + allowedActions (changeContainedLists=false on w, fable not attachable)
-  UI-->>U: lock on chain, Models, Connections, GitRepositories, Endpoint subscriptions; fable greyed out; flag checkboxes disabled; description editable
+  API-->>UI: resources + allowedActions (protectedAssociations=[chain p, model alpha] on w, fable not attachable)
+  UI-->>U: lock on chain entry p and Model alpha (p keeps move controls); fable greyed out; flag and Admin relate checkboxes disabled; other entries and description editable
   U->>API: PUT /workers/w adds Model fable, removes Prompt p, sets adminEdit (crafted request)
   API->>OS: Mutate(Build)
   OS->>PE: AuthorizeChange(before, after)
-  PE-->>OS: Denied [adminRelate Worker/w (model +fable), adminRelate Worker/w (chain -p), adminConnect Model/fable, flagsAdminOnly Worker/w]
+  PE-->>OS: Denied [adminRelate Worker/w (chain p), adminConnect Model/fable, flagsAdminOnly Worker/w]
   OS-->>API: ForbiddenError (nothing committed)
-  API-->>U: 403 problem+json with 4 violations
-  U->>API: PUT /workers/w changes only description
-  API-->>U: 200 (adminEdit unset; contained lists unchanged)
+  API-->>U: 403 problem+json with 3 violations
+  U->>API: PUT /workers/w moves p to the end of the chain, removes unlocked Connection c, changes description
+  API-->>U: 200 (adminEdit unset; locked relationships unchanged, FR-195)
   U->>API: POST /credentials/db-key/value:display (adminEdit set)
   API->>PE: AuthorizeAction(displayValue)
   PE-->>API: Denied credentialValue
@@ -2972,7 +3144,9 @@ given as a `secretRef` is changed outside the console.
 
 Withdrawn (A-24; FR-031, DM-INV-22 and the `in-use` finalizer withdrawn). *Superseded r7
 (`00` §19.6 Q-46):* deleting an object in use is rejected with 409 `inUse` naming the referrers
-(E8, FR-037, DM-INV-44); no finalizer, no further sequence.
+(E8, FR-037, DM-INV-44); no finalizer, no further sequence. *Revised 2026-12-12 round 8 (`00`
+§20.3):* the 409 `inUse` also covers objects the deleted object holds (`contains`) and applies to
+admins (FR-200).
 
 ### 5.11 User views a Runtime Agent's Endpoint URLs (UC-18; new 2026-12-10; rewritten r2; revised r7)
 
@@ -3089,8 +3263,8 @@ sequenceDiagram
   U->>API: PATCH /api/v1/workers/review {spec.endpointRefs: [github, api]} (X-ADC-Base-Commit B)
   API->>OS: Mutate(Build)
   OS->>PE: AuthorizeChange(before, after)
-  alt Worker review has adminRelate
-    PE-->>OS: Denied adminRelate (Worker review, endpoint +api)
+  alt the request drops a subscription that has adminRelate set (r8, 00 §20.1)
+    PE-->>OS: Denied adminRelate (Worker review, the locked endpoint entry)
     OS-->>U: 403
   else Endpoint api has adminConnect
     PE-->>OS: Denied adminConnect (Endpoint api)
@@ -3244,7 +3418,7 @@ sequenceDiagram
 
 | Point | What is enforced | Why here |
 |---|---|---|
-| API mutation pipeline (C2 → PolicyEngine) | Every row of the `02` §5 matrix: adminOnlyKind (derived from the configured `defaults.<kind>` adminEdit), adminEdit (incl. Endpoint side flags and every `secretRef` slot), **container's adminRelate** (incl. a Worker's Endpoint subscriptions and an Endpoint's Credential), contained object's adminConnect on add, flagsAdminOnly, credentialValue (FR-010…FR-023, FR-177, FR-184) | Only place where the human principal is known (FR-005). |
+| API mutation pipeline (C2 → PolicyEngine) | Every row of the `02` §5 matrix: adminOnlyKind (derived from the configured `defaults.<kind>` adminEdit), adminEdit (incl. Endpoint side flags and every `secretRef` slot), **each relationship's adminRelate** (*r8, `00` §20.1*; incl. a Worker's Endpoint subscriptions and the credential relationship of a Model, Connection, GitRepository or Endpoint), contained object's adminConnect on add, flagsAdminOnly, credentialValue (FR-010…FR-023, FR-177, FR-184) | Only place where the human principal is known (FR-005). |
 | API read path | Credential values excluded from all responses except E16 (display, to those permitted to set the value) | FR-013, FR-016 |
 | *Commit transaction re-evaluation (TOCTOU)* | **Withdrawn (2026-12-11 r7, A-31)** — git merge only (§6.2) | — |
 | *Admission (C8)* | **Withdrawn (2026-12-11 r7: not requested)** | — |
@@ -3311,7 +3485,7 @@ where a residual risk remains it is listed without a designed mitigation (`00` �
 
 | ID | Threat (category) | Asset / entry point | Mitigations | Residual |
 |---|---|---|---|---|
-| T-01 | User forges a crafted API request to attach an adminConnect Model or Endpoint, or change a Worker's lists under adminRelate (E, T) | API | Server-side PolicyEngine on the full before/after diff (contains rules); 403 | Low |
+| T-01 | User forges a crafted API request to attach an adminConnect Model or Endpoint, or change or remove a relationship that has adminRelate set (E, T; r8, `00` §20.1) | API | Server-side PolicyEngine on the full before/after diff (contains rules); 403 | Low |
 | T-02 | Session theft / CSRF (S) | Browser session | **Withdrawn (2026-12-11 r7)** — session design outside this effort (`00` §19.1.3) | — |
 | T-03 | Secret value leaks to git (I) | GitOps repo | No value fields in the object model; values only via C5 | Low |
 | T-04 | Secret value leaks via logs/traces (I) | Telemetry | Redaction (FR-155); no body, `Authorization` or signature logging in the proxy | Medium (agent-produced content may contain secrets the agent fetched) |
@@ -3569,7 +3743,7 @@ models:
     anthropic:
       models: [claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5, claude-fable-5-2]
       fields:
-      - {name: maxTokens,     type: integer, default: 8192}
+      - {name: maxTokens,     type: integer}   # no default (2026-12-12 round 8, 00 §20.19; was 8192): left blank = not stored or sent, the provider decides
       - {name: temperature,   type: decimal}
       - {name: topP,          type: decimal}
       - {name: topK,          type: integer}
@@ -3606,20 +3780,20 @@ models:
 # ---- Per-kind defaults (00 §18.6, ADR-011, FR-011, FR-012, FR-145; 05 §2.2.1) ----
 defaults:
   worker:
-    permissions: {adminEdit: false, adminConnect: false, adminRelate: false}
+    permissions: {adminEdit: false, adminConnect: false}
   prompt:
-    permissions: {adminEdit: false, adminConnect: false, adminRelate: false}
+    permissions: {adminEdit: false, adminConnect: false}
   model:
-    permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}
+    permissions: {adminEdit: true,  adminConnect: false}
   connection:
-    permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}
+    permissions: {adminEdit: true,  adminConnect: false}
   gitrepository:
-    permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}
-    cloneInstructions: {directory: "/tmp/repos/{{.Name}}"}
+    permissions: {adminEdit: true,  adminConnect: false}
+    # cloneInstructions.directory — withdrawn 2026-12-12 r8 (00 §20.9): gitRepositories.cloneRoot
   credential:
-    permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}
+    permissions: {adminEdit: true,  adminConnect: false}
   endpoint:
-    permissions: {adminEdit: true,  adminConnect: false, adminRelate: false}
+    permissions: {adminEdit: true,  adminConnect: false}
     internal: true                 # side flags preselected on create (A-11 (b), accepted r6)
     external: false
     # webhook.signature, webhook.payload.maxBodyBytes — Withdrawn (2026-12-11 r7: Q-50; payload limits removed)
@@ -3647,6 +3821,7 @@ secrets:
   remoteKeyPrefix: "adc/"          # remoteRef.key = <prefix>credentials/<name>; system values under <prefix>gateway-tokens/
 
 gitRepositories:
+  cloneRoot: /tmp/repos            # r8, 00 §20.9: clone into <cloneRoot>/<GitRepository name>; absolute path
   cloneInstructionsTemplate: ""    # "" = built-in template (06 §5.2)
 
 # ---- Limits (FR-142) -------------------------------------------------------------
@@ -3703,6 +3878,7 @@ adc-ingress` (→ `adc-edge`).
 | `ingress.gateway.rateLimit.webhookRequestsPerMinute`, `agentRequestsPerMinute` | → withdrawn with all rate limits (r7) |
 | `workers.defaults.invocationMode`, `workers.defaults.harnessProfile` | withdrawn (r2) |
 | `gitRepositories.rwBranchReminder` | access modes withdrawn (r2) |
+| `defaults.gitrepository.cloneInstructions` | → `gitRepositories.cloneRoot` (2026-12-12 r8, `00` §20.9) |
 | `catalog.enabled`, `catalog.extraTemplatesConfigMap` | Connection template catalog withdrawn (r2) |
 
 **Withdrawn keys (2026-12-10 r6):**
@@ -3949,6 +4125,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | SP-15 / SP-24 (`06` V-1, V-23, GAP-29) | PushSecret write and delete behaviour for a store outside Kubernetes. | C5 delete mechanics and PushSecret field shapes (§3.5, §5.9). |
 | SP-01 / SP-02 (`06` V-3, V-4, GAP-07) | Placeholder contract and per-agent authorization on the egress gateway. | D-Q-03; EgressSync key/policy layout; how Worker isolation on egress is achieved if it fails (`09` C-05). |
 | SP-05 (`06` V-9, GAP-18) | Header and JWT format kagent expects in `trusted-proxy` mode. | `inbound.proxy.identityHeader`; JWT claims forwarded by the proxy (§3.17). |
+| SP-39 (`06` V-34, GAP-40; *new 2026-12-12 r8*, `00` §20.12) | Whether agentgateway can build `Authorization: Basic base64(<username>:<token>)` from a stored token. | ConnectionSync output for a GitRepository with `auth.scheme: basic` (§3.7); `02` Q-59. |
 
 ---
 

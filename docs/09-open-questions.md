@@ -4,7 +4,8 @@ Status: **Draft — pending product-owner review.** Rewritten in the round-7 con
 (2026-12-11, after `00-inputs.md` §19 incl. §19.5); updated for the third round-7 answer set
 (`00` §19.6): every group-A question of the previous version is answered or closed with a design
 default (see "Closed in r7"); the one question that followed from the Q-50 answer (Q-58) is
-answered by `00` §19.7.
+answered by `00` §19.7. *Updated 2026-12-12 r8 (`00` §20):* SP-39 added (GitRepository Basic
+scheme, `00` §20.12; `02` Q-59).
 
 This register is the single list of what is still open across `01`–`08`. It decides nothing and
 proposes no design (`00` §19.1). Every row cites the **source IDs** of the other documents; the
@@ -16,7 +17,10 @@ row IDs (A-nn, B-nn, C-nn of rounds 1–6) are listed as aliases or under "Close
 
 ## A. Open product-owner questions
 
-None open. (`02` Q-58 was answered by `00` §19.7; see "Closed in r7".)
+None open. (`02` Q-58 was answered by `00` §19.7; see "Closed in r7".) *(2026-12-12 r8:* the
+question left open by `00` §20.12 — can agentgateway build a Basic header (base64 of
+`username:token`) from a stored token? (`02` Q-59) — is a runtime unknown and is tracked as
+spike **SP-39** in group B; the product owner decides only if the spike shows it cannot.)
 
 ---
 
@@ -56,8 +60,9 @@ listed wait for its result. Abbreviations in the last column: tests of `07`, ACs
 | SP-36 | V-30; B-32 | Whether the `:path` transformation of `<a>-inbound-rewrite` replaces path **and** query on the `a2a` backend, and its order relative to `URLRewrite`. | How the query is kept from kagent if it does not (V-30); R-26. | FR-088, FR-187; IT-IPG-01, IT-IGW-01, IT-RAG-47, IT-RA-30 (rewrite part), IT-PROXY-17, -46 (T3); AC-ENDPOINT-15, -31, AC-INVOKE-15, -17 |
 | SP-37 | V-31; B-34 | Which `openAI.*` fields (incl. `reasoningEffort`, `apiFormat`) reach the provider and under which wire name. | FR-054 for OpenAI; R-25. | IT-RAG-51 |
 | SP-38 | GAP-39, V-33 | How kagent authenticates to Bedrock (`apiKeySecret` vs AWS credentials) and whether a custom endpoint URL can be set for `BedrockConfig`. | The Bedrock mapping in ModelSync (`04` §10.3) — Bedrock fields are shown, provider-required fields get values-file defaults (`00` §19.6 Q-52). | IT-RA-05 (Bedrock), IT-RAG-57 |
+| SP-39 | `02` Q-59; GAP-40, V-34 *(new 2026-12-12 r8, `00` §20.12)* | Whether agentgateway can build `Authorization: Basic base64(<username>:<token>)` from a stored token (Secret value) and the GitRepository's username. | The `auth.scheme: basic` mapping of a GitRepository (`06` §3.5; `04` §10.3); what happens to the Basic scheme if it cannot (product owner; the console computes no encodings, `05` DM-Q-24). | FR-217; IT-EGW-18 (Basic part), IT-RAG-12 (Basic part); AC-GITREPO-09, -10, -13, -15 |
 
-**27 spikes.** Not spikes (no investigation planned): GAP-01 (Anthropic thinking/effort fields —
+**28 spikes** (SP-39 added 2026-12-12 r8). Not spikes (no investigation planned): GAP-01 (Anthropic thinking/effort fields —
 external dependency on the product owner's upstream kagent PR; former B-36); GAP-31 (kro /
 Crossplane backends — post-MVP; SP-25 withdrawn); known runtime limitations of `06` §10 (GAP-03,
 GAP-04, GAP-06, GAP-09, GAP-10, GAP-11, GAP-12, GAP-14, GAP-32); platform assumptions of `04` §12
