@@ -1,0 +1,50 @@
+# shellcheck shell=bash disable=SC2034
+# Shared settings and helpers of the MVP platform scripts (bead adc-njl.2). Sourced, not run.
+# No secret is ever set here or printed by any script. Secrets of this cluster, when later beads
+# need them, live on the host under SECRETS_DIR (never in git), which is not the dev cluster's
+# ~/.secrets/agent-dev-console.
+set -euo pipefail
+
+PLATFORM_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VERSIONS="${PLATFORM_DIR}/versions.yaml"
+CLUSTER="agent-dev-console-mvp"
+CTX="kind-${CLUSTER}"
+SECRETS_DIR="${HOME}/.secrets/agent-dev-console-mvp"
+
+# Platform areas, in install order. Each area is platform/<area>/ with install.sh (idempotent,
+# converges) and smoke.sh (prints PASS/FAIL per check, exits 1 on any FAIL). up.sh runs the
+# install.sh files after cluster.sh; smoke.sh runs cluster-smoke.sh and then each smoke.sh.
+# Later beads append their area here.
+AREAS=()
+
+# Every kubectl call names the context; no script ever switches the current context.
+k() { kubectl --context "$CTX" "$@"; }
+log() { printf '==> %s\n' "$*" >&2; }
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+# pin <dotted.path>: prints a scalar from versions.yaml, e.g. "pin calico.version".
+# A small reader for the block-mapping style of versions.yaml (no yq needed); list items are
+# skipped and flow values ({...}, [...]) are not scalars, so only block-mapping paths can be read.
+# Fails if the path is missing or not a scalar.
+pin() {
+  local v
+  v="$(awk -v path="$1" '
+    BEGIN { n = split(path, want, ".") }
+    /^[[:space:]]*(#|$)/ { next }
+    {
+      match($0, /^ */); ind = RLENGTH
+      line = substr($0, ind + 1)
+      if (line ~ /^- /) next
+      key = line; sub(/:.*/, "", key)
+      val = line; sub(/^[^:]*:[[:space:]]*/, "", val)
+      while (depth > 0 && ind <= indent[depth]) depth--
+      depth++; indent[depth] = ind; keys[depth] = key
+      if (depth != n) next
+      for (i = 1; i <= n; i++) if (keys[i] != want[i]) next
+      sub(/[[:space:]]+#.*$/, "", val); gsub(/^["\047]|["\047]$/, "", val)
+      if (val !~ /^[{[]/) print val
+      exit
+    }' "$VERSIONS")"
+  [ -n "$v" ] || die "no scalar $1 in $VERSIONS"
+  printf '%s\n' "$v"
+}
