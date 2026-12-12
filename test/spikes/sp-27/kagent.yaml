@@ -1,0 +1,70 @@
+# SP-27: Runtime Agent side in adc-runtime (shared WorkerPool kagent-default / Harness adc-kagent,
+# not modified). Secrets sp27-gw-token (key token) and sp27-stub-key are created by run.sh.
+# run.sh renders the generated AgentTemplates sp27-a / sp27-b from the default template
+# sp27-default by the 06 §3.6.1 merge rule (tools/skills/plugins copied verbatim) and replaces
+# __COMMIT__ with the commit served by sp27-git.
+apiVersion: api.kagent.dev/v1alpha3
+kind: EgressPolicy
+metadata: {name: sp27-egress, namespace: adc-runtime, labels: {adc.dev/spike: sp-27}}
+spec:
+  destinations:                                  # exactly 06 §4, origin = own Gateway
+  - origin: http://sp27-egress.spike-sp27.svc.cluster.local:8080
+    authentication:
+      header: X-ADC-Gateway-Token
+      prefix: ""
+      secretKeyRef: {name: sp27-gw-token, key: token}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: sp27-stub, namespace: adc-runtime, labels: {adc.dev/spike: sp-27}}
+spec:
+  provider: Anthropic
+  model: stub-model
+  apiKeySecret: sp27-stub-key
+  apiKeySecretKey: ANTHROPIC_API_KEY
+  anthropic: {baseUrl: "http://sp27-llm.spike-sp27.svc.cluster.local:8080", maxTokens: 64}
+---
+# Platform-provided MCP server in the runtime namespace (06 §3.6.1), target = stub-mcp.
+apiVersion: api.kagent.dev/v1alpha3
+kind: RemoteMCPServer
+metadata: {name: sp27-mcp, namespace: adc-runtime, labels: {adc.dev/spike: sp-27}}
+spec:
+  description: SP-27 platform MCP tool (stub-mcp)
+  protocol: STREAMABLE_HTTP
+  url: http://stub-mcp.adc-stubs.svc.cluster.local:8080/mcp
+---
+# The "default AgentTemplate" (Helm runtime.kagent.defaultTemplate, 06 §3.6.1), two variants:
+# sp27-default-git: platform MCP tool + standalone git skill + Agent Plugins package (git) whose
+#   mcp.json names sp27-mcp2 (phase 1).
+# sp27-default:     platform MCP tool + standalone OCI skill (public kagent-tools image, the skill
+#   catalog of kagent's own Helm chart, files/builtin-skills.json) (phase 2).
+apiVersion: api.kagent.dev/v1alpha3
+kind: AgentTemplate
+metadata: {name: sp27-default-git, namespace: adc-runtime, labels: {adc.dev/spike: sp-27}}
+spec:
+  modelConfig: {name: sp27-stub}
+  description: SP-27 default template, git sources (not used by an Agent directly)
+  systemPrompt: platform default (ignored by the merge)
+  tools:
+  - mcp: {server: {name: sp27-mcp, kind: RemoteMCPServer}}
+  skills:
+  - name: sp27-skill
+    source: {git: {url: "http://sp27-git.spike-sp27.svc.cluster.local:8080/cgi-bin/git/skills.git", commit: "__COMMIT__"}, path: sp27-skill}
+  plugins:
+  - source: {git: {url: "http://sp27-git.spike-sp27.svc.cluster.local:8080/cgi-bin/git/skills.git", commit: "__COMMIT__"}, path: plugin}
+    skills: [sp27-plugin-skill]
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: AgentTemplate
+metadata: {name: sp27-default, namespace: adc-runtime, labels: {adc.dev/spike: sp-27}}
+spec:
+  modelConfig: {name: sp27-stub}
+  description: SP-27 default template, OCI skill (not used by an Agent directly)
+  systemPrompt: platform default (ignored by the merge)
+  tools:
+  - mcp: {server: {name: sp27-mcp, kind: RemoteMCPServer}}
+  skills:
+  - name: helm-release-management
+    source:
+      oci: ghcr.io/kagent-dev/kagent/tools@sha256:93d24e2686abdffb5acf5bf5767e421637bb9b0e81779d1524d473bf89005a91
+      path: opt/kagent-tools-skills/skills/helm-release-management

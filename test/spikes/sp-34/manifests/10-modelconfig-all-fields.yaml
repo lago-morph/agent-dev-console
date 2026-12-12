@@ -1,0 +1,26 @@
+# SP-34: every shipped Anthropic field (models.providers.anthropic.fields[]) and every
+# models.commonFields entry, each with a non-default value, as the console would render it
+# (06 §3.2: decimal values as strings). Namespace spike-sp34 is not watched by the kagent
+# controller, so this checks the CRD (API server) only.
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: sp34-all-fields
+  namespace: spike-sp34
+spec:
+  provider: Anthropic
+  model: claude-haiku-5-5
+  # commonFields
+  stream: false
+  defaultHeaders:
+    X-Sp34-Probe: "common-field"
+  tls:
+    disableVerify: true
+  anthropic:
+    baseUrl: https://api.anthropic.com      # Model.baseUrl (not a field entry)
+    maxTokens: 64
+    temperature: "0.5"
+    topP: "0.9"
+    topK: 40
+    promptCaching: true
+    cacheTTL: "1h"

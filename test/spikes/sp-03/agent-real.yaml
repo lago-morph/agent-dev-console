@@ -1,0 +1,12 @@
+# B: real Anthropic model + egressPolicyRefs
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: sp03-real, namespace: adc-runtime, labels: {adc.dev/spike: sp-03}}
+spec:
+  harnessRef: {name: adc-kagent}
+  egressPolicyRefs: [{name: sp03-egress}]
+  template:
+    inline:
+      modelConfig: {name: sp03-anthropic}
+      description: SP-03 model reachability with egressPolicyRefs (Anthropic).
+      systemPrompt: Answer every message with the single word pong.

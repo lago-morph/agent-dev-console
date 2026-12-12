@@ -1,0 +1,44 @@
+# SP-03: own egress Gateway in namespace spike-sp03 (shape of 06 §2.2 adc-egress: ClusterIP :8080,
+# same-namespace routes). It only has to be a working "gateway origin" for the EgressPolicy;
+# one diagnostic route forwards /c/sp03/echo/* to echo-origin (HTTP) so a reached request is recorded.
+apiVersion: v1
+kind: Namespace
+metadata: {name: spike-sp03, labels: {adc.dev/spike: sp-03}}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata: {name: sp03-clusterip, namespace: spike-sp03}
+spec:
+  service:
+    spec: {type: ClusterIP}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: sp03-egress, namespace: spike-sp03}
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef: {group: agentgateway.dev, kind: AgentgatewayParameters, name: sp03-clusterip}
+  listeners:
+  - {name: http, protocol: HTTP, port: 8080, allowedRoutes: {namespaces: {from: Same}}}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp03-echo, namespace: spike-sp03}
+spec:
+  static: {host: echo-origin.adc-stubs.svc.cluster.local, port: 80}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp03-echo, namespace: spike-sp03}
+spec:
+  parentRefs: [{name: sp03-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/sp03/echo}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        hostname: echo-origin.adc-stubs.svc.cluster.local
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /sp03-gw}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp03-echo}]

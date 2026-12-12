@@ -1,0 +1,42 @@
+# Access policies per 06 §3.4 row "attached Workers' Runtime Agents" (targets the whole HTTPRoute),
+# plus the Connection credential policy (backend.auth) on conn-a to check that both coexist and
+# that the gateway token is not what is injected.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp01-conn-a-echo-access, namespace: spike-sp01}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp01-conn-a-echo}]
+  traffic:
+    apiKeyAuthentication:
+      secretRef: {name: sp01-gwkeys-conn-a}
+      location: {header: {name: X-ADC-Gateway-Token}}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp01-conn-a-echo-cred, namespace: spike-sp01}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp01-conn-a-echo}]
+  backend:
+    auth:
+      secretRef: {name: sp01-cred-conn-a, key: value}
+      location: {header: {name: Authorization, prefix: "Bearer "}}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp01-conn-b-echo-access, namespace: spike-sp01}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp01-conn-b-echo}]
+  traffic:
+    apiKeyAuthentication:
+      secretSelector: {matchLabels: {sp01.adc.dev/conn-b: "allowed"}}
+      location: {header: {name: X-ADC-Gateway-Token}}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp01-conn-c-echo-access, namespace: spike-sp01}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp01-conn-c-echo}]
+  traffic:
+    apiKeyAuthentication:
+      secretRef: {name: sp01-gwkeys-conn-c}
+      location: {header: {name: X-ADC-Gateway-Token}}

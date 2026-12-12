@@ -1,0 +1,37 @@
+# Phase "attrs": explicit attributes added with CEL to spans and access-log lines, for what
+# the built-in sets lack (rule name, gateway, agent identity from API-key metadata).
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp13-telemetry, namespace: spike-sp13}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: Gateway, name: sp13-egress}]
+  frontend:
+    tracing:
+      protocol: GRPC
+      randomSampling: "true"
+      url: http://otel-collector.otel.svc.cluster.local:4317
+      resources:
+      - {name: service.name, expression: '"sp13-agentgateway"'}
+      attributes:
+        add:
+        - {name: adc.gateway, expression: 'proxy.gateway.namespace + "/" + proxy.gateway.name'}
+        - {name: adc.listener, expression: 'proxy.listener.name'}
+        - {name: adc.route, expression: 'proxy.route.name'}
+        - {name: adc.route.namespace, expression: 'proxy.route.namespace'}
+        - {name: adc.rule, expression: 'proxy.route.rule'}
+        - {name: adc.backend, expression: 'backend.name'}
+        - {name: adc.agent, expression: 'apiKey.agent'}
+        - {name: adc.status, expression: 'response.code'}
+        - {name: adc.error, expression: 'proxy.error.reason'}
+    accessLog:
+      attributes:
+        add:
+        - {name: adc.gateway, expression: 'proxy.gateway.namespace + "/" + proxy.gateway.name'}
+        - {name: adc.listener, expression: 'proxy.listener.name'}
+        - {name: adc.route, expression: 'proxy.route.name'}
+        - {name: adc.rule, expression: 'proxy.route.rule'}
+        - {name: adc.backend, expression: 'backend.name'}
+        - {name: adc.agent, expression: 'apiKey.agent'}
+        - {name: adc.apikey, expression: 'apiKey'}
+        - {name: adc.source.workload, expression: 'source.unverifiedWorkload.namespace + "/" + source.unverifiedWorkload.name'}
+        - {name: adc.error, expression: 'proxy.error.reason'}

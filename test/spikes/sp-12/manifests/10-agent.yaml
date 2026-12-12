@@ -1,0 +1,41 @@
+# SP-12 Agent on stub-llm, in the kagent-watched runtime namespace adc-runtime (shared WorkerPool
+# kagent-default / Harness adc-kagent are used, not modified). stub-llm runs in "open" mode: any
+# non-empty key is accepted, so the key below is not a secret.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sp12-stub-llm-key
+  namespace: adc-runtime
+  labels: {adc.dev/spike: sp-12}
+stringData:
+  ANTHROPIC_API_KEY: sp12-not-a-secret
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: sp12-stub-llm
+  namespace: adc-runtime
+  labels: {adc.dev/spike: sp-12}
+spec:
+  provider: Anthropic
+  model: stub-model
+  apiKeySecret: sp12-stub-llm-key
+  apiKeySecretKey: ANTHROPIC_API_KEY
+  stream: true
+  anthropic:
+    baseUrl: http://stub-llm.adc-stubs.svc.cluster.local:8080
+    maxTokens: 64
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: sp12-agent
+  namespace: adc-runtime
+  labels: {adc.dev/spike: sp-12}
+spec:
+  harnessRef: {name: adc-kagent}
+  template:
+    inline:
+      description: SP-12 agent on stub-llm (telemetry attribute probe).
+      modelConfig: {name: sp12-stub-llm}
+      systemPrompt: SP-12 stub agent.

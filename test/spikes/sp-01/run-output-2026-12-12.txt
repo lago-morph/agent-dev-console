@@ -1,0 +1,46 @@
+== SP-01 run aea1766e 2026-12-12T04:11:35Z
+-- objects
+sp01-conn-a-echo-access: Accepted=True(Valid),Attached=True(Attached)
+sp01-conn-a-echo-cred: Accepted=True(Valid),Attached=True(Attached)
+sp01-conn-b-echo-access: Accepted=True(Valid),Attached=True(Attached)
+sp01-conn-c-echo-access: Accepted=True(Valid),Attached=True(Attached)
+sp01-conn-a-echo: Accepted=True,ResolvedRefs=True
+sp01-conn-b-echo: Accepted=True,ResolvedRefs=True
+sp01-conn-c-echo: Accepted=True,ResolvedRefs=True
+gateway pod(s) name:restarts = sp01-egress-764b4845d7-g9v6h:0 
+PASS     C1 layout A, key agent-alpha (plain string) -> 200
+PASS     C1 layout A, key agent-beta (plain string) -> 200
+PASS     C1 layout A, key agent-gamma (JSON {"keyHash":"sha256:<hex>"}) -> 200
+PASS     C1 layout A, key agent-delta (JSON {"key","metadata"}) -> 200
+         origin saw: {"target":"/c1-alpha-aea1766e","sni":"echo-a.test","headers":[["authorization","Bearer <22 chars>"]]}
+PASS     C2 conn-a (with RequestHeaderModifier remove): gateway token NOT at origin
+PASS     C3 backend.auth credential injected alongside apiKeyAuthentication (Authorization: Bearer <cred>)
+PASS     C3b URLRewrite ReplacePrefixMatch / -> target /c1-alpha-aea1766e, sni echo-a.test
+PASS     C4a no header -> 401, not forwarded; body: authentication failed
+PASS     C4b wrong (random) key -> 401, not forwarded; body: authentication failed
+PASS     C4c empty header value -> 401, not forwarded; body: authentication failed
+PASS     C4d valid key with 'Bearer ' prefix -> 401, not forwarded; body: authentication failed
+PASS     C4e valid key in Authorization: Bearer (wrong location) -> 401, not forwarded; body: authentication failed
+PASS     C4f keyHash entry: sending the hash itself -> 401, not forwarded; body: authentication failed
+PASS     C4g secret KEY NAME as token (agent-alpha) -> 401, not forwarded; body: authentication failed
+PASS     C4h unmatched path -> 404 (deny by default)
+PASS     C4i header name case-insensitive (lower-case) -> 200
+PASS     C5a layout B: agent-alpha (Secret labelled for conn-b) -> 200
+PASS     C5b layout B: agent-beta (Secret NOT labelled for conn-b) -> 401, not forwarded; body: authentication failed
+PASS     C5c cross-Connection: conn-c key set has only alpha; beta -> 401, not forwarded; body: authentication failed
+OBSERVED C6 without RequestHeaderModifier the token is NOT forwarded (apiKeyAuthentication strips it)
+PASS     C7 attach (label Secret for conn-b): beta accepted after 0.3s, no restart
+PASS     C8a attach (add key agent-eps to sp01-gwkeys-conn-a): accepted after 0.3s
+PASS     C8b detach (remove key agent-beta): rejected after 0.3s
+PASS     C9a rotate: new value accepted after 0.3s
+PASS     C9b rotate: old value rejected (401) immediately after
+OBSERVED C10a Secret deleted: formerly valid key -> 401 after 0.4s (fail closed); body: authentication failed
+         policy status: [{"type":"Accepted","status":"True","reason":"PartiallyValid","message":"secret spike-sp01/sp01-gwkeys-conn-c not found"},{"type":"Attached","status":"True","reason":"Attached","message":"Attached to all targets"}]
+OBSERVED C10b Secret recreated: accepted again after 0.3s
+OBSERVED C11 access policy deleted: request WITHOUT key -> 200 after 0.3s (the route is open without its policy: ordering matters for the adapter)
+PASS     C12 no gateway restart during C7-C11 (sp01-egress-764b4845d7-g9v6h:0 )
+-- gateway log lines for this run (apiKey related)
+2026-12-12T04:11:43.392186Z	info	request gateway=spike-sp01/sp01-egress listener=http route_rule=all route=spike-sp01/sp01-conn-a-echo endpoint=echo-origin.adc-stubs.svc.cluster.local:443 src.addr=10.244.173.68:56796 http.method=GET http.host=sp01-egress.spike-sp01.svc.cluster.local http.path=/c/conn-a/echo/c1-delta-aea1766e http.version=HTTP/1.1 http.status=200 protocol=http duration=2ms
+2026-12-12T04:11:44.176602Z	error	request gateway=spike-sp01/sp01-egress listener=http route_rule=all route=spike-sp01/sp01-conn-a-echo src.addr=10.244.173.68:56804 http.method=GET http.host=sp01-egress.spike-sp01.svc.cluster.local http.path=/c/conn-a/echo/c4a-aea1766e http.version=HTTP/1.1 http.status=401 protocol=http error="api key authentication failure: no API Key found" reason=APIKeyAuth duration=0ms
+== result: 25 pass, 0 fail
+namespace spike-sp01 deleted

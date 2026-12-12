@@ -1,0 +1,32 @@
+# Own Gateway reproducing adc-ingress (06 §6.1): class agentgateway, ClusterIP via
+# AgentgatewayParameters (copy of adc-system/adc-clusterip), listener http:8080, routes from Same.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata: {name: sp05-clusterip, namespace: spike-sp05}
+spec:
+  service: {spec: {type: ClusterIP}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: sp05-ingress, namespace: spike-sp05}
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef: {group: agentgateway.dev, kind: AgentgatewayParameters, name: sp05-clusterip}
+  listeners:
+    - {name: http, port: 8080, protocol: HTTP, allowedRoutes: {namespaces: {from: Same}}}
+---
+# = adc-kagent-a2a (06 §6.1)
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp05-kagent-a2a, namespace: spike-sp05}
+spec:
+  a2a: {host: kagent-controller.kagent.svc.cluster.local, port: 8083}
+---
+# Same backend type pointed at agent-recorder (install variant R): shows byte for byte which
+# request headers agentgateway's a2a backend forwards.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp05-recorder-a2a, namespace: spike-sp05}
+spec:
+  a2a: {host: agent-recorder.adc-stubs.svc.cluster.local, port: 8083}

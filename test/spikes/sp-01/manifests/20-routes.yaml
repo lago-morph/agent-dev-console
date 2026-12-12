@@ -1,0 +1,47 @@
+# HTTPRoutes per 06 §3.4: rule "all" PathPrefix /c/<c>/<o>, URLRewrite (hostname + ReplacePrefixMatch /),
+# RequestHeaderModifier remove X-ADC-Gateway-Token (06 §2.4 step 4).
+# conn-a: layout A (one Secret per Connection, one key per agent) - 06 as written.
+# conn-b: layout B (one Secret per agent, selected by a per-Connection label).
+# conn-c: layout A but WITHOUT the strip filter (does apiKeyAuthentication remove the header itself?).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp01-conn-a-echo, namespace: spike-sp01}
+spec:
+  parentRefs: [{name: sp01-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/conn-a/echo}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite: {hostname: echo-a.test, path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp01-conn-a-echo}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp01-conn-b-echo, namespace: spike-sp01}
+spec:
+  parentRefs: [{name: sp01-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/conn-b/echo}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite: {hostname: echo-b.test, path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp01-conn-b-echo}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp01-conn-c-echo, namespace: spike-sp01}
+spec:
+  parentRefs: [{name: sp01-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/conn-c/echo}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite: {hostname: echo-c.test, path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp01-conn-c-echo}]

@@ -1,0 +1,160 @@
+# SP-13: own egress-shaped Gateway in spike-sp13 (06 §2.2, §2.4, §3.4 shape, ClusterIP).
+# The CA ConfigMap adc-private-ca is copied from adc-system by run.sh.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: spike-sp13
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata: {name: sp13-clusterip, namespace: spike-sp13}
+spec:
+  service:
+    spec:
+      type: ClusterIP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: sp13-egress, namespace: spike-sp13}
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef: {group: agentgateway.dev, kind: AgentgatewayParameters, name: sp13-clusterip}
+  listeners:
+  - name: http
+    port: 8080
+    protocol: HTTP
+    allowedRoutes:
+      namespaces: {from: Same}
+---
+# Connection "sp13-conn", origin "echo" -> echo-origin over TLS (06 §3.4 rows 1-2)
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp13-conn-echo, namespace: spike-sp13}
+spec:
+  static: {host: echo-origin.adc-stubs.svc.cluster.local, port: 443}
+  policies:
+    tls:
+      sni: echo-origin.adc-stubs.svc.cluster.local
+      caCertificateRefs: [{name: adc-private-ca}]
+---
+# Connection "sp13-dead", origin "down": nothing listens on port 9 -> upstream failure
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp13-dead-down, namespace: spike-sp13}
+spec:
+  static: {host: echo-origin.adc-stubs.svc.cluster.local, port: 9}
+---
+# Origin with rules (06 §3.4: one route rule per console rule, name = rule id)
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp13-conn-echo, namespace: spike-sp13}
+spec:
+  parentRefs: [{name: sp13-egress, sectionName: http}]
+  rules:
+  - name: r-aaa111
+    matches:
+    - path: {type: PathPrefix, value: /c/sp13-conn/echo/alpha}
+      method: GET
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        hostname: echo-origin.adc-stubs.svc.cluster.local
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /alpha}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp13-conn-echo}]
+  - name: r-bbb222
+    matches:
+    - path: {type: PathPrefix, value: /c/sp13-conn/echo/beta}
+      method: POST
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        hostname: echo-origin.adc-stubs.svc.cluster.local
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /beta}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp13-conn-echo}]
+---
+# Origin without rules (06 §3.4: one rule "all") pointing at a dead backend
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp13-dead-down, namespace: spike-sp13}
+spec:
+  parentRefs: [{name: sp13-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches:
+    - path: {type: PathPrefix, value: /c/sp13-dead/down}
+    filters:
+    - type: URLRewrite
+      urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp13-dead-down}]
+---
+# Control: a route whose rule has no name (what the rule field looks like when absent)
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp13-unnamed, namespace: spike-sp13}
+spec:
+  parentRefs: [{name: sp13-egress, sectionName: http}]
+  rules:
+  - matches:
+    - path: {type: PathPrefix, value: /c/sp13-unnamed/echo}
+    filters:
+    - type: URLRewrite
+      urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp13-conn-echo}]
+---
+# Gateway keys (06 §2.4 step 3: one Secret key per Runtime Agent; key name = agent id).
+# sp13-agent-a: raw value as 06 plans it; sp13-agent-b: JSON value with metadata.
+# Fake canaries, not real credentials.
+apiVersion: v1
+kind: Secret
+metadata: {name: sp13-gwkeys-sp13-conn, namespace: spike-sp13}
+type: Opaque
+stringData:
+  sp13-agent-a: sp13TokenAgentA_4c1e
+  sp13-agent-b: '{"key":"sp13TokenAgentB_8d2f","metadata":{"agent":"sp13-agent-b","connection":"sp13-conn"}}'
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: sp13-cred-echo, namespace: spike-sp13}
+type: Opaque
+stringData:
+  value: sp13OriginCanary_77aa
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp13-conn-echo-access, namespace: spike-sp13}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp13-conn-echo}]
+  traffic:
+    apiKeyAuthentication:
+      secretRef: {name: sp13-gwkeys-sp13-conn}
+      location:
+        header: {name: X-ADC-Gateway-Token}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp13-dead-down-access, namespace: spike-sp13}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp13-dead-down}]
+  traffic:
+    apiKeyAuthentication:
+      secretRef: {name: sp13-gwkeys-sp13-conn}
+      location:
+        header: {name: X-ADC-Gateway-Token}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp13-conn-echo-cred, namespace: spike-sp13}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp13-conn-echo}]
+  backend:
+    auth:
+      secretRef: {name: sp13-cred-echo, key: value}
+      location:
+        header: {name: Authorization, prefix: "Bearer "}

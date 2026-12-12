@@ -1,0 +1,9 @@
+# SP-16: spike namespaces. spike-sp16 plays <console-ns> (Gateway + routes),
+# spike-sp16-b plays "another namespace" holding a backend Service.
+apiVersion: v1
+kind: Namespace
+metadata: {name: spike-sp16, labels: {adc.dev/spike: sp-16}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: spike-sp16-b, labels: {adc.dev/spike: sp-16}}

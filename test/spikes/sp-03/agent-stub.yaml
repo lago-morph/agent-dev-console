@@ -1,0 +1,12 @@
+# A: stub model + egressPolicyRefs (the case in question)
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: sp03-stub, namespace: adc-runtime, labels: {adc.dev/spike: sp-03}}
+spec:
+  harnessRef: {name: adc-kagent}
+  egressPolicyRefs: [{name: sp03-egress}]
+  template:
+    inline:
+      modelConfig: {name: sp03-stub}
+      description: SP-03 model reachability with egressPolicyRefs (stub-llm).
+      systemPrompt: SP-03 probe agent.

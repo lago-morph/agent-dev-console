@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: spike-sp29
+---
+# dig/nsupdate client; same image as the platform's BIND (deploy/dev-cluster/platform/net/versions.sh)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: sp29-tools
+  namespace: spike-sp29
+spec:
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 0
+  containers:
+  - name: tools
+    image: internetsystemsconsortium/bind9:9.20@sha256:978201d91548ec63c3b1c1befd5e6a3c9fa127f79f9058fd82d8e3493fe90ce1
+    command: [sleep, "7200"]

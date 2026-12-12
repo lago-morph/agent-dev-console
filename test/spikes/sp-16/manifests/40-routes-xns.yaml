@@ -1,0 +1,21 @@
+# X1: HTTPRoute in spike-sp16 -> core Service in spike-sp16-b.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp16-xns-svc, namespace: spike-sp16}
+spec:
+  parentRefs: [{name: sp16-gw, sectionName: http}]
+  rules:
+    - name: svc
+      matches: [{path: {type: PathPrefix, value: /xns-svc}}]
+      backendRefs: [{name: sp16-echo, namespace: spike-sp16-b, port: 80}]
+---
+# X3: HTTPRoute in spike-sp16 -> AgentgatewayBackend in spike-sp16-b.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp16-xns-agb, namespace: spike-sp16}
+spec:
+  parentRefs: [{name: sp16-gw, sectionName: http}]
+  rules:
+    - name: agb
+      matches: [{path: {type: PathPrefix, value: /xns-agb}}]
+      backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp16-echo-static, namespace: spike-sp16-b}]

@@ -1,0 +1,73 @@
+=== SP-07 run b7a695 2026-12-12T04:40:33Z ===
+Agent: gen=1 desiredRev=a5cfd5b9e70f latestRev=a5cfd5b9e70f ready=True@2026-12-12T04:40:42Z | ModelConfig secretHash=fc6cfbb5cc74
+Pods adc-runtime: kagent-default-6674b95798-9t4ms restarts=0 start=2026-12-12T04:03:22Z
+--- A0 baseline (v1, t1)
+  probe 1   t=  3.7s ctx=…6029a1 state=COMPLETED model-key=v1x2 gw-token(raw)=t1 full-route=200
+PASS A0: baseline: stub-llm got model key v1 (v1x2), gateway got token t1 (t1), full route 200
+  probe 2   t=  7.5s ctx=…6029a1 state=COMPLETED model-key=v1x2 gw-token(raw)=t1 full-route=200
+OBSERVED A0b: second turn in the same context: model-key=v1x2 token=t1 full=200
+--- A1 change Secret sp07-model-key v1 -> v2 (kubectl apply)
+  probe 3   t=  4.3s ctx=…6029a1 state=COMPLETED model-key=v1x2 gw-token(raw)=t1 full-route=200
+  probe 4   t=  8.3s ctx=…2bb30e state=COMPLETED model-key=v2x2 gw-token(raw)=t1 full-route=200
+  probe 5   t= 12.3s ctx=…6029a1 state=COMPLETED model-key=v1x2 gw-token(raw)=t1 full-route=200
+PASS A1: new context uses the changed model key after 8.303791191s (first probe in old context right after the change: v1x2; old context after: v1x2)
+OBSERVED A1r: ModelConfig secretHash fc6cfbb5cc74 -> a4573a5e76cc; Agent before [gen=1 desiredRev=a5cfd5b9e70f latestRev=a5cfd5b9e70f ready=True@2026-12-12T04:40:42Z] after [gen=1 desiredRev=a5cfd5b9e70f latestRev=a5cfd5b9e70f ready=True@2026-12-12T04:40:42Z]
+PASS A1p: no pod in adc-runtime restarted/replaced (kagent-default-6674b95798-9t4ms restarts=0 start=2026-12-12T04:03:22Z)
+OBSERVED A1c: credential-provider resolutions of sp07-* Secrets since the change: 2
+--- A2 gateway token, with overlap: sp07-gwkeys {t1,t2}, then sp07-a-gw-token t1 -> t2
+  probe 6   t=  3.7s ctx=…6029a1 state=COMPLETED model-key=v1x2 gw-token(raw)=t1 full-route=200
+  probe 7   t=  7.6s ctx=…71afdb state=COMPLETED model-key=v2x2 gw-token(raw)=t2 full-route=200
+  probe 8   t= 11.9s ctx=…6029a1 state=COMPLETED model-key=v1x2 gw-token(raw)=t1 full-route=200
+PASS A2: new context injects the changed gateway token after 7.650752637s, full route 200 (old context right after: t1; old context after: t1)
+OBSERVED A2r: Agent after [gen=1 desiredRev=a5cfd5b9e70f latestRev=a5cfd5b9e70f ready=True@2026-12-12T04:40:42Z] (before [gen=1 desiredRev=a5cfd5b9e70f latestRev=a5cfd5b9e70f ready=True@2026-12-12T04:40:42Z]); provider resolutions since: 2
+--- A3 gateway token, no overlap: sp07-gwkeys {t3} and sp07-a-gw-token t3 at the same time
+  probe 9   t=  4.7s ctx=…32058f state=COMPLETED model-key=v2x2 gw-token(raw)=t2 full-route=401
+  probe 10  t=  7.6s ctx=…c91f62 state=COMPLETED model-key=v2x2 gw-token(raw)=t3 full-route=200
+PASS A3: 06 shape (one key per agent) rotated on both sides at once: full route 200 again after 7.588917842s (probes in between listed above)
+--- B setup: Secrets taken over by ExternalSecrets (Vault adc/spikes/sp07/*), values v1/t1
+  probe 11  t=  2.1s ctx=…0b26e9 state=COMPLETED model-key=v2x2 gw-token(raw)=t3 full-route=401
+  probe 12  t=  4.8s ctx=…af6ef4 state=COMPLETED model-key=v2x2 gw-token(raw)=t3 full-route=401
+  probe 13  t=  7.7s ctx=…d25cb4 state=COMPLETED model-key=v1x2 gw-token(raw)=t3 full-route=401
+  probe 14  t= 11.2s ctx=…2cb146 state=COMPLETED model-key=v1x2 gw-token(raw)=t1 full-route=200
+PASS B0: ESO-managed Secrets (recreated) in use: v1/t1, full route 200 after 11.228395639s
+--- B1 rotate in Vault (v2, t2) + bump force-sync to 2 on the three ExternalSecrets
+  Secrets updated by ESO: sp07-model-key@.538834223s sp07-a-gw-token@.637032675s sp07-gwkeys@.735920367s
+  probe 15  t=  2.3s ctx=…5de95c state=COMPLETED model-key=v1x2 gw-token(raw)=t1 full-route=401
+  probe 16  t=  4.9s ctx=…61880d state=COMPLETED model-key=v1x2 gw-token(raw)=t1 full-route=401
+  probe 17  t=  7.8s ctx=…98ba8a state=COMPLETED model-key=v2x2 gw-token(raw)=t1 full-route=401
+  probe 18  t= 10.6s ctx=…3e2c92 state=COMPLETED model-key=v2x2 gw-token(raw)=t2 full-route=200
+  probe 19  t= 12.5s ctx=…2cb146 state=COMPLETED model-key=v1x2 gw-token(raw)=t1 full-route=401
+PASS B1: Vault write + force-sync bump: Secrets changed at sp07-model-key@.538834223s sp07-a-gw-token@.637032675s sp07-gwkeys@.735920367s; new context uses v2/t2 with full route 200 after 10.573908444s; old context: model-key=v1x2 token=t1 full=401
+PASS B1p: no pod restarted; Agent before [gen=1 desiredRev=a5cfd5b9e70f latestRev=a5cfd5b9e70f ready=True@2026-12-12T04:41:35Z] after [gen=1 desiredRev=a5cfd5b9e70f latestRev=a5cfd5b9e70f ready=True@2026-12-12T04:41:35Z]
+--- B2 Vault write WITHOUT force-sync bump (control): value stays old (ESO refreshInterval default 1h)
+  probe 20  t= 22.0s ctx=…b374d3 state=COMPLETED model-key=v2x2 gw-token(raw)=t2 full-route=200
+PASS B2: 20 s after a Vault write without bump the agent still uses v2 (v2x2)
+--- C rotate (Vault t3 + bump force-sync 3; model key v3 already in Vault since B2), then a new context every 1 s
+  Secrets updated by ESO: sp07-model-key@.692638825s sp07-a-gw-token@.822305870s sp07-gwkeys@.929139115s
+  c1   sent t=  0.9s model-key=v2x2 gw-token=t2
+  c2   sent t=  2.0s model-key=v2x2 gw-token=t2
+  c3   sent t=  3.0s model-key=v2x2 gw-token=t2
+  c4   sent t=  4.0s model-key=v2x2 gw-token=t2
+  c5   sent t=  5.0s model-key=v2x2 gw-token=t2
+  c6   sent t=  6.0s model-key=v2x2 gw-token=t2
+  c7   sent t=  7.0s model-key=v2x2 gw-token=t2
+  c8   sent t=  8.0s model-key=v3x2 gw-token=t3
+  c9   sent t=  9.0s model-key=v3x2 gw-token=t3
+  c10  sent t= 10.0s model-key=v3x2 gw-token=t3
+  c11  sent t= 11.0s model-key=v3x2 gw-token=t3
+  c12  sent t= 12.0s model-key=v3x2 gw-token=t3
+  c13  sent t= 13.0s model-key=v3x2 gw-token=t3
+  c14  sent t= 14.0s model-key=v3x2 gw-token=t3
+  c15  sent t= 15.0s model-key=v3x2 gw-token=t3
+  c16  sent t= 16.1s model-key=v3x2 gw-token=t3
+  c17  sent t= 17.1s model-key=v3x2 gw-token=t3
+  c18  sent t= 18.1s model-key=v3x2 gw-token=t3
+  c19  sent t= 19.1s model-key=v3x2 gw-token=t3
+  c20  sent t= 20.1s model-key=v3x2 gw-token=t3
+  c21  sent t= 21.1s model-key=v3x2 gw-token=t3
+  c22  sent t= 22.1s model-key=v3x2 gw-token=t3
+  c23  sent t= 23.1s model-key=v3x2 gw-token=t3
+  c24  sent t= 24.1s model-key=v3x2 gw-token=t3
+  c25  sent t= 25.1s model-key=v3x2 gw-token=t3
+(c-lines transcribed from the per-probe files before the interrupted run's temp dir was removed)
+(run interrupted here: 'wait' also waited for the port-forward; fixed in run.sh)
