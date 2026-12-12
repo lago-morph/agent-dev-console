@@ -221,6 +221,42 @@ Endpoints for producers (console, agentgateway, kagent runtimes; 04 §9.1
 DaemonSet): each pod reaches the collector on its own node. The collector listens on its pod IP
 only, so `kubectl port-forward` to it does not work; send from a pod.
 
+## argocd
+
+Bead adc-njl.8 (00 §6, §22.3; 04 §9.1 `gitops.*`, §9.5 step 1, X3). ArgoCD syncs the GitOps repo
+the console writes; the console's git token is in Vault.
+
+| What | Value |
+| --- | --- |
+| ArgoCD | Helm chart `argocd.chart` (argo-cd 10.20.9) / image `argocd.images.argocd` (v3.6.6, by digest), release and namespace **`argocd`** (`argocd/values.yaml`): application controller, repo server, API server and Redis (`argocd.images.redis`), one replica each. The API server is a ClusterIP Service only (no Ingress, no UI exposure); no Dex (no SSO); no notifications controller; ApplicationSet controller scaled to 0. The chart's own NetworkPolicies (ingress to the ArgoCD pods) are left at its default. The application controller keeps the chart's cluster-wide role, so it can write in `adc-system` and `adc-runtime` (04 §7) |
+| GitOps repo | **`https://github.com/lago-morph/adc-gitops-mvp.git`**, private, branch `main` (owner's answer on adc-njl.1). `argocd/gitops-repo.sh` found it existing on 2026-12-12 with one commit on `main` (`2bd542e` "Initial commit", GitHub's `README.md`), created by the owner's session with that first commit instead of empty; it changed nothing. It creates the repo (private, with GitHub's README so that `main` exists) only when it is missing |
+| Console's git token | The owner's fine-grained GitHub token (Contents read/write on that repo only), on the host in `~/.secrets/agent-dev-console/github-token` (mode 600). `argocd/put-gitops-token.sh [file]` pipes it into Vault at **`adc/gitops-token`**, property **`token`** (never an argument, never printed; no new version when the value is unchanged). Run it again after the owner replaces the token |
+
+MVP values of the console chart (C9) that follow from this area:
+
+```yaml
+gitops:
+  repoUrl: https://github.com/lago-morph/adc-gitops-mvp.git
+  branch: main
+  path: console
+  commitAuthor: {name: adc-console-bot, email: adc-console-bot@noreply.invalid}
+  credential:
+    externalSecret: {enabled: true, storeRef: {kind: ClusterSecretStore, name: platform-store}, remoteKey: adc/gitops-token}   # property: token
+  argocd:
+    namespace: argocd
+```
+
+The console's commit identity is `adc-console-bot <adc-console-bot@noreply.invalid>` (author and
+committer; the acting user is named in the commit message, 00 §6). Over HTTPS GitHub takes the
+token as the password with any user name; the scripts use `x-access-token`.
+
+Not here (console chart, C9): the Application `adc-objects`, the AppProject `adc` and the ArgoCD
+repository Secret. Not built: a PushSecret health check for sync waves (09 §A A-60, unanswered).
+
+Scripts (idempotent): `argocd/install.sh` (chart, then `gitops-repo.sh` and
+`put-gitops-token.sh`; needs Vault unsealed and the token file), `argocd/smoke.sh`. Names and
+the token file path are in `argocd/argocd-lib.sh`.
+
 ## Smoke results
 
 ### Cluster (`cluster-smoke.sh`, bead adc-njl.2)
@@ -434,6 +470,80 @@ PASS agentgateway proxy metric (:15020) found in Thanos
 ALL PASS
 PLATFORM PASS
 ```
+
+### Smoke results (`argocd/smoke.sh`, bead adc-njl.8)
+
+Checks: the three Deployments Available and the application controller ready, at the pinned
+image; Services ClusterIP only, no Ingress, no Dex; Vault holds `adc/gitops-token` (property
+`token`); an ExternalSecret from `platform-store` in namespace `argocd` materialises it as an
+ArgoCD repository Secret (label `argocd.argoproj.io/secret-type: repository`, `url` of the
+GitOps repo, password equal to Vault's value by hash); with that token a clone of `main` and a
+push of the scratch path `smoke/argocd-<rand>/` (two ConfigMaps); a throwaway Application
+`adc-smoke-<rand>` (project `default`, `automated: {prune: true, selfHeal: true}` as the console
+chart's) syncs them into namespace `adc-smoke-argocd`; after one file is removed from the repo
+its ConfigMap is pruned and the other kept; the Application is deleted with its resources and the
+scratch path removed from the repo; ExternalSecret, Secret and namespace removed (`KEEP=1` keeps
+them); the token value is in none of: this run's output (git and kubectl output included), the
+logs of every ArgoCD and ESO pod, the cluster's events, the Vault audit log. The smoke commits
+are authored `adc-platform-smoke`; three commits stay in the repo's history per run.
+
+**Not yet passed: the push, and with it sync, prune and deletion against the GitOps repo.** The
+only runs so far were in the cloud sandbox (below), whose git proxy refuses every push to a
+repository outside the session's own set before it reaches GitHub. So whether the token can
+push is not known, and `argocd/smoke.sh` has to be run on the owner's host.
+
+2026-12-12, cloud sandbox: `argocd/install.sh` from nothing 27s (images already on the node),
+again 13s (no pod replaced; Vault entry unchanged); `argocd/smoke.sh` three times (4s each), the
+same lines each time:
+
+```
+PASS ArgoCD deployment argocd-server Available
+PASS ArgoCD deployment argocd-repo-server Available
+PASS ArgoCD deployment argocd-redis Available
+PASS ArgoCD statefulset argocd-application-controller ready
+PASS ArgoCD version
+PASS ArgoCD Services are ClusterIP only, no Ingress (not exposed)
+PASS no Dex (no SSO)
+PASS Vault unsealed
+PASS Vault adc/gitops-token has property token
+PASS ExternalSecret from platform-store Ready
+PASS Secret is an ArgoCD repository Secret for https://github.com/lago-morph/adc-gitops-mvp.git
+PASS repository Secret password is the token in Vault (hashes compared)
+PASS token from Vault reads lago-morph/adc-gitops-mvp (branch main)
+FAIL token from Vault pushes to main (scratch path smoke/argocd-<rand>) (got '128', want '0')
+INFO git: remote: access denied by the git proxy: lago-morph/adc-gitops-mvp is not in this session's authorized repository set, so the proxy will not inject a credential for it. To fix, add the repository to the session's sources.
+INFO git: fatal: unable to access 'https://github.com/lago-morph/adc-gitops-mvp.git/': The requested URL returned error: 403
+FAIL Application synced the throwaway ConfigMap from the scratch path (got 'not run: the scratch path was not pushed', want '')
+FAIL Application at the pushed commit, Synced (got 'not run: the scratch path was not pushed', want '')
+FAIL ConfigMap pruned after its file was removed (the other one kept) (got 'not run: the scratch path was not pushed', want '')
+FAIL Application deleted, its resources removed (got 'not run: the scratch path was not pushed', want '')
+FAIL scratch path removed from the repo (got 'not run: the scratch path was not pushed', want '')
+PASS cleanup: ExternalSecret, repository Secret and namespace adc-smoke-argocd gone
+PASS token value in none of 11 logs and outputs (this run, ArgoCD, ESO, events, Vault audit)
+6 FAILED
+```
+
+What the sandbox did show beyond those lines (by hand, objects removed afterwards):
+
+* ArgoCD reads the private repo with the token: a throwaway Application on path `.` of `main`,
+  with the repository Secret from the ExternalSecret, became `Synced` at commit
+  `2bd542e676cdb050f0b43acd8f97429121e04b68` (no resources: the repo holds only `README.md`).
+* The sync, prune and deletion steps of `smoke.sh` work against a stand-in repo: a copy of the
+  script with only the repo URL changed, pointed at a throwaway `git daemon` pod in the cluster,
+  passed all of its checks (16s). This says nothing about GitHub or the token.
+* The token value was in none of the files all these runs wrote (`grep -F`, 0 files).
+
+Sandbox specifics: with `ADC_POD_HTTPS_PROXY` set, `argocd/install.sh` gives the repo server
+`HTTPS_PROXY` / `NO_PROXY`, and with `ADC_POD_CA_FILE` the proxy's CA as ArgoCD's TLS certificate
+for `github.com` (ConfigMap `argocd-tls-certs-cm`); unset, as on the owner's host, neither is
+rendered. The registry of the chart's Redis image (`ecr-public.aws.com`) answered 429 (`Data
+limit exceeded`) to the sandbox's shared address; the node got the same digest from
+`docker.io/library/redis` once and containerd then took the pinned reference as present. The
+sandbox's `gh` cannot see the GitOps repo, so `gitops-repo.sh` verified it with the token
+(`git ls-remote`); its `gh` path (look-up, creation) has not run anywhere.
+
+ArgoCD memory after the runs (container cgroup usage, page cache included): application
+controller 257 MiB, API server 40 MiB, repo server 29 MiB, Redis 6 MiB.
 
 ## Cloud sandbox
 
