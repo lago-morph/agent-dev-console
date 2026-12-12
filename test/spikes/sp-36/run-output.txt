@@ -1,0 +1,39 @@
+# SP-36 run 1797048706-16740
+PASS     route sp36a-inbound: Accepted=True ResolvedRefs=True 
+PASS     policy sp36a-inbound-rewrite: Accepted=True/Policy accepted Attached=True/Attached to all targets 
+PASS     policy sp36-polonly: Accepted=True/Policy accepted Attached=True/Attached to all targets 
+PASS     policy sp36-observe: Accepted=True/Policy accepted Attached=True/Attached to all targets 
+PASS     policy sp36-polquery: Accepted=True/Policy accepted Attached=True/Attached to all targets 
+## 06 shape (URLRewrite /agents/sp36/urlrw-eN + policy :path '/agents/sp36/pol'), a2a backend
+PASS     c01 rest+query: POST /e1/sp36a/x/%2F?b=2&a=1 -> recorder /agents/sp36/urlrw-e1
+PASS     c02 bare URL: POST /e1/sp36a -> recorder /agents/sp36/urlrw-e1
+PASS     c03 trailing slash: POST /e1/sp36a/ -> recorder /agents/sp36/urlrw-e1
+PASS     c04 encoded rest, repeated/empty params: POST /e1/sp36a/a%2Fb/%7Euser/x;y?q=a%20b&q=c&empty=&Z=1 -> recorder /agents/sp36/urlrw-e1
+PASS     c05 empty query: POST /e1/sp36a? -> recorder /agents/sp36/urlrw-e1
+PASS     c06 06 example: POST /e1/sp36a/tasks/42?x=1&y=2 -> recorder /agents/sp36/urlrw-e1
+## one policy, several targetRefs (ep-e1, ep-e2, ep-e6)
+PASS     c07 second targetRef: POST /e2/sp36a/x/%2F?b=2&a=1 -> recorder /agents/sp36/urlrw-e2
+PASS     c08 third targetRef, static backend: POST /e6/sp36a/x/%2F?b=2&a=1 -> recorder /agents/sp36/urlrw-e6
+## controls
+PASS     c09 URLRewrite only (keeps query): POST /e3/sp36a/x/%2F?b=2&a=1 -> recorder /agents/sp36/urlrw-e3?b=2&a=1
+PASS     c10 policy only (path+query replaced): POST /e4/sp36a/x/%2F?b=2&a=1 -> recorder /agents/sp36/pol-e4
+## order
+PASS     c11 URLRewrite + observing policy: POST /e5/sp36a/x/%2F?b=2&a=1 -> recorder /agents/sp36/urlrw-e5
+PASS     c11 policy CEL request.path = '/e5/sp36a/x/%2F' (pre-URLRewrite)
+OBSERVED c11 policy CEL request.uri = 'http://sp36-ingress.spike-sp36.svc:8080/e5/sp36a/x/%2F?b=2&a=1'
+PASS     c12 policy :path with query, then URLRewrite keeps it: POST /e7/sp36a/x/%2F?b=2&a=1 -> recorder /agents/sp36/urlrw-e7?k=v
+## streaming through the rewrite (a2a backend)
+PASS     c13 SendStreamingMessage: HTTP 200, 6 SSE events, recorder /agents/sp36/urlrw-e1
+## method match
+PASS     c14 GET on POST-only rule -> 404
+## headers a2a vs static backend (c01 vs c08)
+OBSERVED c01 Host=agent-recorder.adc-stubs.svc.cluster.local  c08 Host=agent-recorder.adc-stubs.svc.cluster.local
+## access log of the Gateway (raw target received)
+OBSERVED route_rule=ep-e1 http.path=/e1/sp36a/a%2Fb/%7Euser/x;y?q=a%20b&q=c&empty=&Z=1 protocol=a2a 
+## removing a targetRef takes effect (IT-RA-30 second call)
+PASS     c15 ep-e2 untargeted -> query kept again after 1s (/agents/sp36/urlrw-e2?r=1)
+PASS     c16 ep-e1 still rewritten (/agents/sp36/urlrw-e1)
+## versions
+OBSERVED agentgateway=cr.agentgateway.dev/controller:v1.8.1  dataplane=cr.agentgateway.dev/agentgateway:v1.8.1
+# deleted namespace spike-sp36
+# failures: 0
