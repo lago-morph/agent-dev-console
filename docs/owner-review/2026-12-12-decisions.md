@@ -82,3 +82,52 @@ C10 (recorded on adc-tiy):
 Left from the bead close-out:
 
 - adc-6qj.1 (dev cluster): the owner's first Vault OIDC login, the `sub` check, turning verbose logging off and the root-token decision are missing. Blocks nothing open.
+
+## Merged after an independent review (this session)
+
+| PR | Bead | Review outcome |
+|---|---|---|
+| #35 docs baseline | adc-75r, adc-1g1, adc-ca2, adc-7ri | merge; five minor findings (above) |
+| #36 `pkg/telemetry` | adc-kc1 | first round: fix first (URL query strings reached exported spans; a malformed OTLP endpoint fell back to `localhost:4317`); fixed, second round: merge. The endpoint error no longer echoes the value |
+| #37 `test/canary` | adc-tiy.2 | first round: fix first (two joined canaries printed one canary's hex; objects reachable only from a tag were missed); fixed, second round: merge |
+| #38 F0 interfaces | adc-zrd | contract matches 04 §4.1/§4.2, 05 §3, 06 §6.5; open points recorded on adc-mee |
+| #39 OpenAPI | adc-m56 | endpoint inventory and kinds match; open points recorded on adc-mee |
+
+There is no CI on the repository yet (see "Push the CI workflow"); each merge rests on local
+`make build lint test` and the review. `main` builds, tests and lints clean at `90c231f`.
+
+## Questions raised by the F0 contracts, not decided (all recorded on adc-mee for R0)
+
+Interfaces (PR #38):
+
+1. `ObjectCodec.Schema` (05 §10.1) is not declared: its return type would fix a JSON Schema library the docs leave open. Adding it later breaks every codec and fake.
+2. `runtime.ConnectionDesired` has no fields: 04 §4.2.8 gives none. C4 and C14 cannot build against it.
+3. `pkg/objectstore` imports `pkg/runtime` for `runtime.Manifest` (as 04 §4.2.3 has it), so the generator core that AGENTS.md puts in `pkg/runtime` can never import `objectstore.Snapshot`. Where does `Manifest`, or the generator core, live?
+4. Routing table: the pinned file has alphabetical key order; 06 §6.5 defines `hash` as "of everything below". With `endpoints` above `hash`, the hash input is undefined.
+5. depguard shuts `pkg/contracttest` out of `pkg/runtime/kagent/inboundpolicy`.
+6. `pkg/models` has no owning epic in AGENTS.md.
+
+OpenAPI (PR #39):
+
+7. Credential `spec.source` is omitted: 04 §4.3.1 "spec is exactly CredentialSpec" against 05 §2.0 "the id is never shown in the API".
+8. Connection credential `in: query` omitted (09 A-56 open).
+9. No 504: `Problem.code` has no value for a timeout.
+10. A Model named `providers` is shadowed by the providers endpoint (E45).
+11. Delete returns 200 with `X-ADC-Commit` (04 E8); `07` IT-API-35 says 204.
+12. `Config` (E2) field names: 04 against `07` IT-API-25.
+13. Provider enum is `anthropic` only (the bead); 04 §4.3.2 and 05 §3.2 keep all three in the schema.
+
+Telemetry (PR #36):
+
+14. Prometheus `/metrics` on :9090: 04 §3.15, E35 and §8.3 require it, the withdrawal of `telemetry.metrics.mode` in §9 points the other way. None was added.
+15. Log redaction works on attribute keys only (the wording of 04 §3.15); a secret inside a logged map or header value under another key is not caught (FR-155).
+
+Canary scanner (PR #37):
+
+16. Line-wrapped base64 or hex is not detected (documented in its README); ref names are not scanned.
+
+## Credentials handled
+
+The owner supplied a short-lived GitHub token for `lago-morph/adc-gitops-mvp` in the chat. It is
+stored only in the cloud sandbox at `~/.secrets/agent-dev-console/github-token` (mode 600). Read
+access was checked with `git ls-remote`; write access has not been exercised.
