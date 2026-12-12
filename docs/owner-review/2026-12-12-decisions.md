@@ -199,3 +199,39 @@ verified.
 | ArgoCD (adc-njl.8) | token in `~/.secrets/agent-dev-console-mvp/github-token`; `platform/argocd/install.sh`, `smoke.sh` twice | ALL PASS, incl. push, sync, prune, delete |
 | NetworkPolicies (adc-njl.12) | `platform/netpol/install.sh`, `netpol/smoke.sh`, then a real Agent call | 24 PASS; the Agent still works |
 | Stubs (adc-tiy.1, .4) | `test/stubs/deploy/install.sh <context>`, `smoke.sh <context>` | 28 of 28 |
+| DNS and wildcard certificate (adc-njl.6) | tunnel first, then `platform/net/install.sh`, `platform/net/smoke.sh` | 46 PASS, ALL PASS (the tunnel check has never passed anywhere) |
+
+## DNS (adc-njl.6, PR #48, merged `505db1c` after an independent review)
+
+Sandbox result: `net/smoke.sh` 45 PASS, 1 FAIL (request through Cloudflare and the tunnel answers 530:
+cloudflared cannot connect from the sandbox). One earlier run also failed the older staging-certificate
+check twice (certificate not Ready in time); no cause found, the rerun passed. Bead left open: its
+"Done when" needs the host run. The full platform smoke and the stubs smoke were not re-run after the
+review fixes (before them: 190 PASS / 11 FAIL / 0 SKIP, all sandbox limits; stubs 28 of 28).
+
+Review findings fixed before merge: CA export ran before two consumer namespaces existed (fresh cluster
+would fail the smoke); "record removed from Cloudflare" passed on a failed API call; restart after a
+key change was not crash-safe; install now refuses `set -x`.
+
+Cloudflare: no permanent record created or changed; zone listing identical (17 records) before and
+after. `adc.shareplay.com` / `adc-api.shareplay.com` do not exist yet (they appear when C9's routes are
+accepted on `adc-edge`).
+
+**Hazard, acted on:** external-dns runs with `policy=sync` and owner ids `adc-mvp-external` /
+`adc-mvp-internal`. Two live clusters with the same ids delete each other's records. The sandbox
+cluster's `external-dns-external` is therefore scaled to 0 (a rerun of `net/install.sh` there starts it
+again). Only one cluster at a time may run it; the README says so.
+
+Decisions to review (none decided by the owner):
+
+H. External exclude filter is `int.shareplay.com`, wider than the bead's "internal zone".
+I. `net/install.sh` runs `gateway/install.sh crds` when the Gateway API CRDs are missing (net precedes
+   gateway in `AREAS`); the alternative is reordering `AREAS`.
+J. `net/install.sh` creates `adc-system` if missing (see B) and waits up to 10 minutes for the
+   Let's Encrypt production certificate; the limit is 5 per week for the same names, one per rebuild.
+K. external-dns (and MetalLB, cert-manager) images run by chart tag, not by the digest in
+   `platform/versions.yaml`; BIND is by digest.
+L. The tunnel check uses a throwaway name and expects cloudflared's catch-all 404: it proves the path
+   to cloudflared, not on to `adc-edge`.
+M. Names and the BIND Service IP (10.96.0.53) are hardcoded; no settings file.
+N. The foreign-owner skip (`adc-dev-*` records) was not exercised: the zone holds no such record.
