@@ -1,0 +1,39 @@
+# kagent chart values (version: versions.yaml kagent.version), on top of `kagent install`'s inline
+# values and the minimal profile. @RUNTIME_NS@ and @OTEL_HOST@ are filled in by install.sh.
+global:
+  # 04 §9.5 step 1, 06 §1.1: kagent watches the runtime namespace. A non-empty list turns the
+  # chart's ClusterRoles into Roles per namespace and scopes the controller's watch to the list.
+  # kagent keeps its own namespace (its WorkerPool, Harness and default ModelConfig).
+  watchNamespaces: [kagent, "@RUNTIME_NS@"]
+config:
+  server:
+    auth:
+      # 06 §6.4, ADR-004: principal from a forwarded JWT (signature not verified, claim sub);
+      # a request without Authorization gets 401.
+      mode: trusted-proxy
+  # Controller process: OTLP gRPC to the platform collector (04 §9.1; area telemetry/collector).
+  # Exports fail quietly while the collector is absent.
+  telemetry:
+    traces:  {endpoint: "http://@OTEL_HOST@:4317", protocol: grpc}
+    metrics: {endpoint: "http://@OTEL_HOST@:4317", protocol: grpc}
+  runtimeDefaults:
+    # Agent runtimes: OTLP over HTTP with the FQDN (short names do not resolve inside the
+    # sandbox, found on the spike cluster). Content capture stays off.
+    telemetry:
+      traces:  {endpoint: "http://@OTEL_HOST@.cluster.local:4318/v1/traces",  protocol: http/protobuf}
+      metrics: {endpoint: "http://@OTEL_HOST@.cluster.local:4318/v1/metrics", protocol: http/protobuf}
+# No key for the default ModelConfig (kagent/default-model-config): with apiKeySecretRef empty the
+# chart renders no Secret and no apiKeySecret. Model keys are console Credentials in the MVP.
+providers:
+  anthropic:
+    apiKeySecretRef: ""
+    apiKeySecretKey: ""
+# Minimal: no example agents, no built-in tool server, no UI (the console is the UI), only the
+# kagent Harness.
+examples: {enabled: false}
+kagent-tools: {enabled: false}
+ui: {enabled: false}
+harnesses:
+  kagent: {enabled: true}
+  codex: {enabled: false}
+  claude: {enabled: false}
