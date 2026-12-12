@@ -24,10 +24,10 @@ third-party products and are described only as far as the console needs them.
 | **ArgoCD sync** | ArgoCD applying the GitOps repo's current commit to the cluster. The console does not monitor it (`00` §19.5, A-28). |
 | **Association** | A Contains relation between two console objects. Synonym: **Relationship**. |
 | **async** | Invocation mode in which the caller receives a task at once and obtains the result later. See **Invocation**. |
-| **Bedrock** *(external)* | Amazon Bedrock, one of the three Model providers. |
+| **Bedrock** *(external)* | Amazon Bedrock, one of the three Model providers; post-MVP (`00` §21.7). |
 | **Claude** | The **Anthropic** Model provider (and its models). |
 | **Clone root** | The directory inside a Runtime Agent's sandbox, set in the Helm values file, into which GitRepositories are cloned, one subdirectory per GitRepository console name (`00` §20.9). See `02-spec.md` FR-215. |
-| **Codex** | The **OpenAI** Model provider (and its models). |
+| **Codex** | The **OpenAI** Model provider (and its models); post-MVP (`00` §21.8). |
 | **Connection** | Console object describing an external system that Workers may call — **outbound only**: one or more named HTTPS origins, optional egress rules per origin, and at most one credential, injected on every request to every origin. See `02-spec.md` FR-090–FR-094 (`00` §20.4, §20.5). |
 | **Console namespace** | The one Kubernetes namespace that holds everything of the installation except the runtime objects: console-object ConfigMaps, console components, the Inbound Auth Proxy, agentgateway objects and the Secrets of console Credentials (`00` §19.5). It is the namespace the Helm release is installed into (`00` §19.6). |
 | **Containing object** | The object in a Contains relation that holds the references; each reference carries its own adminRelate flag (`00` §20.1). |
@@ -56,7 +56,7 @@ third-party products and are described only as far as the console needs them.
 | **Kind defaults** | The permission flags (and other settings) a new object of a kind starts with. See `02-spec.md` FR-011, FR-145. |
 | **Kubernetes Secret reference** | A credential specified by Kubernetes Secret name + key; the console does not control that Secret's lifecycle. |
 | **Loki** *(external)* | A log aggregation system. |
-| **Model** | Console object naming an inference model of a provider (Anthropic, Bedrock or OpenAI) with its API endpoint, credential and **provider-specific fields**, for use by Workers. |
+| **Model** | Console object naming an inference model of a provider (Anthropic, Bedrock or OpenAI; the MVP supports Anthropic only, `00` §21.7, §21.8) with its API endpoint, credential and **provider-specific fields**, for use by Workers. |
 | **Observability signals** | The logs, metrics and traces emitted by the console, the Inbound Auth Proxy, Runtime Agents and agentgateway. |
 | **Origin** (Connection origin) | A named `https://` host (and optional port) a Connection allows egress to; the name is unique within the Connection. See `02-spec.md` FR-090. |
 | **OTel (OpenTelemetry)** *(external)* | A vendor-neutral standard and toolset for collecting and exporting telemetry. |
