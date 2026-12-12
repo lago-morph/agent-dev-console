@@ -1,0 +1,12 @@
+N                         I
+ate-api-server            ghcr.io/kagent-dev/substrate/ateapi:v1.1.0-rc.1
+ate-controller            ghcr.io/kagent-dev/substrate/atecontroller:v1.1.0-rc.1
+ate-idp-server            ghcr.io/kagent-dev/substrate/ate-idp-server:v1.1.0-rc.1
+atenet-egress             cr.agentgateway.dev/agentgateway:v1.7.0@sha256:60216aafb03d37f94e952ff3d51d2f630a65b10ecaebdc0a864882f92610c45b
+atenet-router             cr.agentgateway.dev/agentgateway:v1.7.0@sha256:60216aafb03d37f94e952ff3d51d2f630a65b10ecaebdc0a864882f92610c45b
+k8s-credential-provider   ghcr.io/kagent-dev/substrate/kubernetes-secrets:v1.1.0-rc.1
+rustfs                    rustfs/rustfs:1.0.3@sha256:9ca9559533b537d10482fe923288b676ad08f92a7069d9a17327fbae3cab688b
+N                   I
+kagent-controller   ghcr.io/kagent-dev/kagent/controller:1.1.0-beta1
+kagent-default      ghcr.io/kagent-dev/substrate/ateworker-gvisor:v1.1.0-rc.1
+kagent-postgresql   postgres:18-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15
