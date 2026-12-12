@@ -1,0 +1,43 @@
+# SP-30 routes on the shared side Gateways (adc-system allows same-namespace routes only).
+# SUFFIX is replaced by run.sh. /v1/messages -> stub-llm (sync delay), everything else ->
+# agent-recorder (records the raw request target; SSE).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: sp30-ext
+  namespace: adc-system
+spec:
+  parentRefs:
+    - name: adc-edge
+  hostnames:
+    - sp30-SUFFIX.shareplay.com
+    - sp30-SUFFIX-tls.shareplay.com
+  rules:
+    - matches:
+        - path: {type: Exact, value: /v1/messages}
+      backendRefs:
+        - {name: stub-llm, namespace: adc-stubs, port: 8080}
+    - matches:
+        - path: {type: PathPrefix, value: /}
+      backendRefs:
+        - {name: agent-recorder, namespace: adc-stubs, port: 8083}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: sp30-int
+  namespace: adc-system
+spec:
+  parentRefs:
+    - name: adc-internal
+  hostnames:
+    - sp30-SUFFIX.int.shareplay.com
+  rules:
+    - matches:
+        - path: {type: Exact, value: /v1/messages}
+      backendRefs:
+        - {name: stub-llm, namespace: adc-stubs, port: 8080}
+    - matches:
+        - path: {type: PathPrefix, value: /}
+      backendRefs:
+        - {name: agent-recorder, namespace: adc-stubs, port: 8083}
