@@ -834,6 +834,12 @@ policies and the rotation overlap `previous`: Withdrawn 2026-12-11 r7: not reque
     value. Writing / reading these Secrets and ESO PushSecret use are the console's only cluster
     access (`00` §19.6, FR-138). Exact PushSecret shape and the store-specific key
     mapping are unknown until spikes SP-15 / SP-24 (`06` V-1, V-23, GAP-29, I-06-8).
+    *(2026-12-12 G1, SP-15, SP-24:)* shape verified on ESO 2.15 (`06` §3.1.1); Kubernetes-backed
+    store key mapping: I-12. A **new** value in `adc-push-<cred-id>` is not pushed by ESO until
+    the PushSecret manifest changes or its refresh interval (default 1 h) passes, so committing
+    the PushSecret only on create leaves the store stale for up to 1 h; how the change reaches the
+    store and its order against the consumers' re-read are open owner decisions (`09` A-59,
+    A-60). With a Kubernetes-backed store the `valueVersion` bump alone is enough (SP-07).
     *(Revised 2026-12-12 r9, `00` §21.2, FR-240:)* C5 never calls the secret provider; ESO is its
     only interface to it. One PushSecret and one store entry (`remoteRef.key`) per Credential,
     the whole value under the single property `value`, `spec.deletionPolicy: Delete` (`06`
@@ -850,7 +856,11 @@ policies and the rotation overlap `previous`: Withdrawn 2026-12-11 r7: not reque
     through the PushSecret's `deletionPolicy: Delete` — C5 does not touch the provider
     (*revised 2026-12-12 r9, `00` §21.2, FR-240*: the "or the provider" option is dropped). The
     value Secret is deleted before ArgoCD prunes the PushSecret; whether ESO still deletes the
-    entry then, and how the provider deletes, is checked by spike SP-24 (`06` V-23, GAP-29). A Credential in use cannot be
+    entry then, and how the provider deletes, is checked by spike SP-24 (`06` V-23, GAP-29).
+    *(2026-12-12 G1, SP-24, on the MVP's provider:)* it does, in every order: the whole entry
+    (data and metadata, all versions) is gone in under 1 s; with the provider unreachable the
+    PushSecret stays (finalizer) and ESO completes the delete when it returns. ESO's store role
+    needs no soft-delete or destroy capability. A Credential in use cannot be
     deleted (`00` §19.6 Q-46, §20.3, DM-INV-44; checked by the API before C5 is called).
   * The **git-side** effect of a value write (bump of `spec.valueVersion`, commit verb
     `write-value`, `05` §3.1 / §8.3) is performed by the API via the Object Store, not by C5.
@@ -869,7 +879,10 @@ policies and the rotation overlap `previous`: Withdrawn 2026-12-11 r7: not reque
 * **Scaling/HA:** stateless.
 * **Failure modes:** Kubernetes API unavailable → `*UnavailableError{kubernetes}` (503), nothing
   committed (UC-2 4a); a push to a store outside Kubernetes that fails later is not observed by
-  the console (A-28; `05` §3.1 condition `ValueWritable` contradicts `00` §19.5). The
+  the console (A-28; `05` §3.1 condition `ValueWritable` contradicts `00` §19.5).
+  *(2026-12-12 G1, SP-24:)* such a failure shows only on the PushSecret (`Ready=False`, reason
+  `Errored`, generic message), the store keeps the old value and ESO retries with back-off
+  (pushed 15–63 s after the store returns). The
   PushSecret manifest is committed to git like the other generated manifests (`00` §19.6
   D-Q-48). *(The 30 s PushSecret
   wait with a 202 answer: Withdrawn 2026-12-11 r7 — PushSecret behaviour is unknown until SP-24.)*
@@ -1861,7 +1874,8 @@ not requested):** `SourceType` (`managed` | `existing`), `Properties`, `Version`
 `GenerationPolicy`, `Generate` with `keepPrevious`, `Reveal` (reveal ExternalSecret),
 `HasPrevious` / `PreviousUntil`, `ReadOnly`, `StoreSynced`, the 30 s PushSecret wait, the
 `*ValueReadOnlyError` path, `Idempotency-Key` replay. Mechanics of stores outside Kubernetes are
-unknown until SP-15 / SP-24 (`06` V-1, V-23, GAP-29).
+unknown until SP-15 / SP-24 (`06` V-1, V-23, GAP-29). *(2026-12-12 G1, SP-15, SP-24: known —
+§3.5; the value-update path is open, `09` A-59, A-60.)*
 
 ```go
 package credentials
@@ -2813,7 +2827,7 @@ existing associations unchanged (FR-015). Response adds `affectedWorkers` (Worke
 associated, UC-11 2a).
 
 **E13 / E16 Credential values** (*rewritten 2026-12-11 r7*, `00` §19.2, A-24, A-36, A-44; store
-mechanics outside Kubernetes unknown until SP-15 / SP-24).
+mechanics outside Kubernetes unknown until SP-15 / SP-24; *2026-12-12 G1:* known, §3.5).
 
 ```yaml
 /api/v1/credentials/{name}/value:
@@ -3162,7 +3176,7 @@ sequenceDiagram
   UI->>API: PUT /credentials/github-webhook-secret/value {data} (X-ADC-Base-Commit B)
   API->>API: AuthorizeAction(writeValue)
   API->>CS: Put(c, value)
-  CS->>K8S: write Secret adc-push-<id> (store outside Kubernetes: the PushSecret in git pushes it, D-Q-48, V-23)
+  CS->>K8S: write Secret adc-push-<id> (store outside Kubernetes: the PushSecret in git pushes it, D-Q-48; G1 SP-24: only once the PushSecret changes or refreshes, 09 A-59)
   API->>GIT: branch from B, commit "write-value credential/c by sub" (spec.valueVersion +1), merge
   API-->>A: 200 meta (or 409 mergeConflict; the value is already written)
   Note over GIT,IAP: not observed by the console (A-28)
@@ -3173,7 +3187,12 @@ sequenceDiagram
 For a `webhook` Endpoint the actor then updates the external system (the Endpoint may hold the
 URL of its configuration page, FR-170). Whether consumers (gateway injection, Model inference)
 pick up the new value without restart is unknown (`02` UC-14 step 3; `06` GAP-20). A credential
-given as a `secretRef` is changed outside the console.
+given as a `secretRef` is changed outside the console. *(2026-12-12 G1, SP-07:)* they do, with
+no restart and no other action: ESO updates the consumer Secret in under 1 s after the
+`force-sync` bump, agentgateway uses it in about 1 s, kagent in about 4–10 s for new A2A
+contexts and up to about 5 min for running ones (`06` GAP-20; `09` A-61). The proxy step is
+still a spike (SP-07 proxy part). *(2026-12-12 G1, SP-15, SP-24:)* for a store outside
+Kubernetes the push before the `ESO->>K8S` refresh is not automatic (`09` A-59, A-60).
 
 ### 5.10 Model deletion blocked by references (FR-031) — Withdrawn (2026-12-11 r7: not requested)
 
@@ -3856,7 +3875,7 @@ ingress:
 secrets:
   storeRef:                        # source.remoteRef.storeRef for new Credentials; the chart's Kubernetes-backed
     kind: ClusterSecretStore       # store = values stay in Kubernetes; any other store = "outside Kubernetes"
-    name: adc-store                # (one PushSecret per Credential, deletionPolicy Delete — r9 00 §21.2; edge cases SP-15 / SP-24)
+    name: adc-store                # (one PushSecret per Credential, deletionPolicy Delete — r9 00 §21.2; verified SP-15 / SP-24, G1)
     create: true
   remoteKeyPrefix: "adc/"          # remoteRef.key = <prefix>credentials/<name>; system values under <prefix>gateway-tokens/
 
@@ -4164,7 +4183,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | D-Q-45 | *(New r7.)* What triggers regeneration of runtime manifests after a Helm upgrade changes values they depend on (default AgentTemplate, Harness, base URLs, `models.providers`), and whether the pre-upgrade hook reads Models from git or the cluster. | **Closed — Design default (r7, not a product-owner decision) (`02` Q-56, FR-139):** console changes regenerate affected manifests in the same commit; on start-up the console regenerates all and commits any difference; the pre-upgrade hook reads the console-object ConfigMaps from the cluster (§3.6, C16). |
 | D-Q-46 | *(New r7.)* Name and selection of the one console namespace (`00` §19.5 defines only the runtime namespace as a Helm value). | **Resolved (`00` §19.6):** the namespace the Helm chart is installed into. |
 | D-Q-47 | *(New r7.)* A-31 merges in git without conflict can still produce generated manifests or invariants that are inconsistent (e.g. two changes whose union breaks a `05` DM-INV); handling after a clean merge. | **Closed — Design default (r7, not a product-owner decision):** re-run the normal validation on the merged result; on failure nothing is pushed and the edit fails naming the violated rule, the change commit and the target commit (§3.2 step 8, §6.2). No other logic. |
-| D-Q-48 | *(New r7.)* Is a Credential PushSecret / value Secret applied directly by C5 or committed to git? (A value must not be committed.) | **Resolved (`00` §19.6):** the value is in a Kubernetes Secret written by the console; the PushSecret manifest in git refers to it (C5). PushSecret field shapes still wait for SP-15 / SP-24 (§10.3). |
+| D-Q-48 | *(New r7.)* Is a Credential PushSecret / value Secret applied directly by C5 or committed to git? (A value must not be committed.) | **Resolved (`00` §19.6):** the value is in a Kubernetes Secret written by the console; the PushSecret manifest in git refers to it (C5). PushSecret field shapes still wait for SP-15 / SP-24 (§10.3). *(2026-12-12 G1: shapes verified, `06` §3.1.1.)* |
 
 ### 10.2 Risks
 
@@ -4178,13 +4197,13 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | R-06 | Prompt injection via webhook payloads or fetched content (T-09). | Agent misuse of allowed Connections. | High | Least-privilege Connections and GitRepository bindings; repository branch protection by admins. *(Audit: Withdrawn r7.)* |
 | R-07 | ~~No invocation history.~~ | — | — | **Withdrawn (2026-12-10).** |
 | R-08 | API Gateway integration timeouts break streaming / long sync calls on the external Endpoint host (ASM-09). *Revised 2026-12-12 r9 (`00` §21.1):* post-MVP (AWS profile); in the MVP the same risk comes from the Cloudflare tunnel's response timeout (ASM-23). | External long sync calls fail at the edge. | Medium | D-Q-15 (post-MVP note); SP-30; internal callers use the internal base URL. |
-| R-09 | A changed Secret value is not picked up by kagent without restart (`06` GAP-20). | Stale credentials until restart. | Medium | As `06` defines; not designed further here. |
+| R-09 | A changed Secret value is not picked up by kagent without restart (`06` GAP-20). *(2026-12-12 G1, SP-07: restated — picked up without restart; running kagent conversations keep the old value for up to about 5 min.)* | Stale credentials until restart. *(G1: in running conversations for up to about 5 min; failures there if the old key is revoked at once.)* | Medium | As `06` defines; not designed further here. *(G1: owner decision `09` A-61.)* |
 | R-10 | Single-replica console. | Setup downtime only; agents, agent calls and webhooks unaffected. | Low | Stateless design (git is the only store). |
 | R-11 | ~~Reasoning injection on the LLM route.~~ | — | — | **Withdrawn (r2–r6).** |
 | R-12 | Stock harness images contain no `curl`. | — | — | **Resolved (r3):** own harness image (R-23). |
 | R-13 | A malformed console object reaches git through a direct commit (no server-side validation with ConfigMap storage, `06` GAP-32). | Invalid generated manifests or none. | Medium | Console validation before commit only; direct commits are outside the console. *(VAP, webhook, controller `InvalidSpec`: Withdrawn r7.)* |
 | R-14 | The Inbound Auth Proxy is on the path of every Endpoint call. | Proxy outage = no Endpoint calls (MVP: one instance for both sides). | Medium | Stateless (routing table from ConfigMap, last good on parse error); optional separate instances per side (`inbound.proxy.instances[]`). |
-| R-15 | PushSecret write/delete semantics for a store outside Kubernetes are unverified (`06` GAP-29, V-1, V-23). | Credential values not written, or entries deleted unexpectedly. | Medium | Waits for SP-15/SP-24 (§10.3). *(Reveal copy: Withdrawn r7.)* *Revised 2026-12-12 r9 (`00` §21.2):* deletion is by PushSecret `deletionPolicy: Delete` (documented by ESO); one PushSecret and one store entry per Credential; SP-24 (run against the MVP's provider) covers the undocumented cases. |
+| R-15 | PushSecret write/delete semantics for a store outside Kubernetes are unverified (`06` GAP-29, V-1, V-23). | Credential values not written, or entries deleted unexpectedly. | Medium | Waits for SP-15/SP-24 (§10.3). *(Reveal copy: Withdrawn r7.)* *Revised 2026-12-12 r9 (`00` §21.2):* deletion is by PushSecret `deletionPolicy: Delete` (documented by ESO); one PushSecret and one store entry per Credential; SP-24 (run against the MVP's provider) covers the undocumented cases. *(2026-12-12 G1, SP-15, SP-24:)* create and delete verified on Vault; a value update is not pushed until the PushSecret changes (up to 1 h stale) and deleting the value Secret alone deletes the entry — owner decisions `09` A-59, A-60, A-62. |
 | R-16 | Overwriting existing entries used by other systems. | — | — | **Withdrawn (2026-12-11 r7: overwrite protection not requested; a delete deletes the value, §5.9).** |
 | R-17 | A Helm change to the default AgentTemplate changes every Worker once its manifests are regenerated. | Behaviour change across Workers. | Low | Change via Helm release only; regenerated on console start-up after the upgrade (D-Q-45). |
 | R-18 | ~~kagent task paths after `/<e>/<a>`.~~ | — | — | **Withdrawn (2026-12-10 r6).** |
@@ -4207,7 +4226,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | SP-32 (`06` V-25, GAP-35) | Whether kagent honours `returnImmediately` / which request form yields an immediate task id. | Webhook `202` timing and body (§5.12); whether the webhook path can answer before the task starts; docs for callers. |
 | SP-35 (`06` V-32, GAP-38) | Whether agentgateway can wrap an arbitrary POST body into an A2A SendMessage and return the task id. | Where the wrap runs (agentgateway policy vs proxy, `06` I-06-26); the `202` body; handling of non-UTF-8 / non-JSON bodies; the generated policy content (C7 InboundSync). |
 | SP-38 (`06` V-33, GAP-39; Bedrock) — **post-MVP** (deferred 2026-12-12 r9, `00` §21.7) | How kagent ModelConfig addresses Bedrock: base URL and credential form. | Bedrock mapping in ModelSync (the Bedrock fields are shown per `00` §19.6 Q-52); waits until Bedrock is added post-MVP. |
-| SP-15 / SP-24 (`06` V-1, V-23, GAP-29) | PushSecret write and delete behaviour for a store outside Kubernetes. | C5 delete mechanics and PushSecret field shapes (§3.5, §5.9). |
+| SP-15 / SP-24 (`06` V-1, V-23, GAP-29) | PushSecret write and delete behaviour for a store outside Kubernetes. | C5 delete mechanics and PushSecret field shapes (§3.5, §5.9). *(2026-12-12 G1: answered — shapes and delete written in §3.5 and `06` §3.1.1; the value-update path waits for owner decisions `09` A-59, A-60, A-62.)* |
 | SP-01 / SP-02 (`06` V-3, V-4, GAP-07) | Placeholder contract and per-agent authorization on the egress gateway. | D-Q-03; EgressSync key/policy layout; how Worker isolation on egress is achieved if it fails (`09` C-05). **Result 2026-12-12 G1 (`test/spikes/sp-01/RESULTS.md`, `test/spikes/sp-02/RESULTS.md`):** works as designed; D-Q-03 resolved; key/policy layout as `06` §2.4. Open: access-policy ordering / missing-Secret behaviour (`09` A-54). |
 | SP-05 (`06` V-9, GAP-18) | Header and JWT format kagent expects in `trusted-proxy` mode. | `inbound.proxy.identityHeader`; JWT claims forwarded by the proxy (§3.17). |
 | SP-39 (`06` V-34, GAP-40; *new 2026-12-12 r8*, `00` §20.12) | Whether agentgateway can build `Authorization: Basic base64(<username>:<token>)` from a stored token. | ConnectionSync output for a GitRepository with `auth.scheme: basic` (§3.7); `02` Q-59. **Result 2026-12-12 G1 (`test/spikes/sp-39/RESULTS.md`): yes** — `<c>-git-cred` with `backend.auth` (temporary header) + backend-phase `transformation` (`06` §3.5); `02` Q-59 answered. Open: how the username is written into the policy (design choice, `06` §3.5). |
@@ -4235,7 +4254,7 @@ all on runtime behaviour.
 | I-09 | FR-086 async queueing vs FR-130 no store. | 02-spec | **Withdrawn (2026-12-10):** the console does not run invocations. | WITHDRAWN |
 | I-10 | FR-053 inference injection "by the runtime/gateway" vs kagent's own model-key injection. | 02-spec, ADR-003 | *Superseded r3:* inference goes direct via kagent ModelConfig; kagent injects the Model's inference key from `<runtime-ns>` (`06` §3.2, D-Q-18 withdrawn). | SUPERSEDED |
 | I-11 | Model "token limit" only applicable with the `kagent` harness. | ADR-008 vs research/kagent.md §3 | *Resolved r2:* single kagent harness for all Workers (`00` §14.5); every Model field maps (`06` GAP-02 withdrawn). | RESOLVED |
-| I-12 | `remoteKey` path-like vs Kubernetes-backed store Secret names (no `/`). | 05 §3.1 vs ADR-005 | CredentialStore maps managed `remoteRef.key` → Secret `adc-cred-<name>` for the Kubernetes-backed store; remote stores use the key verbatim. | OPEN — waits for SP-15 (06 V-1, GAP-29, I-06-8). |
+| I-12 | `remoteKey` path-like vs Kubernetes-backed store Secret names (no `/`). | 05 §3.1 vs ADR-005 | CredentialStore maps managed `remoteRef.key` → Secret `adc-cred-<name>` for the Kubernetes-backed store; remote stores use the key verbatim. *(2026-12-12 G1, SP-15: corrected — the source must be the value Secret: `remoteRef: {key: adc-push-<cred-id>, property: value}` with the Kubernetes-backed store's `remoteNamespace` = `<console-ns>`; `adc-cred-<cred>` is the materialised Secret. Remote stores (the MVP's Vault) keep `<prefix>credentials/<id>`.)* | RESOLVED (2026-12-12 G1, SP-15; `06` I-06-8). |
 | I-13 | Namespace of reveal ExternalSecret/Secret: `06` §1.1 lists `adc-system`, `06` §3.1.1 `adc-secrets`. | 06 internal | **Withdrawn (2026-12-11 r7: not requested).** No reveal copy; no namespace split. | WITHDRAWN |
 | I-14 | `06` §6.1 names the Gateway behind the proxy `adc-ingress`, the former name of the public edge Gateway in this document. | 06 vs 04 (previous) | Public edge renamed `adc-edge`; `adc-ingress` per `06` (D-Q-27). | RESOLVED — `07` (T3, IT-PROXY) and `08` (AC-INST-10, AC-INVOKE) use `adc-edge` / `adc-ingress` accordingly. |
 | I-15 | `06` §9 lists `runtime.kagent.a2aBaseURL` and also `a2aHost`/`a2aPort` for `adc-kagent-a2a`. | 06 internal | Adopt `a2aHost`/`a2aPort`; `a2aBaseURL` withdrawn (§9.1). | RESOLVED — `06` uses `a2aHost`/`a2aPort` only (`06` I-06-17). |
@@ -4350,7 +4369,7 @@ Assumptions about external systems not covered by the research:
 | ASM-01 | *Rescoped (2026-12-10; r3; r6):* the Inbound Auth Proxy forwards every body (A2A JSON-RPC, SSE, webhook payloads) and the path/query verbatim without parsing (no A2A client SDK, no conversion in the proxy); agentgateway's `a2a` backend passes the identity header and the generated policies rewrite the path (and drop the query) and convert webhook bodies. | C17, §4.2.16 | 06 V-19, V-24, V-30, V-32, GAP-30, GAP-38. |
 | ASM-02 | ArgoCD `Application.status` fields. | — | **Withdrawn (2026-12-11 r7: A-28 rejected — the console does not read sync or cluster status).** |
 | ASM-03 | ArgoCD on-demand refresh annotation. | — | **Withdrawn (2026-12-11 r7: not requested).** |
-| ASM-04 | *Revised r7:* ESO `PushSecret` can write a console-managed value into a store outside Kubernetes and delete it. *Revised 2026-12-12 r9 (`00` §21.2):* deletion through `spec.deletionPolicy: Delete` is documented by ESO; what remains assumed is that it also works when the value Secret is already gone and that the provider's delete removes the whole entry (SP-24). | C5, §5.9 | 06 V-1, V-23, GAP-29 (SP-15/SP-24). |
+| ASM-04 | *Revised r7:* ESO `PushSecret` can write a console-managed value into a store outside Kubernetes and delete it. *Revised 2026-12-12 r9 (`00` §21.2):* deletion through `spec.deletionPolicy: Delete` is documented by ESO; what remains assumed is that it also works when the value Secret is already gone and that the provider's delete removes the whole entry (SP-24). *(2026-12-12 G1, SP-24: both verified on Vault; "write" holds for create, a value update is pushed only when the PushSecret changes, `09` A-59.)* | C5, §5.9 | 06 V-1, V-23, GAP-29 (SP-15/SP-24). |
 | ASM-05 | ESO `force-sync` annotation. | — | **Withdrawn (2026-12-11 r7: not requested — rotation, reveal).** |
 | ASM-06 | Platform alert rules and Grafana. | — | **Withdrawn (2026-12-11 r7: not requested — prescribed alerts/dashboards).** |
 | ASM-07 | OTel Collector contrib build with `filelog`, `prometheus`, `k8sattributes`, `transform`, `routing` connector, `prometheusremotewrite`, `otlphttp`. | §8.6 | Collector distribution choice. |
