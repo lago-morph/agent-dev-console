@@ -75,6 +75,12 @@ One Go module, `github.com/lago-morph/agent-dev-console` (Go 1.27):
 - `pkg/api`, `pkg/authz`, `pkg/objectstore`, `pkg/storage` (+ `pkg/storage/configmap`),
   `pkg/credentials`, `pkg/runtime` (+ `pkg/runtime/kagent`), `pkg/endpoints`,
   `pkg/inbound`, `pkg/prompt`, `pkg/telemetry`.
+- The F0 contract (bead adc-zrd; docs/04 §4.1, §4.2): `pkg/core` (common types),
+  `pkg/core/errs` (typed errors), `pkg/apis/console/v1alpha1` (object model,
+  docs/05 §3), the interface files in the packages above, `pkg/models`
+  (ModelCatalog), `pkg/inbound/webhook` (WebhookVerifier),
+  `pkg/runtime/kagent/inboundpolicy` (InboundPolicyGenerator). A change to
+  these files is a bead in F0.
 - `web/`: Console UI, React + TypeScript + Vite, Vitest.
 - `charts/adc`: Helm chart.
 - `images/harness`: harness image.
