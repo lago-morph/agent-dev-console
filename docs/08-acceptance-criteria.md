@@ -1037,8 +1037,10 @@ AC-ENDPOINT-11…13.)
   returns 403 `credentialValue` and the UI shows "•••• (admin only)" with no display control.
 
 #### AC-PERM-24 User-managed Credential lifecycle
-*Trace:* UC-16, FR-016, FR-044, FR-045, §5 matrix (Credential set value, delete; user flag unset) · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-044 (pick-up of a changed value, `09` group B)
-*Revised 2026-12-11 r7 (no timing parameter; pick-up pending the spike).*
+*Trace:* UC-16, FR-016, FR-044, FR-045, §5 matrix (Credential set value, delete; user flag unset) · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-044 (pick-up of a changed value, `09` group B) — *answered 2026-12-12 G1 (SP-07); pending owner decision `09` A-59, A-60 (how a changed value reaches Vault)*
+*Revised 2026-12-11 r7 (no timing parameter; pick-up pending the spike).* *(2026-12-12 G1, SP-07:)*
+the dependants pick up a changed value without restart; in the MVP's Vault store the value
+first has to reach Vault, which waits for the owner's decision (`09` A-59, A-60).
 - **Given** `dev-managed` (adminEdit unset; `echo-userconn`'s credential relationship unlocked,
   r8) bound to `echo-userconn`, attached to
   Worker `at-user`
@@ -1189,8 +1191,10 @@ shared secret or token, `00` §18.7, FR-047; generation on the Credential form i
 selection-only Endpoint form AC-CRED-22, AC-ENDPOINT-02/03.)
 
 #### AC-CRED-07 Change a Connection credential's value without editing dependants
-*Trace:* UC-14, FR-044 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-044 (pick-up of a changed value, `09` group B)
+*Trace:* UC-14, FR-044 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-044 (pick-up of a changed value, `09` group B) — *answered 2026-12-12 G1 (SP-07); pending owner decision `09` A-59, A-60 (how a changed value reaches Vault)*
 *Revised 2026-12-11 r7 (no timing parameter, no audit entry; pick-up pending the spike).*
+*(2026-12-12 G1, SP-07:)* agentgateway picks up the changed Connection credential without
+restart; in the MVP's Vault store the value first has to reach Vault (`09` A-59, A-60).
 - **Given** `at-beta` successfully probes `GET /items/1` and `echo-origin` records
   `echo-a-token`'s current value
 - **When** `alice` changes `echo-a-token` to a new canary
@@ -1199,8 +1203,12 @@ selection-only Endpoint form AC-CRED-22, AC-ENDPOINT-02/03.)
   new value (FR-044, spike) probes are recorded with the new value and not with the old one.
 
 #### AC-CRED-08 Change the inference credential's value
-*Trace:* UC-14 (step 3), FR-044, FR-053 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-044 (`09` group B)
+*Trace:* UC-14 (step 3), FR-044, FR-053 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-044 (`09` group B) — *answered 2026-12-12 G1 (SP-07); pending owner decisions `09` A-59, A-60, A-61*
 *Revised 2026-12-11 r7 (no timing parameter; pick-up pending the spike).*
+*(2026-12-12 G1, SP-07:)* the kagent runtime picks up the new key without restart — at once for
+new conversations, while a conversation that was already running keeps the old key for up to
+about 5 minutes (`09` A-61: whether that is acceptable is the owner's decision); in the MVP's
+Vault store the value first has to reach Vault (`09` A-59, A-60).
 - **Given** `stub-llm` accepts the current `stub-inference` value
 - **When** `alice` changes `stub-inference` and the harness switches `stub-llm` to accept only the
   new value
@@ -2493,7 +2501,7 @@ Withdrawn (2026-12-11 r7: not requested — in-flight-task warning; in-flight be
 Withdrawn (2026-12-11 r7: not requested — delete blocking on references, FR-031, A-24)
 
 #### AC-DEL-05 Deleting a Credential deletes its value
-*Trace:* FR-045, FR-240, UI-15, Q-8, §5 matrix (Credential delete) · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-045 for a store outside Kubernetes (Vault delete semantics, SP-24, `09` group B; r9)
+*Trace:* FR-045, FR-240, UI-15, Q-8, §5 matrix (Credential delete) · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-045 for a store outside Kubernetes (Vault delete semantics, SP-24, `09` group B; r9) — *answered 2026-12-12 G1 (SP-24)*
 *Revised 2026-12-11 r7 (A-24: deleting a Credential deletes its value; delete confirmation, UI-15).*
 - **Given** Credential `at-cred` (value typed in the console, AC-CRED-01), not bound anywhere
 - **When** `alice` clicks Delete on it, reads the confirmation and confirms
@@ -2503,7 +2511,9 @@ Withdrawn (2026-12-11 r7: not requested — delete blocking on references, FR-03
   `PushSecret`; after the sync ESO deletes `at-cred`'s Vault path (`deletionPolicy: Delete`);
   the console makes no request to Vault; other Credentials' Vault paths are unchanged. How the
   harness checks "no longer exists" in Vault (KV v2 soft delete of the latest version or
-  removal of all versions) is fixed by spike SP-24.
+  removal of all versions) is fixed by spike SP-24. *(2026-12-12 G1, SP-24:)* ESO removes the
+  whole path (all versions and its metadata), so the harness checks that the path's metadata
+  no longer exists.
 
 ### 5.14 Connection templates (AC-CAT) — withdrawn
 
@@ -3820,7 +3830,7 @@ release candidate (chart version and image digests, incl. the harness image, rec
 | A-8 | The harness may inject faults: scale ArgoCD, console and proxy workloads, block network paths, revoke credentials, make `stub-dns` reject writes, block ESO refreshes, and delete runtime objects. |
 | A-9 | Runtime Agents are observable as cluster objects named `<worker-name>-<model-name>` (inputs §15.3). |
 | A-10 | The test harness acts as a caller of Endpoint URLs with the credential values displayed by `alice` at fixture time, or the values of `ext-creds` it created itself. |
-| A-11 | The test secret/ESO store supports ESO `PushSecret` and pre-created entries (inputs §13.8). *Revised 2026-12-12 r9 (inputs §21.2):* the MVP store is Vault (KV v2) in the same kind cluster; ESO `PushSecret` with `deletionPolicy: Delete` deletes a Vault path (SP-24); pre-created entries are no longer needed (withdrawn r7). |
+| A-11 | The test secret/ESO store supports ESO `PushSecret` and pre-created entries (inputs §13.8). *Revised 2026-12-12 r9 (inputs §21.2):* the MVP store is Vault (KV v2) in the same kind cluster; ESO `PushSecret` with `deletionPolicy: Delete` deletes a Vault path (SP-24); pre-created entries are no longer needed (withdrawn r7). *(2026-12-12 G1: verified by SP-24 — the whole path, all versions.)* |
 | A-12 | The platform's default AgentTemplate can be configured through the fixture Helm values to include the `stub-mcp` tool and the `adc-test-skill` Skill (inputs §13.2). |
 | A-13 | Withdrawn (2026-12-10 r3: there is no Helm reasoning switch). |
 | A-14 | agentgateway's A2A backend is a Helm value, so variant R can point it at `agent-recorder` without changing console behaviour. |
