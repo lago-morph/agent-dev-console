@@ -5,12 +5,17 @@ Status: **draft, proposed**. Every design choice here is a proposal that impleme
 "Decisions of 2026-12-11", round 7, supersede anything earlier — §19 supersedes everything above
 it), `02-spec.md` (FR/UC/NFR/UI/Q IDs),
 `05-data-model.md` (console object model and storage), `06-runtime-mapping.md` (generated
-runtime objects, Helm keys it introduced, canonical GAP-01…GAP-39 and V-1…V-33 lists) and the
-proposed ADRs (ADR-001…ADR-011) in
+runtime objects, Helm keys it introduced, canonical GAP-01…GAP-40 and V-1…V-37, V-40…V-42 lists) and the
+proposed ADRs (ADR-001…ADR-015) in
 `03-architecture-decisions.md`. Terminology follows `01-glossary.md` exactly. Runtime facts are
 taken only from `docs/research/kagent.md` (kagent `main` @ a7a377f2, `api.kagent.dev/v1alpha3`),
 `docs/research/kagent-harness.md` (kagent @ 573be104), `docs/research/agentgateway.md`
 (agentgateway v1.8.1, `agentgateway.dev/v1alpha1`) and the file-path citations in `06`.
+
+*(2026-12-12 G1 consistency:)* the results of the G1 spikes (SP-01, -02, -03, -05, -07 kagent /
+agentgateway parts, -13 egress side, -15, -16, -19, -24, -27, -29, -30, -32, -35, -36, -39;
+`test/spikes/<sp-id>/RESULTS.md`) are written into the sections they affect, marked "2026-12-12
+G1"; §10.3 records the result for each spike it lists and the owner questions of `09` group A that remain.
 
 *Revised (2026-12-10, `00` §13):* the console is **setup-only** (`00` §13.6: Invocation Service
 C9, RuntimeClient C10, all invocation REST endpoints, sequences and telemetry withdrawn); an
@@ -96,7 +101,9 @@ superseded 2026-12-11 r7 by the `secretRef` slot, `00` §19.2*).
   Credential; the console controls the value's lifecycle) or `secretRef {name, key}` (a
   Kubernetes Secret the console does not manage). Credential value: text field + **Generate**;
   anyone permitted to set it may display it; deleting a Credential deletes its value.
-* **Models** (`00` §19.3 A-30, A-42, §19.4): provider `anthropic` | `bedrock` | `openai`,
+* **Models** (`00` §19.3 A-30, A-42, §19.4): provider `anthropic` | `bedrock` | `openai`
+  (*revised 2026-12-12 r9, `00` §21.7, §21.8:* `anthropic` only for the MVP; `bedrock` and
+  `openai` are post-MVP, their design below is kept for then),
   `modelId`, required `baseUrl` and credential, provider-specific `fields` defined in Helm
   `models.providers.<provider>` (`05` §3.2.1); unset fields are not stored or sent; changing the
   provider asks for confirmation when it would erase values; a Helm upgrade that would remove a
@@ -147,7 +154,8 @@ conflict):*
   non-POST on `webhook` → `405`; other `4xx` codes are design-owned and stay as §4.3.5 defines
   them (Q-55).
 * **Models:** Bedrock fields shown for Bedrock Models; provider-required fields need a chart
-  default (Q-52); provider-independent fields `models.commonFields` (Q-53).
+  default (Q-52); provider-independent fields `models.commonFields` (Q-53). *(Narrowed
+  2026-12-12 r9, `00` §21.7, §21.8: Anthropic only for the MVP; Bedrock post-MVP.)*
 * **Namespaces and cluster access:** `<console-ns>` is the Helm release namespace; the console's
   only cluster access is writing / reading Credential value Secrets and ESO PushSecret use; the
   PushSecret manifest is committed to git and refers to the value Secret (D-Q-48). R-27 noted,
@@ -187,7 +195,7 @@ follows `02` UI-43 (C1, §3.1).
 is `{url, auth?}` (`05` §3.4): one HTTPS remote URL (`.git` optional), no `egress`, no
 `cloneInstructions`. ConnectionSync (§3.7) derives its egress (origin `git`, one rule: GET + POST
 under the URL path; push is decided by the token's scopes) and its credential policy from
-`auth.scheme` (`bearer`, `header`; `basic` waits for SP-39, §10.3); the Prompt Renderer (§3.13)
+`auth.scheme` (`bearer`, `header`; `basic` waits for SP-39, §10.3 — *2026-12-12 G1: feasible, `06` §3.5*); the Prompt Renderer (§3.13)
 clones into `<gitRepositories.cloneRoot>/<name>` (new Helm key, §9.1); the GitRepository form
 (C1, §3.1) has a scheme selector with the provider hint (`02` UI-18).
 
@@ -201,6 +209,15 @@ may change) and step 1/2 reject a user setting or clearing the flag; a credentia
 the credential and its sending fields only, never origins, rules or the remote URL. The UI
 shows an Admin relate checkbox per relationship (C1; `02` UI-6, UI-36, UI-37); §5.8 and the 403
 example are updated. No per-kind default for adminRelate (§3.2 `default` step).
+
+*Revised (2026-12-12 r9, `00` §21 — MVP deployment, providers, spikes; supersedes everything
+above where they conflict):* the MVP deployment is a local kind cluster behind a Cloudflare tunnel
+with external-dns, BIND9, MetalLB and cert-manager as platform prerequisites; the former MVP
+topology (AWS API Gateway) is post-MVP (§9.3, §9.4; ADR-015; ASM-18–ASM-23; `06` V-35, V-36;
+`00` §21.1, §21.3–§21.6). C5 never calls the secret provider: ESO is its only interface, one
+PushSecret and one store entry per Credential with `deletionPolicy: Delete` (`02` FR-240; `00`
+§21.2). The MVP chart ships the `anthropic` provider only; `bedrock` and `openai` are post-MVP
+(`00` §21.7, §21.8). AWS SigV4-signed Connections are post-MVP, SP-06 deferred (`00` §21.9).
 
 Withdrawn components, interfaces, endpoints and questions keep their IDs with the marker
 **Withdrawn (2026-12-10)**, **Withdrawn (2026-12-10 rN: reason)** (N = 2…6) or **Withdrawn
@@ -225,7 +242,7 @@ Markers used in this document:
 | Marker | Meaning |
 |---|---|
 | **(proposed)** | Design choice not decided by inputs; needs confirmation. |
-| **06 GAP-xx** / **06 V-n** | Runtime gap or verification item, numbered canonically in `06-runtime-mapping.md` §10 (GAP-01…GAP-39) and §12 (V-1…V-33); spikes SP-xx in `07` §6. Must be verified by spike before implementation of the dependent part. Former IDs of this document are mapped in §12. |
+| **06 GAP-xx** / **06 V-n** | Runtime gap or verification item, numbered canonically in `06-runtime-mapping.md` §10 (GAP-01…GAP-40) and §12 (V-1…V-37, V-40…V-42 — V-38, V-39 unassigned, 2026-12-12 G1 consistency); spikes SP-xx in `07` §6. Must be verified by spike before implementation of the dependent part. Former IDs of this document are mapped in §12. |
 | **ASM-nn** | Assumption about an external system not covered by the research (e.g. ArgoCD, ESO, IdP, external-dns behaviour). |
 | **D-Q-nn** | Open design question (§10). |
 | **Withdrawn (2026-12-10)** / **Withdrawn (2026-12-10 rN: …)** | Item removed by the 2026-12-10 decisions (round N = 2…6 given); ID kept for traceability. |
@@ -280,8 +297,8 @@ flowchart LR
   end
 
   subgraph Edge["Ingress (per Endpoint side, Helm inbound.&lt;side&gt;.ingress)"]
-    CF["dev: Cloudflare tunnel"]
-    APIGW["MVP: AWS API Gateway"]
+    CF["MVP: Cloudflare tunnel (r9, 00 §21.1)"]
+    APIGW["post-MVP: AWS API Gateway"]
     AGWEDGE["external ingress Gateway adc-edge<br/>HTTPRoutes adc-ep-&lt;e&gt;-external"]
     AGWINT["internal ingress Gateway (e.g. adc-internal)<br/>HTTPRoutes adc-ep-&lt;e&gt;-internal"]
   end
@@ -378,14 +395,14 @@ passes through `adc-console` (`00` §13.6, FR-182, NFR-031).
 | C17 | **Inbound Auth Proxy** (new 2026-12-10; *rewritten r2–r6*) | built by this project (`00` §14.4, FR-185) | one Deployment + Service per entry of Helm `inbound.proxy.instances[]` (MVP: one, `adc-inbound`, serving both sides; optionally one internal and one external, FR-188) | **Authentication only** (`00` §18.3): receives every call to an Endpoint, internal and external; resolves Endpoint and Runtime Agent from the path; authenticates (*1 MiB size limit: Withdrawn r7, `00` §19.6*) per Endpoint type; checks the subscription; strips authentication and client identity headers (FR-191); forwards the rest of the path and the query verbatim to agentgateway with identity `endpoint:<e>`. *(Mode enforcement and webhook conversion: moved to agentgateway policies generated by C7, r6.)* | ADR-004, FR-170…FR-192, UC-10, UC-22, UC-23 |
 | C18 | **Endpoint URL Resolver** (new 2026-12-10; *rewritten r2*) | built (library) | linked into C2 and C6 | Computes Endpoint URLs `<inbound.<side>.baseUrl>/<endpoint>/<worker>-<model>` per enabled side and Endpoint side base URLs from Helm values (*agent-card URLs withdrawn r7, A-39*) | FR-175, UC-18, UI-17, UI-22 |
 | X1 | kagent | external | platform | Runtime: Agents, AgentTemplates, ModelConfigs, EgressPolicies, Harness, A2A listener | research/kagent.md, research/kagent-harness.md |
-| X2 | agentgateway | external | platform | Egress Gateway (Connection / GitRepository routes, credential injection, per-agent authz); ingress Gateway `adc-ingress` behind the proxy (processes the full path and query; rewrites to the kagent A2A request; webhook POST-body wrapping, *r6/r7*, unverified `06` V-32); usable as side ingress Gateway (`adc-edge`). Not on the inference path (`00` §18.2). | research/agentgateway.md |
+| X2 | agentgateway | external | platform | Egress Gateway (Connection / GitRepository routes, credential injection, per-agent authz); ingress Gateway `adc-ingress` behind the proxy (processes the full path and query; rewrites to the kagent A2A request; webhook POST-body wrapping, *r6/r7*, verified 2026-12-12 G1 `06` V-32 / SP-35); usable as side ingress Gateway (`adc-edge`). Not on the inference path (`00` §18.2). | research/agentgateway.md |
 | X3 | ArgoCD | external | platform | Syncs the GitOps repo — console-object ConfigMaps and the generated manifests (*r7*) — into `<console-ns>` / `<runtime-ns>` | ADR-001, `00` §19.5 |
 | X4 | ESO (+ secret provider) | external | platform | Materialises Secrets (ExternalSecret); pushes values (PushSecret) | ADR-005 |
 | X5 | Git server (GitHub) | external | SaaS | Hosts the GitOps repo | FR-131 |
 | X6 | IdP | external | SaaS / platform | OIDC provider; admin group claim | ADR-010 |
 | X7 | OTel Collector → Loki / Thanos / Tempo | external | platform (dev: single collector) | Telemetry pipeline and backends | FR-150 |
-| X8 | Ingress: Cloudflare tunnel (dev) / AWS API Gateway (MVP) in front of the side ingress Gateways | external | platform | Public HTTPS entry; must preserve path/query and not buffer SSE (`06` V-27) | FR-143, FR-176 |
-| X9 | DNS automation (e.g. external-dns) (*new r2, proposed*) | external | platform | Publishes the side hostnames of generated ingress routes into the Helm-configured zones (`06` §6.2, GAP-33, V-26) | FR-176 |
+| X8 | Ingress: Cloudflare tunnel (MVP) / AWS API Gateway (post-MVP) in front of the external side ingress Gateway (*revised 2026-12-12 r9, `00` §21.1, ADR-015*) | external | platform | Public HTTPS entry; must preserve path/query and not buffer SSE (`06` V-27) | FR-143, FR-176 |
+| X9 | DNS automation (e.g. external-dns) (*new r2, proposed*; *revised 2026-12-12 r9, `00` §21.3, §21.4*) | external | platform | Publishes the side hostnames of generated ingress routes into the Helm-configured zones (`06` §6.2, GAP-33, V-26). MVP deployment: one external-dns instance per side — external side into the Cloudflare zone as a CNAME to the tunnel (ASM-19), internal side via RFC 2136 into an in-cluster BIND9 zone that CoreDNS forwards to, with MetalLB Gateway addresses and cert-manager certificates (ASM-20–ASM-22, `06` V-35, V-36) | FR-176 |
 
 ### 1.3 Adjustments to the expected component list (with justification)
 
@@ -557,7 +574,9 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
     allow writing (e.g. a `git-receive-pack` POST rule)" — the derived egress always allows it,
     `00` §20.11.)* Credential Admin relate on the form: §20.1 (FR-111).
   * **Model form (UI-19, FR-050, FR-056, FR-057; *rewritten r7*, `00` §19.3 A-30, §19.4):**
-    provider selector (Anthropic, Bedrock, OpenAI; from E45); model selector listing
+    provider selector (Anthropic, Bedrock, OpenAI; from E45 — *revised 2026-12-12 r9, `00`
+    §21.7, §21.8:* in the MVP E45 returns `anthropic` only, so the selector offers Anthropic;
+    Bedrock and OpenAI are post-MVP); model selector listing
     `models.providers.<provider>.models` (E45); **API endpoint** (`baseUrl`, required;
     *revised 2026-12-12 round 8, `00` §20.4:* `https://` only, a URL field behind the fixed
     `https://` label, UI-50);
@@ -566,14 +585,15 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
     `models.providers.<provider>.fields[]` (E45; input kind from the field `type`, enum values
     from `values`, chart default shown as placeholder; a `required` field is pre-filled with its
     chart default and cannot be emptied, `00` §19.6 Q-52), plus one input per
-    `models.commonFields` entry (Q-53). For a Bedrock Model the Bedrock fields are shown (Q-52).
+    `models.commonFields` entry (Q-53). For a Bedrock Model the Bedrock fields are shown (Q-52;
+    post-MVP, `00` §21.7).
     Empty fields are not stored and not sent (`05` §3.2.1); a field without a chart default (e.g.
     Anthropic `maxTokens`, *revised 2026-12-12 round 8, `00` §20.19*) starts blank and, left blank,
     the provider decides. Changing the provider when it would erase entered field values asks for
     confirmation first (FR-057). Model names are free-form. *(Effort dropdown: Withdrawn
     2026-12-11 r7, superseded by provider fields, `00` §19.4.)* Bedrock: whether kagent uses
-    the endpoint and credential is unknown (`06` GAP-39 / V-33, spike SP-38); the form keeps both
-    required (A-30).
+    the endpoint and credential is unknown (`06` GAP-39 / V-33, spike SP-38, deferred with
+    Bedrock to post-MVP, `00` §21.7); the form keeps both required (A-30).
   * **Create forms (UI-3, FR-145; new r6):** flags and other per-kind defaults (Endpoint sides;
     clone directory: withdrawn 2026-12-12 r8, `00` §20.9) are preset from the configured
     `defaults.<kind>` (E2 `kindDefaults`); "New" is offered to users only for kinds whose
@@ -819,6 +839,16 @@ policies and the rotation overlap `previous`: Withdrawn 2026-12-11 r7: not reque
     value. Writing / reading these Secrets and ESO PushSecret use are the console's only cluster
     access (`00` §19.6, FR-138). Exact PushSecret shape and the store-specific key
     mapping are unknown until spikes SP-15 / SP-24 (`06` V-1, V-23, GAP-29, I-06-8).
+    *(2026-12-12 G1, SP-15, SP-24:)* shape verified on ESO 2.15 (`06` §3.1.1); Kubernetes-backed
+    store key mapping: I-12. A **new** value in `adc-push-<cred-id>` is not pushed by ESO until
+    the PushSecret manifest changes or its refresh interval (default 1 h) passes, so committing
+    the PushSecret only on create leaves the store stale for up to 1 h; how the change reaches the
+    store and its order against the consumers' re-read are open owner decisions (`09` A-59,
+    A-60). With a Kubernetes-backed store the `valueVersion` bump alone is enough (SP-07).
+    *(Revised 2026-12-12 r9, `00` §21.2, FR-240:)* C5 never calls the secret provider; ESO is its
+    only interface to it. One PushSecret and one store entry (`remoteRef.key`) per Credential,
+    the whole value under the single property `value`, `spec.deletionPolicy: Delete` (`06`
+    §3.1.1).
   * **Generate** (FR-043, A-44): the UI's **Generate** button fills the value text field with a
     random webhook-compatible secret; the result is saved like a typed value. Format: Standard
     Webhooks — `whsec_` + base64 of 32 random bytes (`05` §3.1). Produced in the browser only;
@@ -827,8 +857,15 @@ policies and the rotation overlap `previous`: Withdrawn 2026-12-11 r7: not reque
     permitted to set it (PolicyEngine `ActionDisplayValue`). No audit-specific handling, no time
     limit, no extra object.
   * **Delete** (FR-045, DM-INV-24, A-24): delete `adc-push-<cred-id>`; for a store outside
-    Kubernetes also delete the remote entry — whether the PushSecret deletion policy or the
-    provider does this is unknown (`06` V-23, GAP-29; spike SP-24). A Credential in use cannot be
+    Kubernetes the commit removes the PushSecret manifest and ESO deletes the remote entry
+    through the PushSecret's `deletionPolicy: Delete` — C5 does not touch the provider
+    (*revised 2026-12-12 r9, `00` §21.2, FR-240*: the "or the provider" option is dropped). The
+    value Secret is deleted before ArgoCD prunes the PushSecret; whether ESO still deletes the
+    entry then, and how the provider deletes, is checked by spike SP-24 (`06` V-23, GAP-29).
+    *(2026-12-12 G1, SP-24, on the MVP's provider:)* it does, in every order: the whole entry
+    (data and metadata, all versions) is gone in under 1 s; with the provider unreachable the
+    PushSecret stays (finalizer) and ESO completes the delete when it returns. ESO's store role
+    needs no soft-delete or destroy capability. A Credential in use cannot be
     deleted (`00` §19.6 Q-46, §20.3, DM-INV-44; checked by the API before C5 is called).
   * The **git-side** effect of a value write (bump of `spec.valueVersion`, commit verb
     `write-value`, `05` §3.1 / §8.3) is performed by the API via the Object Store, not by C5.
@@ -847,7 +884,10 @@ policies and the rotation overlap `previous`: Withdrawn 2026-12-11 r7: not reque
 * **Scaling/HA:** stateless.
 * **Failure modes:** Kubernetes API unavailable → `*UnavailableError{kubernetes}` (503), nothing
   committed (UC-2 4a); a push to a store outside Kubernetes that fails later is not observed by
-  the console (A-28; `05` §3.1 condition `ValueWritable` contradicts `00` §19.5). The
+  the console (A-28; `05` §3.1 condition `ValueWritable` contradicts `00` §19.5).
+  *(2026-12-12 G1, SP-24:)* such a failure shows only on the PushSecret (`Ready=False`, reason
+  `Errored`, generic message), the store keeps the old value and ESO retries with back-off
+  (pushed 15–63 s after the store returns). The
   PushSecret manifest is committed to git like the other generated manifests (`00` §19.6
   D-Q-48). *(The 30 s PushSecret
   wait with a 202 answer: Withdrawn 2026-12-11 r7 — PushSecret behaviour is unknown until SP-24.)*
@@ -936,12 +976,12 @@ is authoritative for them. When `StorageBackend.Capabilities().ComposesRuntimeOb
 | Sub-reconciler | Input | Output objects (runtime namespace `<runtime-ns>` unless noted) | Basis |
 |---|---|---|---|
 | **CredentialSync** † | Credential | ESO `ExternalSecret` `adc-cred-<credential>` per consumer namespace — `<runtime-ns>` (Model inference keys, *revised r3*), `<console-ns>` (Connection/GitRepository bindings; Endpoint Credentials — webhook shared secrets and bearer tokens — read by C17, key `value`) — reading `source.remoteRef`; created only where a consumer references the Credential through `credentialRef`. A `secretRef` generates nothing: the named Secret is referenced as-is in the consumer namespace (Model → `<runtime-ns>`, binding and Endpoint → `<console-ns>`; not checked, `00` §19.2). *(`previous` key: Withdrawn 2026-12-11 r7: not requested, A-15.)* | ADR-005, `05` §3.1, `06` §3.1 |
-| **ModelSync** † (*rewritten r3; rewritten r7*) | Model | kagent `ModelConfig` `adc-model-<m>` per `06` §3.2: provider `anthropic` → `Anthropic`, `bedrock` → `Bedrock`, `openai` → `OpenAI`; `model` = `spec.modelId`; `spec.baseUrl` → `anthropic.baseUrl` / `openAI.baseUrl` (**Bedrock: unknown**, `BedrockConfig` has no base-URL field — `06` GAP-39 / V-33); credential: `credentialRef` → `apiKeySecret: adc-cred-<cred>` / `apiKeySecretKey: value` materialised in `adc-runtime`, `secretRef` → `apiKeySecret: <name>` / `apiKeySecretKey: <key>` (the Secret must be in `<runtime-ns>`; Bedrock: whether `apiKeySecret` is used is unknown, GAP-39); each non-empty `spec.fields.<name>` copied to `spec.<block>.<name>` (`.` = nesting; decimals as strings, `json` as object); unset fields are not written; `stream: true`. Nothing else is added. *(Effort mapping, `EffortValues`, `unappliedSettings`, the `maxTokens` → `maxCompletionTokens` translation: Withdrawn 2026-12-11 r7, superseded by `00` §19.4.)* Inference traffic goes directly from the Runtime Agent through kagent's model client (key injected by kagent); nothing is added on top of the ModelConfig. *(Per-Model LLM route — also as a future option —, gateway key, `-claude` ModelConfig variant and the reasoning switch: Withdrawn 2026-12-10 r2–r3, r6.)* | ADR-003, ADR-008, `06` §3.2 |
+| **ModelSync** † (*rewritten r3; rewritten r7*) | Model | kagent `ModelConfig` `adc-model-<m>` per `06` §3.2: provider `anthropic` → `Anthropic`, `bedrock` → `Bedrock`, `openai` → `OpenAI` (*r9, `00` §21.7, §21.8:* MVP maps `anthropic` only; the `bedrock` and `openai` mappings are post-MVP); `model` = `spec.modelId`; `spec.baseUrl` → `anthropic.baseUrl` / `openAI.baseUrl` (**Bedrock: unknown**, `BedrockConfig` has no base-URL field — `06` GAP-39 / V-33); credential: `credentialRef` → `apiKeySecret: adc-cred-<cred>` / `apiKeySecretKey: value` materialised in `adc-runtime`, `secretRef` → `apiKeySecret: <name>` / `apiKeySecretKey: <key>` (the Secret must be in `<runtime-ns>`; Bedrock: whether `apiKeySecret` is used is unknown, GAP-39); each non-empty `spec.fields.<name>` copied to `spec.<block>.<name>` (`.` = nesting; decimals as strings, `json` as object); unset fields are not written; `stream: true`. Nothing else is added. *(Effort mapping, `EffortValues`, `unappliedSettings`, the `maxTokens` → `maxCompletionTokens` translation: Withdrawn 2026-12-11 r7, superseded by `00` §19.4.)* Inference traffic goes directly from the Runtime Agent through kagent's model client (key injected by kagent); nothing is added on top of the ModelConfig. *(Per-Model LLM route — also as a future option —, gateway key, `-claude` ModelConfig variant and the reasoning switch: Withdrawn 2026-12-10 r2–r3, r6.)* | ADR-003, ADR-008, `06` §3.2 |
 | **PromptSync** † | Prompt | ConfigMap `adc-prompt-<p>` (key `prompt`, label `kagent.dev/prompt-library: "true"`), generated **only while** at least one Worker with at least one Runtime Agent contains the Prompt | ADR-007, `06` §3.3 |
-| **ConnectionSync** † (incl. GitRepository) | Connection / GitRepository | in `<console-ns>`, per used origin `<o>`: `AgentgatewayBackend` `<c>-<o>`, `HTTPRoute` `<c>-<o>` (listener `http`; one route rule named by the hidden rule id per console rule: path-prefix + method match, `URLRewrite`, header strip — or, for an origin without rules, one rule `all` matching `PathPrefix /c/<c>/<o>` with no method, *r8, `00` §20.5*), access `AgentgatewayPolicy` `<c>-<o>-access` (`traffic.apiKeyAuthentication`), credential `AgentgatewayPolicy` `<c>-<o>-cred` per origin when the Connection has a `credential` (`backend.auth`, whole route; *revised 2026-12-12 round 8, `00` §20.5:* was `<c>-<o>-<r>-cred` per rule with a binding); ExternalSecret `adc-gwkeys-<c>`. A GitRepository is translated exactly like a Connection (thin shell, `00` §14.3) and adds only its clone instructions. *(Revised 2026-12-12 r8, `00` §20.6, §20.7, §20.12; ADR-014:)* a GitRepository has no `egress`: ConnectionSync derives origin `<o>` = `git` from its `url` with one route rule `git` (PathPrefix `/c/<c>/git<url path>`, methods GET and POST) and one credential policy `<c>-git-cred` from `auth` (`bearer` / `header` as a Connection credential; `basic`: unknown — spike required, `06` GAP-40 / V-34, `02` Q-59). *(Inbound webhook objects on Connections: Withdrawn 2026-12-10 r2.)* | ADR-003, `06` §3.4–§3.5 |
+| **ConnectionSync** † (incl. GitRepository) | Connection / GitRepository | in `<console-ns>`, per used origin `<o>`: `AgentgatewayBackend` `<c>-<o>`, `HTTPRoute` `<c>-<o>` (listener `http`; one route rule named by the hidden rule id per console rule: path-prefix + method match, `URLRewrite`, header strip — *corrected 2026-12-12 G1 (SP-39): one route rule `<r-id>-<method>` per method of a console rule, because `ReplacePrefixMatch` allows exactly one match per route rule (`06` §3.4)* — or, for an origin without rules, one rule `all` matching `PathPrefix /c/<c>/<o>` with no method, *r8, `00` §20.5*), access `AgentgatewayPolicy` `<c>-<o>-access` (`traffic.apiKeyAuthentication`), credential `AgentgatewayPolicy` `<c>-<o>-cred` per origin when the Connection has a `credential` (`backend.auth`, whole route; *revised 2026-12-12 round 8, `00` §20.5:* was `<c>-<o>-<r>-cred` per rule with a binding); ExternalSecret `adc-gwkeys-<c>`. A GitRepository is translated exactly like a Connection (thin shell, `00` §14.3) and adds only its clone instructions. *(Revised 2026-12-12 r8, `00` §20.6, §20.7, §20.12; ADR-014:)* a GitRepository has no `egress`: ConnectionSync derives origin `<o>` = `git` from its `url` with one route rule `git` (PathPrefix `/c/<c>/git<url path>`, methods GET and POST) and one credential policy `<c>-git-cred` from `auth` (`bearer` / `header` as a Connection credential; `basic`: unknown — spike required, `06` GAP-40 / V-34, `02` Q-59). *(2026-12-12 G1, SP-39:)* route rules `git-get` / `git-post`; `basic` = `backend.auth` into a temporary header plus a backend-phase `transformation` that sets `Authorization: Basic base64(<username>:<token>)` (`06` §3.5). *(Inbound webhook objects on Connections: Withdrawn 2026-12-10 r2.)* | ADR-003, `06` §3.4–§3.5 |
 | **WorkerSync** | WorkerDesired | per Runtime Agent `<a>` = `<worker>-<model>`: kagent `AgentTemplate` `<a>` = **merge** of the single default AgentTemplate `runtime.kagent.defaultTemplate.name` (`06` §3.6.1: console owns `modelConfig`, `description`, `systemPrompt`, `promptTemplate` — console data sources appended after the default's; `tools`, `skills`, `plugins`, `outputSchema*` and unknown fields copied verbatim; a default `systemPrompt` is ignored with Worker warning `DefaultTemplateFieldIgnored`) and `Agent` `<a>` (`template.ref: <a>`, `harnessRef.name: <runtime.kagent.harness.name>` — the same for every Worker, `egressPolicyRefs: [<a>-egress]` only with Connections/GitRepositories); per Worker: ConfigMap `adc-worker-<w>` (inline text, `connections`, `git.<c>`) | ADR-007, ADR-008, `06` §3.6, §5 |
 | **EndpointSync** (*new r2; revised r6*) | EndpointDesired | in `<console-ns>` (or the side Gateway's namespace): per enabled side whose Helm side config has an `ingress`: Gateway API `HTTPRoute adc-ep-<e>-<side>` (parentRef `inbound.<side>.ingress.gateway`, hostname `inbound.<side>.ingress.hostname`, `PathPrefix <basePath>/<e>`, backend = the Service of the **proxy instance serving `<side>`** (`inbound.proxy.instances[].name`, MVP `adc-inbound`) on its `ports.<side>`, no rewrite); DNS: nothing generated per Endpoint — with `inbound.<side>.dns.provider: external-dns` the route's `hostnames` are published by external-dns (accepted 2026-12-10 r6, A-12; mechanics `06` §6.2, GAP-33, V-26); the Endpoint Credential's ExternalSecret via CredentialSync (kept while the Endpoint is disabled, accepted r6, A-07); the Endpoint's entry in the routing table (via InboundSync). Clearing a side flag deletes that side's route; disabling deletes both (desired-set diff). | ADR-004, `06` §3.7, §6.2 |
-| **InboundSync** (*rewritten r2–r6*) | RouteTable (all Endpoints + subscriptions) and WorkerDesired | in `<console-ns>`: per Runtime Agent whose Worker subscribes to ≥ 1 enabled Endpoint: `HTTPRoute <a>-inbound` on Gateway `adc-ingress` with **one rule `ep-<e>` per subscribed enabled Endpoint** (`PathPrefix /<e>/<a>`, method `POST`, `URLRewrite ReplaceFullPath /agents/<runtime-ns>/<a>`, backend `AgentgatewayBackend adc-kagent-a2a`) and the agentgateway policies rendered by the `InboundPolicyGenerator` (§4.2.16; *r6*, `06` §6.3–§6.4): `<a>-inbound-rewrite` (`:path` set to the kagent path, so the extra path **and** the query are dropped; V-30) on every rule, and `<a>-ep-<e>-webhook` on rules of `webhook` Endpoints (`405` for non-POST; **every** POST body — including an A2A request, A-41 — wrapped as the message body of a new async A2A 1.0 `SendMessage`; `202 {taskId}`; whether agentgateway can do this is unknown until spike SP-35, GAP-38 / V-32); the **routing table** ConfigMap `adc-inbound-routes`, key `routes.yaml` (`06` §6.5; §4.2.14): sides with their serving instance, enabled Endpoints (type, sides, credential Secret name and key, signature settings, forward headers, per-Endpoint hash) and one route per (Endpoint, Runtime Agent) subscription — nothing else is routed (no fan-out) | ADR-004, ADR-006, `06` §6.3–§6.5 |
+| **InboundSync** (*rewritten r2–r6*) | RouteTable (all Endpoints + subscriptions) and WorkerDesired | in `<console-ns>`: per Runtime Agent whose Worker subscribes to ≥ 1 enabled Endpoint: `HTTPRoute <a>-inbound` on Gateway `adc-ingress` with **one rule `ep-<e>` per subscribed enabled Endpoint** (`PathPrefix /<e>/<a>`, method `POST` — no method match on `webhook` rules, `06` §6.3 —, `URLRewrite ReplaceFullPath /agents/<runtime-ns>/<a>`, backend `AgentgatewayBackend adc-kagent-a2a`) and the agentgateway policies rendered by the `InboundPolicyGenerator` (§4.2.16; *r6*, `06` §6.3–§6.4): `<a>-inbound-rewrite` (`:path` set to the kagent path, so the extra path **and** the query are dropped; V-30, verified SP-36) on every `open` / `bearer-token` rule, and `<a>-ep-<e>-webhook` — the only policy on rules of `webhook` Endpoints, carrying its own `:path` set (*2026-12-12 G1, SP-35*: transformations of two policies on one rule do not merge) — (`405` for non-POST; **every** POST body — including an A2A request, A-41 — wrapped as the message body of a new async A2A 1.0 `SendMessage`; `202 {taskId}`; verified 2026-12-12 G1, SP-35, GAP-38 / V-32); the **routing table** ConfigMap `adc-inbound-routes`, key `routes.yaml` (`06` §6.5; §4.2.14): sides with their serving instance, enabled Endpoints (type, sides, credential Secret name and key, signature settings, forward headers, per-Endpoint hash) and one route per (Endpoint, Runtime Agent) subscription — nothing else is routed (no fan-out) | ADR-004, ADR-006, `06` §6.3–§6.5 |
 | **GatewayToken** | Runtime Agents with egress | per Runtime Agent with at least one Connection/GitRepository: 256-bit token written via C5 to `<secrets.remoteKeyPrefix>gateway-tokens/<a>`; ExternalSecret `<a>-gw-token` (`<runtime-ns>`); kagent `EgressPolicy` `<a>-egress` (single destination = egress gateway origin, header injection from `<a>-gw-token`); key `<a>` in ExternalSecret `adc-gwkeys-<c>` (`<console-ns>`) for every attached `<c>` | ADR-003, `06` §2.4, §4 |
 | **Status** — **Withdrawn (2026-12-11 r7: not requested, A-28)** | *(former input:)* kagent `Agent.status.conditions` (`Accepted`, `EgressPoliciesApplied`, `ResolvedRefs`, `Compatible`, `Ready`), `ModelConfig.status`, ExternalSecret/PushSecret status, HTTPRoute `Accepted`/`ResolvedRefs` (egress routes, `<a>-inbound`, `adc-ep-<e>-<side>`), DNS state per side (proposed source: external-dns / resolver check, V-26), proxy `:9090/status` loaded table hash and per-Endpoint hashes | `RuntimeStatus` returned to C6 | `06` §8 |
 
@@ -959,15 +999,21 @@ Key mapping decisions (fixed here because interfaces depend on them; details in 
   per Runtime Agent allowed to use `<c>`**. Wrong/missing token → 401. A `RequestHeaderModifier`
   removes the header before forwarding upstream. Verification: **06 GAP-07/V-4** (spike
   SP-01); what to do if it fails waits for the spike result. *(Pre-designed CEL fallback and
-  `06` V-5: Withdrawn 2026-12-11 r7.)*
+  `06` V-5: Withdrawn 2026-12-11 r7.)* *(2026-12-12 G1, SP-01: verified as written — 401
+  `authentication failed` for any key not in the Secret, changes live in ≈ 0.3 s; a missing
+  Secret fails closed, a missing access policy fails open, `09` A-54; `06` §2.4.)*
 * **Placeholder header:** kagent replaces an *existing* placeholder header (research §4); agent
   HTTP calls must send `X-ADC-Gateway-Token: kagent-credential-injected`. The generated
   system-prompt section `connections` instructs this (FR-102). Missing header ⇒ 401 at the gateway
-  (fail-closed). **06 GAP-07/V-3**.
+  (fail-closed). **06 GAP-07/V-3**. *(2026-12-12 G1, SP-02: confirmed — any header value is
+  replaced by the agent's token, a missing header is not added (→ 401); the agent can neither
+  see nor choose a token.)*
 * **Inference** (*revised 2026-12-10 r3; r7*, ADR-003/ADR-008, `06` §3.2): runtime-managed —
   `ModelConfig` carries the Model's required base URL and the inference key from
   `adc-cred-<cred>` (or the `secretRef` Secret) in `<runtime-ns>`; kagent injects the key (`x-api-key`) and adds the
-  model origin to the agent's egress destinations itself (**06 GAP-17/V-13**). Inference does not
+  model origin to the agent's egress destinations itself (**06 GAP-17/V-13**; *2026-12-12 G1,
+  SP-03: confirmed also with `egressPolicyRefs` — the model origin is in the base set kagent
+  compiles, `06` §3.6*). Inference does not
   pass agentgateway and nothing is added on top of the ModelConfig (`00` §18.2). *(The per-Model
   LLM route on a second egress listener: Withdrawn r3; its "future option" status: Withdrawn
   2026-12-10 r6, `06` §3.2.1.)*
@@ -976,7 +1022,7 @@ Key mapping decisions (fixed here because interfaces depend on them; details in 
   code; the adapter copies non-empty values by name into the provider block (`06` §3.2), so
   adding a field after an upstream kagent change (e.g. Anthropic thinking, GAP-01) needs no
   adapter change. OpenAI `reasoningEffort` is one such field (accepted values vary by model,
-  V-31). Model names are free-form and never parsed (`00` §16.1). *(Model effort and
+  V-31; OpenAI is post-MVP, `00` §21.8). Model names are free-form and never parsed (`00` §16.1). *(Model effort and
   `Capabilities.EffortValues`: Withdrawn 2026-12-11 r7.)*
 * **Prompt chain mapping:** one `dataSources` entry per *distinct* Prompt ConfigMap plus one for
   `adc-worker-<w>`, alias = ConfigMap name, appended after the default template's data sources;
@@ -1002,9 +1048,9 @@ Key mapping decisions (fixed here because interfaces depend on them; details in 
   Endpoints the `405` for non-POST, the wrapping of every POST body into a new A2A 1.0
   `SendMessage` (A-41) and the `202` answer (§4.2.16) — and the routing table that configures
   the authentication-only proxy. A disabled Endpoint produces none of them, so every URL on it
-  answers 404 at the proxy (and agentgateway has no rule either). Whether agentgateway can
-  perform the conversion is **unknown** (`06` GAP-38 / V-32, spike SP-35); where the conversion
-  happens if it cannot is an open decision waiting for that result (`06` I-06-26, §10.3).
+  answers 404 at the proxy (and agentgateway has no rule either). *(2026-12-12 G1, SP-35:)*
+  agentgateway performs the conversion (`06` V-32 holds with the corrected policy shape of `06`
+  §6.4; I-06-26 resolved; was "unknown").
   *(The pre-designed proxy-side fallback, D-Q-39: Withdrawn 2026-12-11 r7.)*
 * **Responsibilities summary:** translate console objects into manifests; never call A2A (the
   console does not invoke); never serve inbound traffic; never read cluster state (A-28).
@@ -1063,7 +1109,7 @@ the webhook *configuration* is no longer part of Connections or Workers' Connect
 `webhook` **Endpoint** (`05` §3.8) with its shared-secret Credential, to which Workers subscribe,
 published to the proxy by C7 `EndpointSync` / `InboundSync`. *Revised r6 (`00` §18.3):* the
 proxy keeps only the signature verification; the payload-to-message construction is an
-agentgateway policy generated by C7 (§4.2.16; unverified, `06` GAP-38 / V-32). *(Dedupe and
+agentgateway policy generated by C7 (§4.2.16; verified 2026-12-12 G1, SP-35, `06` V-32). *(Dedupe and
 failure rate limiting: Withdrawn 2026-12-11 r7: not requested, A-21, A-40.)*
 
 ### 3.12 C12 — Withdrawn (2026-12-10 r2: no Connection templates, `00` §14.2)
@@ -1074,6 +1120,8 @@ object; the list in `02` §4.11 is a to-do list of Connections that admins creat
 the normal Connection / GitRepository forms. Information that the templates used to supply
 (extra origins such as GitHub `codeload`, read-only rule sets for EKS, AWS SigV4 needs — `06`
 GAP-12, GAP-19) is now the admin's responsibility when creating those Connections.
+*(2026-12-12 r9, `00` §21.9:* AWS SigV4-signed Connections are post-MVP — SP-06 deferred, `06`
+GAP-19; the MVP offers only static header / query injection (`05` §3.3 `CredentialBinding`).)*
 
 ### 3.13 C13 Prompt Renderer
 
@@ -1150,14 +1198,17 @@ which records the acting user's IdP subject (FR-160, NFR-050, `05` §8.3).
   `adc-internal`); the single kagent **Harness** `runtime.kagent.harness.name` with this
   project's image and the **default AgentTemplate** `runtime.kagent.defaultTemplate.name` in
   `<runtime-ns>` (`06` §3.6, §3.6.1); ExternalSecrets for console secrets;
-  optional `cloudflared` Deployment (dev); PodMonitors/ServiceMonitors (optional). DNS automation
-  (external-dns) is a platform prerequisite, not installed by the chart (proposed, ASM-15).
+  optional `cloudflared` Deployment (MVP profile `cloudflare-tunnel`; *was "(dev)", revised
+  2026-12-12 r9, `00` §21.1*); PodMonitors/ServiceMonitors (optional). DNS automation
+  (external-dns) is a platform prerequisite, not installed by the chart (proposed, ASM-15); so are,
+  in the MVP deployment, BIND9 + CoreDNS forwarding for the internal zone, MetalLB and
+  cert-manager (*r9, `00` §21.4, §21.5; ASM-19–ASM-22*).
 * **Validates** values via `values.schema.json` (incl.: base URLs absolute, no query/fragment; `inbound.<side>.ingress.hostname` equals the host of
   `inbound.<side>.baseUrl`; `runtime.kagent.harness.image` digest-pinned in `mvp`; *r6:*
   `inbound.proxy.instances[]` 1–2 entries, each configured side served by exactly one instance;
   `limits.promptBytes` ≤ 64 KiB; *r7 §19.6:* a field definition with `required: true` has a
   `default` (Q-52); *r7:* `models.providers` keys ∈ {`anthropic`, `bedrock`,
-  `openai`}, field definitions well-formed (`name`, `type` ∈ `string` | `integer` | `decimal` |
+  `openai`} (*r9, `00` §21.7, §21.8:* {`anthropic`} in the MVP; `bedrock`, `openai` post-MVP), field definitions well-formed (`name`, `type` ∈ `string` | `integer` | `decimal` |
   `boolean` | `enum` | `json`, `values` only and required for `enum`), field names unique per
   provider; every key under `defaults` names a console kind; withdrawn keys rejected with the
   replacement key named, accepted 2026-12-10 r6, A-08 (a)); the binaries re-validate at startup
@@ -1178,9 +1229,8 @@ transport checks it must apply before authenticating (routing to an enabled Endp
 side, body size) and the header hygiene of FR-191. It parses no JSON and makes no A2A decision.
 The webhook handling (`405` for non-POST, wrapping every POST body into a new A2A 1.0
 `SendMessage` — A-41 —, the `202 {taskId}` answer) and the rewrite to the kagent path are
-agentgateway policies generated by C7 (§4.2.16). Whether agentgateway can do the webhook part is
-**unknown** until spike SP-35 (`06` GAP-38 / V-32); where the conversion happens if it cannot is
-an open decision (`06` I-06-26; §10.3). **Withdrawn (2026-12-11 r7: not requested, A-21, A-40):**
+agentgateway policies generated by C7 (§4.2.16). *(2026-12-12 G1, SP-35: agentgateway does the
+webhook part, `06` V-32 / I-06-26 resolved; was "unknown until spike SP-35".)* **Withdrawn (2026-12-11 r7: not requested, A-21, A-40):**
 the delivery-id dedupe cache, the accept timeout, the documented proxy-side fallback
 (`ModeClassifier`, `WebhookConverter`, D-Q-39), the replay window, the `previous` value, failure
 rate limits, the `open`-Endpoint request rate limit, the concurrency limit and the
@@ -1208,7 +1258,7 @@ rate limits, the `open`-Endpoint request rate limit, the concurrency limit and t
   | 3 | **Withdrawn (2026-12-11 r7: all Endpoint payload limits removed, `00` §19.6; FR-190)** — no size check and no `413`. | — |
   | 4a | Authenticate per Endpoint type (`EndpointAuthenticator`, §4.2.14), constant-time comparison: `open` — none; `bearer-token` — `Authorization: Bearer <t>` equals the credential value (Secret and key from the routing table: `adc-cred-<cred>` / `value` for a `credentialRef`, the named Secret / key for a `secretRef`); `webhook` — Standard Webhooks v1 signature over `<webhook-id>.<webhook-timestamp>.<raw body>` or GitHub `X-Hub-Signature-256` over the raw body; either valid suffices (`WebhookVerifier`, §4.2.11; HMAC kept, A-21; `00` §19.6 Q-50, §19.7 Q-58). | 401 `unauthenticated` |
   | 4b | `(<e>, <a>)` is a route in the table (unknown Runtime Agent and non-subscribed Worker look the same; no fan-out). | 404 `notFound` |
-  | 5 | **Forward** to `<routes.yaml upstream><basePath-stripped path>` = `/<e>/<a><rest>?<query>` (the `adc-ingress` Service, VERIFY `06` V-2) **verbatim** — the rest of the path and the full query string reach agentgateway unchanged (FR-187; agentgateway does not pass them to kagent, `06` §6.3) — with the body unchanged. **Header stripping on every Endpoint type** (FR-191; accepted 2026-12-10 r6, A-05): remove `Authorization`, the webhook signature headers `webhook-signature` and `X-Hub-Signature-256`, `Cookie`, `Proxy-Authorization`, `X-User-Id`, `X-Forwarded-User` and any client-supplied identity header (incl. `inbound.proxy.identityHeader`); add the identity JWT (`IdentityForwarder`, principal `endpoint:<e>`); keep `traceparent`, `baggage`, `A2A-Version`, `Content-Type`, `Accept` and, for `webhook`, the headers in `endpoints[].webhook.forwardHeaders` (= `payload.includeHeaders`, used by the agentgateway webhook policy; never authentication headers, DM-INV-42). Stream the response back without buffering (SSE). | upstream status and body passed on unchanged (incl. agentgateway's `405` / `202` / `404` for webhook Endpoints and kagent's JSON-RPC errors); upstream unreachable → 503 `unavailable` |
+  | 5 | **Forward** to `<routes.yaml upstream><basePath-stripped path>` = `/<e>/<a><rest>?<query>` (the `adc-ingress` Service `http://adc-ingress.<console-ns>.svc.cluster.local:8080`; `06` V-2 resolved 2026-12-12 G1, SP-16) **verbatim** — the rest of the path and the full query string reach agentgateway unchanged (FR-187; agentgateway does not pass them to kagent, `06` §6.3) — with the body unchanged. **Header stripping on every Endpoint type** (FR-191; accepted 2026-12-10 r6, A-05): remove **every** `Authorization` (all occurrences), the webhook signature headers `webhook-signature` and `X-Hub-Signature-256`, `Cookie`, `Proxy-Authorization`, `X-User-Id`, `X-Forwarded-User`, `X-Share-Token` and any client-supplied identity header (incl. `inbound.proxy.identityHeader`) *(2026-12-12 G1, SP-05: agentgateway's `a2a` backend strips nothing; a second `Authorization` makes kagent answer 401; `X-Share-Token` is kagent's session-sharing header — owner confirmation `09` A-50)*; add exactly one identity JWT header (`IdentityForwarder`, principal `endpoint:<e>`); keep `traceparent`, `baggage`, `A2A-Version`, `Content-Type`, `Accept` and, for `webhook`, the headers in `endpoints[].webhook.forwardHeaders` (= `payload.includeHeaders`, used by the agentgateway webhook policy; never authentication headers, DM-INV-42). Stream the response back without buffering (SSE). | upstream status and body passed on unchanged (incl. agentgateway's `405` / `202` / `404` for webhook Endpoints and kagent's JSON-RPC errors); upstream unreachable → 503 `unavailable` |
 
 * **What happens behind the proxy** (agentgateway, generated by C7, `06` §6.3–§6.4; not proxy
   logic): `open` / `bearer-token` rules — rewrite to kagent `POST /agents/<runtime-ns>/<a>`
@@ -1217,9 +1267,13 @@ rate limits, the `open`-Endpoint request rate limit, the concurrency limit and t
   true` → async, `SendMessage` → sync, `SendStreamingMessage` → sync-streaming). `webhook`
   rules — **every** POST body, including a JSON-RPC A2A request (A-41), is wrapped as the
   message body of a new async A2A 1.0 `SendMessage` (preamble, `includeHeaders` lines, raw
-  body; `A2A-Version: 1.0`) and answered `202 {"taskId": …}`; non-`POST` → `405`. All of this is
-  unverified (`06` V-32, spike SP-35); the `202` body, non-UTF-8 handling and whether `405` is
-  produced wait for the spike (`06` V-32, I-06-29). *(The r6 `400 modeNotAllowedForEndpointType`
+  body; `A2A-Version: 1.0`) and answered `202 {"taskId": …}`; non-`POST` → `405`. *Verified
+  2026-12-12 G1, SP-35 (`06` V-32, I-06-29):* `202 {"taskId": <result.task.id of kagent's
+  answer>}`; `405` with `Allow: POST`; non-UTF-8 bodies converted lossily (U+FFFD); the whole
+  body is buffered up to the policy's `buffer.request.maxBytes` (`413` above it; ~2 MiB and `503`
+  without it); answers without a task (kagent JSON-RPC error, `401`, unreachable backend) pass
+  through unchanged. Open owner decisions: `09` A-51 (body limit), A-52 (non-UTF-8), A-53
+  (status for a JSON-RPC error). *(The r6 `400 modeNotAllowedForEndpointType`
   refusal of A2A bodies: Withdrawn 2026-12-11 r7, A-41.)*
 * **No fan-out:** exactly one upstream request per accepted call; a Worker's other Runtime
   Agents and other subscribers never receive it (FR-178).
@@ -1227,14 +1281,22 @@ rate limits, the `open`-Endpoint request rate limit, the concurrency limit and t
   proxy passes `<rest>` and the query verbatim **to agentgateway**; agentgateway never forwards
   them to kagent (`06` GAP-34 resolved). Callers retrieve async results with A2A 1.0 `GetTask`
   on the bare Endpoint URL (`06` §7). The proxy does not rewrite or block remainders (FR-187).
-* **Mode honouring — unknown (`06` GAP-35 / V-25, spike SP-32; A-40):** the proxy neither
-  classifies nor emulates modes. Whether kagent returns immediately for `returnImmediately:
-  true` (and therefore whether a webhook sender gets its `202` promptly) is not known. No
-  accept timeout, no proxy-generated delivery id and no fallback are designed; the decisions
-  that wait for the spike are listed in §10.3.
+* **Mode honouring — verified 2026-12-12 G1 (`06` GAP-35 / V-25, spike SP-32; A-40; was
+  "unknown"):** the proxy neither classifies nor emulates modes. kagent honours all three request
+  forms; for `returnImmediately: true` it answers with a `SUBMITTED` task after the runtime has
+  accepted the message (≈1 s quiet, 2–3 s under heavy load), so a webhook sender's `202` takes
+  that long plus agentgateway. No accept timeout, no proxy-generated delivery id and no fallback
+  are designed (no latency bound: `02` NFR-044 withdrawn r7). Open owner decision: `09` Q-60
+  (`messageId` from `webhook-id` for dedupe).
 * **Identity forwarding** (kagent `trusted-proxy`, `06` §6.4, GAP-18): a short-lived JWT
   (`sub: endpoint:<e>`, signed with `inbound.proxy.identityJwt.signingKey`; kagent does not
-  verify the signature) in header `inbound.proxy.identityHeader` (VERIFY V-9, spike SP-05).
+  verify the signature) in header `inbound.proxy.identityHeader` = **`Authorization`**, value
+  `Bearer <JWT>`. *(2026-12-12 G1, SP-05; `06` V-9 resolved, replaces "VERIFY V-9":)* claims
+  `iss` (constant — part of kagent's principal; changing it orphans existing sessions and
+  tasks), `sub: "endpoint:<e>"` (non-empty string), `exp` (number, enforced by kagent);
+  `iat`, `aud`, `kid` optional and informational (not checked). `iss` must not be
+  `https://idp.ate-system.svc` and no `actor.ate.dev` claim. Whether the JWT stays signed and
+  whether `iss` is a Helm value: owner decision `09` A-49.
   Reachability of kagent's A2A port only from `adc-ingress` and of `adc-ingress` only from the
   proxy instances is a platform NetworkPolicy (`06` §6.1). All callers of one Endpoint share the
   principal — accepted (`00` §18.5, FR-192; accepted 2026-12-10 r6, A-04; `06` GAP-36 closed):
@@ -1828,7 +1890,8 @@ not requested):** `SourceType` (`managed` | `existing`), `Properties`, `Version`
 `GenerationPolicy`, `Generate` with `keepPrevious`, `Reveal` (reveal ExternalSecret),
 `HasPrevious` / `PreviousUntil`, `ReadOnly`, `StoreSynced`, the 30 s PushSecret wait, the
 `*ValueReadOnlyError` path, `Idempotency-Key` replay. Mechanics of stores outside Kubernetes are
-unknown until SP-15 / SP-24 (`06` V-1, V-23, GAP-29).
+unknown until SP-15 / SP-24 (`06` V-1, V-23, GAP-29). *(2026-12-12 G1, SP-15, SP-24: known —
+§3.5; the value-update path is open, `09` A-59, A-60.)*
 
 ```go
 package credentials
@@ -1852,9 +1915,10 @@ type CredentialStore interface {
     Put(ctx context.Context, c CredentialRef, v Value) error
     // Display reads the value from adc-push-<id> (caller authorised displayValue).
     Display(ctx context.Context, c CredentialRef) (Value, error)
-    // Delete deletes the value (A-24): adc-push-<id>, and for a store outside Kubernetes the
-    // remote entry (mechanism unknown, V-23); the PushSecret manifest leaves git in the same
-    // commit. Idempotent.
+    // Delete deletes the value (A-24): adc-push-<id>; for a store outside Kubernetes the
+    // PushSecret manifest leaves git in the same commit and ESO deletes the remote entry
+    // (deletionPolicy: Delete; r9, 00 §21.2 — C5 never calls the provider, FR-240; edge
+    // cases V-23 / SP-24). Idempotent.
     Delete(ctx context.Context, c CredentialRef) error
     // WriteSystemValue / DeleteSystemValue: gateway tokens (C7 generation only).
     WriteSystemValue(ctx context.Context, remoteKey, property string, v []byte, labels map[string]string) error
@@ -1866,7 +1930,7 @@ type CredentialStore interface {
 |---|---|---|---|
 | Put | PolicyEngine allowed `writeValue` (or create); `v` has exactly the keys required by `c.Type` (`05` §3.1 table) | Secret `adc-push-<name>` holds `v` | `*ValidationError` (keys / type), `*UnavailableError{secretStore\|kubernetes}` |
 | Display | PolicyEngine allowed `displayValue` | value returned; nothing else happens (no audit, no copy, no time limit) | `*NotFoundError`, `*UnavailableError` |
-| Delete | Credential deletion committed (or create compensation) | value Secret and PushSecret absent; remote entry deleted if the mechanism allows it (V-23) | `*UnavailableError` |
+| Delete | Credential deletion committed (or create compensation) | value Secret absent; PushSecret manifest absent from git; the remote entry is then deleted by ESO (`deletionPolicy: Delete`, r9 `00` §21.2; edge cases V-23 / SP-24) | `*UnavailableError` |
 | WriteSystemValue / DeleteSystemValue | caller is C7 | entry written / removed under `secrets.remoteKeyPrefix` with label `console.adc.dev/type=gateway-token` | `*UnavailableError` |
 
 #### 4.2.7 PromptRenderer (C13)
@@ -1943,7 +2007,7 @@ type Manifest struct {
 type Capabilities struct {
     Name               string   // "kagent"
     MaxRuntimeAgentName int     // 63
-    Providers          []string // anthropic, bedrock, openai (r7; bedrock mapping incomplete, 06 GAP-39)
+    Providers          []string // anthropic (MVP, 00 §21.7, §21.8); post-MVP: bedrock, openai (r7; bedrock mapping incomplete, 06 GAP-39)
     SupportedInjection []string // "bearer", "header", "basic" ("query" pending 06 V-7, GAP-13)
     CallerProtocol     string   // "a2a" — documented next to Endpoint URLs (06 §7)
     // RequestForms maps each invocation mode to the A2A 1.0 request form callers use (06 §7):
@@ -2031,7 +2095,7 @@ type RuntimeAdapter interface {
 |---|---|---|---|
 | Capabilities | — | constant per process | — |
 | GenerateCredential | Credential referenced through `credentialRef` by ≥ 1 consumer | `ExternalSecret adc-cred-<name>` per consuming namespace (`<runtime-ns>` for Models, `<console-ns>` for bindings and Endpoints, `06` §3.1); nothing for `secretRef` slots | — |
-| GenerateModel | Model valid (DM-INV-41) | `ModelConfig adc-model-<m>` in `<runtime-ns>` while used by ≥ 1 Runtime Agent (`06` §3.2): provider, `model`, `baseUrl` (Anthropic / OpenAI; **Bedrock unknown**, GAP-39 / V-33), `apiKeySecret` / `apiKeySecretKey` from `cred`, every non-empty `fields.<name>` copied by name, `stream: true` | `*UnsupportedError` (Bedrock parts that depend on GAP-39, until SP result) |
+| GenerateModel | Model valid (DM-INV-41) | `ModelConfig adc-model-<m>` in `<runtime-ns>` while used by ≥ 1 Runtime Agent (`06` §3.2): provider, `model`, `baseUrl` (Anthropic / OpenAI; **Bedrock unknown**, GAP-39 / V-33; MVP: Anthropic only, OpenAI and Bedrock post-MVP, `00` §21.7, §21.8), `apiKeySecret` / `apiKeySecretKey` from `cred`, every non-empty `fields.<name>` copied by name, `stream: true` | `*UnsupportedError` (Bedrock parts that depend on GAP-39, until SP result) |
 | GeneratePrompt | — | ConfigMap `adc-prompt-<p>` while contained by ≥ 1 Worker with Runtime Agents | — |
 | GenerateConnection | — | Backend(s), HTTPRoute, Policies in `<console-ns>` (`06` §3.4–§3.5); binding credential = `adc-cred-<cred>` or the `secretRef` Secret | `*UnsupportedError` (e.g. injection method) |
 | GenerateWorker | names valid | per Runtime Agent: merged AgentTemplate + Agent (`harnessRef` = the single Harness) + worker CM; gateway token (value written via C5) + EgressPolicy if it has Connections/GitRepositories; `HTTPRoute <a>-inbound` with one rule per subscribed **enabled** Endpoint and the policies of §4.2.16 | `*UnsupportedError`, `*UnavailableError{secretStore}` (gateway token) |
@@ -2121,7 +2185,7 @@ type RouteTable struct {
     Version      int                 `json:"version"`      // 1
     Hash         string              `json:"hash"`         // sha256 of everything below
     Sides        map[string]SideConf `json:"sides"`        // "internal", "external" (only configured sides)
-    Upstream     string              `json:"upstream"`     // the adc-ingress Service in <console-ns>, port 8080 (06 V-2)
+    Upstream     string              `json:"upstream"`     // http://adc-ingress.<console-ns>.svc.cluster.local:8080 (06 V-2 resolved, SP-16)
     // MaxBodyBytes — Withdrawn (2026-12-11 r7: payload limits removed, 00 §19.6)
     Identity     IdentityConf        `json:"identity"`     // {subjectPrefix: "endpoint:"}
     Endpoints    []EndpointEntry     `json:"endpoints"`    // enabled Endpoints only; disabled ones omitted (→ 404)
@@ -2178,15 +2242,17 @@ type AuthResult struct {
 }
 
 // ModeClassifier, WebhookConverter — Withdrawn from the proxy (2026-12-10 r6) and as the
-// documented fallback (2026-12-11 r7: no fallback design ahead of spike SP-35, 00 §19.1.2).
+// documented fallback (2026-12-11 r7: no fallback design ahead of spike SP-35, 00 §19.1.2;
+// 2026-12-12 G1: SP-35 showed agentgateway does the conversion, none is needed).
 
 // HeaderFilter removes authentication and client identity headers on every Endpoint type
 // (FR-191; accepted 2026-12-10 r6, A-05) and keeps the allow-listed ones.
 type HeaderFilter interface {
-    Filter(out *http.Request, e EndpointEntry) // strips Authorization, webhook-signature, X-Hub-Signature-256, Cookie, Proxy-Authorization, X-User-Id, X-Forwarded-User, identity header; keeps traceparent, baggage, A2A-Version, Content-Type, Accept, forwardHeaders
+    Filter(out *http.Request, e EndpointEntry) // strips every Authorization, webhook-signature, X-Hub-Signature-256, Cookie, Proxy-Authorization, X-User-Id, X-Forwarded-User, X-Share-Token (SP-05), identity header; keeps traceparent, baggage, A2A-Version, Content-Type, Accept, forwardHeaders
 }
 
-// IdentityForwarder produces the identity header kagent trusted-proxy mode reads (06 §6.4, V-9).
+// IdentityForwarder produces the identity header kagent trusted-proxy mode reads (06 §6.4, V-9;
+// SP-05: exactly one "Authorization: Bearer <JWT>", claims iss (constant), sub, exp).
 type IdentityForwarder interface {
     Forward(out *http.Request, endpoint string) error // sets JWT sub=endpoint:<e> (after HeaderFilter)
 }
@@ -2252,7 +2318,7 @@ type EndpointResolver interface {
 #### 4.2.16 InboundPolicyGenerator (C7; new 2026-12-10 r6; revised r7)
 
 *Basis:* `00` §18.3, §18.4, §18.9, **§19.3 A-40, A-41**; `06` §6.3–§6.4, GAP-38, V-30, V-32,
-I-06-26, I-06-29. The webhook handling is **agentgateway configuration** that C7 generates per
+I-06-26, I-06-29 (*V-30 and V-32 verified 2026-12-12 G1, SP-36 and SP-35*). The webhook handling is **agentgateway configuration** that C7 generates per
 (Runtime Agent, subscribed Endpoint) rule `ep-<e>` of `HTTPRoute <a>-inbound`. The generator is a
 pure library inside the kagent adapter; object shapes are those of `06` §6.3–§6.4.
 
@@ -2277,7 +2343,7 @@ type WebhookPolicyInput struct {
 
 // Generated holds the agentgateway objects (06 §6.3, §6.4) as manifests for the GitOps commit.
 type Generated struct {
-    Rewrite *unstructured.Unstructured // AgentgatewayPolicy <a>-inbound-rewrite: ":path" = CEL string literal of RewritePath (drops <rest> and the query; V-30)
+    Rewrite *unstructured.Unstructured // AgentgatewayPolicy <a>-inbound-rewrite: ":path" = CEL string literal of RewritePath (drops <rest> and the query; V-30); targets open/bearer-token rules only (SP-35)
     Webhook *unstructured.Unstructured // webhook only: AgentgatewayPolicy <a>-ep-<e>-webhook (below)
 }
 
@@ -2286,28 +2352,39 @@ type InboundPolicyGenerator interface {
 }
 ```
 
-**Webhook policy content** (`06` §6.4; **unverified** — spike SP-35, `06` GAP-38 / V-32):
+**Webhook policy content** (`06` §6.4; *verified 2026-12-12 G1, SP-35, `06` V-32 — was
+"unverified"*):
 
-* **Non-POST** → `405` (`directResponse`; whether agentgateway produces it as designed waits
-  for V-32, `06` I-06-29).
+* **Rewrite (SP-36, `06` V-30):** `RewritePath` is identical to the rule's
+  `URLRewrite replaceFullPath` (the policy runs first and drops path rest and query; the
+  `URLRewrite` path wins if they differ, so they are kept equal). `<a>-inbound-rewrite` has one
+  `targetRefs` entry per `open` / `bearer-token` rule; **webhook rules are not targeted** — the
+  webhook policy sets `:path` itself, because two policies' transformations on one rule do not
+  merge (the older wins; SP-35). Invariant: **one transformation per rule**.
+* **Non-POST** → `405` (`directResponse`, `Allow` / `Content-Type` values as CEL literals;
+  produced, `06` I-06-29); the transformation is guarded by `request.method == 'POST'` so that
+  the response transformation does not turn the `405` into `503`.
 * **Wrap every POST body** (A-41): request transformation that replaces the body by a new A2A
   1.0 JSON-RPC `SendMessage` with `params.configuration.returnImmediately: true` and one
   `ROLE_USER` message whose text is `<preamble>`, one `Name: value` line per `includeHeaders`
   header and the raw body — **including** a body that is itself a JSON-RPC A2A request; sets
-  `Content-Type: application/json` and `A2A-Version: 1.0`.
-* **Answer**: response transformation `:status` `202` with the task id from kagent's result
-  (`06` §6.4); JSON-RPC errors pass unchanged.
+  `Content-Type: application/json` and `A2A-Version: 1.0`. Included header values are read with
+  `request.headers.join()[…]` (a repeated header would otherwise be a list → `503`); non-UTF-8
+  bytes become U+FFFD (owner decision `09` A-52). `buffer.request.maxBytes` is set (value: `09`
+  A-51).
+* **Answer**: response transformation `:status` `202` and body `{"taskId": result.task.id}` when
+  kagent's answer carries a task; otherwise status and body pass unchanged (`06` §6.4; `09` A-53).
 * *(The r6 `400 modeNotAllowedForEndpointType` refusal of A2A bodies: Withdrawn 2026-12-11 r7,
   A-41.)*
 
 | Method | Preconditions | Postconditions | Errors |
 |---|---|---|---|
-| Generate | rules of one Runtime Agent, sorted by Endpoint; `RewritePath` non-empty; webhook rules carry `Webhook` | deterministic objects; `<preamble>` and header names/values rendered as **escaped CEL string literals**, never as expression text; every webhook rule has exactly one webhook policy and every rule one `targetRefs` entry in the rewrite policy | `*ValidationError` (not representable as a CEL literal), `*UnsupportedError` |
+| Generate | rules of one Runtime Agent, sorted by Endpoint; `RewritePath` non-empty; webhook rules carry `Webhook` | deterministic objects; `<preamble>` and header names rendered as **escaped CEL string literals**, never as expression text (header values are read at run time, SP-35); every webhook rule has exactly one webhook policy and is not a target of the rewrite policy; every `open` / `bearer-token` rule has one `targetRefs` entry in the rewrite policy (*revised 2026-12-12 G1, SP-35*) | `*ValidationError` (not representable as a CEL literal), `*UnsupportedError` |
 
-**Unknown until spikes — no fallback designed** (`00` §19.1.2): whether agentgateway can do the
-transformation above (V-32, SP-35; decisions waiting: where the conversion happens if it cannot
-— `06` I-06-26 —, the `202` body, non-UTF-8 bodies, `405`); whether kagent returns immediately
-for `returnImmediately: true` (V-25 / GAP-35, SP-32; decisions waiting: §10.3). *(Dedupe, the
+*Spike results (2026-12-12 G1; was "Unknown until spikes"):* agentgateway does the
+transformation above (V-32, SP-35; `06` I-06-26 resolved); kagent returns a `SUBMITTED` task
+for `returnImmediately: true` after the runtime's accept, ≈1 s (V-25 / GAP-35, SP-32). Open
+owner decisions: `09` A-51, A-52, A-53, Q-60. *(Dedupe, the
 A-02 accept timeout and the r5 proxy-side fallback, D-Q-39: Withdrawn 2026-12-11 r7: not
 requested, A-40.)*
 
@@ -2498,7 +2575,7 @@ export type EndpointWriteRequest = WriteRequest<EndpointSpecDTO>;
 export interface ModelSpecDTO {
   description?: string;
   permissions?: Flags;
-  provider: "anthropic" | "bedrock" | "openai";
+  provider: "anthropic" | "bedrock" | "openai";   // MVP: "anthropic" only; bedrock, openai post-MVP (00 §21.7, §21.8)
   modelId: string;                            // one of models.providers.<provider>.models (DM-INV-41)
   baseUrl: string;                            // required API endpoint incl. path (A-30)
   credentialRef?: { name: string };           // exactly one of credentialRef (existing Credential, FR-047)
@@ -2676,7 +2753,7 @@ kagent behind it (`06` §6.3–§6.4).
 
 | # | Method & path (listener) | Purpose | Auth (proxy) | Success | Main errors (origin) |
 |---|---|---|---|---|---|
-| P1 | `POST <base>/<e>/<a>[<rest>][?<query>]` on a `webhook` Endpoint | webhook delivery (UC-10), **input only** (`00` §18.4): the proxy authenticates and forwards verbatim; agentgateway wraps **every** body — including an A2A request (A-41) — into a new async A2A 1.0 `SendMessage` (FR-172, FR-186; §4.2.16; unverified V-32) | Standard Webhooks v1 signature (`WebhookVerifier`) | 202 with the task id (agentgateway; body pending V-32) | proxy: 404, 401, 503; agentgateway: 405 for non-POST (pending V-32). *(400 `modeNotAllowedForEndpointType`, 429: Withdrawn r7.)* |
+| P1 | `POST <base>/<e>/<a>[<rest>][?<query>]` on a `webhook` Endpoint | webhook delivery (UC-10), **input only** (`00` §18.4): the proxy authenticates and forwards verbatim; agentgateway wraps **every** body — including an A2A request (A-41) — into a new async A2A 1.0 `SendMessage` (FR-172, FR-186; §4.2.16; verified 2026-12-12 G1, V-32 / SP-35) | Standard Webhooks v1 signature (`WebhookVerifier`) | 202 with the task id (agentgateway; body `{"taskId"}`, verified 2026-12-12 G1, V-32) | proxy: 404, 401, 503; agentgateway: 405 for non-POST (verified 2026-12-12 G1, V-32). *(400 `modeNotAllowedForEndpointType`, 429: Withdrawn r7.)* |
 | P2 | `POST <base>/<e>/<a>[<rest>][?<query>]` on an `open` or `bearer-token` Endpoint | A2A 1.0 JSON-RPC (header `A2A-Version: 1.0`) forwarded verbatim to `adc-ingress`; agentgateway rewrites to kagent `POST /agents/<runtime-ns>/<a>` dropping `<rest>` and `<query>` (UC-22, UC-23, FR-180, FR-187) | `open`: none; `bearer-token`: `Authorization: Bearer <token>` | as returned by kagent (200 JSON / SSE) | proxy: 404, 401, 503; kagent: JSON-RPC errors. *(429 concurrency: Withdrawn r7, A-18.)* |
 | P3 | *(agent card through Endpoints)* | **Withdrawn (2026-12-11 r7: not requested, A-39)** — a non-POST request on an `open` / `bearer-token` Endpoint is authenticated, forwarded and answered by agentgateway (no matching rule) | — | — | — |
 | P4 | `GET /healthz`, `GET /readyz` (ops port 9090 of every instance) | liveness; readiness = routing table loaded, Secret cache synced | none (not exposed through ingress) | 200 / 503 | — |
@@ -2779,7 +2856,7 @@ existing associations unchanged (FR-015). Response adds `affectedWorkers` (Worke
 associated, UC-11 2a).
 
 **E13 / E16 Credential values** (*rewritten 2026-12-11 r7*, `00` §19.2, A-24, A-36, A-44; store
-mechanics outside Kubernetes unknown until SP-15 / SP-24).
+mechanics outside Kubernetes unknown until SP-15 / SP-24; *2026-12-12 G1:* known, §3.5).
 
 ```yaml
 /api/v1/credentials/{name}/value:
@@ -2862,7 +2939,8 @@ r7: not requested, A-16).)*
 **E45 Providers, models and fields** (*rewritten r7*; `00` §19.4, FR-056, UI-19). Response
 `ProviderDTO[]` (§4.3.2) from `ModelCatalog.Providers` (§4.2.17), e.g. `[{name: "openai",
 models: ["gpt-5.6"], fields: [{name: "reasoningEffort", type: "enum", values: ["none",
-"minimal", "low", "medium", "high", "xhigh"]}, …]}, …]`. Post: no side effects; changes only with
+"minimal", "low", "medium", "high", "xhigh"]}, …]}, …]` (post-MVP example; in the MVP the
+response holds the `anthropic` entry only, `00` §21.7, §21.8). Post: no side effects; changes only with
 a Helm upgrade. Saving a Model re-checks server-side (422 `ModelNotAvailable` /
 `FieldNotAvailable`, DM-INV-41).
 
@@ -2872,17 +2950,18 @@ size (payload limits removed, `00` §19.6), Standard Webhooks v1 headers `webhoo
 `webhook-timestamp`, `webhook-signature` (`00` §19.6 Q-50) or GitHub's `X-Hub-Signature-256`
 (`00` §19.7 Q-58); either valid signature authenticates. Guarantees: proxy processing order
 of §3.17 (404 → 401 → 404); verification before any other reading of the body; the proxy
-forwards the body unchanged. Behind the proxy (unverified, V-32): agentgateway wraps **every**
+forwards the body unchanged. Behind the proxy (verified 2026-12-12 G1, SP-35, V-32): agentgateway wraps **every**
 body — including a JSON-RPC A2A body (A-41) — into a new async `SendMessage` to exactly the
 Runtime Agent named in the path and answers `202` with the task id. Webhook Endpoints are input
-only (`00` §18.4; accepted 2026-12-10 r6, A-03). Whether the `202` comes promptly depends on
-kagent honouring `returnImmediately` (unknown, V-25). A redelivery creates a new task (no dedupe,
+only (`00` §18.4; accepted 2026-12-10 r6, A-03). The `202` comes after kagent's accept of the
+`returnImmediately` message (≈1 s quiet, 2–3 s loaded; verified 2026-12-12 G1, SP-32, V-25;
+no latency bound, `02` NFR-044 withdrawn r7). A redelivery creates a new task (no dedupe,
 A-40).
 
 **P2 Calls on `open` and `bearer-token` Endpoints.** The proxy authenticates, checks the subscription and forwards. The caller selects async (`SendMessage` +
 `configuration.returnImmediately: true`), sync (`SendMessage`) or sync-streaming
 (`SendStreamingMessage`) per request with header `A2A-Version: 1.0` (`00` §17, §18.9; kagent
-honouring the form: unknown, `06` V-25 / GAP-35). Responses (incl. SSE) are streamed through
+honouring the form: verified 2026-12-12 G1, SP-32, `06` V-25 / GAP-35). Responses (incl. SSE) are streamed through
 unbuffered. `bearer-token` callers send `Authorization: Bearer <token>` (stripped before
 forwarding). Async results: `GetTask` on the same bare Endpoint URL, `CancelTask`, or push
 notifications to a caller-supplied URL (`06` GAP-11). The console is never a callback target.
@@ -2893,10 +2972,10 @@ identified by `type` URI `https://adc.dev/problems/proxy/<name>`. Checks run in 
 
 | Status | `type` name / body | Origin | When |
 |---|---|---|---|
-| 202 | task id (body pending V-32) | agentgateway (webhook policy) | P1 delivery wrapped and accepted by kagent |
+| 202 | task id: `{"taskId": result.task.id}` (verified 2026-12-12 G1, SP-35) | agentgateway (webhook policy) | P1 delivery wrapped and accepted by kagent |
 | 404 | `notFound` | proxy | [1] fewer than two segments; [2] unknown, **disabled** or side-not-enabled Endpoint; [4b] unknown Runtime Agent or non-subscribed Worker — identical bodies (FR-179) |
 | 401 | `unauthenticated` | proxy | [4a] missing/wrong token or signature, **before** the subscription check (accepted 2026-12-10 r6, A-10 (b)) |
-| 404 / 405 | — | agentgateway | non-POST on `open` / `bearer-token` → no matching rule (404); non-POST on `webhook` → 405 from the webhook policy (pending V-32, `06` I-06-29) |
+| 404 / 405 | — | agentgateway | non-POST on `open` / `bearer-token` → no matching rule (404); non-POST on `webhook` → 405 from the webhook policy (verified 2026-12-12 G1, SP-35, `06` I-06-29) |
 | 503 | `unavailable` | proxy | no routing table loaded, the Endpoint's credential Secret not cached (A-06), or `adc-ingress` unreachable |
 
 *(Withdrawn 2026-12-11 r7 — 413 `payloadTooLarge` (payload limits removed, `00` §19.6); 400
@@ -2998,14 +3077,14 @@ proxy path (`06` §7, GAP-11); the console is never a callback target.
 
 *Rewritten (2026-12-10 r2–r5, ADR-004, `06` §6.4); revised r6 (`00` §18.3, §18.4) and r7 (A-21,
 A-40, A-41): the proxy authenticates only; wrapping and the `202` answer are the generated
-agentgateway policy (§4.2.16) — unverified (V-32, SP-35); whether kagent answers immediately is
-unknown (V-25, SP-32).* The console is not on this path.
+agentgateway policy (§4.2.16) — verified 2026-12-12 G1 (V-32, SP-35); kagent answers the
+wrapped `SendMessage` after its accept, ≈1 s quiet / 2–3 s loaded (V-25, SP-32).* The console is not on this path.
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant GH as External system (GitHub)
-  participant ING as API Gateway / tunnel + external ingress Gateway adc-edge
+  participant ING as Cloudflare tunnel (MVP, r9) + external ingress Gateway adc-edge
   participant IAP as Inbound Auth Proxy adc-inbound (external port :8081)
   participant AGWI as agentgateway adc-ingress
   participant KAG as kagent A2A (:8083)
@@ -3023,12 +3102,12 @@ sequenceDiagram
   else authenticated and routed
     IAP->>IAP: [5] strip X-Hub-Signature-256, webhook-signature, Authorization, Cookie, X-User-Id, X-Forwarded-User; keep X-GitHub-Event, X-GitHub-Delivery (forwardHeaders); identity JWT sub=endpoint:github
     IAP->>AGWI: POST /github/review-alpha<rest>?<query> verbatim, body unchanged (traceparent)
-    AGWI->>AGWI: HTTPRoute review-alpha-inbound rule ep-github (POST)
-    AGWI->>AGWI: wrap ANY body (incl. an A2A JSON-RPC body, A-41): new SendMessage, returnImmediately true, message = preamble + X-GitHub-Event / X-GitHub-Delivery lines + raw body; A2A-Version 1.0 (V-32)
+    AGWI->>AGWI: HTTPRoute review-alpha-inbound rule ep-github (any method; non-POST → 405)
+    AGWI->>AGWI: wrap ANY body (incl. an A2A JSON-RPC body, A-41): new SendMessage, returnImmediately true, message = preamble + X-GitHub-Event / X-GitHub-Delivery lines + raw body; A2A-Version 1.0 (V-32, verified SP-35)
     AGWI->>KAG: POST /agents/<runtime-ns>/review-alpha (rest and query dropped; a2a backend adc-kagent-a2a)
     KAG->>RA: start task (trusted-proxy principal endpoint:github)
-    KAG-->>AGWI: Task (whether returned immediately: unknown, GAP-35 / V-25)
-    AGWI-->>IAP: 202 with task id (response transformation, V-32)
+    KAG-->>AGWI: 200 result.task SUBMITTED after the runtime's accept (≈1 s; SP-32, V-25)
+    AGWI-->>IAP: 202 {"taskId": result.task.id} (response transformation, V-32, SP-35)
     IAP-->>GH: 202 (passed through)
   end
 ```
@@ -3127,7 +3206,7 @@ sequenceDiagram
   UI->>API: PUT /credentials/github-webhook-secret/value {data} (X-ADC-Base-Commit B)
   API->>API: AuthorizeAction(writeValue)
   API->>CS: Put(c, value)
-  CS->>K8S: write Secret adc-push-<id> (store outside Kubernetes: the PushSecret in git pushes it, D-Q-48, V-23)
+  CS->>K8S: write Secret adc-push-<id> (store outside Kubernetes: the PushSecret in git pushes it, D-Q-48; G1 SP-24: only once the PushSecret changes or refreshes, 09 A-59)
   API->>GIT: branch from B, commit "write-value credential/c by sub" (spec.valueVersion +1), merge
   API-->>A: 200 meta (or 409 mergeConflict; the value is already written)
   Note over GIT,IAP: not observed by the console (A-28)
@@ -3138,7 +3217,12 @@ sequenceDiagram
 For a `webhook` Endpoint the actor then updates the external system (the Endpoint may hold the
 URL of its configuration page, FR-170). Whether consumers (gateway injection, Model inference)
 pick up the new value without restart is unknown (`02` UC-14 step 3; `06` GAP-20). A credential
-given as a `secretRef` is changed outside the console.
+given as a `secretRef` is changed outside the console. *(2026-12-12 G1, SP-07:)* they do, with
+no restart and no other action: ESO updates the consumer Secret in under 1 s after the
+`force-sync` bump, agentgateway uses it in about 1 s, kagent in about 4–10 s for new A2A
+contexts and up to about 5 min for running ones (`06` GAP-20; `09` A-61). The proxy step is
+still a spike (SP-07 proxy part). *(2026-12-12 G1, SP-15, SP-24:)* for a store outside
+Kubernetes the push before the `ESO->>K8S` refresh is not automatic (`09` A-59, A-60).
 
 ### 5.10 Model deletion blocked by references (FR-031) — Withdrawn (2026-12-11 r7: not requested)
 
@@ -3199,7 +3283,7 @@ sequenceDiagram
       IAP-->>C: pass-through
     end
   end
-  Note over C,IAP: async: SendMessage + configuration.returnImmediately true → Task (honoured by kagent: unknown, V-25); later GetTask / CancelTask on the same bare URL.<br/>Extra path segments / query strings reach agentgateway only, never kagent (00 §18.3).<br/>open Endpoints: same flow without step 4a (identity endpoint:<e> shared by all callers, 00 §18.5).
+  Note over C,IAP: async: SendMessage + configuration.returnImmediately true → Task (honoured by kagent: verified SP-32, V-25); later GetTask / CancelTask on the same bare URL.<br/>Extra path segments / query strings reach agentgateway only, never kagent (00 §18.3).<br/>open Endpoints: same flow without step 4a (identity endpoint:<e> shared by all callers, 00 §18.5).
 ```
 
 ### 5.13 Inference call through a per-Model LLM route — Withdrawn (2026-12-10 r3)
@@ -3374,7 +3458,7 @@ checks are withdrawn.
 | kagent | normal | succeed | upstream error passed through by the proxy | — |
 | adc-console | — | — | unaffected (NFR-031) | unaffected |
 | Inbound Auth Proxy (C17) | normal | succeed | **all calls on the sides served by the failed instance fail** — with the MVP's single instance: all calls to all Endpoints (R-14) | unaffected |
-| Side ingress Gateway / tunnel / API Gateway (one side) | normal | succeed | calls on that side fail | unaffected |
+| Side ingress Gateway / tunnel (API Gateway post-MVP, r9) (one side) | normal | succeed | calls on that side fail | unaffected |
 | DNS automation | normal | succeed | a new side hostname is not resolvable | unaffected |
 | Endpoint credential Secret | normal | succeed | proxy keeps the cached value; an Endpoint whose Secret was never loaded answers 503 | unaffected |
 | agentgateway ingress `adc-ingress` | normal | succeed | 503 from proxy | unaffected |
@@ -3424,9 +3508,9 @@ sequenceDiagram
 | *Admission (C8)* | **Withdrawn (2026-12-11 r7: not requested)** | — |
 | Side ingress (Helm `inbound.<side>.ingress`) | Only paths `<basePath>/<e>` of **enabled** Endpoints on that side are routed to the proxy (generated `adc-ep-<e>-<side>`) | FR-174, FR-176 (the proxy re-checks the side, step 2) |
 | Inbound Auth Proxy (C17) — **authentication only** | Per Endpoint: enabled on this side; authentication by type (`open` none, `webhook` Standard Webhooks v1 or GitHub `X-Hub-Signature-256` HMAC, `bearer-token` token); subscription of the named Runtime Agent's Worker; strips authentication and client identity headers (FR-191); forwards one identity JWT `endpoint:<e>` | `00` §13.6, §14.1, §15.1, §18.3; agentgateway has no HMAC verification (ADR-004, `06` GAP-06) |
-| agentgateway `adc-ingress` | Only (Endpoint, Runtime Agent) pairs with an `ep-<e>` rule are routed; `POST` only; rewrite to the kagent path; `webhook` rules wrap every body into a new async `SendMessage` (A-41; unverified V-32) | ADR-004, `06` §6.3–§6.4 |
+| agentgateway `adc-ingress` | Only (Endpoint, Runtime Agent) pairs with an `ep-<e>` rule are routed; `POST` only; rewrite to the kagent path; `webhook` rules wrap every body into a new async `SendMessage` (A-41; verified 2026-12-12 G1, V-32) | ADR-004, `06` §6.3–§6.4 |
 | agentgateway egress | Deny-by-default routes; per-agent gateway token checked against the Connection's key Secret `adc-gwkeys-<c>`; credential injection | FR-091…FR-094, NFR-003 |
-| kagent EgressPolicy | Runtime Agent can reach only the egress gateway origin (+ the model origin kagent derives itself, `06` GAP-17) | ADR-003 |
+| kagent EgressPolicy | Runtime Agent can reach only the egress gateway origin (+ the model origin kagent derives itself, `06` GAP-17) *(2026-12-12 G1, SP-03, SP-27: the base set kagent compiles is the Model origin, `https://api.anthropic.com:443` for Anthropic Models, the kagent A2A origin, the OTel endpoint and the default template's MCP origins, `06` §3.6)* | ADR-003 |
 | NetworkPolicies (platform, `06` §6.1) | kagent A2A port reachable only from `adc-ingress`; `adc-ingress` only from the proxy instances; proxy `external` port only from the external ingress Gateway | `06` GAP-18, I-06-13; proxy bypass (T-17) |
 
 ### 7.3 Secrets handling
@@ -3489,8 +3573,8 @@ where a residual risk remains it is listed without a designed mitigation (`00` �
 | T-02 | Session theft / CSRF (S) | Browser session | **Withdrawn (2026-12-11 r7)** — session design outside this effort (`00` §19.1.3) | — |
 | T-03 | Secret value leaks to git (I) | GitOps repo | No value fields in the object model; values only via C5 | Low |
 | T-04 | Secret value leaks via logs/traces (I) | Telemetry | Redaction (FR-155); no body, `Authorization` or signature logging in the proxy | Medium (agent-produced content may contain secrets the agent fetched) |
-| T-05 | Runtime Agent exfiltrates data to arbitrary hosts (I) | Egress | kagent EgressPolicy allows only gateway origins; gateway deny-by-default routes | Medium (`06` GAP-17; allowed APIs themselves can be abused) |
-| T-06 | Agent A uses Connection of Worker B (E) | agentgateway | Per-agent gateway token + per-Connection key Secret; token injected outside the agent | Medium until `06` GAP-07/V-4 verified |
+| T-05 | Runtime Agent exfiltrates data to arbitrary hosts (I) | Egress | kagent EgressPolicy allows only gateway origins; gateway deny-by-default routes | Medium (`06` GAP-17; allowed APIs themselves can be abused) *(2026-12-12 G1, SP-03, SP-27: concretely, tool code can call the Model origin with the Worker's key injected (not readable), `https://api.anthropic.com:443` is reachable for every Anthropic Model, and default-template MCP origins are reachable by any agent code outside `adc-egress`; acceptance is open, `09` A-55)* |
+| T-06 | Agent A uses Connection of Worker B (E) | agentgateway | Per-agent gateway token + per-Connection key Secret; token injected outside the agent | Medium until `06` GAP-07/V-4 verified *(2026-12-12 G1: verified by SP-01, SP-02; residual: a route without its access policy is open, `09` A-54)* |
 | T-07 | Out-of-band git commit bypasses console authorization (E, R) | GitOps repo | **Withdrawn (2026-12-11 r7)** — what is done to the repo outside the console is not the console's concern (A-33, A-35) | — |
 | T-08 | Forged call to a `webhook` or `bearer-token` Endpoint (S) | Proxy P1/P2 | HMAC-SHA256 / bearer token per Endpoint, constant-time comparison, size limit checked before authentication; one Credential per Endpoint for `credentialRef` (FR-173) | Medium — a replayed valid delivery creates a new task (no replay window or dedupe, A-21 / A-40) |
 | T-09 | Prompt injection via webhook payload or call input (T, E) | Runtime Agent | Payload passed as data in the wrapped message (preamble); least-privilege egress limits blast radius | High inherent (LLM) — documented |
@@ -3500,7 +3584,7 @@ where a residual risk remains it is listed without a designed mitigation (`00` �
 | T-13 | DoS: call / delivery flood, large bodies (D) | Proxy, kagent | None designed. *(1 MiB body limit: Withdrawn r7, `00` §19.6 — all payload limits removed. Rate / concurrency limits: Withdrawn r7, not requested.)* | High — no limit designed (`00` §19.1.1, §19.6) |
 | T-14 | Repudiation of changes (R) | GitOps history | Commit messages name the acting IdP subject (FR-160, `05` §8.3); calls to Endpoints attributed per Endpoint in proxy telemetry (FR-192) | Low (per Endpoint, not per caller on `open` Endpoints) |
 | T-15 | Admin role spoofing via IdP claim manipulation (S, E) | OIDC | OIDC token validation; admin group from the Helm values (A-23) | Low |
-| T-16 | Public reachability of the MVP cluster bypassing the API Gateway (S) | MVP ingress | Platform network configuration. *(Origin-verify header: Withdrawn r7, not requested; D-Q-15 stays a question.)* | Medium |
+| T-16 | Public reachability of the MVP cluster bypassing the API Gateway (S) | MVP ingress | Platform network configuration. *(Origin-verify header: Withdrawn r7, not requested; D-Q-15 stays a question.)* *Revised 2026-12-12 r9 (`00` §21.1):* applies to the post-MVP AWS profile; in the MVP the tunnel is outbound-only and the host opens no inbound ports (§9.3). | Medium (post-MVP) |
 | T-17 | Proxy bypass: in-cluster workload calls `adc-ingress` or kagent directly with a self-made identity JWT (S, E) | `adc-ingress`, kagent | NetworkPolicies (platform) | Medium (CNI-dependent, ASM-14) |
 | T-18 | Unauthenticated internal callers via the internal base URL (S) | Proxy internal port | Internal callers are authenticated by the Endpoint type like external ones; only `open` Endpoints accept anyone | Low (`open`: T-22) |
 | T-19 | Plaintext reveal copy | — | **Withdrawn (2026-12-11 r7)** — no reveal copy (A-36) | — |
@@ -3606,7 +3690,7 @@ start-up with a message naming the replacement, if any (accepted 2026-12-10 r6, 
 ```yaml
 # ---- Global -------------------------------------------------------------------
 global:
-  environment: dev                 # dev | mvp — selects ingress profile defaults
+  environment: dev                 # dev | mvp — strictness (harness digest, kagent authMode); r9 (00 §21.1): both use ingress.profile cloudflare-tunnel by default
   imageRegistry: ghcr.io/<org>
   imagePullSecrets: []
 
@@ -3675,6 +3759,8 @@ runtime:
     defaultTemplate:               # the single default AgentTemplate rendered into namespaces.runtime (06 §3.6.1)
       name: adc-default-kagent
       spec: {}                     # tools (MCP), skills, plugins, …; not editable in the console
+                                   # (2026-12-12 G1, SP-27: skills/plugins from OCI images only — git/S3
+                                   # sources never get Ready; reject or document: open, 09 A-57; 06 §3.6.1)
   egressGateway:                   # names/values authoritative in 06 §2, §3.3
     create: true                   # create Gateway <name> in <console-ns>
     name: adc-egress
@@ -3714,13 +3800,13 @@ inbound:
       ports: {internal: 8080, external: 8081, ops: 9090}   # ops: /healthz /readyz /metrics (P4)
     routesConfigMap: adc-inbound-routes   # generated by the console into git (C7), key routes.yaml (06 §6.5)
     # maxBodyBytes — Withdrawn (2026-12-11 r7: all Endpoint payload limits removed, 00 §19.6)
-    identityHeader: Authorization  # VERIFY V-9
-    identityJwt:
+    identityHeader: Authorization  # 06 V-9 resolved 2026-12-12 G1 (SP-05): the only header kagent reads ("Bearer <JWT>")
+    identityJwt:                   # claims iss (constant), sub endpoint:<e>, exp = now+ttl (SP-05); signing / iss as a value: 09 A-49
       ttl: 5m
       signingKey:
         externalSecret: {enabled: true, storeRef: {kind: ClusterSecretStore, name: platform-store}, remoteKey: adc/inbound-identity-key}
     configSecretWait: 10s          # bounded wait for newly referenced Secrets before a table swap (A-06)
-    streaming: {idleTimeout: 300s}
+    streaming: {idleTimeout: 300s}   # Cloudflare resets an SSE stream silent ~125 s (SP-30, ASM-23); keep-alive comment: 09 Q-61
   ingressGateway:                  # agentgateway Gateway behind the proxy (06 §6.1)
     create: true
     name: adc-ingress
@@ -3749,33 +3835,36 @@ models:
       - {name: topK,          type: integer}
       - {name: promptCaching, type: boolean, default: false}
       - {name: cacheTTL,      type: enum, values: ["5m", "1h"], default: "5m"}
-    bedrock:                       # baseUrl / credential use by kagent unknown (06 GAP-39, V-33)
-      models: []
-      fields:
-      - {name: region,                       type: string}
-      - {name: additionalModelRequestFields, type: json}
-      - {name: promptCaching,                type: boolean, default: false}
-      - {name: cacheTTL,                     type: enum, values: ["5m", "1h"], default: "5m"}
-      - {name: guardrail.identifier,         type: string}
-      - {name: guardrail.version,            type: string}
-      - {name: guardrail.trace,              type: enum, values: [disabled, enabled, enabled_full], default: disabled}
-      - {name: readTimeout,                  type: integer, default: 1800}
-      - {name: connectTimeout,               type: integer}
-    openai:
-      models: []
-      fields:
-      - {name: organization,        type: string}
-      - {name: temperature,         type: decimal}
-      - {name: maxTokens,           type: integer}
-      - {name: maxCompletionTokens, type: integer}
-      - {name: topP,                type: decimal}
-      - {name: frequencyPenalty,    type: decimal}
-      - {name: presencePenalty,     type: decimal}
-      - {name: seed,                type: integer}
-      - {name: n,                   type: integer}
-      - {name: timeout,             type: integer, default: 1800}
-      - {name: reasoningEffort,     type: enum, values: [none, minimal, low, medium, high, xhigh]}
-      - {name: apiFormat,           type: enum, values: [chatCompletions, responses], default: chatCompletions}
+    # Post-MVP (2026-12-12 r9, 00 §21.7, §21.8): the MVP chart ships the anthropic provider only;
+    # the bedrock and openai blocks below are kept, commented out, for when they are added.
+    # values.schema.json rejects them in the MVP (C16).
+    # bedrock:                       # baseUrl / credential use by kagent unknown (06 GAP-39, V-33)
+    #   models: []
+    #   fields:
+    #   - {name: region,                       type: string}
+    #   - {name: additionalModelRequestFields, type: json}
+    #   - {name: promptCaching,                type: boolean, default: false}
+    #   - {name: cacheTTL,                     type: enum, values: ["5m", "1h"], default: "5m"}
+    #   - {name: guardrail.identifier,         type: string}
+    #   - {name: guardrail.version,            type: string}
+    #   - {name: guardrail.trace,              type: enum, values: [disabled, enabled, enabled_full], default: disabled}
+    #   - {name: readTimeout,                  type: integer, default: 1800}
+    #   - {name: connectTimeout,               type: integer}
+    # openai:
+    #   models: []
+    #   fields:
+    #   - {name: organization,        type: string}
+    #   - {name: temperature,         type: decimal}
+    #   - {name: maxTokens,           type: integer}
+    #   - {name: maxCompletionTokens, type: integer}
+    #   - {name: topP,                type: decimal}
+    #   - {name: frequencyPenalty,    type: decimal}
+    #   - {name: presencePenalty,     type: decimal}
+    #   - {name: seed,                type: integer}
+    #   - {name: n,                   type: integer}
+    #   - {name: timeout,             type: integer, default: 1800}
+    #   - {name: reasoningEffort,     type: enum, values: [none, minimal, low, medium, high, xhigh]}
+    #   - {name: apiFormat,           type: enum, values: [chatCompletions, responses], default: chatCompletions}
 
 # ---- Per-kind defaults (00 §18.6, ADR-011, FR-011, FR-012, FR-145; 05 §2.2.1) ----
 defaults:
@@ -3800,7 +3889,7 @@ defaults:
 
 # ---- Ingress edge (FR-143) ------------------------------------------------------------
 ingress:
-  profile: cloudflare-tunnel       # cloudflare-tunnel (dev) | aws-apigw-agentgateway (mvp) | none
+  profile: cloudflare-tunnel       # cloudflare-tunnel (MVP) | aws-apigw-agentgateway (post-MVP) | none — r9, 00 §21.1 (was: (dev) | (mvp))
   gateway:
     create: true
     name: adc-edge
@@ -3816,7 +3905,7 @@ ingress:
 secrets:
   storeRef:                        # source.remoteRef.storeRef for new Credentials; the chart's Kubernetes-backed
     kind: ClusterSecretStore       # store = values stay in Kubernetes; any other store = "outside Kubernetes"
-    name: adc-store                # (PushSecret, mechanics unknown until SP-15 / SP-24)
+    name: adc-store                # (one PushSecret per Credential, deletionPolicy Delete — r9 00 §21.2; verified SP-15 / SP-24, G1)
     create: true
   remoteKeyPrefix: "adc/"          # remoteRef.key = <prefix>credentials/<name>; system values under <prefix>gateway-tokens/
 
@@ -3843,10 +3932,12 @@ console: {replicas: 1}
 
 Schema validation (chart `values.schema.json`): `namespaces.runtime` required;
 `runtime.kagent.harness.image` required and digest-pinned (error in the `mvp` profile, warning in
-dev; accepted 2026-12-10 r6, A-08 (b)); a side with `ingress` requires `gateway.name` and
+dev; accepted 2026-12-10 r6, A-08 (b); *r9:* the profile here is `global.environment`, not
+`ingress.profile`); a side with `ingress` requires `gateway.name` and
 `hostname`, and `hostname` must equal the host of the side's `baseUrl`; `inbound.proxy.instances` entries with unique names, each configured side listed by
 exactly one instance with a port for it (FR-188, `06` §6.1); `models.providers` keys ∈
-{`anthropic`, `bedrock`, `openai`}, field definitions well-formed (`type` enum, `values` exactly
+{`anthropic`, `bedrock`, `openai`} — *r9, `00` §21.7, §21.8:* {`anthropic`} in the MVP, the
+`bedrock` and `openai` keys are rejected until they are added post-MVP —, field definitions well-formed (`type` enum, `values` exactly
 for `enum`; a `required: true` field has a `default`, `00` §19.6 Q-52), field names unique per provider and
 not colliding with `models.commonFields`; `defaults` keys are console kinds, `permissions.*`
 booleans; `limits.promptBytes` ≤ 65 536; any withdrawn key present → error naming its
@@ -3918,8 +4009,8 @@ adc-ingress` (→ `adc-edge`).
 | Namespace | Contents | Written by |
 |---|---|---|
 | `<runtime-ns>` (Helm `namespaces.runtime`, chosen by the installer) | kagent Agents, generated AgentTemplates, the **default AgentTemplate** and the single **Harness** (Helm), ModelConfigs, EgressPolicies, prompt and worker ConfigMaps, ExternalSecrets (gateway tokens, Model credentials `adc-cred-<cred>`), Secrets named by a Model `secretRef` (provided by others) | ArgoCD from generated manifests in git + Helm |
-| `<console-ns>` (the one other namespace = the Helm release namespace, `00` §19.6) | `adc-console`, the Inbound Auth Proxy instance(s), edge Gateway `adc-edge` + console route, optional `adc-internal`, generated side routes `adc-ep-<e>-<side>`, `adc-ingress` + `AgentgatewayBackend adc-kagent-a2a`, generated `<a>-inbound` routes and policies, routing table `adc-inbound-routes`, the egress Gateway and Connection / GitRepository objects, ExternalSecrets for bindings, Endpoints and gateway keys `adc-gwkeys-<c>`, console-object ConfigMaps, Credential value Secrets `adc-push-<cred-id>` + PushSecrets (manifests from git), gateway tokens, Secrets named by a binding / Endpoint `secretRef`, cloudflared (dev), console ExternalSecrets | Helm; ArgoCD (console objects and generated manifests incl. PushSecrets from git); `adc-console` (C5: value Secrets, gateway tokens) |
-| `kagent`, `agentgateway-system`, `argocd`, `external-secrets`, `external-dns`, `observability` | platform | platform |
+| `<console-ns>` (the one other namespace = the Helm release namespace, `00` §19.6) | `adc-console`, the Inbound Auth Proxy instance(s), edge Gateway `adc-edge` + console route, optional `adc-internal`, generated side routes `adc-ep-<e>-<side>`, `adc-ingress` + `AgentgatewayBackend adc-kagent-a2a`, generated `<a>-inbound` routes and policies, routing table `adc-inbound-routes`, the egress Gateway and Connection / GitRepository objects, ExternalSecrets for bindings, Endpoints and gateway keys `adc-gwkeys-<c>`, console-object ConfigMaps, Credential value Secrets `adc-push-<cred-id>` + PushSecrets (manifests from git), gateway tokens, Secrets named by a binding / Endpoint `secretRef`, cloudflared (MVP profile; *was "(dev)", r9 `00` §21.1*), console ExternalSecrets | Helm; ArgoCD (console objects and generated manifests incl. PushSecrets from git); `adc-console` (C5: value Secrets, gateway tokens) |
+| `kagent`, `agentgateway-system`, `argocd`, `external-secrets`, `external-dns`, `observability`; in the MVP deployment also MetalLB, cert-manager, BIND9 and the second (internal) external-dns instance (*r9, `00` §21.4*; namespace names are the platform's) | platform | platform |
 
 *(Withdrawn r7: `adc-system`, `adc-objects`, `adc-secrets`, `adc-egress` as separate namespaces;
 `adc-status`, A-28.)* kagent must watch `<runtime-ns>` (research §8; platform configuration,
@@ -3927,42 +4018,77 @@ ASM-08). external-dns (if used) must watch Gateway API HTTPRoutes in `<console-n
 With one console namespace the proxy's Secret read access covers every Secret in it (R-27; noted,
 not an MVP concern, `00` §19.6).
 
-### 9.3 Dev topology (Cloudflare tunnel → kind on a home machine)
+### 9.3 MVP topology (Cloudflare tunnel → local kind cluster)
+
+*Rewritten 2026-12-12 r9 (`00` §21.1, §21.3–§21.6; ADR-015):* this was the "dev topology"; the dev
+profile of `00` §7 is now the MVP profile, and the AWS topology of §9.4 is post-MVP.
 
 ```mermaid
 flowchart LR
-  DEV["Developer browser"] -->|HTTPS| CFE["Cloudflare edge"]
+  DEV["Users' browsers"] -->|HTTPS| CFE["Cloudflare edge (public certificate)"]
   GH["GitHub (webhooks to /github/review-alpha, GitOps repo)"] -->|HTTPS| CFE
   CFE -->|tunnel| CFD["cloudflared Deployment (&lt;console-ns&gt;)"]
-  subgraph KIND["kind cluster (single node, home machine)"]
+  subgraph KIND["local kind cluster (single node; CNI Calico)"]
     CFD --> EDGE["agentgateway edge Gateway adc-edge (external side)"]
     EDGE -->|"console host"| API["adc-console"]
     EDGE -->|"api host: /&lt;e&gt;/… (adc-ep-&lt;e&gt;-external)"| IAP["adc-inbound-proxy :8081 (external)"]
-    INC["in-cluster callers"] -->|"internal base URL /&lt;e&gt;/…"| IAPI["adc-inbound-proxy :8080 (internal)"]
+    INC["in-cluster callers"] -->|"internal base URL /&lt;e&gt;/…"| INT["internal Gateway adc-internal<br/>(MetalLB address, wildcard certificate)"]
+    INT -->|"adc-ep-&lt;e&gt;-internal"| IAPI["adc-inbound-proxy :8080 (internal)"]
     IAP --> AGWI["agentgateway ingress adc-ingress"]
     IAPI --> AGWI
     AGWI --> KAG["kagent A2A"]
     KAG --> EGW["agentgateway egress Gateway adc-egress (http)"]
     KAG -->|"direct (ModelConfig)"| LLM["Inference endpoints"]
+    XDE["external-dns (external side,<br/>Cloudflare provider)"]
+    XDI["external-dns (internal side,<br/>RFC 2136 provider)"] -->|"TSIG dynamic update"| BIND["BIND9 (internal zone)"]
+    CDNS["CoreDNS"] -->|"forward internal zone"| BIND
+    CM["cert-manager"]
     OTC["OTel Collector (DaemonSet)"]
     ARGO["ArgoCD"]
     ESO["ESO"]
   end
+  XDE -->|"CNAME &lt;host&gt; → &lt;tunnel-id&gt;.cfargotunnel.com"| CFDNS["Cloudflare DNS zone"]
+  CM -->|"DNS-01"| CFDNS
   EGW -->|HTTPS, binding credential injected| EXT["GitHub API, ..."]
   ARGO -->|poll| GH
   OTC --> OBS["Loki / Thanos / Tempo (in-cluster or remote)"]
 ```
 
-* cloudflared runs in-cluster (outbound-only tunnel), so the home machine opens no inbound ports.
-* `endpoints.external.url` = the tunnel hostname for the console; `inbound.external.baseUrl` =
-  a second tunnel hostname routed to `adc-edge`; `inbound.internal.baseUrl` = the proxy Service
-  in `<console-ns>` (no internal ingress; one proxy instance serves both sides, `00` §18.3). The
-  tunnel hostnames are configured by the developer in Cloudflare (`06` GAP-33).
+* cloudflared runs in-cluster (outbound-only tunnel), so the host opens no inbound ports. The
+  tunnel forwards the console host and the external base-URL host to `adc-edge`; path and query
+  unchanged and SSE unbuffered (verified 2026-12-12 G1, `06` V-27, SP-30; Cloudflare timeout
+  ~125 s, ASM-23). Cloudflare's edge presents the
+  public certificate for the external hostnames (`00` §21.5); the origin certificate on
+  `adc-edge` (`ingress.gateway.tls`) is the platform's choice.
+* `endpoints.external.url` = the console's tunnel hostname; `inbound.external.baseUrl` = a second
+  tunnel hostname routed to `adc-edge`. *(Superseded r9: "the tunnel hostnames are configured by
+  the developer in Cloudflare".)* **External DNS:** external-dns (Gateway API HTTPRoute source,
+  Cloudflare provider) publishes the external-side hostnames into the Cloudflare zone as a CNAME
+  to `<tunnel-id>.cfargotunnel.com`, set by the external-dns target annotation on the Gateway
+  `adc-edge` (ASM-19; `06` V-26, verified 2026-12-12 G1, SP-29). The tunnel's own hostname → `adc-edge` rules stay platform configuration in Cloudflare.
+* **Internal side** (*revised r9, `00` §21.4, §21.5*): `inbound.internal.baseUrl` = a hostname in
+  the internal zone served by the internal Gateway `adc-internal` (address from MetalLB); a
+  second external-dns instance (RFC 2136 provider) publishes it into BIND9 with TSIG-signed
+  updates, and CoreDNS forwards the internal zone to BIND9 so every pod resolves it
+  (ASM-20, ASM-21). `adc-internal` presents a wildcard Let's Encrypt certificate for the
+  internal zone, issued by cert-manager with a DNS-01 challenge through Cloudflare (ASM-22;
+  `06` V-35 — a spike task). The A-13 alternative (internal base URL = the proxy Service, no
+  internal ingress) stays valid for installs without internal DNS (`06` §6.2). One proxy
+  instance serves both sides (`00` §18.3).
+* **MVP deployment instance** (deployment material, `00` §21.3–§21.6): the owner's kind
+  cluster `agent-dev-console-dev` (context `kind-agent-dev-console-dev`), Cloudflare zone
+  `shareplay.com` for the external side, internal zone `int.shareplay.com` with the wildcard
+  certificate `*.int.shareplay.com`; the normative examples in this document keep `example.com`.
 * kagent `authMode: insecure` permitted in dev only (chart refuses `insecure` when
   `global.environment=mvp`).
-* kind's default CNI does not enforce NetworkPolicies (ASM-14).
+* kind's default CNI does not enforce NetworkPolicies (ASM-14); the MVP cluster uses Calico
+  (`00` §21.6).
 
-### 9.4 MVP topology (AWS API Gateway → agentgateway on EC2 kind)
+### 9.4 Post-MVP AWS topology (AWS API Gateway → agentgateway on EC2 kind)
+
+*Revised 2026-12-12 r9 (`00` §21.1; ADR-015):* this was the MVP topology; it is **post-MVP**
+(post-MVP note, A-34). Kept unchanged below as the post-MVP target; nothing in it is built or
+tested for the MVP (SP-30 no longer covers API Gateway).
 
 ```mermaid
 flowchart LR
@@ -4002,6 +4128,15 @@ flowchart LR
 1. Platform: kind, kagent (watching `<runtime-ns>`, `trusted-proxy` mode), agentgateway, ArgoCD,
    ESO, optional external-dns, OTel Collector, ClusterSecretStore(s), NetworkPolicies, secret/ESO
    entries listed in §7.3; the harness image built for the installed kagent release (`06` V-28).
+   *(r9, `00` §21.3–§21.5, MVP deployment §9.3:)* MetalLB, cert-manager (Let's Encrypt DNS-01
+   issuer through Cloudflare; private CA for test origins), BIND9 with the internal zone and a
+   TSIG key, the CoreDNS forward for that zone, two external-dns instances (Cloudflare provider
+   for the external side, RFC 2136 for the internal side) and the Cloudflare tunnel.
+   *(2026-12-12 G1, SP-02, SP-03:)* the Substrate credential-provider grant for `<runtime-ns>`
+   (`credentialProvider.namespacePolicies`: atespace of the runtime namespace may read Secrets of
+   `<runtime-ns>`), needed for Model keys and the EgressPolicy gateway tokens; without it every
+   model call fails with `403 actor egress policy denied` — the same text as an origin denial
+   (reported by the dev-cluster setup; not reproduced in SP-03).
 2. `helm install adc` → the runtime and console namespaces, RBAC, ExternalSecrets, Gateways
    (`adc-edge`, optional `adc-internal`, `adc-ingress`, `adc-egress`), `AgentgatewayBackend
    adc-kagent-a2a`, the single Harness and the default AgentTemplate, AppProject +
@@ -4034,7 +4169,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 |---|---|---|
 | D-Q-01 | Import kagent/agentgateway Go API types or generate unstructured manifests? | Unstructured + local typed structs for the few fields used, to decouple from upstream module versions; contract tests against the runtime CRD schemas. |
 | D-Q-02 | Egress addressing: path prefix on one gateway origin (chosen) vs per-Connection hostnames. | Path prefix `/c/<connection>/<origin-name>/` (`06` §2.3). |
-| D-Q-03 | Per-agent authz mechanism on the egress gateway (`06` §2.4). | Waits for SP-01 (`06` GAP-07, V-4) — §10.3. |
+| D-Q-03 | Per-agent authz mechanism on the egress gateway (`06` §2.4). | Waits for SP-01 (`06` GAP-07, V-4) — §10.3. **Resolved 2026-12-12 G1 (SP-01, SP-02):** as `06` §2.4 — one `adc-gwkeys-<c>` Secret per Connection with one entry per Runtime Agent, `apiKeyAuthentication` per route; agent side holds (token replaced over any value, never visible). |
 | D-Q-04 | GitOps repo branch protection for `gitops.branch`. | **Withdrawn (2026-12-11 r7: not requested).** |
 | D-Q-05 | Role changes mid-session. | **Withdrawn (2026-12-11 r7: not requested; authentication is A-23 only).** |
 | D-Q-06 | ~~FR-086 async queueing without a store.~~ | **Withdrawn (2026-12-10):** the console does not run invocations (`00` §13.6). |
@@ -4046,7 +4181,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | D-Q-12 | Browser-side tracing. | **Withdrawn (2026-12-11 r7: not requested).** |
 | D-Q-13 | Trace sampling. | **Withdrawn (2026-12-11 r7: not requested).** |
 | D-Q-14 | Gateway-token revocation API. | **Withdrawn (2026-12-11 r7: not requested — token rotation).** |
-| D-Q-15 | AWS API Gateway timeouts vs streaming / long sync agent calls on the external Endpoint host (ASM-09). | Post-MVP note (A-34). *(Origin-verify header: Withdrawn r7, not requested.)* |
+| D-Q-15 | AWS API Gateway timeouts vs streaming / long sync agent calls on the external Endpoint host (ASM-09). | Post-MVP note (A-34). *(Origin-verify header: Withdrawn r7, not requested.)* *Extended 2026-12-12 r9 (`00` §21.1):* the whole AWS API Gateway profile is post-MVP (§9.4); for the MVP the Cloudflare tunnel's response timeout applies instead (ASM-23, SP-30). |
 | D-Q-16 | Audit stream separation in Loki. | **Withdrawn (2026-12-11 r7: not requested — audit log).** |
 | D-Q-17 | Which harness for MVP? | **Resolved (2026-12-10 r2):** one kagent Harness for all Workers with this project's image (`runtime.kagent.harness`). |
 | D-Q-18 | ~~Model inference through agentgateway.~~ | **Withdrawn (2026-12-10 r2–r6):** inference goes direct via kagent ModelConfig (`06` §3.2). |
@@ -4061,11 +4196,11 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | D-Q-27 | Gateway names. | `adc-edge` = public edge, `adc-ingress` = Gateway behind the proxy (Issue I-14). |
 | D-Q-28 | Optional validating webhook for ConfigMap storage. | **Withdrawn (2026-12-11 r7: not requested — admission/VAP).** |
 | D-Q-29 | Order of 401 and 404 on a known Endpoint naming a non-subscribed Runtime Agent. | **Resolved (r6, A-10 (b)):** 401 before 404; T-24. |
-| D-Q-30 | Webhook Endpoints: result retrieval and non-POST requests. | **Resolved (r6; revised r7, A-41, `00` §19.6 Q-55):** input only, no result retrieval; non-POST → `405`; **every** POST body is wrapped into a new async SendMessage; no `400 modeNotAllowedForEndpointType` remains; other `4xx` codes as §4.3.5. Where and how the wrap runs waits for SP-35 (§10.3). |
+| D-Q-30 | Webhook Endpoints: result retrieval and non-POST requests. | **Resolved (r6; revised r7, A-41, `00` §19.6 Q-55):** input only, no result retrieval; non-POST → `405`; **every** POST body is wrapped into a new async SendMessage; no `400 modeNotAllowedForEndpointType` remains; other `4xx` codes as §4.3.5. *(2026-12-12 G1, SP-35:)* the wrap runs in agentgateway (`06` §6.4, I-06-26). |
 | D-Q-31 | ~~Extra path segments after `/<e>/<a>`.~~ | **Withdrawn (2026-12-10 r6).** |
-| D-Q-32 | Async webhook acceptance timing. | **Superseded (r7)** by §10.3 (SP-32, V-25, GAP-35): unknown until the spike. |
+| D-Q-32 | Async webhook acceptance timing. | **Superseded (r7)** by §10.3 (SP-32, V-25, GAP-35). **Closed 2026-12-12 G1 (SP-32):** kagent answers `returnImmediately` after the runtime's accept, ≈0.7–1.6 s quiet, 2–3 s under heavy load; no latency bound (`02` NFR-044 withdrawn r7). |
 | D-Q-33 | Shared principal `endpoint:<e>`. | **Resolved — accepted (r6, A-04; FR-192).** |
-| D-Q-34 | DNS per side hostname. | **Accepted (r6, A-12):** external-dns with the HTTPRoute source (`inbound.<side>.dns`); otherwise the platform creates one record per side. Mechanics unverified (`06` GAP-33, V-26). *(DNS status display: Withdrawn r7, A-28.)* |
+| D-Q-34 | DNS per side hostname. | **Accepted (r6, A-12):** external-dns with the HTTPRoute source (`inbound.<side>.dns`); otherwise the platform creates one record per side. Mechanics verified 2026-12-12 G1 (SP-29, `06` V-26, V-36): routes carry only `spec.hostnames`, no record target and no annotation; `inbound.<side>.dns` unchanged. *(DNS status display: Withdrawn r7, A-28.)* *MVP deployment (2026-12-12 r9, `00` §21.3, §21.4):* external side via the Cloudflare provider as a CNAME to the tunnel (ASM-19), internal side via RFC 2136 into BIND9 (ASM-20); no change to `inbound.<side>.dns`. |
 | D-Q-35 | Internal side default. | **Accepted (r6, A-13):** internal Gateway + DNS when the platform has one; else the serving proxy instance's Service URL. Dev default: proxy Service. |
 | D-Q-36 | Bearer-token rotation without downtime. | **Withdrawn (2026-12-11 r7: not requested — `previous`, rotation).** |
 | D-Q-37 | Abuse protection for `open` Endpoints (T-22). | **Revised r7:** UI warning for `open` + External only (`02` UC-2a, A-11). *(Rate and concurrency limits: Withdrawn r7, not requested.)* |
@@ -4079,38 +4214,38 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | D-Q-45 | *(New r7.)* What triggers regeneration of runtime manifests after a Helm upgrade changes values they depend on (default AgentTemplate, Harness, base URLs, `models.providers`), and whether the pre-upgrade hook reads Models from git or the cluster. | **Closed — Design default (r7, not a product-owner decision) (`02` Q-56, FR-139):** console changes regenerate affected manifests in the same commit; on start-up the console regenerates all and commits any difference; the pre-upgrade hook reads the console-object ConfigMaps from the cluster (§3.6, C16). |
 | D-Q-46 | *(New r7.)* Name and selection of the one console namespace (`00` §19.5 defines only the runtime namespace as a Helm value). | **Resolved (`00` §19.6):** the namespace the Helm chart is installed into. |
 | D-Q-47 | *(New r7.)* A-31 merges in git without conflict can still produce generated manifests or invariants that are inconsistent (e.g. two changes whose union breaks a `05` DM-INV); handling after a clean merge. | **Closed — Design default (r7, not a product-owner decision):** re-run the normal validation on the merged result; on failure nothing is pushed and the edit fails naming the violated rule, the change commit and the target commit (§3.2 step 8, §6.2). No other logic. |
-| D-Q-48 | *(New r7.)* Is a Credential PushSecret / value Secret applied directly by C5 or committed to git? (A value must not be committed.) | **Resolved (`00` §19.6):** the value is in a Kubernetes Secret written by the console; the PushSecret manifest in git refers to it (C5). PushSecret field shapes still wait for SP-15 / SP-24 (§10.3). |
+| D-Q-48 | *(New r7.)* Is a Credential PushSecret / value Secret applied directly by C5 or committed to git? (A value must not be committed.) | **Resolved (`00` §19.6):** the value is in a Kubernetes Secret written by the console; the PushSecret manifest in git refers to it (C5). PushSecret field shapes still wait for SP-15 / SP-24 (§10.3). *(2026-12-12 G1: shapes verified, `06` §3.1.1.)* |
 
 ### 10.2 Risks
 
 | ID | Risk | Impact | Likelihood | Mitigation |
 |---|---|---|---|---|
-| R-01 | `06` GAP-07 (V-4) fails: per-agent gateway authorization cannot be expressed as designed. | Weaker isolation between Workers (T-06). | Medium | Spike SP-01 in week 1; design decision waits for it (§10.3). |
-| R-02 | Agents do not reliably send the placeholder header / path-prefixed URLs from prompt instructions. | Egress calls fail (fail-closed). | High | Generated "egress usage" section with examples. |
-| R-03 | kagent trusted-proxy accepts unverified JWTs; anything that reaches kagent `:8083` or `adc-ingress` without passing the Inbound Auth Proxy can impersonate. | Identity spoofing; proxy bypass. | Medium | NetworkPolicies: kagent A2A only from `adc-ingress`, `adc-ingress` only from the proxy (§7.2, ASM-14); kagent never exposed publicly. |
+| R-01 | `06` GAP-07 (V-4) fails: per-agent gateway authorization cannot be expressed as designed. | Weaker isolation between Workers (T-06). | Medium | Spike SP-01 in week 1; design decision waits for it (§10.3). *(2026-12-12 G1: did not materialise — SP-01, SP-02 show the design works; residual ordering hazard (access policy missing → route open) is `09` A-54.)* |
+| R-02 | Agents do not reliably send the placeholder header / path-prefixed URLs from prompt instructions. | Egress calls fail (fail-closed). | High | Generated "egress usage" section with examples. *(2026-12-12 G1, SP-02: reduced to "header missing" → deterministic 401; a wrong value is harmless (replaced); a non-exact base URL → 403 `actor egress policy denied`.)* |
+| R-03 | kagent trusted-proxy accepts unverified JWTs; anything that reaches kagent `:8083` or `adc-ingress` without passing the Inbound Auth Proxy can impersonate. **Confirmed by test 2026-12-12 G1 (SP-05):** a forged unsigned (`alg: none`) JWT sent straight to kagent is accepted. | Identity spoofing; proxy bypass. | Medium | NetworkPolicies: kagent A2A only from `adc-ingress`, `adc-ingress` only from the proxy (§7.2, ASM-14); kagent never exposed publicly; the proxy strips `X-Share-Token` too (SP-05). The JWT signing key buys nothing against kagent (`09` A-49). NetworkPolicy enforcement not yet tested (IT-PROXY-25). |
 | R-04 | GitOps latency (commit → ArgoCD poll → kagent). | Slow effect of a save; the console does not show runtime status (A-28 rejected). | Medium | None in the console. *(Refresh annotation, progress states: Withdrawn r7.)* |
 | R-05 | kagent API churn (alpha). | Generator breakage. | High | Generator isolated (C7); contract tests per kagent version; pin kagent in the platform. |
 | R-06 | Prompt injection via webhook payloads or fetched content (T-09). | Agent misuse of allowed Connections. | High | Least-privilege Connections and GitRepository bindings; repository branch protection by admins. *(Audit: Withdrawn r7.)* |
 | R-07 | ~~No invocation history.~~ | — | — | **Withdrawn (2026-12-10).** |
-| R-08 | API Gateway integration timeouts break streaming / long sync calls on the external Endpoint host (ASM-09). | External streaming calls unusable via API Gateway. | Medium | D-Q-15 (post-MVP note); internal callers use the internal base URL. |
-| R-09 | A changed Secret value is not picked up by kagent without restart (`06` GAP-20). | Stale credentials until restart. | Medium | As `06` defines; not designed further here. |
+| R-08 | API Gateway integration timeouts break streaming / long sync calls on the external Endpoint host (ASM-09). *Revised 2026-12-12 r9 (`00` §21.1):* post-MVP (AWS profile); in the MVP the same risk comes from the Cloudflare tunnel's response timeout (ASM-23). *(2026-12-12 G1, SP-30:* measured ~125 s: external sync calls longer than ~2 min fail with `524`; silent SSE streams are reset.) | External long sync calls fail at the edge. | Medium | D-Q-15 (post-MVP note); SP-30; internal callers use the internal base URL; callers use `returnImmediately` + `GetTask` / push, or streaming with events more often than ~125 s (proxy SSE keep-alive: `09` Q-61). |
+| R-09 | A changed Secret value is not picked up by kagent without restart (`06` GAP-20). *(2026-12-12 G1, SP-07: restated — picked up without restart; running kagent conversations keep the old value for up to about 5 min.)* | Stale credentials until restart. *(G1: in running conversations for up to about 5 min; failures there if the old key is revoked at once.)* | Medium | As `06` defines; not designed further here. *(G1: owner decision `09` A-61.)* |
 | R-10 | Single-replica console. | Setup downtime only; agents, agent calls and webhooks unaffected. | Low | Stateless design (git is the only store). |
 | R-11 | ~~Reasoning injection on the LLM route.~~ | — | — | **Withdrawn (r2–r6).** |
 | R-12 | Stock harness images contain no `curl`. | — | — | **Resolved (r3):** own harness image (R-23). |
 | R-13 | A malformed console object reaches git through a direct commit (no server-side validation with ConfigMap storage, `06` GAP-32). | Invalid generated manifests or none. | Medium | Console validation before commit only; direct commits are outside the console. *(VAP, webhook, controller `InvalidSpec`: Withdrawn r7.)* |
 | R-14 | The Inbound Auth Proxy is on the path of every Endpoint call. | Proxy outage = no Endpoint calls (MVP: one instance for both sides). | Medium | Stateless (routing table from ConfigMap, last good on parse error); optional separate instances per side (`inbound.proxy.instances[]`). |
-| R-15 | PushSecret write/delete semantics for a store outside Kubernetes are unverified (`06` GAP-29, V-1, V-23). | Credential values not written, or entries deleted unexpectedly. | Medium | Waits for SP-15/SP-24 (§10.3). *(Reveal copy: Withdrawn r7.)* |
+| R-15 | PushSecret write/delete semantics for a store outside Kubernetes are unverified (`06` GAP-29, V-1, V-23). | Credential values not written, or entries deleted unexpectedly. | Medium | Waits for SP-15/SP-24 (§10.3). *(Reveal copy: Withdrawn r7.)* *Revised 2026-12-12 r9 (`00` §21.2):* deletion is by PushSecret `deletionPolicy: Delete` (documented by ESO); one PushSecret and one store entry per Credential; SP-24 (run against the MVP's provider) covers the undocumented cases. *(2026-12-12 G1, SP-15, SP-24:)* create and delete verified on Vault; a value update is not pushed until the PushSecret changes (up to 1 h stale) and deleting the value Secret alone deletes the entry — owner decisions `09` A-59, A-60, A-62. |
 | R-16 | Overwriting existing entries used by other systems. | — | — | **Withdrawn (2026-12-11 r7: overwrite protection not requested; a delete deletes the value, §5.9).** |
 | R-17 | A Helm change to the default AgentTemplate changes every Worker once its manifests are regenerated. | Behaviour change across Workers. | Low | Change via Helm release only; regenerated on console start-up after the upgrade (D-Q-45). |
 | R-18 | ~~kagent task paths after `/<e>/<a>`.~~ | — | — | **Withdrawn (2026-12-10 r6).** |
-| R-19 | `06` GAP-35 / V-25: kagent `returnImmediately` / request form behaviour unknown. | Webhook `202` timing and response unknown. | Medium | Spike SP-32 (§10.3). *(Proxy fallback: Withdrawn r7.)* |
+| R-19 | `06` GAP-35 / V-25: kagent `returnImmediately` / request form behaviour unknown. **Closed 2026-12-12 G1 (SP-32: all three forms honoured).** | Webhook `202` timing and response unknown. | Medium | Spike SP-32 (§10.3). *(Proxy fallback: Withdrawn r7.)* |
 | R-20 | ~~Shared principal per Endpoint.~~ | — | — | **Accepted (r6, A-04).** |
 | R-21 | `open` Endpoints on the external side invite abuse (T-22). | Inference cost, data exposure. | Medium | Endpoint creation admin-only by default; UI warning (D-Q-37). *(Rate / concurrency limits: Withdrawn r7.)* |
-| R-22 | `06` GAP-33 / V-26 / V-27: side ingress and DNS mechanics unverified. | Endpoints unreachable or streaming broken at the edge. | Medium | One DNS record per side hostname; early spike. |
+| R-22 | `06` GAP-33 / V-26 / V-27: side ingress and DNS mechanics unverified. **Retired 2026-12-12 G1** (SP-29 DNS, SP-30 path/SSE verified); residual: orphan ownership TXT after a provider refusal (`09` Q-64). | Endpoints unreachable or streaming broken at the edge. | Medium | One DNS record per side hostname; early spike. |
 | R-23 | Own harness image must be rebuilt for every kagent release (`06` V-28). | Agent pods fail after a kagent upgrade. | Medium | CI builds the image per kagent version; upgrade runbook pins kagent and image together. |
-| R-24 | `06` GAP-38 / V-32: webhook body wrap into A2A cannot be generated as assumed. | Webhook deliveries not converted. | Medium | Spike SP-35 (§10.3); T-28. *(Fallback D-Q-39: Withdrawn r7.)* |
+| R-24 | `06` GAP-38 / V-32: webhook body wrap into A2A cannot be generated as assumed. **Does not occur (2026-12-12 G1, SP-35:** the wrap runs in agentgateway with the corrected shape, `06` §6.4). | Webhook deliveries not converted. | Medium | Spike SP-35 (§10.3); T-28. *(Fallback D-Q-39: Withdrawn r7.)* |
 | R-25 | Helm `models.providers` lists a model id or field value a provider rejects (`06` V-31). | Inference errors at runtime. | Low | Smoke test per listed model; removals blocked by the pre-upgrade hook (A-42). |
-| R-26 | `06` V-30: `:path` transformation does not drop the query on the `a2a` backend. | Query strings reach kagent (ignored). | Low | V-30 e2e test. |
+| R-26 | `06` V-30: `:path` transformation does not drop the query on the `a2a` backend. **Does not occur (2026-12-12 G1, SP-36).** | Query strings reach kagent (ignored). | Low | V-30 e2e test; IT-IGW-01 stays as regression guard (the order policy → `URLRewrite` is agentgateway v1.8.1 behaviour, not a contract). |
 | R-27 | *(New r7.)* With one console namespace (`00` §19.5) the Inbound Auth Proxy's Secret read access covers every Secret in it (bindings, gateway keys, value Secrets). | Proxy compromise exposes all console Secrets. | Medium (noted by the product owner; not an MVP concern, `00` §19.6) | NetworkPolicies on the proxy; namespace split withdrawn by product owner. |
 
 ### 10.3 Decisions waiting for spikes
@@ -4119,13 +4254,14 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 
 | Spike / verification | Unknown | Decisions waiting |
 |---|---|---|
-| SP-32 (`06` V-25, GAP-35) | Whether kagent honours `returnImmediately` / which request form yields an immediate task id. | Webhook `202` timing and body (§5.12); whether the webhook path can answer before the task starts; docs for callers. |
-| SP-35 (`06` V-32, GAP-38) | Whether agentgateway can wrap an arbitrary POST body into an A2A SendMessage and return the task id. | Where the wrap runs (agentgateway policy vs proxy, `06` I-06-26); the `202` body; handling of non-UTF-8 / non-JSON bodies; the generated policy content (C7 InboundSync). |
-| SP-38 (`06` V-33, GAP-39; Bedrock) | How kagent ModelConfig addresses Bedrock: base URL and credential form. | Bedrock mapping in ModelSync (the Bedrock fields are shown per `00` §19.6 Q-52). |
-| SP-15 / SP-24 (`06` V-1, V-23, GAP-29) | PushSecret write and delete behaviour for a store outside Kubernetes. | C5 delete mechanics and PushSecret field shapes (§3.5, §5.9). |
-| SP-01 / SP-02 (`06` V-3, V-4, GAP-07) | Placeholder contract and per-agent authorization on the egress gateway. | D-Q-03; EgressSync key/policy layout; how Worker isolation on egress is achieved if it fails (`09` C-05). |
-| SP-05 (`06` V-9, GAP-18) | Header and JWT format kagent expects in `trusted-proxy` mode. | `inbound.proxy.identityHeader`; JWT claims forwarded by the proxy (§3.17). |
-| SP-39 (`06` V-34, GAP-40; *new 2026-12-12 r8*, `00` §20.12) | Whether agentgateway can build `Authorization: Basic base64(<username>:<token>)` from a stored token. | ConnectionSync output for a GitRepository with `auth.scheme: basic` (§3.7); `02` Q-59. |
+| SP-32 (`06` V-25, GAP-35) | Whether kagent honours `returnImmediately` / which request form yields an immediate task id. | Webhook `202` timing and body (§5.12); whether the webhook path can answer before the task starts; docs for callers. **Done 2026-12-12 G1:** all three forms honoured; `returnImmediately` → `SUBMITTED` task (`result.task.id`) after the runtime's accept (≈1 s quiet, 2–3 s loaded), before the model runs; JSON-RPC errors are HTTP 200; kagent never answers `202`. Open: `09` Q-60 (`messageId` dedupe). |
+| SP-35 (`06` V-32, GAP-38) | Whether agentgateway can wrap an arbitrary POST body into an A2A SendMessage and return the task id. | Where the wrap runs (agentgateway policy vs proxy, `06` I-06-26); the `202` body; handling of non-UTF-8 / non-JSON bodies; the generated policy content (C7 InboundSync). **Done 2026-12-12 G1:** in agentgateway; `202 {"taskId": result.task.id}`; non-JSON wrapped byte-identically, non-UTF-8 lossily (U+FFFD); policy content = `06` §6.4 corrected shape (§4.2.16). Open: `09` A-51 (body limit), A-52 (non-UTF-8), A-53 (JSON-RPC error status). |
+| SP-38 (`06` V-33, GAP-39; Bedrock) — **post-MVP** (deferred 2026-12-12 r9, `00` §21.7) | How kagent ModelConfig addresses Bedrock: base URL and credential form. | Bedrock mapping in ModelSync (the Bedrock fields are shown per `00` §19.6 Q-52); waits until Bedrock is added post-MVP. |
+| SP-15 / SP-24 (`06` V-1, V-23, GAP-29) | PushSecret write and delete behaviour for a store outside Kubernetes. | C5 delete mechanics and PushSecret field shapes (§3.5, §5.9). *(2026-12-12 G1: answered — shapes and delete written in §3.5 and `06` §3.1.1; the value-update path waits for owner decisions `09` A-59, A-60, A-62.)* |
+| SP-01 / SP-02 (`06` V-3, V-4, GAP-07) | Placeholder contract and per-agent authorization on the egress gateway. | D-Q-03; EgressSync key/policy layout; how Worker isolation on egress is achieved if it fails (`09` C-05). **Result 2026-12-12 G1 (`test/spikes/sp-01/RESULTS.md`, `test/spikes/sp-02/RESULTS.md`):** works as designed; D-Q-03 resolved; key/policy layout as `06` §2.4. Open: access-policy ordering / missing-Secret behaviour (`09` A-54). |
+| SP-05 (`06` V-9, GAP-18) | Header and JWT format kagent expects in `trusted-proxy` mode. | `inbound.proxy.identityHeader`; JWT claims forwarded by the proxy (§3.17). **Done 2026-12-12 G1:** `Authorization: Bearer <JWT>` (one), claims `iss` (constant), `sub`, `exp` (§3.17); strip list + `X-Share-Token`. Open: `09` A-49 (signing, `iss` value), A-50 (`X-Share-Token`). |
+| SP-39 (`06` V-34, GAP-40; *new 2026-12-12 r8*, `00` §20.12) | Whether agentgateway can build `Authorization: Basic base64(<username>:<token>)` from a stored token. | ConnectionSync output for a GitRepository with `auth.scheme: basic` (§3.7); `02` Q-59. **Result 2026-12-12 G1 (`test/spikes/sp-39/RESULTS.md`): yes** — `<c>-git-cred` with `backend.auth` (temporary header) + backend-phase `transformation` (`06` §3.5); `02` Q-59 answered. Open: how the username is written into the policy (design choice, `06` §3.5). |
+| SP-03, SP-19, SP-27, SP-13 egress side (`06` V-13, V-7, GAP-17, GAP-13, GAP-28, GAP-25) *(row added 2026-12-12 G1)* | Model origin with `egressPolicyRefs`; query-parameter injection; default-template tools/skills egress; egress telemetry attributes. | **Results 2026-12-12 G1:** Model origin stays reachable, nothing added by the console (`06` §3.6); `in: query` expressible with limits — whether it is offered is open (`09` A-56); template MCP tools and OCI skills work, git/S3 sources do not — chart rule open (`09` A-57), MCP/model-origin exposure open (`09` A-55); egress spans/logs name gateway, route, rule, status — per-agent attribution open (`09` A-58). |
 
 ---
 
@@ -4149,7 +4285,7 @@ all on runtime behaviour.
 | I-09 | FR-086 async queueing vs FR-130 no store. | 02-spec | **Withdrawn (2026-12-10):** the console does not run invocations. | WITHDRAWN |
 | I-10 | FR-053 inference injection "by the runtime/gateway" vs kagent's own model-key injection. | 02-spec, ADR-003 | *Superseded r3:* inference goes direct via kagent ModelConfig; kagent injects the Model's inference key from `<runtime-ns>` (`06` §3.2, D-Q-18 withdrawn). | SUPERSEDED |
 | I-11 | Model "token limit" only applicable with the `kagent` harness. | ADR-008 vs research/kagent.md §3 | *Resolved r2:* single kagent harness for all Workers (`00` §14.5); every Model field maps (`06` GAP-02 withdrawn). | RESOLVED |
-| I-12 | `remoteKey` path-like vs Kubernetes-backed store Secret names (no `/`). | 05 §3.1 vs ADR-005 | CredentialStore maps managed `remoteRef.key` → Secret `adc-cred-<name>` for the Kubernetes-backed store; remote stores use the key verbatim. | OPEN — waits for SP-15 (06 V-1, GAP-29, I-06-8). |
+| I-12 | `remoteKey` path-like vs Kubernetes-backed store Secret names (no `/`). | 05 §3.1 vs ADR-005 | CredentialStore maps managed `remoteRef.key` → Secret `adc-cred-<name>` for the Kubernetes-backed store; remote stores use the key verbatim. *(2026-12-12 G1, SP-15: corrected — the source must be the value Secret: `remoteRef: {key: adc-push-<cred-id>, property: value}` with the Kubernetes-backed store's `remoteNamespace` = `<console-ns>`; `adc-cred-<cred>` is the materialised Secret. Remote stores (the MVP's Vault) keep `<prefix>credentials/<id>`.)* | RESOLVED (2026-12-12 G1, SP-15; `06` I-06-8). |
 | I-13 | Namespace of reveal ExternalSecret/Secret: `06` §1.1 lists `adc-system`, `06` §3.1.1 `adc-secrets`. | 06 internal | **Withdrawn (2026-12-11 r7: not requested).** No reveal copy; no namespace split. | WITHDRAWN |
 | I-14 | `06` §6.1 names the Gateway behind the proxy `adc-ingress`, the former name of the public edge Gateway in this document. | 06 vs 04 (previous) | Public edge renamed `adc-edge`; `adc-ingress` per `06` (D-Q-27). | RESOLVED — `07` (T3, IT-PROXY) and `08` (AC-INST-10, AC-INVOKE) use `adc-edge` / `adc-ingress` accordingly. |
 | I-15 | `06` §9 lists `runtime.kagent.a2aBaseURL` and also `a2aHost`/`a2aPort` for `adc-kagent-a2a`. | 06 internal | Adopt `a2aHost`/`a2aPort`; `a2aBaseURL` withdrawn (§9.1). | RESOLVED — `06` uses `a2aHost`/`a2aPort` only (`06` I-06-17). |
@@ -4217,8 +4353,8 @@ renames of this revision (CRD → console-object ConfigMap, SecretWriter → Cre
 
 ## 12. Gaps and assumptions register
 
-Runtime gaps are numbered **only** in `06-runtime-mapping.md` §10 (canonical GAP-01…GAP-39) and
-its verification items §12 (V-1…V-33); spikes are `07` §6 (SP-xx). This document refers to them as
+Runtime gaps are numbered **only** in `06-runtime-mapping.md` §10 (canonical GAP-01…GAP-40) and
+its verification items §12 (V-1…V-37, V-40…V-42 — V-38, V-39 unassigned, 2026-12-12 G1 consistency); spikes are `07` §6 (SP-xx). This document refers to them as
 "06 GAP-xx" / "06 V-xx". Gaps this design depends on (revised 2026-12-11 r7): GAP-06 (webhook and
 bearer tokens → proxy, authentication only), GAP-07 (per-agent egress authz, SP-01/SP-02),
 GAP-11 (push callbacks — not a console concern),
@@ -4235,24 +4371,27 @@ GAP-10 (no Worker invocation mode; *r7:* concurrency part withdrawn), GAP-31 (po
 withdrawn). Withdrawn: GAP-02, GAP-05, GAP-08, GAP-15 (*r7:* A-28), GAP-16, GAP-21 (*r7:* FR-153),
 GAP-22, **GAP-37** (*r7:* superseded by `00` §19.4). Withdrawn verification items: V-5, V-6, V-8,
 V-12, V-16, V-17, V-18, V-20 (VAP), V-21 (finalizers), V-22 (*r7: as `06`*); V-14 resolved.
+*(2026-12-12 G1 egress:* GAP-07, GAP-13, GAP-17, GAP-25, GAP-28, GAP-40 resolved and V-3, V-4,
+V-7, V-13, V-34 answered by SP-01, SP-02, SP-03, SP-13, SP-19, SP-27, SP-39; new `06` V-40…V-42;
+open owner questions `09` A-54…A-58.)
 
 Former IDs of this document map as follows:
 
 | Former 04 ID | Topic | Canonical ID (06) | Spike (07) |
 |---|---|---|---|
-| GAP-01 | `apiKeyAuthentication` per route, key Secret layout, `sha256:` keys | GAP-07 (V-4, V-5) | SP-01 |
-| GAP-02 | kagent placeholder-header replacement contract | GAP-07 (V-3) | SP-02 |
-| GAP-03 | Model `baseUrl` origin with `egressPolicyRefs` | GAP-17 (V-13) | SP-03 |
+| GAP-01 | `apiKeyAuthentication` per route, key Secret layout, `sha256:` keys | GAP-07 (V-4, V-5) | SP-01 (*resolved 2026-12-12 G1*) |
+| GAP-02 | kagent placeholder-header replacement contract | GAP-07 (V-3) | SP-02 (*resolved 2026-12-12 G1*) |
+| GAP-03 | Model `baseUrl` origin with `egressPolicyRefs` | GAP-17 (V-13) | SP-03 (*resolved 2026-12-12 G1*) |
 | GAP-04 | ~~kagent push callbacks to in-cluster HTTP~~ | GAP-11 (no longer a console concern) | SP-04 |
 | GAP-05 | trusted-proxy JWT header/claims (now minted by the proxy) | GAP-18 (V-9, V-10) | SP-05 |
-| GAP-06 | AWS SigV4 per Connection Credential | GAP-19 | SP-06 |
+| GAP-06 | AWS SigV4 per Connection Credential (*post-MVP, 2026-12-12 r9, `00` §21.9*) | GAP-19 | SP-06 (deferred to post-MVP) |
 | GAP-07 | rotated Secrets picked up without restart | GAP-20 | SP-07 |
 | GAP-08 | token usage exposure | GAP-21 | SP-08 |
 | GAP-09 | ~~A2A streaming event types~~ | GAP-16 (withdrawn) | — |
 | GAP-10 | ~~`ListTasks` filtering/retention~~ | GAP-22 (withdrawn) | — |
 | GAP-11 | trace propagation through Substrate egress | GAP-23 | SP-11 |
 | GAP-12 | agent-name attribute on kagent spans | GAP-24 | SP-12 |
-| GAP-13 | agentgateway tracing/access-log attribute names | GAP-25 | SP-13 |
+| GAP-13 | agentgateway tracing/access-log attribute names | GAP-25 | SP-13 (*closed 2026-12-12 G1, egress side: `06` GAP-25 — Connection/origin from `url.path` `/c/<c>/<o>/…` (or `route`), rule from `route_rule`, status, `error.type`; the §9 tracing policy shape (`frontend.tracing` with `url`, `protocol: GRPC`, `resources`, optional `attributes.add`) is confirmed; per-agent attribution open, `09` A-58*) |
 
 Assumptions about external systems not covered by the research:
 
@@ -4261,17 +4400,23 @@ Assumptions about external systems not covered by the research:
 | ASM-01 | *Rescoped (2026-12-10; r3; r6):* the Inbound Auth Proxy forwards every body (A2A JSON-RPC, SSE, webhook payloads) and the path/query verbatim without parsing (no A2A client SDK, no conversion in the proxy); agentgateway's `a2a` backend passes the identity header and the generated policies rewrite the path (and drop the query) and convert webhook bodies. | C17, §4.2.16 | 06 V-19, V-24, V-30, V-32, GAP-30, GAP-38. |
 | ASM-02 | ArgoCD `Application.status` fields. | — | **Withdrawn (2026-12-11 r7: A-28 rejected — the console does not read sync or cluster status).** |
 | ASM-03 | ArgoCD on-demand refresh annotation. | — | **Withdrawn (2026-12-11 r7: not requested).** |
-| ASM-04 | *Revised r7:* ESO `PushSecret` can write a console-managed value into a store outside Kubernetes and delete it. | C5, §5.9 | 06 V-1, V-23, GAP-29 (SP-15/SP-24). |
+| ASM-04 | *Revised r7:* ESO `PushSecret` can write a console-managed value into a store outside Kubernetes and delete it. *Revised 2026-12-12 r9 (`00` §21.2):* deletion through `spec.deletionPolicy: Delete` is documented by ESO; what remains assumed is that it also works when the value Secret is already gone and that the provider's delete removes the whole entry (SP-24). *(2026-12-12 G1, SP-24: both verified on Vault; "write" holds for create, a value update is pushed only when the PushSecret changes, `09` A-59.)* | C5, §5.9 | 06 V-1, V-23, GAP-29 (SP-15/SP-24). |
 | ASM-05 | ESO `force-sync` annotation. | — | **Withdrawn (2026-12-11 r7: not requested — rotation, reveal).** |
 | ASM-06 | Platform alert rules and Grafana. | — | **Withdrawn (2026-12-11 r7: not requested — prescribed alerts/dashboards).** |
 | ASM-07 | OTel Collector contrib build with `filelog`, `prometheus`, `k8sattributes`, `transform`, `routing` connector, `prometheusremotewrite`, `otlphttp`. | §8.6 | Collector distribution choice. |
 | ASM-08 | Platform's kagent installation watches `<runtime-ns>` and runs in `trusted-proxy` mode for MVP. | Runtime | Platform team. |
-| ASM-09 | AWS API Gateway HTTP API integration timeout (≈30 s) limits long-running `sync` / `sync-streaming` calls on the external Endpoint host (`inbound.external.baseUrl`). | MVP ingress | AWS docs. |
+| ASM-09 | AWS API Gateway HTTP API integration timeout (≈30 s) limits long-running `sync` / `sync-streaming` calls on the external Endpoint host (`inbound.external.baseUrl`). *Revised 2026-12-12 r9 (`00` §21.1):* post-MVP (AWS profile); MVP counterpart ASM-23. | Post-MVP ingress (was: MVP ingress) | AWS docs. |
 | ASM-10 | ArgoCD tolerates controller-added finalizers. | — | **Withdrawn (2026-12-11 r7: no controller, no finalizers).** |
 | ASM-11 | ESO reveal readiness. | — | **Withdrawn (2026-12-11 r7: not requested — reveal copies).** |
 | ASM-12 | VAP CEL accepted by Kubernetes. | — | **Withdrawn (2026-12-11 r7: not requested — admission/VAP).** |
 | ASM-13 | ~~kagent harness images contain `git`; `curl` absent unless a fallback image is configured.~~ **Resolved (2026-12-10 r3):** this project's own harness image adds `curl`/`jq` (`runtime.kagent.harness.image`). | FR-103 | 06 V-28, GAP-27 (resolved). |
 | ASM-14 | The cluster CNI enforces NetworkPolicies (kind default CNI does not). | Proxy-bypass protection (R-03, §7.2) | Platform team. |
-| ASM-15 | *(New r2; revised r7.)* The platform's DNS automation (external-dns with the Gateway API HTTPRoute source) publishes the hostnames of the generated `adc-ep-<e>-<side>` routes; otherwise the platform creates one record per side hostname. | FR-176 | 06 V-26, GAP-33. |
-| ASM-16 | *(New r2.)* Cloudflare tunnel, AWS API Gateway and the side ingress Gateways forward path and query verbatim and do not buffer SSE. | Verbatim pass-through (FR-187), `sync-streaming` | 06 V-27, GAP-33. |
+| ASM-15 | *(New r2; revised r7.)* The platform's DNS automation (external-dns with the Gateway API HTTPRoute source) publishes the hostnames of the generated `adc-ep-<e>-<side>` routes; otherwise the platform creates one record per side hostname. *(2026-12-12 G1, SP-29:* confirmed; only routes **Accepted** by the side Gateway are published, so its listeners must admit the console namespace, `09` Q-63.) | FR-176 | 06 V-26, GAP-33. |
+| ASM-16 | *(New r2; revised 2026-12-12 r9, `00` §21.1, §21.10: AWS API Gateway post-MVP, not verified for the MVP.)* Cloudflare tunnel and the side ingress Gateways (post-MVP also AWS API Gateway) forward path and query verbatim and do not buffer SSE. **Confirmed 2026-12-12 G1 (SP-30)**, with two limits: Cloudflare answers `400` to raw non-ASCII bytes in the URL; agentgateway's HTTP/2 listeners answer `431` above ~16 KiB of path + headers. | Verbatim pass-through (FR-187), `sync-streaming` | 06 V-27, GAP-33. |
 | ASM-17 | *(New r7.)* ArgoCD (prune, selfHeal) removes objects whose generated manifests are deleted from git and repairs drift, so the console never deletes runtime objects itself. | C6/C7, §5 deletes | ArgoCD docs. |
+| ASM-18 | *(New 2026-12-12 r9, `00` §21.1, §21.5.)* The MVP runs on a local kind cluster; a Cloudflare tunnel (`cloudflared` in `<console-ns>`, outbound-only) is the only external entry and forwards the console host and the external base-URL host to `adc-edge`; Cloudflare's edge presents the public certificate for these hostnames. | MVP ingress (FR-143), §9.3 | Platform configuration; SP-30 (pass-through part, ASM-16). |
+| ASM-19 | *(New 2026-12-12 r9, `00` §21.3.)* External-side DNS: external-dns (Gateway API HTTPRoute source, Cloudflare provider) publishes each external-side hostname into the Cloudflare zone as a CNAME to `<tunnel-id>.cfargotunnel.com`, taken from the external-dns target annotation (not from the Gateway address); *(2026-12-12 G1, SP-29:)* the annotation sits on the **Gateway** (`adc-edge`, platform; a target on a route is ignored); the record is proxied (instance flag; the route annotation `cloudflare-proxied` is honoured too). | FR-176 (external side) | 06 V-26 (SP-29). |
+| ASM-20 | *(New 2026-12-12 r9, `00` §21.4.)* Internal-side DNS: an in-cluster BIND9 is authoritative for the internal zone and accepts TSIG-signed dynamic updates; a second external-dns instance (HTTPRoute source, RFC 2136 provider, TSIG key from secret/ESO) publishes the internal-side hostnames into it; the cluster's CoreDNS forwards the internal zone to BIND9, so every pod resolves it. *(Confirmed 2026-12-12 G1, SP-29.)* | FR-176 (internal side), A-13 | 06 V-36 (SP-29). |
+| ASM-21 | *(New 2026-12-12 r9, `00` §21.4.)* MetalLB assigns the side Gateways' `LoadBalancer` Services addresses from kind's Docker network; external-dns takes the internal-side record targets from the Gateway status addresses. *(Confirmed 2026-12-12 G1, SP-29.)* | Internal side reachability; DNS targets | 06 V-36 (SP-29). |
+| ASM-22 | *(New 2026-12-12 r9, `00` §21.4, §21.5.)* cert-manager issues certificates: a wildcard Let's Encrypt certificate for the internal zone (DNS-01 challenge through Cloudflare) for the internal side Gateway listener, and certificates from a private CA for in-cluster HTTPS test origins. | NFR-004 (internal side); test origins (`08` §3.3) | 06 V-35 (spike task, `00` §21.5). |
+| ASM-23 | *(New 2026-12-12 r9, `00` §21.1; replaces ASM-09 for the MVP.)* Cloudflare answers `524` when the origin sends no response within its proxy timeout (100 s by default), which limits long `sync` calls on the external Endpoint host; whether open SSE streams are cut is unknown. *Corrected 2026-12-12 G1 (SP-30, measured on the dev zone):* the timeout is **~125 s** (`524` at 125.1–125.2 s for a sync call); an SSE stream silent that long is reset (HTTP/2 stream reset, no clean end); streams with events or comments more often are not cut (90 s silence passed). Whether 125 s is a plan default that can change is unknown (re-measure after a plan change). | External `sync` / `sync-streaming` calls | 06 V-27 (SP-30); D-Q-15, R-08. |

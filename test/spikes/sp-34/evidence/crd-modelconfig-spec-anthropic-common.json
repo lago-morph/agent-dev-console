@@ -1,0 +1,134 @@
+{
+  "anthropic": {
+    "description": "Anthropic-specific configuration",
+    "properties": {
+      "baseUrl": {
+        "description": "Base URL for the Anthropic API (overrides default)",
+        "type": "string"
+      },
+      "cacheTTL": {
+        "default": "5m",
+        "description": "CacheTTL controls how long Anthropic retains a cached prefix when\nPromptCaching is enabled. Only meaningful when PromptCaching is true.\n\n  - \"5m\" (default): the standard 5-minute cache. Each cache hit refreshes\n    the window, so an agent loop whose calls are less than 5 minutes\n    apart keeps its prefix cached for the whole task.\n  - \"1h\": the extended 1-hour cache, useful for tasks whose model calls\n    are spaced more than 5 minutes apart.\n\nNOTE: \"1h\" is NOT strictly better than \"5m\". 1-hour cache writes are\nbilled at a higher per-token rate than 5-minute writes. Only choose\n\"1h\" when calls are spaced far enough apart that a 5-minute cache would\nexpire between them; otherwise the higher write cost is wasted. See the\nAnthropic prompt-caching docs above.",
+        "enum": [
+          "5m",
+          "1h"
+        ],
+        "type": "string"
+      },
+      "maxTokens": {
+        "description": "Maximum tokens to generate",
+        "type": "integer"
+      },
+      "promptCaching": {
+        "default": false,
+        "description": "PromptCaching enables Anthropic prompt caching by marking the reusable\nprefix of every Messages API request with `cache_control` breakpoints:\nthe last tool definition, the last system prompt block and the last\ncontent block of the most recent conversation turn. Anthropic caches the\nprefix up to each breakpoint and bills a cache hit at a fraction of the\nnormal input price on later requests within the TTL. Because the\nconversation breakpoint moves with every turn, each call of an agent\nloop reads the whole previous history from the cache and writes only\nthe new turn.\n\nRecommended for tool-using agents that make many model calls per task\nwith a stable system prompt and tool set — without it the full history\nis billed as fresh input on every call. Cache writes are billed at a\npremium over normal input, so a prefix has to be read at least once to\npay off, and each model has a minimum cacheable prefix (1024–4096\ntokens depending on the model) below which the markers are silently\nignored.\n\nSee https://platform.claude.com/docs/en/build-with-claude/prompt-caching\nfor the current list of supported models, minimum prefix sizes and\npricing.",
+        "type": "boolean"
+      },
+      "temperature": {
+        "description": "Temperature for sampling",
+        "type": "string"
+      },
+      "topK": {
+        "description": "Top-k sampling parameter",
+        "type": "integer"
+      },
+      "topP": {
+        "description": "Top-p sampling parameter",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "stream": {
+    "default": true,
+    "description": "Stream controls LLM response streaming for the kagent harness. Set to false\nfor model endpoints that do not support streaming. Defaults to true.",
+    "type": "boolean"
+  },
+  "defaultHeaders": {
+    "additionalProperties": {
+      "type": "string"
+    },
+    "type": "object"
+  },
+  "tls": {
+    "description": "TLS configuration for provider connections.\nEnables agents to connect to internal LiteLLM gateways or other providers\nthat use self-signed certificates or custom certificate authorities.",
+    "properties": {
+      "disableVerify": {
+        "default": false,
+        "description": "DisableVerify disables SSL certificate verification entirely.\nWhen false (default), SSL certificates are verified.\nWhen true, SSL certificate verification is disabled.\nWARNING: This should ONLY be used in development/testing environments.\nProduction deployments MUST use proper certificates.",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  },
+  "x-kubernetes-validations": [
+    {
+      "message": "provider.openAI must be nil if the provider is not OpenAI",
+      "rule": "!(has(self.openAI) && self.provider != 'OpenAI')"
+    },
+    {
+      "message": "provider.anthropic must be nil if the provider is not Anthropic",
+      "rule": "!(has(self.anthropic) && self.provider != 'Anthropic')"
+    },
+    {
+      "message": "provider.azureOpenAI must be nil if the provider is not AzureOpenAI",
+      "rule": "!(has(self.azureOpenAI) && self.provider != 'AzureOpenAI')"
+    },
+    {
+      "message": "provider.ollama must be nil if the provider is not Ollama",
+      "rule": "!(has(self.ollama) && self.provider != 'Ollama')"
+    },
+    {
+      "message": "provider.gemini must be nil if the provider is not Gemini",
+      "rule": "!(has(self.gemini) && self.provider != 'Gemini')"
+    },
+    {
+      "message": "provider.geminiVertexAI must be nil if the provider is not GeminiVertexAI",
+      "rule": "!(has(self.geminiVertexAI) && self.provider != 'GeminiVertexAI')"
+    },
+    {
+      "message": "provider.anthropicVertexAI must be nil if the provider is not AnthropicVertexAI",
+      "rule": "!(has(self.anthropicVertexAI) && self.provider != 'AnthropicVertexAI')"
+    },
+    {
+      "message": "provider.bedrock must be nil if the provider is not Bedrock",
+      "rule": "!(has(self.bedrock) && self.provider != 'Bedrock')"
+    },
+    {
+      "message": "provider.sapAICore must be nil if the provider is not SAPAICore",
+      "rule": "!(has(self.sapAICore) && self.provider != 'SAPAICore')"
+    },
+    {
+      "message": "provider.foundry must be nil if the provider is not Foundry",
+      "rule": "!(has(self.foundry) && self.provider != 'Foundry')"
+    },
+    {
+      "message": "provider.mistral must be nil if the provider is not Mistral",
+      "rule": "!(has(self.mistral) && self.provider != 'Mistral')"
+    },
+    {
+      "message": "apiKeySecret must be set if apiKeySecretKey is set",
+      "rule": "!(has(self.apiKeySecretKey) && !has(self.apiKeySecret))"
+    },
+    {
+      "message": "apiKeySecretKey must be set if apiKeySecret is set (except for Bedrock and SAPAICore providers)",
+      "rule": "!(has(self.apiKeySecret) && !has(self.apiKeySecretKey) && self.provider != 'Bedrock' && self.provider != 'SAPAICore')"
+    },
+    {
+      "message": "tokenPassthrough must be false if provider is Gemini;GeminiVertexAI;AnthropicVertexAI",
+      "rule": "!(has(self.tokenPassthrough) && self.tokenPassthrough && (self.provider == 'Gemini' || self.provider == 'GeminiVertexAI' || self.provider == 'AnthropicVertexAI'))"
+    },
+    {
+      "message": "Bedrock requires AWS credentials and does not support actorJwt",
+      "rule": "!has(self.actorJwt) || self.provider != 'Bedrock'"
+    },
+    {
+      "message": "actorJwt requires a provider with a configurable endpoint and header credentials",
+      "rule": "!has(self.actorJwt) || (!(self.provider in ['Ollama', 'GeminiVertexAI', 'AnthropicVertexAI', 'SAPAICore']))"
+    },
+    {
+      "message": "at most one of the fields in [actorJwt apiKeySecret tokenPassthrough] may be set",
+      "rule": "(has(self.actorJwt)?1:0)+(has(self.apiKeySecret)?1:0)+(has(self.tokenPassthrough)?1:0) <= 1"
+    }
+  ]
+}

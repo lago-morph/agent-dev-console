@@ -1,0 +1,44 @@
+# SP-32 Agent on the real Anthropic API (claude-haiku-5-5, maxTokens 16): key from Vault
+# adc/platform/anthropic (property value) through ESO ClusterSecretStore adc-store.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: sp32-anthropic
+  namespace: adc-runtime
+  labels: {adc.dev/spike: sp-32}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: adc-store}
+  target: {name: sp32-anthropic, creationPolicy: Owner}
+  data:
+    - secretKey: ANTHROPIC_API_KEY
+      remoteRef: {key: platform/anthropic, property: value}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: sp32-anthropic
+  namespace: adc-runtime
+  labels: {adc.dev/spike: sp-32}
+spec:
+  provider: Anthropic
+  model: claude-haiku-5-5
+  apiKeySecret: sp32-anthropic
+  apiKeySecretKey: ANTHROPIC_API_KEY
+  stream: true
+  anthropic:
+    maxTokens: 24
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: sp32-real
+  namespace: adc-runtime
+  labels: {adc.dev/spike: sp-32}
+spec:
+  harnessRef: {name: adc-kagent}
+  template:
+    inline:
+      description: SP-32 agent on the real Anthropic API.
+      modelConfig: {name: sp32-anthropic}
+      systemPrompt: Answer in at most ten words.

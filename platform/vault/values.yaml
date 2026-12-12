@@ -1,0 +1,41 @@
+# Values for the official HashiCorp Vault chart (install.sh pins chart and image from
+# ../versions.yaml). One persistent server with integrated (raft) storage, not dev mode, as on
+# the spike cluster (deploy/dev-cluster/vault-values.yaml). Plain HTTP inside the cluster only:
+# Vault is not exposed through the tunnel (owner question 4 of adc-njl.1 is unanswered), so
+# api_addr is the in-cluster Service.
+global:
+  enabled: true
+injector:
+  # Workloads get secrets through ESO (00 §21.2), not the agent injector.
+  enabled: false
+server:
+  standalone:
+    enabled: true
+    config: |-
+      ui = true
+      disable_mlock = true
+
+      listener "tcp" {
+        tls_disable     = 1
+        address         = "[::]:8200"
+        cluster_address = "[::]:8201"
+      }
+
+      storage "raft" {
+        path    = "/vault/data"
+        node_id = "vault-0"
+      }
+
+      api_addr     = "http://vault.vault.svc:8200"
+      cluster_addr = "http://vault-0.vault-internal:8201"
+  dataStorage:
+    enabled: true
+    size: 1Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+ui:
+  enabled: false

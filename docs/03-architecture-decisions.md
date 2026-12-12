@@ -28,7 +28,8 @@ stays (unrequested features, limits, policies and fallbacks are removed and mark
 the spike that resolves them and the decisions that wait); every credential slot is a console
 Credential **or** an unmanaged Kubernetes Secret (`00` §19.2); Models have providers `anthropic`,
 `bedrock`, `openai`, a required API endpoint and model-specific fields defined in the Helm values
-(`00` §19.4); webhook A2A bodies are wrapped (A-41); the agent card is not routed (A-39).
+(`00` §19.4; *revised 2026-12-12 r9, `00` §21.7, §21.8:* `anthropic` only for the MVP, `bedrock`
+and `openai` post-MVP); webhook A2A bodies are wrapped (A-41); the agent card is not routed (A-39).
 Notes marked **Revised 2026-12-11 r7 (§19.5)** apply `00` §19.5: A-28 is rejected — the console
 reads and writes only the GitOps repo (console objects and the manifests of the runtime objects
 generated for them) and does not monitor ArgoCD sync, the cluster or runtime status (no status
@@ -52,6 +53,13 @@ a GitRepository is a single-remote Connection with derived egress, a credential 
 clone root from the Helm values (§20.6–§20.12; ADR-014 is new in r8); Admin relate is a flag on
 each relationship, not on an object, and on a credential relationship locks only the credential
 and how it is sent (§20.1, §20.2, §20.17; ADR-012 is new in r8).
+Notes marked **Revised 2026-12-12 r9** apply `00` §21 (MVP deployment, providers, spikes), cited
+as §21.N: the MVP runs on a local kind cluster behind a Cloudflare tunnel, with DNS and TLS as
+platform prerequisites, and the AWS profile is post-MVP (§21.1, §21.3–§21.5; ADR-015 is new in
+r9); ESO is the console's only interface to the secret provider, one PushSecret and one store
+entry per Credential with `deletionPolicy: Delete` (§21.2; ADR-005 amended, `02` FR-240);
+Anthropic is the only MVP Model provider (§21.7, §21.8). §21.9 (AWS SigV4-signed Connections
+post-MVP) changes no ADR.
 
 ## ADR-001 Console objects are ConfigMaps in the GitOps repo, behind a modular StorageBackend
 
@@ -189,13 +197,16 @@ withdrawn (ADR-008).
   origin's route, whose key Secret contains only the tokens of Runtime Agents whose Worker
   contains that Connection. This gives a caller identity without requiring a service mesh.
   Whether it works as designed is unknown until `06` V-3 / V-4 (GAP-07). *(Hardening options:
-  Withdrawn (2026-12-11 r7: not requested).)*
+  Withdrawn (2026-12-11 r7: not requested).)* *(2026-12-12 G1, SP-01, SP-02: it works as
+  designed, `06` §2.4; a route without its access policy is open — `09` A-54.)*
 * **Placeholder header requirement**: kagent credential injection *replaces* a placeholder
   header that the client already sends (research/kagent.md §4: e.g.
   `Authorization: Bearer kagent-credential-injected`). Agents must therefore send
   `X-ADC-Gateway-Token: kagent-credential-injected` on every egress call; the generated
   system-prompt section instructs them to (`06` §5.2). Behaviour when the header is absent and
   the exact contract for a custom header with empty prefix are unverified (`06` GAP-07, V-3).
+  *(2026-12-12 G1, SP-02: any value of the header is replaced by the token; an absent header is
+  not added, so the gateway answers 401.)*
 * CONNECT/TLS-interception is not used for MVP.
 
 *Revised:* (1) inference traffic is runtime-managed by kagent, not routed via agentgateway;
@@ -227,7 +238,8 @@ egress is **derived** — one origin (the remote's) with one route rule, path pr
 URL's path, methods GET and POST (git smart HTTP), and its one credential with a scheme (Bearer,
 Basic + username, custom header). The sentence "its rules are edited like a Connection's" above
 is superseded. Whether agentgateway can build the Basic header from a stored token is unknown —
-spike required (`09` group B, `02` Q-59).
+spike required (`09` group B, `02` Q-59). *(2026-12-12 G1, SP-39: it can, with a backend-phase
+transformation, `06` §3.5.)*
 
 ## ADR-004 Inbound calls: Endpoint → ingress (per flags) → Inbound Auth Proxy (auth only) → agentgateway (rewrite) → kagent A2A
 
@@ -253,8 +265,9 @@ proxy instances.
   `https://api.example.com/github/review-alpha`.
 * **Path (every call, internal and external, `00` §18.3):** caller → **ingress for the side**
   (internal and/or external, only for sides whose flag is set; ingress class/Gateway,
-  hostnames and DNS zones from Helm values — the internal side uses its own DNS zone; dev:
-  Cloudflare tunnel, MVP: AWS API Gateway in front of the external ingress) → **Inbound Auth
+  hostnames and DNS zones from Helm values — the internal side uses its own DNS zone; MVP:
+  Cloudflare tunnel in front of the external ingress, *revised 2026-12-12 r9, `00` §21.1, ADR-015;
+  was "dev: Cloudflare tunnel, MVP: AWS API Gateway" — AWS API Gateway is post-MVP*) → **Inbound Auth
   Proxy** instance serving that side → **agentgateway ingress Gateway** `adc-ingress` →
   **kagent A2A endpoint** `POST /agents/<namespace>/<runtime-agent>` of the one addressed
   Runtime Agent. **No fan-out** (`00` §15.1). The console is not on this path.
@@ -291,6 +304,8 @@ proxy instances.
      body transformation; design intent). Whether agentgateway can do this is **unknown until
      `06` V-32** (GAP-38); if it cannot, where the conversion happens is an open decision
      (`06` I-06-26). *(Proxy-side fallback, dedupe and accept timeout: Withdrawn (2026-12-11 r7: not requested) — A-40.)*
+     *(2026-12-12 G1 consistency, SP-35: it can, in agentgateway, with the corrected shape of
+     `06` §6.4; open owner decisions `09` A-51, A-52, A-53.)*
   3. defence in depth: only subscribed pairs are routed. *(Per-route rate/concurrency limits:
      Withdrawn (2026-12-11 r7: not requested) — A-18, A-21.)*
 * agentgateway has no HMAC verification (research/agentgateway.md §5) and kagent has no
@@ -363,8 +378,27 @@ entries" design).*
   `ExternalSecret` manifests that the Runtime Adapter generates into the GitOps repo (they hold
   references only, never values; ADR-002); unmanaged Secrets are referenced directly.
   *(Revised 2026-12-11 r7 (§19.5): no separate runtime/egress/proxy/secrets namespaces.)*
-* **Unknown** (`06` GAP-29, V-1, V-23): PushSecret fields and whether removing it deletes the
-  remote entry — decides how write and delete work for a store outside Kubernetes.
+* **ESO is the only interface to the secret provider** *(new 2026-12-12 r9, `00` §21.2; `02`
+  FR-240)*: the console never calls the provider (no provider API, SDK, CLI, credential or
+  network path); it writes the value Secret and commits the PushSecret, and ESO does the rest —
+  including deletion. Each Credential gets **one PushSecret and one store entry** (key
+  `remoteRef.key`), the whole value under one property; nothing is shared between Credentials,
+  because providers such as the MVP's remove single properties and property pushes merge into
+  an existing entry. Every generated PushSecret sets `spec.deletionPolicy: Delete` (ESO deletes
+  the provider entry when the PushSecret is deleted; the default `None` keeps it).
+  *Alternatives rejected:* the console deleting the entry through the provider's API (needs
+  provider credentials and a provider-specific client; breaks `00` §6); a shared PushSecret
+  with one `spec.data` entry per Credential (removing an entry is undocumented).
+* **Unknown** (`06` GAP-29, V-1, V-23; spike SP-24): PushSecret field shapes and status, and
+  the deletion behaviour ESO does not document — removing a `spec.data` entry, finalizers, the
+  value Secret deleted before the PushSecret, and whether the provider's delete is a soft delete
+  (`00` §21.2). *(Revised 2026-12-12 r9, §21.2: "whether removing it deletes the remote entry"
+  is settled by `deletionPolicy: Delete`; the provider-side delete option is dropped.)*
+  *(2026-12-12 G1, SP-15, SP-24: known — shapes and status verified on ESO 2.15; deletion
+  removes the whole entry in every order, finalizer retries while the provider is unreachable;
+  removing a `spec.data` entry deletes it. New finding: a changed value Secret is pushed only
+  when the PushSecret changes or refreshes (default 1 h) — owner decisions `09` A-59, A-60,
+  A-62; `06` §3.1.1.)*
 * Gateway tokens (ADR-003) are written by the Runtime Adapter through the same CredentialStore
   library and follow the same rule (never in git).
 
@@ -408,6 +442,8 @@ no invocation history.
   **There is no Worker-level invocation-mode setting.** That the kagent controller honours the
   request form (in particular `returnImmediately`) is **unknown until `06` V-25** (GAP-35);
   what, if anything, is needed if webhook acceptance is slow is decided after it (A-40).
+  *(2026-12-12 G1 consistency, SP-32: all three request forms are honoured; `returnImmediately`
+  returns a submitted task after the runtime's accept, `06` §6.4, §7; open: `09` Q-60.)*
 * **What the console does:** it generates the inbound configuration (ADR-004) and **displays
   the Endpoint URLs** of each Runtime Agent, `<base-url>/<endpoint-name>/<worker-name>-<model-name>`,
   for every subscribed Endpoint and every side (`internal` / `external`) enabled on it, with
@@ -418,7 +454,9 @@ no invocation history.
   and takes the principal from a forwarded JWT whose signature it does not verify
   (research/kagent.md §6). The kagent A2A listener must therefore be reachable only from
   agentgateway (NetworkPolicy; platform), and the proxy/gateway must strip any client-supplied
-  identity header. Exact header/claims: unknown until `06` V-9 (GAP-18). kagent Sessions are owned by the
+  identity header. Exact header/claims: unknown until `06` V-9 (GAP-18) *(2026-12-12 G1
+  consistency, SP-05: one `Authorization: Bearer <JWT>` with `sub`, constant `iss`, `exp`, `06`
+  §6.4; open: `09` A-49, A-50)*. kagent Sessions are owned by the
   creating principal, so async results must be fetched through the same Endpoint.
   **All callers of one Endpoint share its identity** (`endpoint:<name>`; for `open` Endpoints
   everyone): **accepted** (`00` §18.5; A-04 accepted 2026-12-10 r6) — to differentiate callers,
@@ -511,6 +549,9 @@ ModelConfig fields are Helm-defined Model fields as well (`models.commonFields`,
   `baseUrl` with a note that these APIs are permitted for its agents (A-30). Nothing else is
   added on top of the ModelConfig (no LLM route, `00` §18.2). **Unknown:** how `baseUrl` and the
   credential reach a Bedrock ModelConfig (`06` GAP-39, V-33) — the Bedrock mapping waits for it.
+  *Revised 2026-12-12 r9 (`00` §21.7, §21.8):* the MVP supports the `anthropic` provider only;
+  `bedrock` and `openai` (and with them GAP-39 / SP-38 and SP-37) are post-MVP, kept as designed
+  here; the MVP chart ships only `models.providers.anthropic`.
   Anthropic thinking/effort fields arrive with the product owner's **upstream kagent PR** (`06`
   GAP-01); installers then add them to the Anthropic field list. *(Withdrawn by r7: the Model
   `effort` field, `models.available[].efforts[]`, adapter capability `effortValues`,
@@ -630,7 +671,7 @@ r2–r7 design) — superseded by §20.1.
   `headerName`, `format`); the credential is injected on every request to the remote (ADR-003,
   ADR-005). The console computes no encoding (`02` FR-049); for `basic` the egress path must
   build `base64(username:token)` — unknown — spike required (`09` group B, `02` Q-59). No
-  fallback is designed.
+  fallback is designed. *(2026-12-12 G1, SP-39: agentgateway builds it, `06` §3.5.)*
 * **Clone location.** A Helm value (the **clone root**; prototype stand-in `GIT_CLONE_ROOT`,
   `/workspace/repos`) gives the directory inside the agent's sandbox; each GitRepository is
   cloned into `<clone root>/<console name>`. The console name is independent of the remote
@@ -643,3 +684,33 @@ r2–r7 design) — superseded by §20.1.
 *Alternatives considered:* (1) keep the GitRepository as a thin shell over an editable
 Connection (r2–r7 design, `00` §14.3) — superseded by §20.6; (2) a per-object clone-directory
 field — superseded by §20.9.
+
+## ADR-015 MVP deployment: local kind behind a Cloudflare tunnel; DNS and TLS are platform prerequisites
+
+*New 2026-12-12 r9 (`00` §21.1, §21.3–§21.5; supersedes the MVP line of `00` §7).*
+
+* **Profile.** The MVP runs on a **local kind cluster**; the external side is reached only
+  through a **Cloudflare tunnel** (`cloudflared` in the cluster, outbound-only) that forwards the
+  console host and the external base-URL host to the external side Gateway `adc-edge`
+  (`02` FR-143, `04` §9.3). The AWS profile (AWS API Gateway → agentgateway on an EC2 instance
+  running kind, `04` §9.4) is **post-MVP** (A-34 post-MVP note).
+* **External DNS.** external-dns (Gateway API HTTPRoute source, Cloudflare provider) publishes
+  the external-side hostnames into the Cloudflare zone. Because the side is behind the tunnel,
+  the record is a **CNAME to `<tunnel-id>.cfargotunnel.com`**, set through the external-dns
+  target annotation, not the Gateway's address (`06` V-26, SP-29).
+* **Internal DNS.** A second external-dns instance (HTTPRoute source, RFC 2136 provider)
+  publishes the internal-side hostnames into an internal zone served by an in-cluster BIND9
+  (TSIG-signed dynamic updates); CoreDNS forwards that zone to BIND9; MetalLB gives the Gateway
+  Services addresses from kind's Docker network, which external-dns takes from the Gateway status
+  (`04` §12 ASM-19–ASM-21, `06` V-36).
+* **TLS.** Cloudflare's edge presents the public certificate for external hostnames. The
+  internal side uses a wildcard Let's Encrypt certificate for the internal zone, issued by
+  cert-manager with a DNS-01 challenge through Cloudflare (getting it is a spike task, `06`
+  V-35); in-cluster HTTPS test origins use a cert-manager private CA (`04` ASM-22).
+* **Why platform prerequisites, not console features:** the console only renders routes per
+  (Endpoint, side) and the DNS annotations the Helm values ask for (`02` FR-176); everything
+  above is installed and owned by the platform, and the console design stays provider-neutral
+  (`00` §6). The Helm keys (`ingress.profile`, `inbound.<side>.dns`) are unchanged.
+
+*Alternative considered:* AWS API Gateway in front of an EC2-hosted kind cluster for the MVP
+(`00` §7, r2–r8 design) — moved to post-MVP by §21.1.

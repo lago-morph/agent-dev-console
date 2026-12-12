@@ -1,0 +1,51 @@
+# SP-34 provider check: the shipped fields against the real Anthropic API (tiny call,
+# claude-haiku-5-5, maxTokens 16). Key from Vault adc/platform/anthropic via ESO.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: sp34-anthropic
+  namespace: adc-runtime
+spec:
+  secretStoreRef: {kind: ClusterSecretStore, name: adc-store}
+  target: {name: sp34-anthropic}
+  data:
+  - secretKey: value
+    remoteRef: {key: platform/anthropic, property: value}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: sp34-real-all
+  namespace: adc-runtime
+spec:
+  provider: Anthropic
+  model: claude-haiku-5-5
+  apiKeySecret: sp34-anthropic
+  apiKeySecretKey: value
+  stream: false
+  defaultHeaders:
+    X-Sp34-Probe: "common-field"
+  tls:
+    disableVerify: false
+  anthropic:
+    baseUrl: https://api.anthropic.com
+    maxTokens: 16
+    # temperature / topP / topK are added one at a time by run.sh (section E): the API rejects
+    # each of them for every shipped model id (400 "... is deprecated for this model.")
+    promptCaching: true
+    cacheTTL: "1h"
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: sp34-real
+  namespace: adc-runtime
+spec:
+  harnessRef:
+    name: adc-kagent
+  template:
+    inline:
+      description: SP-34 field probe against the Anthropic API.
+      modelConfig:
+        name: sp34-real-all
+      systemPrompt: Answer every message with the single word pong.

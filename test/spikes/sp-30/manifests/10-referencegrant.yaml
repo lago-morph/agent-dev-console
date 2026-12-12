@@ -1,0 +1,18 @@
+# Lets the sp30-* HTTPRoutes in adc-system reach the two stub Services in adc-stubs.
+apiVersion: gateway.networking.k8s.io/v1
+kind: ReferenceGrant
+metadata:
+  name: sp30-backends
+  namespace: adc-stubs
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: adc-system
+  to:
+    - group: ""
+      kind: Service
+      name: agent-recorder
+    - group: ""
+      kind: Service
+      name: stub-llm
