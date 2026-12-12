@@ -1,0 +1,59 @@
+PASS     C0 SendMessage to sp12-agent completed (TASK_STATE_COMPLETED)
+         traceId=f9932ddf83b4a5869f54bc876c592f5d taskId=01a2688b-4828-7ea7-aac9-21198255ecfb contextId=01a2688b-3ab4-79c2-9518-a23c95c46893 revision=fa57744c7151
+PASS     S0 25 spans with our traceId (controller + runtime)
+PASS     S1a runtime resource service.name = agent name (sp12-agent)
+PASS     S1b runtime resource service.namespace = agent ns (adc-runtime)
+PASS     S1c runtime resource gen_ai.main_agent.name (sp12-agent)
+PASS     S1d runtime resource gen_ai.main_agent.id = ns/name (adc-runtime/sp12-agent)
+PASS     S1e runtime resource service.version = revision[:12] (fa57744c7151)
+PASS     S1f all runtime spans share one resource identity (1)
+PASS     S2a a2a.request gen_ai.agent.name = agent name (sp12-agent)
+PASS     S2b a2a.request gen_ai.agent.id = ns/name (adc-runtime/sp12-agent)
+PASS     S2c a2a.request gen_ai.conversation.id = A2A contextId (01a2688b-3ab4-79c2-9518-a23c95c46893)
+PASS     S2d a2a.request a2a.task.id = A2A task id (01a2688b-4828-7ea7-aac9-21198255ecfb)
+OBSERVED S2e a2a.request user.id = 'dHJ1c3RlZC1wcm94eTpzcDEy.dXNlcjpzcDEyLXByb2Jl' = b64url('trusted-proxy:sp12').b64url('user:sp12-probe') (auth mode:iss . sub)
+PASS     S3a invoke_agent gen_ai.agent.name (ADK, sanitised) (sp12_agent)
+PASS     S3b invoke_agent span name (invoke_agent sp12_agent)
+OBSERVED S3c invoke_agent has gen_ai.agent.id: 'absent'
+OBSERVED S4 span-attribute coverage (svc | span | agent.name | agent.id | conversation.id | task.id | user.id):
+                 1 kagent-controller | POST /agents/ | - | - | - | - | -
+                 1 kagent-controller | kagent.runtime.v1.TaskStoreService/CreateTask | - | - | - | - | -
+                 1 kagent-controller | kagent.runtime.v1.TaskStoreService/GetTask | - | - | - | - | -
+                 1 kagent-controller | kagent.runtime.v1.TaskStoreService/SettleTask | - | - | - | - | -
+                 5 kagent-controller | kagent.runtime.v1.TaskStoreService/UpdateTask | - | - | - | - | -
+                 1 kagent-controller | lf.a2a.v1.A2AService/SendMessage | - | - | - | - | -
+                 1 sp12-agent | HTTP POST | - | - | y | y | y
+                 1 sp12-agent | a2a.request | sp12-agent | adc-runtime/sp12-agent | y | y | y
+                 1 sp12-agent | anthropic.messages.create | - | - | y | y | y
+                 1 sp12-agent | generate_content stub-model | - | - | y | y | y
+                 1 sp12-agent | invoke_agent sp12_agent | sp12_agent | - | y | y | y
+                 1 sp12-agent | invoke_workflow sp12_agent | - | - | y | y | y
+                 1 sp12-agent | kagent.runtime.v1.TaskStoreService/CreateTask | - | - | - | - | -
+                 1 sp12-agent | kagent.runtime.v1.TaskStoreService/GetTask | - | - | - | - | -
+                 1 sp12-agent | kagent.runtime.v1.TaskStoreService/SettleTask | - | - | - | - | -
+                 5 sp12-agent | kagent.runtime.v1.TaskStoreService/UpdateTask | - | - | - | - | -
+                 1 sp12-agent | lf.a2a.v1.A2AService/SendMessage | - | - | - | - | -
+PASS     S5a controller resource service.name (kagent-controller)
+PASS     S5b controller spans: no agent/task/conversation/user attribute (none)
+PASS     S5c controller HTTP server span url.path carries ns/name (/agents/adc-runtime/sp12-agent)
+PASS     S5d controller HTTP server span http.route (no name) (/agents/)
+PASS     S6a controller root span parent = caller's traceparent span (a9f9b872344623d8)
+OBSERVED S6b runtime SendMessage server span parent c9e4afc95e1cc1c1 exported: no (hop via ate-system/atenet-router, which exports no spans here)
+PASS     L1a controller log lines with our trace_id: 8
+OBSERVED L1b controller log keys on those lines: component duration_ms grpc_code grpc_method level msg peer rpc_type span_id time trace_flags trace_id 
+PASS     L1c controller log lines naming the agent/task/context during the call (0)
+OBSERVED L1d controller reconcile logs (zap console) name agents only inside msg, e.g.: none in window
+PASS     L2a runtime 'execute' log line found (worker pod pod/kagent-default-6674b95798-9t4ms)
+PASS     L2b runtime log task_id (01a2688b-4828-7ea7-aac9-21198255ecfb)
+PASS     L2c runtime log context_id (01a2688b-3ab4-79c2-9518-a23c95c46893)
+PASS     L2d runtime log trace_id (f9932ddf83b4a5869f54bc876c592f5d)
+PASS     L2e runtime log app_name (adc_runtime__NS__sp12_agent)
+PASS     L2f worker label ate.template.name = <agent>-<revision[:12]> (sp12-agent-fa57744c7151)
+PASS     L2g worker label ate.atespace = agent ns (adc-runtime)
+PASS     L2h worker label ate.actor.name = session-<contextId> (session-01a2688b-3ab4-79c2-9518-a23c95c46893)
+OBSERVED L2i runtime execute line keys: app_name component context_id labels level msg span_id task_id time trace_flags trace_id user_id
+PASS     O1 OTLP log records from sp12-agent (shared config: traces+metrics only, no logs signal) (0)
+OBSERVED O2 OTLP log records from sp12-logs (own Harness, OTEL_LOGS_EXPORTER=otlp, no bridge_logs): 1
+OBSERVED O2 resource: {"gen_ai.main_agent.id":"adc-runtime/sp12-logs","gen_ai.main_agent.name":"sp12-logs","kagent.runtime":"adk-go","service.name":"sp12-logs","service.namespace":"adc-runtime","service.version":"ad9442e26671","telemetry.sdk.language":"go","telemetry.sdk.name":"opentelemetry","telemetry.sdk.version":"1.48.0"}
+           {"scope":"gcp.vertex.agent","eventName":"gen_ai.client.inference.operation.details","attrs":{"gen_ai.operation.name":"generate_content","gen_ai.request.model":"stub-model","gcp.vertex.agent.invocation_id":"e-351af4ed-218f-4ba1-b66d-44b9a2260730","gen_ai.response.finish_reasons":"{\"values\":[{\"stringValue\":\"stop\"}]}","gcp.vertex.agent.event_id":"e54431ef-4347-48e0-8eb1-87d45c67f6e3","gen_ai.response.model":"stub-model","gen_ai.usage.input_tokens":"1","gen_ai.usage.output_tokens":"3","gen_ai.usage.cache_read.input_tokens":"0","gen_ai.usage.reasoning.output_tokens":"0"}}
+fails=0

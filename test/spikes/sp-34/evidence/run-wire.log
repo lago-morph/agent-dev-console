@@ -1,0 +1,19 @@
+== D. wire check via stub-llm / echo-origin (Agent adc-runtime/sp34-stub)
+OBSERVED D1 answer: TASK_STATE_COMPLETED sp34-ok; body: {"max_tokens":64,"temperature":0.5,"top_p":0.9,"top_k":40,"stream":null,"system_cc":[{"ttl":"1h","type":"ephemeral"}],"last_tool_cc":[{"name":"ask_user","cache_control":{"ttl":"1h","type":"ephemeral"}}],"msg_cc":[{"ttl":"1h","type":"ephemeral"}]}
+PASS     maxTokens 64 -> body max_tokens 64
+PASS     temperature "0.5" -> body temperature 0.5 (number)
+PASS     topP "0.9" -> body top_p 0.9 (number)
+PASS     topK 40 -> body top_k 40
+PASS     promptCaching true + cacheTTL 1h -> cache_control {type: ephemeral, ttl: 1h} on system, last tool, last message block
+PASS     stream false -> non-streaming request (no stream member)
+PASS     defaultHeaders X-Sp34-Probe -> request header x-sp34-probe
+OBSERVED D1 headers sent: accept-encoding,user-agent,content-length,accept,anthropic-version,content-type,traceparent,x-api-key,x-sp34-probe,x-stainless-arch,x-stainless-lang,x-stainless-os,x-stainless-package-version,x-stainless-retry-count,x-stainless-runtime,x-stainless-runtime-version,x-stainless-timeout,host
+OBSERVED D2 stored spec after removing stream/cacheTTL/maxTokens: {"stream":true,"anthropic":{"baseUrl":"http://stub-llm.adc-stubs.svc.cluster.local:8080","cacheTTL":"5m","promptCaching":true}}
+OBSERVED D2 answer: TASK_STATE_COMPLETED sp34-ok; body members: ["max_tokens","messages","model","stream","system","tools"]; max_tokens=8192; system cache_control=[{"type":"ephemeral"}]
+PASS     stream unset (default true) -> streaming request
+PASS     unset temperature/topP/topK -> not in body
+PASS     cacheTTL default -> cache_control {"type":"ephemeral"}
+OBSERVED tls.disableVerify true -> echo-origin not reached; runtime: 503 Service Unavailable upstream connection failed; atenet-egress: upstream call failed: Connect: invalid peer certificate: UnknownIssuer
+OBSERVED tls.disableVerify false -> echo-origin not reached; runtime: 503 Service Unavailable upstream connection failed; atenet-egress: upstream call failed: Connect: invalid peer certificate: UnknownIssuer
+OBSERVED => tls.disableVerify does not relax upstream certificate checks: the egress gateway verifies the origin itself (06 §3.2 commonFields row)
+OBSERVED E. real Anthropic calls skipped (SKIP_LLM=1)

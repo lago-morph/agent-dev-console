@@ -1,0 +1,31 @@
+# Runtime Agent sp05-a on stub-llm in the kagent-watched namespace adc-runtime (shared WorkerPool
+# kagent-default / Harness adc-kagent are used, not modified). stub-llm accepts any non-empty key,
+# so the key below is not a secret.
+apiVersion: v1
+kind: Secret
+metadata: {name: sp05-stub-llm-key, namespace: adc-runtime, labels: {adc.dev/spike: sp-05}}
+stringData: {ANTHROPIC_API_KEY: sp05-not-a-secret}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: sp05-stub-llm, namespace: adc-runtime, labels: {adc.dev/spike: sp-05}}
+spec:
+  provider: Anthropic
+  model: stub-model
+  apiKeySecret: sp05-stub-llm-key
+  apiKeySecretKey: ANTHROPIC_API_KEY
+  stream: true
+  anthropic:
+    baseUrl: http://stub-llm.adc-stubs.svc.cluster.local:8080
+    maxTokens: 64
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: sp05-a, namespace: adc-runtime, labels: {adc.dev/spike: sp-05}}
+spec:
+  harnessRef: {name: adc-kagent}
+  template:
+    inline:
+      description: SP-05 agent on stub-llm.
+      modelConfig: {name: sp05-stub-llm}
+      systemPrompt: SP-05 stub agent.

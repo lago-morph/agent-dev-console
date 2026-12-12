@@ -1,0 +1,54 @@
+# SP-18 (adc-6qj.15): does editing an included prompt-library ConfigMap reach the running agent?
+# Shape of 06 §5.1 / §9.1: AgentTemplate with promptTemplate.dataSources + {{include}} lines,
+# Agent referencing it (harnessRef adc-kagent, shared; not modified). Namespace adc-runtime
+# (the only runtime namespace kagent watches). The prompt ConfigMap's code word is set by run.sh.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: sp18-anthropic, namespace: adc-runtime}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: adc-store}
+  target: {name: sp18-anthropic, creationPolicy: Owner}
+  data:
+  - secretKey: ANTHROPIC_API_KEY
+    remoteRef: {key: platform/anthropic, property: value}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: sp18-anthropic, namespace: adc-runtime}
+spec:
+  provider: Anthropic
+  model: claude-haiku-5-5
+  apiKeySecret: sp18-anthropic
+  apiKeySecretKey: ANTHROPIC_API_KEY
+  anthropic: {maxTokens: 512}  # smaller budgets were sometimes used up by reasoning tokens (stop_reason max_tokens, no text)
+---
+# Worker-owned segment (adc-worker-<w> in 06 §5.1); never edited by the spike.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: sp18-worker, namespace: adc-runtime}
+data:
+  inline-1: |-
+    When asked for the code word, reply with the code word only, nothing else.
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: AgentTemplate
+metadata: {name: sp18-tpl, namespace: adc-runtime}
+spec:
+  description: SP-18 prompt propagation probe
+  modelConfig: {name: sp18-anthropic}
+  promptTemplate:
+    dataSources:
+    - {name: sp18-prompt, alias: sp18-prompt}
+    - {name: sp18-worker, alias: sp18-worker}
+  systemPrompt: |-
+    {{include "sp18-prompt/prompt"}}
+
+    {{include "sp18-worker/inline-1"}}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: sp18-a, namespace: adc-runtime}
+spec:
+  template: {ref: {name: sp18-tpl}}
+  harnessRef: {name: adc-kagent}

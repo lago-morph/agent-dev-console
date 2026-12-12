@@ -1,0 +1,26 @@
+# A second route to the same Vault that the spike can cut, without touching the shared
+# adc-store, Vault or ESO: Service spike-sp24/sp24-vault is an ExternalName alias of
+# vault.vault.svc; run.sh repoints it at an unresolvable name to make "Vault unreachable".
+# The ClusterSecretStore uses the same Kubernetes-auth role (eso) as adc-store.
+apiVersion: v1
+kind: Service
+metadata: {name: sp24-vault, namespace: spike-sp24}
+spec:
+  type: ExternalName
+  externalName: vault.vault.svc.cluster.local
+  ports: [{name: http, port: 8200}]
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata: {name: sp24-flaky, labels: {spike: sp-24}}
+spec:
+  provider:
+    vault:
+      server: http://sp24-vault.spike-sp24.svc:8200
+      path: adc
+      version: v2
+      auth:
+        kubernetes:
+          mountPath: kubernetes
+          role: eso
+          serviceAccountRef: {name: external-secrets, namespace: external-secrets, audiences: [vault]}

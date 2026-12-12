@@ -1,0 +1,36 @@
+# SP-07: Runtime Agent side in adc-runtime (shared WorkerPool kagent-default / Harness adc-kagent,
+# not modified). Secrets sp07-model-key (stub-llm key; stub-llm runs "open", so the value is only a
+# marker recorded as a hash) and sp07-a-gw-token (06 §2.4 item 2) are created by run.sh
+# (phase A: plain Secrets; phase B: ExternalSecrets from Vault, 10-eso.yaml).
+apiVersion: api.kagent.dev/v1alpha3
+kind: EgressPolicy
+metadata: {name: sp07-a-egress, namespace: adc-runtime, labels: {adc.dev/spike: sp-07}}
+spec:
+  destinations:                                  # 06 §4, origin = own Gateway
+  - origin: http://sp07-egress.spike-sp07.svc.cluster.local:8080
+    authentication:
+      header: X-ADC-Gateway-Token
+      prefix: ""
+      secretKeyRef: {name: sp07-a-gw-token, key: token}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: sp07-stub, namespace: adc-runtime, labels: {adc.dev/spike: sp-07}}
+spec:
+  provider: Anthropic
+  model: stub-model
+  apiKeySecret: sp07-model-key                   # 06 §3.2: apiKeySecret adc-cred-<cred>, key value
+  apiKeySecretKey: value
+  anthropic: {baseUrl: "http://stub-llm.adc-stubs.svc.cluster.local:8080", maxTokens: 64}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: sp07-a, namespace: adc-runtime, labels: {adc.dev/spike: sp-07}}
+spec:
+  harnessRef: {name: adc-kagent}
+  egressPolicyRefs: [{name: sp07-a-egress}]
+  template:
+    inline:
+      modelConfig: {name: sp07-stub}
+      description: SP-07 secret rotation probe (stub-llm scripted).
+      systemPrompt: SP-07 probe agent.

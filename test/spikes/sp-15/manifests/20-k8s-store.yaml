@@ -1,0 +1,45 @@
+# Kubernetes-backed store: namespaced SecretStore in the consumer namespace spike-sp15 reading
+# Secrets of the "console namespace" spike-sp15-src (where adc-push-<cred-id> lives).
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: sp15-store-reader, namespace: spike-sp15}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: sp15-store-reader, namespace: spike-sp15-src}
+rules:
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [get, list, watch]
+- apiGroups: [authorization.k8s.io]
+  resources: [selfsubjectrulesreviews]
+  verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: sp15-store-reader, namespace: spike-sp15-src}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: sp15-store-reader}
+subjects:
+- {kind: ServiceAccount, name: sp15-store-reader, namespace: spike-sp15}
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata: {name: sp15-k8s-store, namespace: spike-sp15}
+spec:
+  provider:
+    kubernetes:
+      remoteNamespace: spike-sp15-src
+      server:
+        url: https://kubernetes.default.svc
+        caProvider: {type: ConfigMap, name: kube-root-ca.crt, key: ca.crt}
+      auth:
+        serviceAccount: {name: sp15-store-reader}
+---
+# The console's value Secret for Credential id c-sp15k (06 §3.1.1: adc-push-<cred-id>, key value)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: adc-push-c-sp15k
+  namespace: spike-sp15-src
+  labels: {console.adc.dev/credential: c-sp15k}
+stringData: {value: "sp15-k8s-value-1"}

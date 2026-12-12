@@ -1,0 +1,64 @@
+# Values for the opentelemetry-collector chart (install.sh pins the chart version).
+# One collector (Deployment, 1 replica) in namespace otel, Service otel-collector:
+#   OTLP gRPC 4317, OTLP HTTP 4318. Everything received is written as OTLP JSON lines by the
+#   file exporter to /data/otel/{traces,metrics,logs}.jsonl on an emptyDir volume (lost when the
+#   pod is replaced). The contrib image is distroless, so a busybox sidecar "reader" mounts the
+#   same volume for kubectl exec cat / kubectl cp (README.md). Debug exporter: values-debug.yaml.
+mode: deployment
+replicaCount: 1
+fullnameOverride: otel-collector
+image:
+  repository: otel/opentelemetry-collector-contrib   # file exporter is a contrib component (ASM-07)
+command:
+  name: otelcol-contrib
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {memory: 512Mi}
+ports:
+  jaeger-compact: {enabled: false}
+  jaeger-thrift: {enabled: false}
+  jaeger-grpc: {enabled: false}
+  zipkin: {enabled: false}
+extraVolumes:
+- name: otel-data
+  emptyDir: {sizeLimit: 1Gi}
+extraVolumeMounts:
+- {name: otel-data, mountPath: /data/otel}
+extraContainers:
+- name: reader
+  image: busybox:1.37
+  command: ["sh", "-c", "trap 'exit 0' TERM; while :; do sleep 3600 & wait $!; done"]
+  volumeMounts:
+  - {name: otel-data, mountPath: /data/otel}
+  resources:
+    requests: {cpu: 1m, memory: 4Mi}
+    limits: {memory: 32Mi}
+config:
+  receivers:
+    jaeger: null
+    zipkin: null
+    prometheus: null
+  exporters:
+    debug: {verbosity: basic}
+    file/traces: &file
+      path: /data/otel/traces.jsonl
+      format: json
+      flush_interval: 1s
+      rotation: {max_megabytes: 100, max_backups: 3}
+    file/metrics:
+      <<: *file
+      path: /data/otel/metrics.jsonl
+    file/logs:
+      <<: *file
+      path: /data/otel/logs.jsonl
+  service:
+    pipelines:
+      traces:
+        receivers: [otlp]
+        exporters: [file/traces]
+      metrics:
+        receivers: [otlp]
+        exporters: [file/metrics]
+      logs:
+        receivers: [otlp]
+        exporters: [file/logs]
