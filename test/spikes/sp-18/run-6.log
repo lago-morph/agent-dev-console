@@ -1,0 +1,29 @@
+== versions
+          ghcr.io/kagent-dev/kagent/controller:1.1.0-beta1
+          workerImage ghcr.io/kagent-dev/substrate/ateworker-gvisor:v1.1.0-rc.1
+== setup (code word W1=ORCHID-223611)
+          Agent Ready after 8.5s: gen=1 obsGen=1 desired=58a932b1f5df latestOK=58a932b1f5df ready=True/Ready
+          pods: kagent-default-6674b95798-9t4ms restarts=0 started=2026-12-12T04:03:22Z
+== C1 baseline: new conversation answers W1
+PASS      C1 answered 'ORCHID-223611' (contextId 01a26889-a5b9-76f5-99b4-56ab001caed1)
+== S0 open a second conversation before the edit, without mentioning the code word
+          S0 answered 'OK' (contextId 01a26889-aca1-72b1-9929-df7c79b7a997)
+== C2 edit sp18-prompt data.prompt to W2=PELICAN-223611 (nothing else changed)
+PASS      C2 new revision without any other change: desiredRevision changed after 0.4s, latestSuccessfulRevision + Ready after 18.2s (58a932b1f5df -> b3f78b6e8f46)
+OBSERVED  C2 Agent generation 1 -> 1, AgentTemplate generation 1 -> 1; gen=1 obsGen=1 desired=b3f78b6e8f46 latestOK=b3f78b6e8f46 ready=True/Ready
+OBSERVED  C2 pods in adc-runtime unchanged (no pod restart/rollout): kagent-default-6674b95798-9t4ms restarts=0 started=2026-12-12T04:03:22Z
+== C3 new conversation after the edit answers W2
+PASS      C3 answered 'PELICAN-223611' (new contextId 01a26889-fce9-7f2c-8e7e-7d29adca97a2)
+== C4 follow-up in conversation S0 opened before the edit (code word never in its history; 01a26889-aca1-72b1-9929-df7c79b7a997)
+          S0 session: {"preparedRevision":"58a932b1f5df","availableRevision":"b3f78b6e8f46","state":"RUNTIME_STATE_READY"}
+OBSERVED  C4 existing session still pinned to the old revision: answered 'ORCHID-223611'
+== C5 UpgradeSession (gRPC) on S0, then ask again in S0
+          UpgradeSession took 5.7s
+          UpgradeSession 01a26889-aca1-72b1-9929-df7c79b7a997 -> {"preparedRevision":"b3f78b6e8f46","availableRevision":"","state":"RUNTIME_STATE_READY"}
+          S0 session after upgrade: {"preparedRevision":"b3f78b6e8f46","availableRevision":"","state":"RUNTIME_STATE_READY"}
+OBSERVED  C5 after upgrade the old conversation answers 'PELICAN-223611' (new prompt)
+== C6 add an unrelated key to sp18-prompt (not included): new revision?
+          sp18-prompt keys now: {"prompt":"The code word is PELICAN-223611.","unused":"not-referenced"}
+OBSERVED  C6 unrelated key: no new revision within 60s (still b3f78b6e8f46; desired b3f78b6e8f46)
+== C7 revert data.prompt to W1: revision id content-addressed?
+OBSERVED  C7 revert returns to the original revision id 58a932b1f5df after 2.1s (content hash of the resolved revision)
