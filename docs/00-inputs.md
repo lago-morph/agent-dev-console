@@ -581,3 +581,69 @@ numbers; §20.21 is its section "How the prototype stores these (for the data-mo
     * Values-file setting for the clone root: `GIT_CLONE_ROOT` in the prototype
       (`/workspace/repos`).
     * Delete refusal: `409 { code: "inUse", contains: [...], referrers: [...] }`.
+
+## 21. Decisions of 2026-12-12, round 9 — MVP deployment, providers and spikes (supersede anything above that conflicts)
+
+Decisions typed by the product owner in the design session on 2026-12-12, after the round-8
+docs update (PR #13). Not yet applied to `01`–`09`.
+
+*MVP deployment*
+
+1. **MVP runs on a local kind cluster** (the owner's ai-sandbox host), with outside access
+   through a **Cloudflare tunnel**. The AWS profile (AWS API Gateway → agentgateway on an EC2
+   instance running kind) is **post-MVP**. (Supersedes the MVP line of §7; the dev profile of
+   §7 becomes the MVP profile.)
+2. **Secrets provider for the MVP: HashiCorp Vault installed in the same kind cluster.**
+   **ESO is the console's only interface to the secrets provider**: the console never calls
+   Vault (or any provider) directly. Console-managed values go through ESO **PushSecret**
+   (§19.2, §19.6 D-Q-48), and deletion of a console-managed value in Vault is done by ESO.
+   * *Recording note (not a decision):* the ESO docs say a PushSecret with
+     `spec.deletionPolicy: Delete` deletes the provider secret when the PushSecret is deleted
+     (default `None` keeps it); removing one `spec.data` entry, finalizers, deleting the
+     source Secret first and Vault KV v2 delete semantics are not documented — SP-24 checks
+     them on Vault. Vault removes single properties, so the design should use one PushSecret
+     and one Vault path per Credential.
+   * §6's rule ("write secret/ESO, never name a provider") still governs the console design;
+     Vault is named only where the MVP deployment and its tests are described.
+3. **External DNS:** external-dns publishes external-side hostnames into the owner's real
+   Cloudflare zone, **`shareplay.com`**. The external side is reached through the Cloudflare
+   tunnel (V-26: the record is a CNAME to the tunnel, not a Gateway address).
+4. **Internal DNS (plan accepted):** inside the kind cluster —
+   * BIND9 is authoritative for an internal zone **`int.shareplay.com`** and accepts
+     TSIG-signed dynamic updates;
+   * a second external-dns instance (Gateway API HTTPRoute source, RFC 2136 provider)
+     publishes internal-side hostnames into it;
+   * the cluster's CoreDNS forwards `int.shareplay.com` to BIND, so every pod resolves it;
+   * MetalLB gives Gateway Services addresses from kind's Docker network (external-dns takes
+     targets from Gateway status addresses);
+   * cert-manager issues certificates; the in-cluster HTTPS test origins use a private CA.
+5. **TLS for the internal side:** a wildcard Let's Encrypt certificate for
+   **`*.int.shareplay.com`** (DNS-01 challenge through Cloudflare). Getting it is tracked as
+   a spike task. The owner's existing Let's Encrypt certificate covers `shareplay.com`; with
+   the tunnel, Cloudflare's edge presents the public certificate for external hostnames.
+6. **Dev cluster:** a new kind cluster for this work, named **`dev`** by the owner (on this
+   host the kind rules require the repo prefix, so the cluster is `agent-dev-console-dev`,
+   context `kind-agent-dev-console-dev`). Vault is installed in it and exposed at
+   **`vault.shareplay.com`** through the Cloudflare tunnel, behind **Cloudflare Access**
+   allowing **only the owner**.
+
+*Scope moved to post-MVP*
+
+7. **Bedrock** Model support is **post-MVP**; Bedrock is not tested for the MVP (SP-38
+   deferred).
+8. **OpenAI (Codex)** Model support is **post-MVP** (SP-37 deferred). (Together with 7,
+   narrows §19.4 and §19.6 Q-52 to the **Anthropic** provider for the MVP.)
+9. **AWS SigV4-signed Connections** are **post-MVP** (SP-06 deferred). The "Cloud provider —
+   AWS" Connection of §9 is a to-do list item; it is not delivered in the MVP if it needs
+   SigV4.
+
+*Spikes and test resources*
+
+10. **Spikes for the MVP:** the 28 spikes of `09` minus SP-06, SP-37 and SP-38 (25). SP-30
+    loses its AWS API Gateway part (side Gateways and the Cloudflare tunnel remain); SP-24 is
+    run against Vault; SP-34 checks Anthropic fields only.
+11. **Resources available for spikes and tests:** a live Anthropic API key, the owner's
+    Cloudflare account (zone `shareplay.com`, tunnels, Access), the owner's GitHub account
+    (throwaway repos and fine-grained tokens), and a 4-hour disposable AWS account (no
+    longer needed for MVP spikes after 7–9). Credentials are never written to the repo,
+    beads or logs.
