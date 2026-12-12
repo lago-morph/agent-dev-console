@@ -1,0 +1,44 @@
+# kagent v1.1.0-beta1 chart values (on top of `kagent install`'s inline values and the minimal
+# profile). See README.md "kagent".
+global:
+  # 06 §1.1 / 04 §9.2: kagent must watch the runtime namespace (fixture adc-runtime, 07 §1.5).
+  # A non-empty list turns the chart's ClusterRoles into Roles per namespace and scopes the
+  # controller's watch to the same list. kagent itself keeps its own namespace (Harnesses,
+  # WorkerPool, default ModelConfig).
+  watchNamespaces: [kagent, adc-runtime]
+config:
+  server:
+    auth:
+      # 06 §6.4 / ADR-004 / 07 §1.2 T3: principal from a forwarded JWT (unverified signature,
+      # userIdClaim default sub); X-User-Id ignored. Header/claims are SP-05 (V-9).
+      mode: trusted-proxy
+  # Controller process: OTLP gRPC to area eso-otel's collector (exports fail quietly while it
+  # is absent).
+  telemetry:
+    traces:  {endpoint: "http://otel-collector.otel.svc:4317", protocol: grpc}
+    metrics: {endpoint: "http://otel-collector.otel.svc:4317", protocol: grpc}
+  runtimeDefaults:
+    # Every agent runtime: OTLP over HTTP with the FQDN (kagent-collab found short names do
+    # not resolve inside the sandbox). Content capture stays off.
+    telemetry:
+      traces:  {endpoint: "http://otel-collector.otel.svc.cluster.local:4318/v1/traces",  protocol: http/protobuf}
+      metrics: {endpoint: "http://otel-collector.otel.svc.cluster.local:4318/v1/metrics", protocol: http/protobuf}
+# Default ModelConfig (default-model-config, namespace kagent): Anthropic, cheapest current
+# model. The key is NOT given to Helm: with apiKeySecretRef empty the chart renders no Secret
+# and no apiKeySecret; install.sh creates Secret kagent-anthropic by hand and patches the two
+# fields into the ModelConfig (Helm keeps fields it never managed).
+providers:
+  anthropic:
+    model: claude-haiku-5-5
+    apiKeySecretRef: ""
+    apiKeySecretKey: ""
+# Resource savings: no example agents (also the minimal profile), no built-in tool server,
+# no UI (the console is the UI; kagent's UI would need its own trusted-proxy front), only the
+# kagent Harness (no codex/claude Harnesses).
+examples: {enabled: false}
+kagent-tools: {enabled: false}
+ui: {enabled: false}
+harnesses:
+  kagent: {enabled: true}
+  codex: {enabled: false}
+  claude: {enabled: false}

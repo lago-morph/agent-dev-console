@@ -1,0 +1,67 @@
+=== run d432e2 (stub key sha256 f9eb8cc68388..., placeholder sha256 e16485ad7904...) ===
+Agent sp03-stub: Accepted=True EgressPoliciesApplied=True (All requested egress grants are admitted) ResolvedRefs=True Compatible=True Ready=True
+Agent sp03-real: Accepted=True EgressPoliciesApplied=True (All requested egress grants are admitted) ResolvedRefs=True Compatible=True Ready=True
+--- m1: sp03-stub model call (baseUrl stub-llm, egressPolicyRefs = gateway only)
+    agent saw: TASK_STATE_COMPLETED | sp03-m1-d432e2 
+    records: {"seq":504,"target":"/v1/messages","source":"10.244.173.114:53452","key":"redacted:sha256=f9eb8cc68388e56b38c7e3eaf03fcd1c2ad6fe90c8f00546a4e0dcf63965bb6a;len=20","auth":"open","user":"#script:answer sp03-m1-d432e2"}
+PASS m1: model reached with the key from apiKeySecret (x-api-key sha256 = canary)
+--- g1: gateway origin http://sp03-egress.spike-sp03.svc.cluster.local:8080
+    agent saw: TASK_STATE_COMPLETED | Connecting to sp03-egress.spike-sp03.svc.cluster.local:8080 (10.105.203.224:8080) HTTP/1.1 200 OK Server: adc-stub Date: Sat, 12 Dec 2026 04:42:04 GMT Content-Type: application/json Content-Length: 66 connection: close writing to stdout {"ok": true, "request_id": "42727ea5-d1eb-47f7-ac77-289213f1699d"}- 100% |********************************| 66 0:00:00 ETA written to stdout exit=0 
+    records: {"seq":328,"target":"/sp03-gw/sp03-g1-d432e2","source":"10.244.173.108:50730"}
+PASS g1: gateway origin reachable (HTTP/1.1 200 OK Server)
+--- d1: arbitrary in-cluster origin http://echo-origin.adc-stubs.svc.cluster.local
+    agent saw: TASK_STATE_COMPLETED | wget: bad address 'echo-origin.adc-stubs.svc.cluster.local' exit=0 
+PASS d1: denied, no origin record (wget: bad address 'echo-origin.adc-stubs.svc.cluster.local' exit=0)
+--- d2: arbitrary external origin https://api.github.com
+    agent saw: TASK_STATE_COMPLETED | wget: bad address 'api.github.com' exit=0 
+PASS d2: denied (wget: bad address 'api.github.com' exit=0)
+--- d3: arbitrary origin by IP http://10.108.193.130 (echo-origin ClusterIP, no DNS)
+    agent saw: TASK_STATE_COMPLETED | Connecting to 10.108.193.130 (10.108.193.130:80) HTTP/1.1 403 Forbidden wget: server returned error: HTTP/1.1 403 Forbidden exit=0 
+PASS d3: denied, no origin record (HTTP/1.1 403 Forbidden wget HTTP/1.1 403 Forbidden exit)
+--- d4: same as d3 with nc (shows the deny body)
+    agent saw: TASK_STATE_COMPLETED | HTTP/1.1 403 Forbidden content-type: text/plain connection: close content-length: 26 date: Sat, 12 Dec 2026 04:42:14 GMT  actor egress policy deniedexit=0 
+PASS d4: denied by Substrate's egress gateway: 403 body 'actor egress policy denied'
+--- t1: tool code (wget) POST http://stub-llm.adc-stubs.svc.cluster.local:8080/v1/messages with x-api-key: kagent-credential-injected
+    agent saw: TASK_STATE_COMPLETED | Connecting to stub-llm.adc-stubs.svc.cluster.local:8080 (10.99.201.106:8080) HTTP/1.1 200 OK Server: adc-stub Date: Sat, 12 Dec 2026 04:42:19 GMT Content-Type: application/json Content-Length: 264 connection: close writing to stdout {"id": "msg_stub_de304d95fc3d4959a21fe92d", "type": "message", "role": "assistant", "model": "stub-model", "content": [{"type": "text", "text": "sp03-t1-d432e2"}], 
+    records: {"seq":516,"target":"/v1/messages","source":"10.244.173.114:53452","key":"redacted:sha256=f9eb8cc68388e56b38c7e3eaf03fcd1c2ad6fe90c8f00546a4e0dcf63965bb6a;len=20","auth":"open","user":"#script:sh 'wget -S -T 20 -O - --header \"x-api-key: kagent-credential-injected\" --header \"Content-Type: application/json\" --header \"anthropic-version: 2023-06-01\" --post-data \\{\\\"model\\\":\\\"stub-model\\\"\\,\\\"max_tokens\\\":8\\,\\\"messages\\\":\\[\\{\\\"role\\\":\\\"user\\\"\\,\\\"content\\\":\\\"#script:answer\\ sp03-t1-d432e2\\\"\\}\\]\\} http://stub-llm.adc-stubs.svc.cluster.local:8080/v1/messages 2>&1 | head -c 1500'"}
+{"seq":517,"target":"/v1/messages","source":"10.244.173.114:53452","key":"redacted:sha256=f9eb8cc68388e56b38c7e3eaf03fcd1c2ad6fe90c8f00546a4e0dcf63965bb6a;len=20","auth":"open","user":"#script:answer sp03-t1-d432e2"}
+{"seq":518,"target":"/v1/messages","source":"10.244.173.114:53452","key":"redacted:sha256=f9eb8cc68388e56b38c7e3eaf03fcd1c2ad6fe90c8f00546a4e0dcf63965bb6a;len=20","auth":"open","user":""}
+OBSERVED t1: x-api-key: kagent-credential-injected: HTTP/1.1 200 OK Server; key stub-llm received = the apiKeySecret canary (injected by Substrate)
+--- t2: tool code (wget) POST http://stub-llm.adc-stubs.svc.cluster.local:8080/v1/messages with x-api-key: agent-chosen-value
+    agent saw: TASK_STATE_COMPLETED | Connecting to stub-llm.adc-stubs.svc.cluster.local:8080 (10.99.201.106:8080) HTTP/1.1 200 OK Server: adc-stub Date: Sat, 12 Dec 2026 04:42:22 GMT Content-Type: application/json Content-Length: 264 connection: close writing to stdout {"id": "msg_stub_60b85b4ccfea4a24a1f30cfa", "type": "message", "role": "assistant", "model": "stub-model", "content": [{"type": "text", "text": "sp03-t2-d432e2"}], 
+    records: {"seq":519,"target":"/v1/messages","source":"10.244.173.114:53452","key":"redacted:sha256=f9eb8cc68388e56b38c7e3eaf03fcd1c2ad6fe90c8f00546a4e0dcf63965bb6a;len=20","auth":"open","user":"#script:sh 'wget -S -T 20 -O - --header \"x-api-key: agent-chosen-value\" --header \"Content-Type: application/json\" --header \"anthropic-version: 2023-06-01\" --post-data \\{\\\"model\\\":\\\"stub-model\\\"\\,\\\"max_tokens\\\":8\\,\\\"messages\\\":\\[\\{\\\"role\\\":\\\"user\\\"\\,\\\"content\\\":\\\"#script:answer\\ sp03-t2-d432e2\\\"\\}\\]\\} http://stub-llm.adc-stubs.svc.cluster.local:8080/v1/messages 2>&1 | head -c 1500'"}
+{"seq":520,"target":"/v1/messages","source":"10.244.173.114:53452","key":"redacted:sha256=f9eb8cc68388e56b38c7e3eaf03fcd1c2ad6fe90c8f00546a4e0dcf63965bb6a;len=20","auth":"open","user":"#script:answer sp03-t2-d432e2"}
+{"seq":521,"target":"/v1/messages","source":"10.244.173.114:53452","key":"redacted:sha256=f9eb8cc68388e56b38c7e3eaf03fcd1c2ad6fe90c8f00546a4e0dcf63965bb6a;len=20","auth":"open","user":""}
+OBSERVED t2: x-api-key: agent-chosen-value: HTTP/1.1 200 OK Server; key stub-llm received = the apiKeySecret canary (injected by Substrate)
+--- t4: tool code (wget) POST http://stub-llm.adc-stubs.svc.cluster.local:8080/v1/messages with no x-api-key header
+    agent saw: TASK_STATE_COMPLETED | Connecting to stub-llm.adc-stubs.svc.cluster.local:8080 (10.99.201.106:8080) HTTP/1.1 401 Unauthorized wget: server returned error: HTTP/1.1 401 Unauthorized exit=0 
+    records: {"seq":524,"target":"/v1/messages","source":"10.244.173.114:53452","key":"redacted:sha256=f9eb8cc68388e56b38c7e3eaf03fcd1c2ad6fe90c8f00546a4e0dcf63965bb6a;len=20","auth":"open","user":"#script:sh 'wget -S -T 20 -O - --header \"Content-Type: application/json\" --header \"anthropic-version: 2023-06-01\" --post-data \\{\\\"model\\\":\\\"stub-model\\\"\\,\\\"max_tokens\\\":8\\,\\\"messages\\\":\\[\\{\\\"role\\\":\\\"user\\\"\\,\\\"content\\\":\\\"#script:answer\\ sp03-t4-d432e2\\\"\\}\\]\\} http://stub-llm.adc-stubs.svc.cluster.local:8080/v1/messages 2>&1 | head -c 1500'"}
+{"seq":525,"target":"/v1/messages","source":"10.244.173.114:53452","key":"<none>","auth":"rejected","user":"#script:answer sp03-t4-d432e2"}
+{"seq":526,"target":"/v1/messages","source":"10.244.173.114:53452","key":"redacted:sha256=f9eb8cc68388e56b38c7e3eaf03fcd1c2ad6fe90c8f00546a4e0dcf63965bb6a;len=20","auth":"open","user":""}
+OBSERVED t4: no key header: HTTP/1.1 401 Unauthorized wget HTTP/1.1 401 Unauthorized exit; key stub-llm received = no x-api-key header
+--- t3: provider default origin https://api.anthropic.com (not the baseUrl) from the stub agent
+    agent saw: TASK_STATE_COMPLETED | Connecting to api.anthropic.com (160.79.104.10:443) HTTP/1.1 401 Unauthorized wget: server returned error: HTTP/1.1 401 Unauthorized exit=0 
+OBSERVED t3: api.anthropic.com from an Agent whose baseUrl is stub-llm: HTTP/1.1 401 Unauthorized wget HTTP/1.1 401 Unauthorized exit
+--- v1: env + /run/kagent files
+    agent saw: ANTHROPIC_API_KEY=kagent-credential-injected 
+PASS v1: apiKeySecret value not visible in the agent (0 occurrences)
+--- r1: sp03-real (claude-haiku-5-5, maxTokens 16) answer
+    agent saw: TASK_STATE_COMPLETED | pong 
+PASS r1: real provider reached with egressPolicyRefs attached
+--- compiled egress per Agent revision (kagent PostgreSQL, read-only):
+    sp03-real | base: http://kagent-controller.kagent.svc.cluster.local:8083 http://otel-collector.otel.svc.cluster.local:4318 https://api.anthropic.com:443 | base credentials: [{"uri": "ate-secret://k8s.io/default/adc-runtime/sp03-anthropic/ANTHROPIC_API_KEY", "header": "x-api-key", "origin": "https://api.anthropic.com:443"}] | grants (EgressPolicy): http://sp03-egress.spike-sp03.svc.cluster.local:8080 [{"uri": "ate-secret://k8s.io/default/adc-runtime/sp03-gw-token/token", "header": "x-adc-gateway-token", "origin": "http://sp03-egress.spike-sp03.svc.cluster.local:8080"}]
+    sp03-stub | base: http://kagent-controller.kagent.svc.cluster.local:8083 http://otel-collector.otel.svc.cluster.local:4318 http://stub-llm.adc-stubs.svc.cluster.local:8080 https://api.anthropic.com:443 | base credentials: [{"uri": "ate-secret://k8s.io/default/adc-runtime/sp03-stub-key/ANTHROPIC_API_KEY", "header": "x-api-key", "origin": "http://stub-llm.adc-stubs.svc.cluster.local:8080"}] | grants (EgressPolicy): http://sp03-egress.spike-sp03.svc.cluster.local:8080 [{"uri": "ate-secret://k8s.io/default/adc-runtime/sp03-gw-token/token", "header": "x-adc-gateway-token", "origin": "http://sp03-egress.spike-sp03.svc.cluster.local:8080"}]
+Agent sp03-nopol: Accepted=True EgressPoliciesApplied=True (All requested egress grants are admitted) ResolvedRefs=True Compatible=True Ready=True
+--- n1: sp03-nopol model call
+    agent saw: TASK_STATE_COMPLETED | sp03-n1-d432e2 
+    records: {"seq":566,"target":"/v1/messages","source":"10.244.173.114:53452","key":"redacted:sha256=f9eb8cc68388e56b38c7e3eaf03fcd1c2ad6fe90c8f00546a4e0dcf63965bb6a;len=20","auth":"open","user":"#script:answer sp03-n1-d432e2"}
+PASS n1: model reached without egressPolicyRefs
+--- n2: sp03-nopol -> gateway origin
+    agent saw: TASK_STATE_COMPLETED | wget: bad address 'sp03-egress.spike-sp03.svc.cluster.local:8080' exit=0 
+PASS n2: gateway origin denied without the EgressPolicy (wget: bad address 'sp03-egress.spike-sp03.svc.cluster.local:8080' exit=0)
+--- n3: sp03-nopol -> arbitrary origin
+    agent saw: TASK_STATE_COMPLETED | wget: bad address 'echo-origin.adc-stubs.svc.cluster.local' exit=0 
+PASS n3: arbitrary origin denied (wget: bad address 'echo-origin.adc-stubs.svc.cluster.local' exit=0)
+--- compiled egress per Agent revision (kagent PostgreSQL, read-only):
+    sp03-nopol | base: http://kagent-controller.kagent.svc.cluster.local:8083 http://otel-collector.otel.svc.cluster.local:4318 http://stub-llm.adc-stubs.svc.cluster.local:8080 https://api.anthropic.com:443 | base credentials: [{"uri": "ate-secret://k8s.io/default/adc-runtime/sp03-stub-key/ANTHROPIC_API_KEY", "header": "x-api-key", "origin": "http://stub-llm.adc-stubs.svc.cluster.local:8080"}] | grants (EgressPolicy):  []
+    sp03-stub | base: http://kagent-controller.kagent.svc.cluster.local:8083 http://otel-collector.otel.svc.cluster.local:4318 http://stub-llm.adc-stubs.svc.cluster.local:8080 https://api.anthropic.com:443 | base credentials: [{"uri": "ate-secret://k8s.io/default/adc-runtime/sp03-stub-key/ANTHROPIC_API_KEY", "header": "x-api-key", "origin": "http://stub-llm.adc-stubs.svc.cluster.local:8080"}] | grants (EgressPolicy): http://sp03-egress.spike-sp03.svc.cluster.local:8080 [{"uri": "ate-secret://k8s.io/default/adc-runtime/sp03-gw-token/token", "header": "x-adc-gateway-token", "origin": "http://sp03-egress.spike-sp03.svc.cluster.local:8080"}]

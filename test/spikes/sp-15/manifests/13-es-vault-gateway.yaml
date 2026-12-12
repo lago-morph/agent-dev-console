@@ -1,0 +1,23 @@
+# 06 §2.4: gateway token <a>-gw-token (runtime ns) and gateway keys adc-gwkeys-<c> (console ns,
+# one key per Runtime Agent), property token. Agents sp15-alpha, sp15-beta; Connection sp15-conn.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: sp15-alpha-gw-token, namespace: spike-sp15, annotations: {force-sync: "1"}}
+spec:
+  secretStoreRef: {kind: ClusterSecretStore, name: adc-store}
+  target: {name: sp15-alpha-gw-token, creationPolicy: Owner}
+  data:
+  - secretKey: token
+    remoteRef: {key: adc/spikes/sp15/gateway-tokens/sp15-alpha, property: token}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: adc-gwkeys-sp15-conn, namespace: spike-sp15, annotations: {force-sync: "1"}}
+spec:
+  secretStoreRef: {kind: ClusterSecretStore, name: adc-store}
+  target: {name: adc-gwkeys-sp15-conn, creationPolicy: Owner}
+  data:
+  - secretKey: sp15-alpha
+    remoteRef: {key: adc/spikes/sp15/gateway-tokens/sp15-alpha, property: token}
+  - secretKey: sp15-beta
+    remoteRef: {key: adc/spikes/sp15/gateway-tokens/sp15-beta, property: token}

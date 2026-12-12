@@ -1,0 +1,35 @@
+# SP-21: Runtime Agent side in adc-runtime. Uses the project's Harness adc-harness (image
+# adc-harness@sha256:7582838a…, not modified) on the shared WorkerPool kagent-default.
+# Secrets sp21-gw-token (key token = the agent's gateway token) and sp21-stub-key are created by run.sh.
+apiVersion: api.kagent.dev/v1alpha3
+kind: EgressPolicy
+metadata: {name: sp21-egress, namespace: adc-runtime, labels: {adc.dev/spike: sp-21}}
+spec:
+  destinations:                                  # 06 §4, origin = own Gateway
+  - origin: http://sp21-egress.spike-sp21.svc.cluster.local:8080
+    authentication:
+      header: X-ADC-Gateway-Token
+      prefix: ""
+      secretKeyRef: {name: sp21-gw-token, key: token}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: sp21-stub, namespace: adc-runtime, labels: {adc.dev/spike: sp-21}}
+spec:
+  provider: Anthropic
+  model: stub-model
+  apiKeySecret: sp21-stub-key
+  apiKeySecretKey: ANTHROPIC_API_KEY
+  anthropic: {baseUrl: "http://stub-llm.adc-stubs.svc.cluster.local:8080", maxTokens: 64}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: sp21-a, namespace: adc-runtime, labels: {adc.dev/spike: sp-21}}
+spec:
+  harnessRef: {name: adc-harness}
+  egressPolicyRefs: [{name: sp21-egress}]
+  template:
+    inline:
+      modelConfig: {name: sp21-stub}
+      description: SP-21 harness image probe (stub-llm scripted).
+      systemPrompt: SP-21 probe agent.

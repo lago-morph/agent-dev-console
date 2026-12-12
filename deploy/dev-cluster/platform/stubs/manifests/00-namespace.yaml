@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: adc-stubs
+  labels:
+    app.kubernetes.io/part-of: adc-test-stubs
+---
+# Admin ports (9090: recorded requests) are reachable only from pods in adc-stubs (the harness
+# pods a2a-caller / hook-sender) — 08 §3.3 "admin port reachable only by the test harness".
+# kubectl port-forward is not affected. Main ports are open to every namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: stubs-admin-port
+  namespace: adc-stubs
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: adc-test-stubs
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - port: 9090
+    - ports:
+        - port: 8080
+        - port: 8083
+        - port: 8443

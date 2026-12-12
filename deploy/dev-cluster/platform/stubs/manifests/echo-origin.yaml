@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: echo-origin
+  namespace: adc-stubs
+  labels: {app.kubernetes.io/name: echo-origin, app.kubernetes.io/part-of: adc-test-stubs}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: echo-origin}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: echo-origin, app.kubernetes.io/part-of: adc-test-stubs}
+      annotations:
+        adc.dev/image-id: "__IMAGE_ID__"
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: echo-origin
+          image: adc-stub-echo-origin:dev
+          imagePullPolicy: IfNotPresent
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          ports:
+            - {name: https, containerPort: 8443}
+            - {name: http, containerPort: 8080}
+            - {name: admin, containerPort: 9090}
+          readinessProbe:
+            httpGet: {path: /healthz, port: admin}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: tls, mountPath: /tls, readOnly: true}
+      volumes:
+        - name: tls
+          secret: {secretName: echo-origin-tls, optional: true}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: echo-origin
+  namespace: adc-stubs
+  labels: {app.kubernetes.io/name: echo-origin, app.kubernetes.io/part-of: adc-test-stubs}
+spec:
+  selector: {app.kubernetes.io/name: echo-origin}
+  ports:
+    - {name: https, port: 443, targetPort: https}
+    - {name: http, port: 80, targetPort: http}
+    - {name: admin, port: 9090, targetPort: admin}

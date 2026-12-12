@@ -1,0 +1,12 @@
+# MetalLB chart values (bead adc-njl.4; ported from deploy/dev-cluster/platform/net on
+# claude/spikes). L2 only: FRR/BGP off. One controller, one speaker per node (one node).
+controller:
+  logLevel: info
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+speaker:
+  logLevel: info
+  frr:
+    enabled: false
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}

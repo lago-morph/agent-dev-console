@@ -1,0 +1,25 @@
+PASS     C1 plain SendMessage (stub delay 6 s) blocks: HTTP 200 after 7789.4 ms, result.task TASK_STATE_COMPLETED, text 'delayed 6s'
+PASS     C2 returnImmediately (stub delay 6 s) returns before the work: HTTP 200 after 1001.7 ms, result.task TASK_STATE_SUBMITTED, id 01a2687f-db79-79d1-b85c-544d63b343e2
+PASS     C2b GetTask polling (0.5 s) sees TASK_STATE_COMPLETED after ~8416 ms, text 'delayed 6s'
+OBSERVED C3 returnImmediately response times, 6 new contexts (ms/state): 1034.5/SUBMITTED 1555.2/SUBMITTED 952.4/SUBMITTED 1067.5/SUBMITTED 720.3/SUBMITTED 1045.6/SUBMITTED (host load average: 8.83 15.38 10.95, 14 CPUs)
+OBSERVED C3a split of each returnImmediately response (ms): 1034:session->dispatch=61,dispatch->taskId=572 1555:session->dispatch=72,dispatch->taskId=717 952:session->dispatch=47,dispatch->taskId=588 1067:session->dispatch=59,dispatch->taskId=598 720:session->dispatch=68,dispatch->taskId=415 1045:session->dispatch=82,dispatch->taskId=593 
+OBSERVED C3b plain SendMessage with an instant stub answer: 1056.7 ms (= kagent's per-call overhead floor)
+OBSERVED C3c returnImmediately on an existing context (3 calls, 4 s apart): 1066.3/SUBMITTED 1114.7/SUBMITTED 1685.1/SUBMITTED ms
+PASS     C4 SendStreamingMessage streams (stub: 5 deltas 1000 ms apart): text/event-stream; events [task:SUBMITTED task:SUBMITTED statusUpdate:WORKING artifactUpdate: artifactUpdate: artifactUpdate: artifactUpdate: artifactUpdate: artifactUpdate: task:COMPLETED]; arrival ms [822 929 955 994 2025 2990 4021 5224 5424 5616]; gaps between appended deltas [965 1030 1203 ]
+OBSERVED C5 SendStreamingMessage + returnImmediately: HTTP 200; events [task:SUBMITTED task:SUBMITTED statusUpdate:WORKING artifactUpdate: artifactUpdate: artifactUpdate: artifactUpdate: task:COMPLETED]; arrival ms [951 989 1036 1136 2125 3363 3479 3855]
+OBSERVED C6 same messageId: first (returnImmediately) 1179.5 ms TASK_STATE_SUBMITTED id 01a26880-9c3d-7d9d-97cc-660afa9fc0e2; repeat+returnImmediately 14.7 ms TASK_STATE_WORKING id 01a26880-9c3d-7d9d-97cc-660afa9fc0e2 err null; repeat plain 4690.8 ms TASK_STATE_COMPLETED id 01a26880-9c3d-7d9d-97cc-660afa9fc0e2 err null
+OBSERVED C6b second send on a context whose turn is still running: returnImmediately -> HTTP 200 after 4.8 ms, {"code":-32004,"message":"resource conflict","data":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","domain":"a2a-protocol.org","metadata":{"reason":"KAGENT_TURN_ACTIVE","timestamp":"2026-12-12T0; plain -> HTTP 200 after 4.4 ms, {"code":-32004,"message":"resource conflict","data":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","domain":"a2a-protocol.org","metadata":{"reason":"KAGENT_TURN_ACTIVE","timestamp":"2026-12-12T0
+OBSERVED C7a push config with a token: HTTP 200 "push notification token is not supported; verify the signed JWT instead"
+OBSERVED C7 returnImmediately + taskPushNotificationConfig: send 1.1 ms none, error {"code":-32602,"message":"push URL must be an absolute HTTPS URL without credentials (HTTP requires push.allowHttp)","data":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","domain":"a2a-protocol.org","metadata":{"timestamp":"2026-12-12T04:26:47Z"},"reason":"INVALID_PARAMS"}]}; 0 push callbacks in 15 s
+OBSERVED C8a Standard-Webhooks delivery with a plain JSON event body: HTTP 200, body {"jsonrpc":"2.0","id":"41d443b6-e634-4916-b2fe-c27f808d8fbd","error":{"code":-32600,"message":"invalid request","data":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","domain":"a2a-protocol.org","metadata":{"timestamp":"2026-12-12T04:27:03Z"},"reason":"INVALID_REQUEST"}]}}
+OBSERVED C8b delivery with a non-JSON body: HTTP 200, body {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"parse error","data":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","domain":"a2a-protocol.org","metadata":{"timestamp":"2026-12-12T04:27:03Z"},"reason":"PARSE_ERROR"}]}}
+OBSERVED C8c delivery without the trusted-proxy Authorization: HTTP 401, body Unauthorized
+OBSERVED C8d signed A2A SendMessage (no returnImmediately), stub delay 6 s: HTTP 200 after 8291.2 ms, TASK_STATE_COMPLETED, text 'delayed 6s'
+OBSERVED C8e signed A2A SendMessage + returnImmediately (the shape a converted webhook would have), stub delay 6 s: HTTP 200 after 1974.1 ms, TASK_STATE_SUBMITTED, result keys ["task"]
+OBSERVED C8f GET on the agent URL: HTTP 405, body Method Not Allowed
+OBSERVED C10 LLM failure: plain -> HTTP 200, JSON-RPC error null, TASK_STATE_FAILED; returnImmediately -> TASK_STATE_SUBMITTED after 1143.7 ms, GetTask TASK_STATE_FAILED; streaming -> HTTP 200, last event TASK_STATE_FAILED
+PASS     C9a real plain SendMessage: 2554.3 ms, TASK_STATE_COMPLETED, text 'Blue.'
+PASS     C9b real returnImmediately: 2222.4 ms TASK_STATE_SUBMITTED; GetTask TASK_STATE_COMPLETED after ~5216 ms, text 'Apple.'
+PASS     C9c real SendStreamingMessage: 2 appended deltas; SSE arrival ms [1177 1367 1464 1856 1884 1916 1972 2246]; last task TASK_STATE_COMPLETED
+---
+sp-32: 0 FAIL (raw calls in /home/claude/src/agent-dev-console/.claude/worktrees/spike-sp32/test/spikes/sp-32/out)

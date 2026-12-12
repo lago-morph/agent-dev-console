@@ -1,0 +1,22 @@
+# SP-05 (adc-6qj.7): spike namespace (plays <console-ns>) and a client Pod (a2a-caller image:
+# curl + python3) that calls the own Gateway and kagent directly.
+apiVersion: v1
+kind: Namespace
+metadata: {name: spike-sp05, labels: {adc.dev/spike: sp-05}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: sp05-client, namespace: spike-sp05, labels: {adc.dev/spike: sp-05}}
+spec:
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 1
+  securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: c
+      image: adc-stub-a2a-caller:dev
+      imagePullPolicy: IfNotPresent
+      command: [sleep, "86400"]
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      resources: {requests: {cpu: 5m, memory: 16Mi}, limits: {memory: 128Mi}}
+      volumeMounts: [{name: tmp, mountPath: /tmp}]
+  volumes: [{name: tmp, emptyDir: {}}]

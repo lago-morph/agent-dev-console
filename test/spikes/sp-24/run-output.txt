@@ -1,0 +1,92 @@
+SP-24 run 2026-12-12T04:27:27Z; ESO ghcr.io/external-secrets/external-secrets:v2.15.0
+== c01 create (generated shape, default refreshInterval 1h)
+PASS     c01 Vault adc/spikes/sp24/c01 property value written (2.1s after apply)
+OBSERVED c01 Ready=True 2.2s after apply
+PASS     c01 KV v2 current_version
+PASS     c01 entry holds only property value
+OBSERVED c01 vault: {"cur":1,"cm":{"managed-by":"external-secrets"},"v":{"1":"live"}}
+OBSERVED c01 pushsecret: {"fin":["pushsecret.externalsecrets.io/finalizer"],"gen":1,"status":{"conditions":[{"message":"PushSecret synced successfully","reason":"Synced","status":"True","type":"Ready"}],"refreshTime":"2026-12-12T04:27:31Z","syncedPushSecrets":{"ClusterSecretStore/adc-store":{"adc/spikes/sp24/c01/value":{"conversionStrategy":"None","match":{"remoteRef":{"property":"value","remoteKey":"adc/spikes/sp24/c01"},"secretKey":"value"}}}},"syncedResourceVersion":"1-ca925ee7f88159b91cd4f8248512b4bfc0d55335e324abc646d9016a"}}
+OBSERVED c01 events: Normal Synced x1: PushSecret synced successfully|Normal Synced x3: PushSecret synced successfully|Normal Synced x3: PushSecret synced successfully|Normal Synced x1: PushSecret synced successfully|
+OBSERVED c01 ESO Vault ops: create adc/metadata x1; read adc/data x1; update adc/data x1; 
+== c02 update the source Secret (c01, default refreshInterval 1h)
+OBSERVED c02 Secret change (value + Secret label) NOT pushed within 45s: ESO does not watch the source Secret; value=sp24-c01-v1 version=1 syncedResourceVersion unchanged=yes; ESO ops: 
+PASS     c02 annotation change on the PushSecret pushes the new value (0.3s)
+PASS     c02 new KV version
+PASS     c02 version 1 still readable
+OBSERVED c02 vault: {"cur":2,"cm":{"managed-by":"external-secrets"},"v":{"1":"live","2":"live"}}
+OBSERVED c02 syncedResourceVersion 1-ca925ee7f88159b91cd4f8248512b4bfc0d55335e324abc646d9016a -> 1-a8c8ffa49039d821666626ec7d87a33e57d1fe73ef8c4b0106991f27 (generation-hash of PushSecret labels+annotations)
+OBSERVED c02 ESO Vault ops (whole case): read adc/data x1; read adc/metadata x1; update adc/data x1; update adc/metadata x1; 
+OBSERVED c02 re-push with unchanged value: version 2; ESO ops: read adc/data x1; read adc/metadata x1; 
+== c03 refreshInterval 5s, value unchanged: does every refresh write a version?
+OBSERVED c03 after 30s at 5s refresh: current_version=1; ESO ops: read adc/data x6; read adc/metadata x6; 
+== c04 drift: value changed / deleted in Vault out of band
+OBSERVED c04 refresh 5s: out-of-band value overwritten back 4.4s later; {"cur":3,"cm":{"managed-by":"external-secrets"},"v":{"1":"live","2":"live","3":"live"}}
+OBSERVED c04 refresh 5s: after out-of-band soft delete re-pushed 4.3s later; {"cur":4,"cm":{"managed-by":"external-secrets"},"v":{"1":"live","2":"live","3":"soft-deleted","4":"live"}}
+OBSERVED c04 refresh 5s: after out-of-band metadata delete re-created 4.7s later; {"cur":1,"cm":{"managed-by":"external-secrets"},"v":{"1":"live"}}
+OBSERVED c04 default refresh 1h: out-of-band value stays for >=40s (value=sp24-oob) until next refresh/Secret change; Ready=True
+OBSERVED c04 property added out of band, then Secret change: entry data keys=["other","value"]
+== c05 pre-existing entry not written by ESO (no managed-by marker)
+OBSERVED c05 Replace onto foreign entry: value=sp24-foreign {"cur":1,"cm":null,"v":{"1":"live"}}; Ready=False; cond=[{"type":"Ready","status":"False","reason":"Errored","message":"set secret failed"}]
+OBSERVED c05 events: Warning Errored x4: set secret failed|Warning Errored x4: set secret failed|
+OBSERVED c05 after deleting that PushSecret (Delete policy): {"cur":1,"cm":null,"v":{"1":"live"}}
+== c05b updatePolicy IfNotExists
+PASS     c05b IfNotExists creates a missing entry
+OBSERVED c05b IfNotExists + Secret change: value=sp24-c05b-v1 {"cur":1,"cm":{"managed-by":"external-secrets"},"v":{"1":"live"}}; Ready=True; cond=[{"type":"Ready","status":"True","reason":"Synced","message":"PushSecret synced successfully. Existing secrets in providers unchanged."}]
+OBSERVED c05c IfNotExists onto foreign entry: value=sp24-foreign {"cur":1,"cm":null,"v":{"1":"live"}}; Ready=True; cond=[{"type":"Ready","status":"True","reason":"Synced","message":"PushSecret synced successfully. Existing secrets in providers unchanged."}]
+OBSERVED c05b/c05c after delete: c05b absent(no metadata); c05c {"cur":1,"cm":null,"v":{"1":"live"}}
+== c06 delete PushSecret, source Secret present
+PASS     c06 finalizer
+OBSERVED c06 PushSecret gone 0.3s after delete
+PASS     c06 Vault entry fully deleted (metadata + all versions)
+OBSERVED c06 ESO Vault ops: delete adc/data x1; delete adc/metadata x1; read adc/data x1; read adc/metadata x1; 
+== c07 recreate PushSecret with the same key after delete
+PASS     c07 recreated entry written
+OBSERVED c07 vault: {"cur":1,"cm":{"managed-by":"external-secrets"},"v":{"1":"live"}}  (new entry starts at version 1, old versions not kept)
+== c08 delete the source Secret first, then the PushSecret
+OBSERVED c08 (refresh 1h) 20s after Secret delete: Ready=True cond=[{"type":"Ready","status":"True","reason":"Synced","message":"PushSecret synced successfully"}]; vault {"cur":1,"cm":{"managed-by":"external-secrets"},"v":{"1":"live"}}; ESO ops: 
+OBSERVED c08 events: Normal Synced x1: PushSecret synced successfully|Normal Synced x1: PushSecret synced successfully|Normal Synced x1: PushSecret synced successfully|Normal Synced x1: PushSecret synced successfully|
+OBSERVED c08 PushSecret gone 0.2s after delete
+PASS     c08 Vault entry deleted although the Secret was deleted first
+OBSERVED c08 ESO Vault ops: delete adc/data x1; delete adc/metadata x1; read adc/data x1; read adc/metadata x1; 
+OBSERVED c08r (refresh 5s) 20s after Secret delete: Ready=False cond=[{"type":"Ready","status":"False","reason":"SourceDeleted","message":"source secret deleted; provider secrets cleaned up"}]; vault absent(no metadata); ESO ops: delete adc/data x1; delete adc/metadata x1; read adc/data x1; read adc/metadata x1; 
+OBSERVED c08r events: Normal Synced x1: PushSecret synced successfully|Normal SourceDeleted x1: source secret deleted; provider secrets cleaned up|Normal Synced x1: PushSecret synced successfully|Normal SourceDeleted x1: source secret deleted; provider secrets cleaned up|Normal Synced x2: PushSecret synced successfully|Normal SourceDeleted x2: source secret deleted; provider secrets cleaned up|Normal Synced x1: PushSecret synced successfully|Normal SourceDeleted x1: source secret deleted; provider secrets cleaned up|
+OBSERVED c08r Secret re-created after SourceDeleted: NOT re-pushed within 30s; cond=[{"type":"Ready","status":"False","reason":"SourceDeleted","message":"source secret deleted; provider secrets cleaned up"}]; absent(no metadata)
+OBSERVED c08r ... then PushSecret annotation change: re-pushed 0.4s later; Ready=True
+OBSERVED c08r PushSecret gone 0.2s after delete
+PASS     c08r Vault entry deleted although the Secret was deleted first
+OBSERVED c08r ESO Vault ops: 
+== c09 Secret and PushSecret deleted in one request (prune-like), both orders
+PASS     c09a Vault entry deleted (simultaneous delete, order Secret,PushSecret)
+PASS     c09b Vault entry deleted (simultaneous delete, order PushSecret,Secret)
+OBSERVED c09 both done 2.3s after the delete requests
+== c10 remove one spec.data entry (design avoids it; observe)
+OBSERVED c10 three entries: c10a data={"other":"sp24-c10","value":"sp24-c10"} c10b data={"value":"sp24-c10"}; status: {"ClusterSecretStore/adc-store":{"adc/spikes/sp24/c10a/other":{"conversionStrategy":"None","match":{"remoteRef":{"property":"other","remoteKey":"adc/spikes/sp24/c10a"},"secretKey":"value"}},"adc/spikes/sp24/c10a/value":{"conversionStrategy":"None","match":{"remoteRef":{"property":"value","remoteKey":"adc/spikes/sp24/c10a"},"secretKey":"value"}},"adc/spikes/sp24/c10b/value":{"conversionStrategy":"None","match":{"remoteRef":{"property":"value","remoteKey":"adc/spikes/sp24/c10b"},"secretKey":"value"}}}}
+OBSERVED c10 after removing entries 2,3: c10a data={"value":"sp24-c10"} {"cur":3,"cm":{"managed-by":"external-secrets"},"v":{"1":"live","2":"live","3":"live"}}; c10b absent(no metadata); status: {"ClusterSecretStore/adc-store":{"adc/spikes/sp24/c10a/value":{"conversionStrategy":"None","match":{"remoteRef":{"property":"value","remoteKey":"adc/spikes/sp24/c10a"},"secretKey":"value"}}}}
+OBSERVED c10 ESO ops c10a: read adc/data x2; read adc/metadata x2; update adc/data x1;  c10b: delete adc/data x1; delete adc/metadata x1; read adc/data x1; read adc/metadata x1; 
+OBSERVED c10 after deleting the PushSecret: c10a absent(no metadata); c10b absent(no metadata)
+== c11 baseline deletionPolicy None
+OBSERVED c11 finalizers with None: null
+OBSERVED c11 after delete with None: {"cur":1,"cm":{"managed-by":"external-secrets"},"v":{"1":"live"}}
+== c12 two PushSecrets target the same path/property (observe)
+OBSERVED c12 after 40s: value=sp24-c12-B {"cur":16,"cm":{"managed-by":"external-secrets"},"v":{"10":"live","11":"live","12":"live","13":"live","14":"live","15":"live","16":"live","7":"live","8":"live","9":"live"}}; Ready a=True b=True; ESO ops: read adc/data x12; read adc/metadata x12; update adc/data x12; update adc/metadata x12; 
+OBSERVED c12 right after deleting c12a: absent(no metadata)
+OBSERVED c12 20s later (c12b still exists, refresh 5s): value=sp24-c12-B {"cur":1,"cm":{"managed-by":"external-secrets"},"v":{"1":"live"}}; c12b cond=[{"type":"Ready","status":"True","reason":"Synced","message":"PushSecret synced successfully"}]
+OBSERVED c12 after deleting c12b: absent(no metadata)
+== c13 Vault unreachable (own store sp24-flaky; Service sp24-vault repointed)
+PASS     c13 pushed via sp24-flaky
+OBSERVED c13 Ready=False 13.2s after Secret change with Vault cut
+OBSERVED c13 cond: [{"type":"Ready","status":"False","reason":"Errored","message":"set secret failed"}]; vault value still sp24-c13-v1
+OBSERVED c13 events: Warning Errored x2: failed to delete secrets from provider|Normal Synced x1: PushSecret synced successfully|Warning Errored x1: set secret failed|
+OBSERVED c13 store sp24-flaky: [{"type":"Ready","status":"True","reason":"Valid"}]
+OBSERVED c13b created while cut (default refresh): Ready=False cond=[{"type":"Ready","status":"False","reason":"Errored","message":"set secret failed"}]
+OBSERVED c13 delete while Vault cut: PushSecret stuck (deletionTimestamp set, finalizer kept): {"fin":["pushsecret.externalsecrets.io/finalizer"],"gen":2,"status":{"conditions":[{"message":"failed to delete secrets from provider","reason":"Errored","status":"False","type":"Ready"}],"refreshTime":"2026-12-12T04:35:40Z","syncedPushSecrets":{"ClusterSecretStore/sp24-flaky":{"adc/spikes/sp24/c13/value":{"conversionStrategy":"None","match":{"remoteRef":{"property":"value","remoteKey":"adc/spikes/sp24/c13"},"secretKey":"value"}}}},"syncedResourceVersion":"1-5ba2e78217ab73fe6351a8c3fd49519eaae050e6f60270ed27b00347"}}
+OBSERVED c13 events: Warning Errored x4: set secret failed|Warning Errored x3: failed to delete secrets from provider|
+OBSERVED c13 after restoring Vault: PushSecret finalised 61.4s later
+OBSERVED c13 vault after restore: absent(no metadata)
+OBSERVED c13b (created while cut, default refresh 1h) pushed 62.9s after restore; Ready=True
+== c14 PushSecret created before its Secret
+OBSERVED c14 no Secret: Ready=False cond=[{"type":"Ready","status":"False","reason":"Errored","message":"could not get source secret"}]
+OBSERVED c14 events: Warning Errored x3: could not get source secret|Normal Synced x1: PushSecret synced successfully|Warning Errored x3: could not get source secret|
+OBSERVED c14 pushed 4.7s after the Secret was created
+== done in 646s; 0 FAIL
+exit 0
