@@ -28,6 +28,7 @@ a Kubernetes container: it is a Substrate actor inside the shared WorkerPool pod
 is enough for an ordinary pod, but not for an agent. The dev cluster therefore has a small
 in-cluster registry:
 
+* Manifest: `images/harness/registry.yaml` (`kubectl --context kind-agent-dev-console-dev apply -f images/harness/registry.yaml`).
 * Namespace `adc-registry`: Deployment and Service `registry` (`registry:3` by digest
   `sha256:66d78699…fdf5`, PVC 2Gi), Service ClusterIP pinned to **`10.96.200.10:5000`**.
 * The ref uses the IP on purpose: go-containerregistry talks plain HTTP only to RFC 1918,
