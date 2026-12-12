@@ -1,0 +1,21 @@
+# Exact shape of 06 §9.1 / §9.3 (inference / Endpoint Credential), only the remote-key prefix
+# differs: secrets.remoteKeyPrefix = "adc/spikes/sp15/" instead of "adc/" (spike isolation).
+# Credential name: sp15-webhook, id: c-sp15a, valueVersion: 1.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: adc-cred-sp15-webhook
+  namespace: spike-sp15
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/owner-kind: Credential
+    console.adc.dev/owner-name: sp15-webhook
+    console.adc.dev/adapter-version: "1"
+  annotations: {force-sync: "1"}
+spec:
+  # refreshInterval: ESO default (r7)
+  secretStoreRef: {kind: ClusterSecretStore, name: adc-store}
+  target: {name: adc-cred-sp15-webhook, creationPolicy: Owner}
+  data:
+  - secretKey: value
+    remoteRef: {key: adc/spikes/sp15/credentials/c-sp15a, property: value}

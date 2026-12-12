@@ -1,0 +1,32 @@
+# (a) docs shape: remoteRef.key = Credential.spec.source.remoteRef.key = "<prefix>credentials/<id>"
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: adc-cred-sp15-k8s-docshape, namespace: spike-sp15, annotations: {force-sync: "1"}}
+spec:
+  secretStoreRef: {kind: SecretStore, name: sp15-k8s-store}
+  target: {name: adc-cred-sp15-k8s-docshape, creationPolicy: Owner}
+  data:
+  - secretKey: value
+    remoteRef: {key: adc/credentials/c-sp15k, property: value}
+---
+# (b) mapped: remoteRef.key = value Secret name adc-push-<cred-id>, property = Secret data key
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: adc-cred-sp15-k8s, namespace: spike-sp15, annotations: {force-sync: "1"}}
+spec:
+  secretStoreRef: {kind: SecretStore, name: sp15-k8s-store}
+  target: {name: adc-cred-sp15-k8s, creationPolicy: Owner}
+  data:
+  - secretKey: value
+    remoteRef: {key: adc-push-c-sp15k, property: value}
+---
+# (c) mapped key without property
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: sp15-k8s-noprop, namespace: spike-sp15}
+spec:
+  secretStoreRef: {kind: SecretStore, name: sp15-k8s-store}
+  target: {name: sp15-k8s-noprop}
+  data:
+  - secretKey: value
+    remoteRef: {key: adc-push-c-sp15k}

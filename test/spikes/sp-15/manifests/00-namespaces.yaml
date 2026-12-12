@@ -1,0 +1,10 @@
+# SP-15 namespaces. spike-sp15 plays both the consumer namespace (runtime-ns / console-ns
+# ExternalSecrets) and the console namespace for the PushSecret case; spike-sp15-src plays the
+# console namespace that holds adc-push-<cred-id> for the Kubernetes-backed store case.
+apiVersion: v1
+kind: Namespace
+metadata: {name: spike-sp15, labels: {spike: sp-15}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: spike-sp15-src, labels: {spike: sp-15}}
