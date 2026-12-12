@@ -56,3 +56,29 @@ Recorded as comments on `adc-njl.1` and `adc-njl`; bead closed.
 | **MVP test cut list (adc-nrh) taken as the working test plan, provisionally.** The bead asked for the owner's OK before merge; the owner asked for the PRs to be merged, #21 among them. Bead closed with a comment that says the OK is provisional and not the owner's words. PR #21 questions b–d are defaulted to what `docs/10` says as merged: Playwright UI tests in their own path-triggered stage, spike suites never gate, traceability and MVP-should exit criteria dropped. | It blocked the docs baseline, and through it the F0 contracts and every component epic. | Edit `docs/10-mvp-test-plan.md`; add the tests to the owning epics. |
 | **ADR status (adc-75r step 3): statuses unchanged;** `docs/README.md` records that the Proposed ADRs are the build baseline as they stand. | The smaller of the two options the bead names; no ADR text changes. | Mark the ADRs accepted, or revise them. |
 | **A kind cluster `agent-dev-console-mvp` is being stood up inside the cloud sandbox** (tools installed there; AGENTS.md's host rules are for the ai-sandbox host). It is ephemeral and separate from the owner's clusters. | The owner allowed it; it lets the platform beads be exercised. | It disappears with the session; Cloudflare records it creates are named so they can be found and deleted. |
+| **Docs baseline is `00e3e90`** (PR #35, merged after an independent review; adc-75r closed). Drift edits: `04` §2 (C6/C7 are generator libraries, no controller-runtime; 00 §19.5), notes in `04` §9.3 / `07` / `08` that the MVP goes on a fresh cluster (00 §22.3), `10` §7 reason for dropping `08` criterion 12. | adc-75r | Change the line in AGENTS.md; revert the edits. |
+| **G1 beads adc-1g1, adc-ca2, adc-7ri closed** after PR #35 replaced the "blocked" rows of `docs/10` with the spike results; parts that wait for an owner item name it (A-49…A-62, Q-60…Q-64). | Their "Done when" | Reopen the beads. |
+| **C10 decomposed** (adc-r5c closed): adc-tiy.1 stubs on a named context, adc-tiy.2 canary scanner, adc-tiy.3 smoke harness `make -C test smoke`, adc-tiy.4 stubs checked against `08` §3.3. | The epic became ready | Edit or close the beads. |
+
+## Review findings left as they are (minor, from the independent review of PR #35)
+
+- `docs/README.md` says the Proposed ADRs are the build baseline "pending the owner's review"; it is this session's decision, not the owner's.
+- `docs/10` §7: AC-INST-10 stays dropped although the old reason (AWS profile) was wrong; its certificate checks are in none of items 1, 2, 6. Owner to say whether AC-INST-10 comes back.
+- `docs/10` §6.2 S3 names A-51 and A-52 as waiting parts although the S3 smoke set has no such checks; §6.1 C7 does not name A-50 and Q-62.
+- `docs/04` §2 says envtest is only for the golden dry-run; `10` §2 also uses it for CredentialStore and RBAC.
+- `04` §2 says Go 1.24+ and module `github.com/<org>/adc`; AGENTS.md and go.mod say Go 1.27 and `github.com/lago-morph/agent-dev-console`. Not changed.
+
+## Questions raised by the work, not decided
+
+C10 (recorded on adc-tiy):
+
+1. Who makes `echo-{a,b,c}.test` and `stub-llm.test` resolve on the MVP cluster, or do slices use the Service names in `adc-stubs`?
+2. Must `stub-llm` serve HTTPS behind the private CA (06 V-42 open)? Today plain HTTP.
+3. Does the canary check cover only the `CANARY-` form (`docs/10` §4) or also the real Anthropic key, GitHub tokens and Generate values (`08` §2.3)?
+4. Canary logs from `kubectl logs` or from Loki?
+5. Which credential clones the private GitOps repo for the canary check?
+6. May adc-tiy close on self-tests plus the stubs smoke alone (no console on the cluster until S1)?
+
+Left from the bead close-out:
+
+- adc-6qj.1 (dev cluster): the owner's first Vault OIDC login, the `sub` check, turning verbose logging off and the root-token decision are missing. Blocks nothing open.
