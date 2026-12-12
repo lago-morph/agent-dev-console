@@ -1,0 +1,31 @@
+# One AgentgatewayBackend per Connection origin (06 §3.4): TLS origination to echo-origin
+# with the private CA (copied into ConfigMap sp01-private-ca by run.sh) and SNI = origin host.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp01-conn-a-echo, namespace: spike-sp01}
+spec:
+  static: {host: echo-origin.adc-stubs.svc.cluster.local, port: 443}
+  policies:
+    tls:
+      sni: echo-a.test
+      caCertificateRefs: [{name: sp01-private-ca}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp01-conn-b-echo, namespace: spike-sp01}
+spec:
+  static: {host: echo-origin.adc-stubs.svc.cluster.local, port: 443}
+  policies:
+    tls:
+      sni: echo-b.test
+      caCertificateRefs: [{name: sp01-private-ca}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp01-conn-c-echo, namespace: spike-sp01}
+spec:
+  static: {host: echo-origin.adc-stubs.svc.cluster.local, port: 443}
+  policies:
+    tls:
+      sni: echo-c.test
+      caCertificateRefs: [{name: sp01-private-ca}]
