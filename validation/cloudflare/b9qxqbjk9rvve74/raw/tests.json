@@ -1,0 +1,29 @@
+{
+  "tests": [
+    {
+      "file": "tests/smoke/smoke.test.ts",
+      "name": "the app is healthy",
+      "state": "passed",
+      "errors": []
+    },
+    {
+      "file": "tests/smoke/smoke.test.ts",
+      "name": "a signed-out visitor is refused",
+      "state": "passed",
+      "errors": []
+    },
+    {
+      "file": "tests/smoke/smoke.test.ts",
+      "name": "the simulated group can be switched and read back",
+      "state": "passed",
+      "errors": []
+    },
+    {
+      "file": "tests/smoke/smoke.test.ts",
+      "name": "a Prompt can be created, read back and deleted",
+      "state": "passed",
+      "errors": []
+    }
+  ],
+  "fileErrors": []
+}

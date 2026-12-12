@@ -1,9 +1,9 @@
 import { ENDPOINT_CREDENTIAL_TYPE, ENDPOINT_DEFAULT_SIDES, ENDPOINT_MODES, INBOUND_BASE_URLS } from "../../shared/config";
 import { ENDPOINT_TYPES, type EndpointType, type ObjectOf } from "../../shared/model";
 import { endpointSubscriberRows } from "../../shared/rules";
-import { badge, box, card, checkbox, el, hint, link, row, select, textArea, textInput } from "../dom";
+import { badge, box, card, checkbox, el, hint, httpsInput, link, requiredNote, row, select, textArea, textInput } from "../dom";
 import { hrefObject, ofKind } from "../state";
-import { credentialSlot, slotStateFrom, slotValue, type FormContext, type KindForm } from "../widgets";
+import { credentialSlot, isRelateLocked, slotStateFrom, slotValue, type FormContext, type KindForm } from "../widgets";
 import { urlTable } from "./urls";
 
 function isEndpointType(v: string): v is EndpointType {
@@ -21,7 +21,7 @@ export function endpointForm(obj: ObjectOf<"Endpoint"> | null, ctx: FormContext)
   let configUrl = spec?.webhook?.externalConfigUrl ?? "";
   let includeHeaders = (spec?.webhook?.payload?.includeHeaders ?? []).join(", ");
   let preamble = spec?.webhook?.payload?.preamble ?? "";
-  const slot = slotStateFrom(spec?.credentialRef, spec?.secretRef);
+  const slot = slotStateFrom(spec?.credentialRef, spec?.secretRef, spec?.credentialAdminRelate);
   const originalCredential = spec?.credentialRef?.id ?? null;
 
   const modes = el("p", "", "hint");
@@ -41,7 +41,7 @@ export function endpointForm(obj: ObjectOf<"Endpoint"> | null, ctx: FormContext)
       slotHolder.replaceChildren(row("Credential", hint("An open Endpoint has no credential.")));
     } else {
       const want = ENDPOINT_CREDENTIAL_TYPE[type];
-      slotHolder.replaceChildren(row("Credential *", credentialSlot(slot, { ctx, allowedTypes: [want], originalId: originalCredential })));
+      slotHolder.replaceChildren(row("Credential *", credentialSlot(slot, { ctx, allowedTypes: [want], originalId: originalCredential })), requiredNote());
     }
     webhookSection.hidden = type !== "webhook";
     renderStatus();
@@ -57,6 +57,9 @@ export function endpointForm(obj: ObjectOf<"Endpoint"> | null, ctx: FormContext)
     },
   );
 
+  typeSelect.disabled = isRelateLocked(ctx, slot.adminRelate);
+  if (typeSelect.disabled) typeSelect.title = "The credential relationship is locked by an admin (Admin relate), so the type cannot change.";
+
   const internalBox = checkbox(`Internal (${INBOUND_BASE_URLS.internal})`, internal, (v) => {
     internal = v;
     renderStatus();
@@ -67,10 +70,10 @@ export function endpointForm(obj: ObjectOf<"Endpoint"> | null, ctx: FormContext)
   });
   const sides = box("fieldset", "sides", el("legend", "Exposure"), internalBox.label, externalBox.label, status);
 
-  const configInput = textInput(configUrl, "https://github.com/acme/widgets/settings/hooks", (v) => {
+  const configField = httpsInput(configUrl, "github.com/acme/widgets/settings/hooks", (v) => {
     configUrl = v;
   });
-  configInput.classList.add("mono", "wide");
+  configField.input.classList.add("wide");
   const headersInput = textInput(includeHeaders, "X-GitHub-Event, X-GitHub-Delivery", (v) => {
     includeHeaders = v;
   });
@@ -80,9 +83,13 @@ export function endpointForm(obj: ObjectOf<"Endpoint"> | null, ctx: FormContext)
   });
   webhookSection.append(
     el("h4", "Webhook"),
-    row("External system config page URL", configInput),
+    row("External system config page URL", configField.field),
     row("Include headers", headersInput, hint("Comma-separated header names passed to the agent with the payload.")),
-    row("Preamble", preambleArea),
+    row(
+      "Preamble",
+      preambleArea,
+      hint("Text placed before the webhook payload in the message the agent receives, e.g. \"A GitHub webhook event was received for acme/widgets.\" Optional."),
+    ),
   );
 
   renderType();
@@ -111,7 +118,7 @@ export function endpointForm(obj: ObjectOf<"Endpoint"> | null, ctx: FormContext)
         .filter((h) => h !== "");
       const payload = headers.length === 0 && preamble === "" ? undefined : { includeHeaders: headers.length === 0 ? undefined : headers, preamble: preamble === "" ? undefined : preamble };
       const webhook = type === "webhook" && (configUrl !== "" || payload !== undefined) ? { externalConfigUrl: configUrl === "" ? undefined : configUrl, payload } : undefined;
-      return { type, internal, external, ...(type === "open" ? {} : slotValue(slot)), webhook };
+      return { type, internal, external, ...(type === "open" ? {} : { ...slotValue(slot), credentialAdminRelate: slot.adminRelate ? true : undefined }), webhook };
     },
   };
 }

@@ -25,8 +25,9 @@ import type { CredentialValue, DataResult, ForbiddenBody, InUseBody, InvalidBody
  *   the simulated group is per person (a fresh person starts as admin).
  * - Repetition: switching group twice ends where it started; creating the same name twice is
  *   refused (422). Concurrent requests do not apply: one worker, and the prototype promises nothing.
- * - Failures: deleting an object still referenced is refused (409 inUse with the referrers) and the
- *   object stays; an unknown kind is 404. An unavailable database is in-process only.
+ * - Failures: deleting an object that still has a relationship (it holds one, or another object
+ *   holds it) is refused (409 inUse listing both sides) and the object stays; an unknown kind is
+ *   404. An unavailable database is in-process only.
  *
  * Load test data / Clear database affect every object on the server, so that flow is one test, run
  * last; every other test makes its own uniquely named objects and tolerates others existing.
@@ -57,7 +58,7 @@ async function frameworkCode(res: APIResponse): Promise<string | undefined> {
 /** A short unique DNS label, so runtime agent ids (`worker-model`) stay under 63 characters. */
 const uniqueName = (prefix: string): string => `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
 
-const flags = (adminEdit: boolean): { adminEdit: boolean; adminConnect: boolean; adminRelate: boolean } => ({ adminEdit, adminConnect: false, adminRelate: false });
+const flags = (adminEdit: boolean): { adminEdit: boolean; adminConnect: boolean } => ({ adminEdit, adminConnect: false });
 
 async function create(request: APIRequestContext, kind: string, name: string, spec: Record<string, unknown>, value?: string): Promise<ObjectResult> {
   const res = await request.post(`/api/objects/${kind}`, { data: value === undefined ? { name, spec } : { name, spec, value } });
@@ -75,7 +76,7 @@ async function listObjects(request: APIRequestContext): Promise<ObjectList> {
 }
 
 const credentialSpec = { permissions: flags(true), type: "api-key" };
-const promptSpec = (text: string): Record<string, unknown> => ({ permissions: flags(false), text, format: "markdown" });
+const promptSpec = (text: string): Record<string, unknown> => ({ permissions: flags(false), text });
 const modelSpec = (credentialId: string): Record<string, unknown> => ({
   permissions: flags(true),
   provider: "anthropic",
@@ -227,20 +228,28 @@ test("a user cannot edit an adminEdit object; an admin can", async ({ request })
   expect(await frameworkCode(missing)).toBe("HTTP.NOT_FOUND");
 });
 
-test("deleting an object in use is refused with its referrers; unused it deletes", async ({ request }) => {
+test("deleting an object with relationships is refused on both sides; once removed it deletes", async ({ request }) => {
   await signIn(request);
-  const prompt = await create(request, "Prompt", uniqueName("p"), promptSpec("In use."));
+  const promptName = uniqueName("p");
+  const prompt = await create(request, "Prompt", promptName, promptSpec("In use."));
   const workerName = uniqueName("w");
   const worker = await create(request, "Worker", workerName, workerSpec({ promptId: prompt.object.id }));
 
   const refused = await request.delete(`/api/objects/Prompt/${prompt.object.id}`);
   expect(refused.status()).toBe(409);
   const inUse: InUseBody = await refused.json();
-  expect(inUse.code).toBe("inUse");
-  expect(inUse.referrers).toEqual([`Worker '${workerName}'`]);
+  expect(inUse).toMatchObject({ code: "inUse", contains: [], referrers: [`Worker '${workerName}'`] });
   expect((await listObjects(request)).objects.some((o) => o.id === prompt.object.id)).toBe(true);
 
-  // Delete the referrer first, then the Prompt goes too.
+  // The Worker holds the Prompt, so it cannot be deleted either.
+  const refusedWorker = await request.delete(`/api/objects/Worker/${worker.object.id}`);
+  expect(refusedWorker.status()).toBe(409);
+  const holds: InUseBody = await refusedWorker.json();
+  expect(holds).toMatchObject({ code: "inUse", contains: [`Prompt '${promptName}'`], referrers: [] });
+
+  // Remove the relationship, then both go.
+  const detached = await request.put(`/api/objects/Worker/${worker.object.id}`, { data: { name: workerName, spec: workerSpec({}) } });
+  expect(detached.status()).toBe(200);
   expect((await request.delete(`/api/objects/Worker/${worker.object.id}`)).status()).toBe(204);
   expect((await request.delete(`/api/objects/Prompt/${prompt.object.id}`)).status()).toBe(204);
   const after = await listObjects(request);
@@ -313,10 +322,10 @@ test("load test data, then clear the database", async ({ request }) => {
   const loaded = await request.post("/api/data/load-test");
   expect(loaded.status()).toBe(200);
   const loadedBody: DataResult = await loaded.json();
-  expect(loadedBody).toEqual({ objects: 32 });
+  expect(loadedBody).toEqual({ objects: 33 });
 
   const themed = await listObjects(request);
-  expect(themed.objects).toHaveLength(32);
+  expect(themed.objects).toHaveLength(33);
   const names = themed.objects.map((o) => `${o.kind}/${o.name}`);
   for (const expected of ["Worker/otter", "Model/alpha", "Prompt/allegro", "Credential/oak", "Connection/ruby", "GitRepository/amazon", "Endpoint/orion"]) {
     expect(names).toContain(expected);
@@ -324,8 +333,8 @@ test("load test data, then clear the database", async ({ request }) => {
 
   // Loading again replaces rather than adds.
   const reloaded: DataResult = await (await request.post("/api/data/load-test")).json();
-  expect(reloaded).toEqual({ objects: 32 });
-  expect((await listObjects(request)).objects).toHaveLength(32);
+  expect(reloaded).toEqual({ objects: 33 });
+  expect((await listObjects(request)).objects).toHaveLength(33);
 
   // Any group may use the buttons.
   await setGroup(request, "user");

@@ -1,0 +1,7 @@
+smoke: running tests/smoke/**/*.test.ts against https://devconsole-test-dc2.<account-subdomain>.workers.dev (target cloudflare, stage test-dc2)
+  passed  the app is healthy
+  passed  a signed-out visitor is refused
+  passed  the simulated group can be switched and read back
+  passed  a Prompt can be created, read back and deleted
+smoke: 4 passed, 0 failed
+smoke: log for today: R2 bucket prototype-logs, keys under devconsole/test-dc2/2026/12/11/

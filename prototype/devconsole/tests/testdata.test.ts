@@ -5,7 +5,7 @@ import app from "../src/app";
 import { buildTestData } from "../src/server/testdata";
 import { KIND_DEFAULT_FLAGS } from "../src/shared/config";
 import { CREDENTIAL_TYPES, ENDPOINT_TYPES, kindSchema, PROVIDERS, type ConsoleObject, type Kind, type ObjectOf } from "../src/shared/model";
-import { allowsPush, endpointUrlRows, parseObject, relationsOf, runtimeAgentIds, validate } from "../src/shared/rules";
+import { endpointUrlRows, lockedRelations, parseObject, relationsOf, runtimeAgentIds, validate } from "../src/shared/rules";
 
 const THEMES: Record<Kind, readonly string[]> = {
   Model: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu", "nu", "xi", "omicron", "pi", "rho", "sigma", "tau", "upsilon", "phi", "chi", "psi", "omega"],
@@ -88,15 +88,13 @@ describe("names and values", () => {
 
 describe("coverage", () => {
   it("flags equal the kind defaults except the deliberate variations", () => {
-    const varied: Record<string, Partial<Record<"adminEdit" | "adminConnect" | "adminRelate", boolean>>> = {
+    const varied: Record<string, Partial<Record<"adminEdit" | "adminConnect", boolean>>> = {
       birch: { adminEdit: false },
       willow: { adminConnect: true },
       staccato: { adminEdit: true },
       fortissimo: { adminConnect: true },
       epsilon: { adminConnect: true },
-      topaz: { adminRelate: true },
       pegasus: { adminConnect: true },
-      lynx: { adminRelate: true },
       marmot: { adminEdit: true },
     };
     for (const o of full) expect(flagsOf(o), `${o.kind} ${o.name}`).toEqual({ ...KIND_DEFAULT_FLAGS[o.kind], ...(varied[o.name] ?? {}) });
@@ -119,21 +117,24 @@ describe("coverage", () => {
     for (const m of models.filter((x) => x.spec.provider === "bedrock")) expect(m.spec.fields?.region).toBeTypeOf("string");
   });
 
-  it("Connections: credential binding, multiple origins/rules, secretRef binding, adminRelate", () => {
+  it("Connections: credential kinds, multiple origins/rules, an origin without rules, a locked credential", () => {
     const conns = ofKind("Connection");
-    const bindings = (c: ObjectOf<"Connection">) => c.spec.egress.origins.flatMap((o) => o.rules.flatMap((r) => (r.credentialBinding ? [r.credentialBinding] : [])));
-    expect(conns.some((c) => bindings(c).some((b) => b.credentialRef !== undefined))).toBe(true);
-    expect(conns.some((c) => bindings(c).some((b) => b.secretRef !== undefined))).toBe(true);
-    expect(conns.some((c) => bindings(c).some((b) => b.in === "query"))).toBe(true);
+    expect(conns.some((c) => c.spec.credential?.credentialRef !== undefined)).toBe(true);
+    expect(conns.some((c) => c.spec.credential?.secretRef !== undefined)).toBe(true);
+    expect(conns.some((c) => c.spec.credential?.in === "query")).toBe(true);
+    expect(conns.some((c) => c.spec.egress.origins.some((o) => o.rules.length === 0))).toBe(true);
     expect(conns.some((c) => c.spec.egress.origins.length > 1 && c.spec.egress.origins.reduce((n, o) => n + o.rules.length, 0) > 2)).toBe(true);
-    expect(conns.some((c) => c.spec.permissions.adminRelate)).toBe(true);
+    expect(conns.some((c) => lockedRelations(c).length > 0)).toBe(true);
   });
 
-  it("GitRepositories: a read-only public one and a push-allowed one with a binding", () => {
+  it("GitRepositories: a public one, every credential scheme, a Kubernetes Secret, a locked credential", () => {
     const repos = ofKind("GitRepository");
-    const hasBinding = (r: ObjectOf<"GitRepository">) => r.spec.egress.origins.some((o) => o.rules.some((x) => x.credentialBinding !== undefined));
-    expect(repos.some((r) => !allowsPush(r.spec) && !hasBinding(r))).toBe(true);
-    expect(repos.some((r) => allowsPush(r.spec) && hasBinding(r))).toBe(true);
+    expect(repos.some((r) => r.spec.auth === undefined)).toBe(true);
+    for (const scheme of ["basic", "header"]) expect(repos.some((r) => r.spec.auth?.scheme === scheme), scheme).toBe(true);
+    expect(repos.some((r) => r.spec.auth?.secretRef !== undefined)).toBe(true);
+    expect(repos.some((r) => r.spec.auth?.adminRelate === true)).toBe(true);
+    expect(repos.some((r) => r.spec.url.endsWith(".git"))).toBe(true);
+    expect(repos.some((r) => !r.spec.url.endsWith(".git"))).toBe(true);
   });
 
   it("Prompts: one adminEdit, one adminConnect", () => {
@@ -169,7 +170,7 @@ describe("coverage", () => {
     );
     expect(loaded).toBeDefined();
     expect(workers.some((w) => w.spec.modelRefs.length === 0)).toBe(true);
-    expect(workers.some((w) => w.spec.permissions.adminRelate)).toBe(true);
+    expect(workers.some((w) => lockedRelations(w).length > 0)).toBe(true);
     expect(workers.some((w) => w.spec.permissions.adminEdit)).toBe(true);
     const hedgehog = byNameOf("Worker", "hedgehog");
     const rows = endpointUrlRows(hedgehog, full);

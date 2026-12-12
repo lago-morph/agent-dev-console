@@ -1,0 +1,17 @@
+{
+  "tests": [
+    {
+      "file": "tests/probe/probe.test.ts",
+      "name": "the app is healthy",
+      "state": "passed",
+      "errors": []
+    },
+    {
+      "file": "tests/probe/probe.test.ts",
+      "name": "a signed-out visitor cannot read console objects",
+      "state": "passed",
+      "errors": []
+    }
+  ],
+  "fileErrors": []
+}

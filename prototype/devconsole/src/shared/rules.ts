@@ -15,6 +15,7 @@ import {
   RESERVED_ENDPOINT_NAMES,
   specSchemas,
   type ConsoleObject,
+  type CredentialBinding,
   type EgressOrigin,
   type Flags,
   type Group,
@@ -34,7 +35,7 @@ export interface Denial {
 
 const label = (o: { kind: Kind; name: string }): string => `${o.kind} '${o.name}'`;
 const byId = (all: readonly ConsoleObject[]): Map<string, ConsoleObject> => new Map(all.map((o) => [o.id, o]));
-const sameFlags = (a: Flags, b: Flags): boolean => a.adminEdit === b.adminEdit && a.adminConnect === b.adminConnect && a.adminRelate === b.adminRelate;
+const sameFlags = (a: Flags, b: Flags): boolean => a.adminEdit === b.adminEdit && a.adminConnect === b.adminConnect;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing
@@ -111,58 +112,46 @@ export function relationsOf(o: Candidate | ConsoleObject): Relation[] {
     case "Endpoint":
       return o.spec.credentialRef === undefined ? [] : [{ slot: "credential", targetId: o.spec.credentialRef.id }];
     case "Connection":
+      return o.spec.credential?.credentialRef === undefined ? [] : [{ slot: "credential", targetId: o.spec.credential.credentialRef.id }];
     case "GitRepository":
-      return bindingsOf(o.spec.egress.origins).flatMap((b) => (b.credentialId === null ? [] : [{ slot: `binding ${b.key}`, targetId: b.credentialId }]));
+      return o.spec.auth?.credentialRef === undefined ? [] : [{ slot: "credential", targetId: o.spec.auth.credentialRef.id }];
     case "Prompt":
     case "Credential":
       return [];
   }
 }
 
-interface BindingView {
-  readonly key: string;
-  readonly credentialId: string | null;
-  readonly signature: string;
-}
-
-function bindingsOf(origins: readonly EgressOrigin[]): BindingView[] {
-  return origins.flatMap((o) =>
-    o.rules.flatMap((r) => {
-      const b = r.credentialBinding;
-      if (b === undefined) return [];
-      const credentialId = b.credentialRef?.id ?? null;
-      return [{ key: `${o.name}/${r.name}`, credentialId, signature: JSON.stringify([credentialId, b.in, b.name, b.format]) }];
-    }),
-  );
-}
-
-/** The parts of an object that only change through "relate" (its contained lists and references). */
-function relateSignature(o: Candidate | ConsoleObject): string {
+/**
+ * The relationships of an object that have Admin relate set, each as a signature of everything a
+ * user may not change about it. Every list is compared as a set, so a user may reorder entries.
+ * On a credential relationship only the credential and how it is sent are locked, not where to.
+ */
+export function lockedRelations(o: Candidate | ConsoleObject): string[] {
   switch (o.kind) {
     case "Worker": {
       const s = o.spec;
-      return JSON.stringify([
-        s.systemPrompt.map((item) => (item.promptRef === undefined ? "text" : `p:${item.promptRef.id}`)),
-        s.modelRefs.map((r) => r.id),
-        s.connectionRefs.map((r) => r.id),
-        s.gitRepositoryRefs.map((r) => r.id),
-        s.endpointRefs.map((r) => r.id),
-      ]);
+      const chain = s.systemPrompt.filter((i) => i.adminRelate === true).map((i) => `systemPrompt ${JSON.stringify(i.promptRef === undefined ? { text: i.text } : { prompt: i.promptRef.id })}`);
+      const lists: [string, readonly { id: string; adminRelate?: boolean | undefined }[]][] = [
+        ["models", s.modelRefs],
+        ["connections", s.connectionRefs],
+        ["gitRepositories", s.gitRepositoryRefs],
+        ["endpoints", s.endpointRefs],
+      ];
+      const refs = lists.flatMap(([slot, list]) => list.filter((r) => r.adminRelate === true).map((r) => `${slot} ${r.id}`));
+      return [...chain, ...refs].sort();
     }
     case "Model":
     case "Endpoint":
-      return JSON.stringify(o.spec.credentialRef?.id ?? null);
+      return o.spec.credentialAdminRelate === true ? [`credential ${JSON.stringify([o.spec.credentialRef ?? null, o.spec.secretRef ?? null])}`] : [];
     case "Connection":
+      return o.spec.credential?.adminRelate === true ? [`credential ${JSON.stringify(o.spec.credential)}`] : [];
     case "GitRepository":
-      return JSON.stringify(bindingsOf(o.spec.egress.origins).map((b) => [b.key, b.signature]));
+      return o.spec.auth?.adminRelate === true ? [`credential ${JSON.stringify(o.spec.auth)}`] : [];
     case "Prompt":
     case "Credential":
-      return "";
+      return [];
   }
 }
-
-/** Whether a kind contains anything (adminRelate has no effect on Prompt and Credential). */
-export const kindContains = (kind: Kind): boolean => kind !== "Prompt" && kind !== "Credential";
 
 /** Objects that reference the given object, e.g. ["Worker 'review'"]. */
 export function referrersOf(id: string, all: readonly ConsoleObject[]): string[] {
@@ -174,18 +163,24 @@ export function referrersOf(id: string, all: readonly ConsoleObject[]): string[]
 
 export const canCreateKind = (group: Group, kind: Kind): boolean => group === "admin" || !KIND_DEFAULT_FLAGS[kind].adminEdit;
 export const canEdit = (group: Group, o: ConsoleObject): boolean => group === "admin" || !o.spec.permissions.adminEdit;
-export const canRelate = (group: Group, o: ConsoleObject): boolean => group === "admin" || (!o.spec.permissions.adminEdit && !o.spec.permissions.adminRelate);
 export const canConnectTo = (group: Group, target: ConsoleObject): boolean => group === "admin" || !target.spec.permissions.adminConnect;
 export const canDisplayValue = (group: Group, credential: ConsoleObject): boolean => canEdit(group, credential);
 
-/** Why a user may not delete this object (empty when allowed). Referrers are checked separately. */
+/** Why a user may not delete this object (empty when allowed). Relationships are checked by deleteBlockers. */
 export function deleteDenials(group: Group, o: ConsoleObject): Denial[] {
   if (group === "admin") return [];
   if (o.spec.permissions.adminEdit) return [{ reason: "adminEdit", message: `Only an admin can delete ${label(o)} (adminEdit).` }];
-  if (o.spec.permissions.adminRelate && relationsOf(o).length > 0) {
-    return [{ reason: "adminRelate", message: `Only an admin can delete ${label(o)}: it is admin-related and contains objects (adminRelate).` }];
-  }
   return [];
+}
+
+/** The relationships that stop anyone deleting an object: objects it holds and objects that hold it. */
+export function deleteBlockers(o: ConsoleObject, all: readonly ConsoleObject[]): { contains: string[]; referrers: string[] } {
+  const objects = byId(all);
+  const contains = [...new Set(relationsOf(o).map((r) => r.targetId))].map((id) => {
+    const t = objects.get(id);
+    return t === undefined ? `missing object ${id}` : label(t);
+  });
+  return { contains, referrers: referrersOf(o.id, all) };
 }
 
 /** Why the group may not make this create (before = null) or update. Empty when allowed. */
@@ -209,12 +204,12 @@ export function writeDenials(group: Group, before: ConsoleObject | null, after: 
     if (!sameFlags(after.spec.permissions, before.spec.permissions)) {
       denials.push({ reason: "flagsAdminOnly", message: "Only an admin can change the permission flags." });
     }
-    if (before.spec.permissions.adminRelate && relateSignature(before) !== relateSignature(after)) {
-      denials.push({ reason: "adminRelate", message: `Only an admin can change what ${label(before)} contains (adminRelate).` });
-    }
     if (valueChanged && after.kind === "Credential" && before.spec.permissions.adminEdit) {
       denials.push({ reason: "credentialValue", message: `Only an admin can set the value of ${label(before)}.` });
     }
+  }
+  if (JSON.stringify(lockedRelations(after)) !== JSON.stringify(before === null ? [] : lockedRelations(before))) {
+    denials.push({ reason: "adminRelate", message: "Only an admin can set Admin relate on a relationship, or change or remove a relationship that has it." });
   }
   const existing = new Set(before === null ? [] : relationsOf(before).map((r) => r.targetId));
   for (const r of relationsOf(after)) {
@@ -252,28 +247,20 @@ function checkUnique(errors: string[], where: string, ids: readonly string[]): v
   if (new Set(ids).size !== ids.length) errors.push(`${where}: an entry appears more than once`);
 }
 
-function checkEgress(errors: string[], objects: Map<string, ConsoleObject>, origins: readonly EgressOrigin[]): void {
+function checkEgress(errors: string[], objects: Map<string, ConsoleObject>, origins: readonly EgressOrigin[], credential: CredentialBinding | undefined): void {
   checkUnique(errors, "egress origins", origins.map((o) => o.name));
+  checkUnique(errors, "egress origin URLs", origins.map((o) => o.origin));
   for (const o of origins) {
-    checkUnique(errors, `origin '${o.name}' rules`, o.rules.map((r) => r.name));
-    const seen = new Map<string, string>();
-    for (const r of o.rules) {
-      const where = `origin '${o.name}' rule '${r.name}'`;
-      if (r.pathMatch === "Prefix" && r.path !== "/" && r.path.endsWith("/")) errors.push(`${where}: a Prefix path must not end with '/'`);
+    checkUnique(errors, `origin '${o.name}' rules`, o.rules.flatMap((r) => (r.id === undefined ? [] : [r.id])));
+    o.rules.forEach((r, i) => {
+      const where = `origin '${o.name}' rule ${i + 1}`;
+      if (r.path !== "/" && r.path.endsWith("/")) errors.push(`${where}: a path prefix must not end with '/' (it already covers everything below it)`);
       checkUnique(errors, `${where} methods`, r.methods);
-      const b = r.credentialBinding;
-      if (b !== undefined) {
-        checkSlot(errors, `${where} binding`, b.credentialRef, b.secretRef, true);
-        if (b.credentialRef !== undefined) checkRef(errors, objects, `${where} binding`, b.credentialRef.id, "Credential");
-      }
-      const bindingKey = JSON.stringify(b ?? null);
-      for (const m of r.methods) {
-        const k = `${r.pathMatch} ${r.path} ${m}`;
-        const prev = seen.get(k);
-        if (prev !== undefined && prev !== bindingKey) errors.push(`${where}: another rule matches ${k} with a different credential binding`);
-        seen.set(k, bindingKey);
-      }
-    }
+    });
+  }
+  if (credential !== undefined) {
+    checkSlot(errors, "credential", credential.credentialRef, credential.secretRef, true);
+    if (credential.credentialRef !== undefined) checkRef(errors, objects, "credential", credential.credentialRef.id, "Credential");
   }
 }
 
@@ -326,12 +313,17 @@ export function validate(c: Candidate, all: readonly ConsoleObject[]): string[] 
       break;
     }
     case "Connection":
-      checkEgress(errors, objects, c.spec.egress.origins);
+      checkEgress(errors, objects, c.spec.egress.origins, c.spec.credential);
       break;
     case "GitRepository": {
-      checkEgress(errors, objects, c.spec.egress.origins);
-      const url = c.spec.url;
-      if (!c.spec.egress.origins.some((o) => url.startsWith(`${o.origin}/`))) errors.push("url: its origin must be one of the egress origins");
+      const a = c.spec.auth;
+      if (a === undefined) break;
+      checkSlot(errors, "credential", a.credentialRef, a.secretRef, true);
+      if (a.credentialRef !== undefined) checkRef(errors, objects, "credential", a.credentialRef.id, "Credential");
+      if (a.scheme === "basic" && a.username === undefined) errors.push("username: required for Basic (e.g. x-access-token for GitHub)");
+      if (a.scheme !== "basic" && a.username !== undefined) errors.push("username: only used with Basic");
+      if (a.scheme === "header" && (a.headerName === undefined || a.format === undefined)) errors.push("header: a custom header needs a header name and a format");
+      if (a.scheme !== "header" && (a.headerName !== undefined || a.format !== undefined)) errors.push("header: a header name and format are only used with a custom header");
       break;
     }
     case "Endpoint": {
@@ -472,7 +464,12 @@ export function renderSystemPrompt(worker: ObjectOf<"Worker">, all: readonly Con
     .join("");
 }
 
-/** Whether a GitRepository allows pushes (any rule allowing POST to a path ending /git-receive-pack). */
-export function allowsPush(spec: SpecByKind["GitRepository"]): boolean {
-  return spec.egress.origins.some((o) => o.rules.some((r) => r.methods.includes("POST") && r.path.endsWith("/git-receive-pack")));
+/** The egress a GitRepository gets from its remote URL: GET and POST under the repository path. */
+export function gitEgress(url: string): { origin: string; path: string; methods: readonly ["GET", "POST"] } | null {
+  const m = /^(https:\/\/[^/?#]+)(\/[^?#]*?)\/?$/.exec(url);
+  if (m === null || m[1] === undefined || m[2] === undefined) return null;
+  return { origin: m[1].toLowerCase(), path: m[2], methods: ["GET", "POST"] };
 }
+
+/** Where a GitRepository is cloned in the agent's sandbox. */
+export const cloneDirectory = (root: string, name: string): string => `${root}/${name === "" ? "<name>" : name}`;

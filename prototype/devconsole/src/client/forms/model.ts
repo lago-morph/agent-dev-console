@@ -1,6 +1,6 @@
 import { MODEL_CREDENTIAL_TYPES, PROVIDER_CONFIG, modelFieldDefs, type FieldDef } from "../../shared/config";
 import { PROVIDERS, type ObjectOf, type Provider } from "../../shared/model";
-import { box, el, hint, row, select, textArea, textInput } from "../dom";
+import { box, el, hint, httpsInput, requiredNote, row, select, textArea, textInput } from "../dom";
 import { credentialSlot, slotStateFrom, slotValue, type FormContext, type KindForm } from "../widgets";
 
 /** Suggested API endpoints per provider (prototype values). */
@@ -42,14 +42,16 @@ export function modelForm(obj: ObjectOf<"Model"> | null, ctx: FormContext): Kind
   let modelId = obj?.spec.modelId ?? PROVIDER_CONFIG[provider].models[0] ?? "";
   let baseUrl = obj?.spec.baseUrl ?? DEFAULT_BASE_URLS[provider];
   let values = initialFields(provider, obj?.spec.fields);
-  const slot = slotStateFrom(obj?.spec.credentialRef, obj?.spec.secretRef);
+  const slot = slotStateFrom(obj?.spec.credentialRef, obj?.spec.secretRef, obj?.spec.credentialAdminRelate);
 
   const modelHolder = el("div");
   const fieldsHolder = el("div", "", "provider-fields");
-  const baseUrlInput = textInput(baseUrl, DEFAULT_BASE_URLS[provider], (v) => {
+  const hostPart = (url: string): string => url.replace(/^https:\/\//, "");
+  const baseUrlField = httpsInput(baseUrl, hostPart(DEFAULT_BASE_URLS[provider]), (v) => {
     baseUrl = v;
   });
-  baseUrlInput.classList.add("mono", "wide");
+  const baseUrlInput = baseUrlField.input;
+  baseUrlInput.classList.add("wide");
 
   const renderModels = (): void => {
     const ids = [...PROVIDER_CONFIG[provider].models];
@@ -120,9 +122,9 @@ export function modelForm(obj: ObjectOf<"Model"> | null, ctx: FormContext): Kind
       for (const d of modelFieldDefs(v)) if (d.required === true && (kept.get(d.name) ?? "") === "") kept.set(d.name, defaultText(d));
       if (baseUrl === "" || baseUrl === DEFAULT_BASE_URLS[provider]) {
         baseUrl = DEFAULT_BASE_URLS[v];
-        baseUrlInput.value = baseUrl;
+        baseUrlInput.value = hostPart(baseUrl);
       }
-      baseUrlInput.placeholder = DEFAULT_BASE_URLS[v];
+      baseUrlInput.placeholder = hostPart(DEFAULT_BASE_URLS[v]);
       provider = v;
       values = kept;
       if (!PROVIDER_CONFIG[v].models.includes(modelId)) modelId = PROVIDER_CONFIG[v].models[0] ?? "";
@@ -138,9 +140,10 @@ export function modelForm(obj: ObjectOf<"Model"> | null, ctx: FormContext): Kind
     "",
     row("Provider", providerSelect),
     row("Model", modelHolder),
-    row("API endpoint *", baseUrlInput),
+    row("API endpoint *", baseUrlField.field),
     row("Credential *", credentialSlot(slot, { ctx, allowedTypes: MODEL_CREDENTIAL_TYPES, originalId: obj?.spec.credentialRef?.id ?? null })),
     fieldsHolder,
+    requiredNote(),
   );
   return {
     fields,
@@ -150,7 +153,7 @@ export function modelForm(obj: ObjectOf<"Model"> | null, ctx: FormContext): Kind
         const raw = values.get(d.name) ?? "";
         if (raw.trim() !== "") stored[d.name] = toStored(d, raw);
       }
-      return { provider, modelId, baseUrl, ...slotValue(slot), fields: stored };
+      return { provider, modelId, baseUrl, ...slotValue(slot), credentialAdminRelate: slot.adminRelate ? true : undefined, fields: stored };
     },
   };
 }

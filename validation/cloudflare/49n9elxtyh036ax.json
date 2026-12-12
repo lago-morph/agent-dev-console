@@ -1,0 +1,34 @@
+{
+  "runId": "49n9elxtyh036ax",
+  "commit": "32e3099cc8b2b7541cf7af65192591bc57077944",
+  "target": "cloudflare",
+  "stage": "test-dc2",
+  "command": "smoke --target cloudflare --stage test-dc2",
+  "startedAt": "2026-12-11T20:53:22.652Z",
+  "finishedAt": "2026-12-11T20:53:27.076Z",
+  "exitStatus": 0,
+  "results": [
+    {
+      "id": "smoke: tests/smoke/smoke.test.ts > the app is healthy",
+      "status": "passed"
+    },
+    {
+      "id": "smoke: tests/smoke/smoke.test.ts > a signed-out visitor is refused",
+      "status": "passed"
+    },
+    {
+      "id": "smoke: tests/smoke/smoke.test.ts > the simulated group can be switched and read back",
+      "status": "passed"
+    },
+    {
+      "id": "smoke: tests/smoke/smoke.test.ts > a Prompt can be created, read back and deleted",
+      "status": "passed"
+    }
+  ],
+  "versions": {
+    "node": "v22.23.5",
+    "@lago-morph/prototype-framework": "0.2.0-rc03",
+    "vitest": "5.0.5",
+    "wrangler": "4.149.0"
+  }
+}

@@ -38,6 +38,63 @@ export function textInput(value: string, placeholder = "", onInput?: (v: string)
   return input;
 }
 
+/** Turns off phone/tablet auto-capitalisation, autocorrect and spell-check on an input. */
+function plainTyping(input: HTMLInputElement): void {
+  input.autocapitalize = "none";
+  input.setAttribute("autocorrect", "off");
+  input.autocomplete = "off";
+  input.spellcheck = false;
+}
+
+/**
+ * A text input that only accepts the given characters: typed uppercase becomes lowercase when
+ * `lowercase` is set, and any other character is dropped as it is typed or pasted.
+ */
+export function restrictedInput(value: string, placeholder: string, allowed: RegExp, lowercase: boolean, onInput?: (v: string) => void): HTMLInputElement {
+  const input = textInput(value, placeholder);
+  plainTyping(input);
+  input.addEventListener("input", () => {
+    const raw = input.value;
+    const clean = [...(lowercase ? raw.toLowerCase() : raw)].filter((ch) => allowed.test(ch)).join("");
+    if (clean !== raw) {
+      const caret = input.selectionStart ?? clean.length;
+      const removedBefore = raw.length - clean.length;
+      input.value = clean;
+      const at = Math.max(0, Math.min(clean.length, caret - removedBefore));
+      input.setSelectionRange(at, at);
+    }
+    onInput?.(input.value);
+  });
+  return input;
+}
+
+export const DNS_LABEL_RULE = "lowercase letters, digits and '-'; starts and ends with a letter or digit; at most 63";
+
+/** An input for a DNS-label name (lowercase letters, digits, '-'), with the rule shown beside it. */
+export function dnsLabelInput(value: string, placeholder: string, onInput?: (v: string) => void): { input: HTMLInputElement; rule: HTMLElement } {
+  const input = restrictedInput(value, placeholder, /[a-z0-9-]/, true, onInput);
+  input.maxLength = 63;
+  input.classList.add("mono");
+  return { input, rule: el("span", DNS_LABEL_RULE, "muted small-text type-note") };
+}
+
+/**
+ * A URL input behind a fixed "https://" label: the field takes the rest of the URL. The value
+ * passed in and out is the whole URL ("" when the field is empty). A pasted "https://" is dropped.
+ */
+export function httpsInput(value: string, placeholder: string, onInput?: (url: string) => void): { field: HTMLSpanElement; input: HTMLInputElement } {
+  const input = textInput(value.replace(/^https:\/\//, ""), placeholder);
+  plainTyping(input);
+  input.classList.add("mono");
+  input.addEventListener("input", () => {
+    const rest = input.value.trim().replace(/^https:\/\//i, "");
+    if (rest !== input.value.trim()) input.value = rest;
+    onInput?.(rest === "" ? "" : `https://${rest}`);
+  });
+  const field = box("span", "url-field", el("span", "https://", "url-prefix mono"), input);
+  return { field, input };
+}
+
 export function textArea(value: string, rows: number, onInput?: (v: string) => void): HTMLTextAreaElement {
   const area = el("textarea");
   area.value = value;
@@ -79,7 +136,8 @@ let fieldCounter = 0;
 /** A labelled form row; the label names the first control when that is a field (for screen readers and tests). */
 export function row(label: string, ...controls: (Node | string)[]): HTMLDivElement {
   const caption = el("label", label, "row-label");
-  const first = controls[0];
+  const lead = controls[0];
+  const first = lead instanceof HTMLElement && lead.classList.contains("url-field") ? (lead.querySelector("input") ?? lead) : lead;
   if (first instanceof HTMLInputElement || first instanceof HTMLSelectElement || first instanceof HTMLTextAreaElement) {
     if (first.id === "") first.id = `field-${++fieldCounter}`;
     caption.htmlFor = first.id;
@@ -93,6 +151,11 @@ export function badge(text: string, className = ""): HTMLSpanElement {
 
 export function hint(text: string, className = ""): HTMLParagraphElement {
   return el("p", text, `hint ${className}`.trim());
+}
+
+/** The footnote for labels marked with "*". */
+export function requiredNote(): HTMLParagraphElement {
+  return hint("* required", "required-note");
 }
 
 export function card(title: string, ...children: (Node | string)[]): HTMLElement {
@@ -128,7 +191,7 @@ function isForbidden(b: unknown): b is ForbiddenBody {
 }
 
 function isInUse(b: unknown): b is InUseBody {
-  return isRecord(b) && b["code"] === "inUse" && Array.isArray(b["referrers"]);
+  return isRecord(b) && b["code"] === "inUse" && Array.isArray(b["referrers"]) && Array.isArray(b["contains"]);
 }
 
 function list(items: readonly string[]): HTMLUListElement {
@@ -159,7 +222,9 @@ export function errorView(error: unknown): HTMLElement {
   } else if (isForbidden(b)) {
     view.append(el("strong", "Forbidden:"), list(b.denials.map((d) => `${d.message} [${d.reason}]`)));
   } else if (isInUse(b)) {
-    view.append(el("strong", "Cannot delete: the object is in use by"), list(b.referrers.map(String)));
+    view.append(el("strong", "Cannot delete: remove its relationships first."));
+    if (b.contains.length > 0) view.append(el("p", "It holds:"), list(b.contains.map(String)));
+    if (b.referrers.length > 0) view.append(el("p", "It is used by:"), list(b.referrers.map(String)));
   } else {
     view.append(el("strong", `${error.status === null ? "" : `${error.status} `}${error.code}: ${error.message}`));
   }

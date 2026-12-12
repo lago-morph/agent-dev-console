@@ -74,7 +74,7 @@ export function buildTestData(): { objects: Seed[]; values: Map<string, string> 
   });
   values.set(willow, "fake-bedrock-key-willow-2222222222");
   const pine = add("Credential", "pine", {
-    description: "Read-only GitHub token for the acme organisation",
+    description: "Read-only GitHub token for the acme organisation (REST API and git)",
     permissions: flags("Credential"),
     type: "bearer-token",
     valueVersion: 1,
@@ -85,25 +85,21 @@ export function buildTestData(): { objects: Seed[]; values: Map<string, string> 
   const allegro = add("Prompt", "allegro", {
     description: "Base rules every engineering worker starts with",
     permissions: flags("Prompt"),
-    format: "markdown",
     text: "# Ground rules\n\nYou are an engineering assistant for Acme.\n\n- Be concise.\n- Never reveal credentials or tokens.",
   });
   const legato = add("Prompt", "legato", {
     description: "Tone and style guide for written replies",
     permissions: flags("Prompt"),
-    format: "plain",
     text: "Write in a friendly, plain style. Prefer short paragraphs and bullet lists over long prose.",
   });
   const staccato = add("Prompt", "staccato", {
     description: "Company security policy (admin-maintained, read-only for users)",
     permissions: flags("Prompt", { adminEdit: true }),
-    format: "markdown",
     text: "## Security policy\n\nDo not send customer data to external services. Escalate suspected incidents to #security.",
   });
   const fortissimo = add("Prompt", "fortissimo", {
     description: "Incident-commander instructions; only admins may add it to a worker",
     permissions: flags("Prompt", { adminConnect: true }),
-    format: "markdown",
     text: "You are the incident commander. Page the on-call engineer before taking any production action.",
   });
 
@@ -135,12 +131,13 @@ export function buildTestData(): { objects: Seed[]; values: Map<string, string> 
     fields: { reasoningEffort: "medium", apiFormat: "responses", organization: "org-acme" },
   });
   const delta = add("Model", "delta", {
-    description: "Claude Sonnet on Amazon Bedrock in eu-west-1 with a guardrail",
+    description: "Claude Sonnet on Amazon Bedrock in eu-west-1 with a guardrail; its credential is locked by an admin",
     permissions: flags("Model"),
     provider: "bedrock",
     modelId: "anthropic.claude-sonnet-5-5-v1:0",
     baseUrl: "https://bedrock-runtime.eu-west-1.amazonaws.com",
     credentialRef: ref(willow),
+    credentialAdminRelate: true,
     fields: { region: "eu-west-1", "guardrail.identifier": "acme-default", "guardrail.version": "1", readTimeout: 900 },
   });
   const epsilon = add("Model", "epsilon", {
@@ -157,23 +154,8 @@ export function buildTestData(): { objects: Seed[]; values: Map<string, string> 
   const ruby = add("Connection", "ruby", {
     description: "GitHub REST API, read-only on acme/widgets, token from Credential pine",
     permissions: flags("Connection"),
-    egress: {
-      origins: [
-        {
-          name: "api",
-          origin: "https://api.github.com",
-          rules: [
-            {
-              name: "repo-read",
-              pathMatch: "Prefix",
-              path: "/repos/acme/widgets",
-              methods: ["GET", "HEAD"],
-              credentialBinding: { credentialRef: ref(pine), in: "header", name: "Authorization", format: "Bearer {{value}}" },
-            },
-          ],
-        },
-      ],
-    },
+    egress: { origins: [{ name: "api", origin: "https://api.github.com", rules: [{ id: "r-ruby-1", path: "/repos/acme/widgets", methods: ["GET", "HEAD"] }] }] },
+    credential: { credentialRef: ref(pine), in: "header", name: "Authorization", format: "Bearer {{value}}" },
   });
   const sapphire = add("Connection", "sapphire", {
     description: "Slack: Web API reads and posts plus incoming webhooks (two origins, several rules)",
@@ -184,115 +166,51 @@ export function buildTestData(): { objects: Seed[]; values: Map<string, string> 
           name: "web-api",
           origin: "https://slack.com",
           rules: [
-            { name: "history", pathMatch: "Exact", path: "/api/conversations.history", methods: ["GET"], credentialBinding: { credentialRef: ref(maple), in: "query", name: "token", format: "{{value}}" } },
-            { name: "post", pathMatch: "Exact", path: "/api/chat.postMessage", methods: ["POST"], credentialBinding: { credentialRef: ref(maple), in: "query", name: "token", format: "{{value}}" } },
+            { id: "r-sapphire-1", path: "/api/conversations.history", methods: ["GET"] },
+            { id: "r-sapphire-2", path: "/api/chat.postMessage", methods: ["POST"] },
           ],
         },
-        {
-          name: "hooks",
-          origin: "https://hooks.slack.com",
-          rules: [{ name: "incoming", pathMatch: "Prefix", path: "/services", methods: ["POST"] }],
-        },
+        { name: "hooks", origin: "https://hooks.slack.com", rules: [{ id: "r-sapphire-3", path: "/services", methods: ["POST"] }] },
       ],
     },
+    credential: { credentialRef: ref(maple), in: "query", name: "token", format: "{{value}}" },
   });
   const emerald = add("Connection", "emerald", {
-    description: "Jira Cloud issues API, authenticated from a Kubernetes Secret",
+    description: "Jira Cloud, no rules (every path and method allowed), authenticated from a Kubernetes Secret",
     permissions: flags("Connection"),
-    egress: {
-      origins: [
-        {
-          name: "jira",
-          origin: "https://acme.atlassian.net",
-          rules: [
-            {
-              name: "issues",
-              pathMatch: "Prefix",
-              path: "/rest/api/3/issue",
-              methods: ["GET", "POST", "PUT"],
-              credentialBinding: { secretRef: { name: "jira-basic", key: "auth" }, in: "header", name: "Authorization", format: "Basic {{value}}" },
-            },
-          ],
-        },
-      ],
-    },
+    egress: { origins: [{ name: "jira", origin: "https://acme.atlassian.net", rules: [] }] },
+    credential: { secretRef: { name: "jira-basic", key: "auth" }, in: "header", name: "Authorization", format: "Basic {{value}}" },
   });
   const topaz = add("Connection", "topaz", {
-    description: "PagerDuty events API; its credential binding is locked by an admin",
-    permissions: flags("Connection", { adminRelate: true }),
-    egress: {
-      origins: [
-        {
-          name: "events",
-          origin: "https://events.pagerduty.com",
-          rules: [
-            {
-              name: "enqueue",
-              pathMatch: "Exact",
-              path: "/v2/enqueue",
-              methods: ["POST"],
-              credentialBinding: { credentialRef: ref(birch), in: "header", name: "Authorization", format: "Token token={{value}}" },
-            },
-          ],
-        },
-      ],
-    },
+    description: "PagerDuty events API; its credential is locked by an admin",
+    permissions: flags("Connection"),
+    egress: { origins: [{ name: "events", origin: "https://events.pagerduty.com", rules: [{ id: "r-topaz-1", path: "/v2/enqueue", methods: ["POST"] }] }] },
+    credential: { credentialRef: ref(birch), in: "header", name: "Authorization", format: "Token token={{value}}", adminRelate: true },
   });
 
   // ---------- GitRepositories (rivers) ----------
-  const basic = { credentialRef: ref(maple), in: "header" as const, name: "Authorization", format: "Basic {{value}}" };
   const amazon = add("GitRepository", "amazon", {
-    description: "Public acme/widgets on GitHub, clone and fetch only",
+    description: "Public acme/widgets on GitHub, no credential",
     permissions: flags("GitRepository"),
-    url: "https://github.com/acme/widgets.git",
-    egress: {
-      origins: [
-        {
-          name: "git",
-          origin: "https://github.com",
-          rules: [
-            { name: "info-refs", pathMatch: "Exact", path: "/acme/widgets.git/info/refs", methods: ["GET"] },
-            { name: "upload-pack", pathMatch: "Exact", path: "/acme/widgets.git/git-upload-pack", methods: ["POST"] },
-          ],
-        },
-      ],
-    },
+    url: "https://github.com/acme/widgets",
   });
   const danube = add("GitRepository", "danube", {
-    description: "Private deploy repo on the internal git server; pushes allowed",
+    description: "Private deploy repo on the internal git server; ready-made Basic value in a custom header",
     permissions: flags("GitRepository"),
     url: "https://git.example.com/platform/deploy.git",
-    egress: {
-      origins: [
-        {
-          name: "git",
-          origin: "https://git.example.com",
-          rules: [
-            { name: "info-refs", pathMatch: "Exact", path: "/platform/deploy.git/info/refs", methods: ["GET"], credentialBinding: basic },
-            { name: "upload-pack", pathMatch: "Exact", path: "/platform/deploy.git/git-upload-pack", methods: ["POST"], credentialBinding: basic },
-            { name: "receive-pack", pathMatch: "Exact", path: "/platform/deploy.git/git-receive-pack", methods: ["POST"], credentialBinding: basic },
-          ],
-        },
-      ],
-    },
-    cloneInstructions: { directory: "/workspace/deploy" },
+    auth: { credentialRef: ref(maple), scheme: "header", headerName: "Authorization", format: "Basic {{value}}" },
   });
   const nile = add("GitRepository", "nile", {
-    description: "Private GitLab runbooks, read-only, token from a Kubernetes Secret",
+    description: "Private GitLab runbooks, token from a Kubernetes Secret; credential locked by an admin",
     permissions: flags("GitRepository"),
-    url: "https://gitlab.com/acme/runbooks.git",
-    egress: {
-      origins: [
-        {
-          name: "gitlab",
-          origin: "https://gitlab.com",
-          rules: [
-            { name: "info-refs", pathMatch: "Exact", path: "/acme/runbooks.git/info/refs", methods: ["GET"], credentialBinding: { secretRef: { name: "gitlab-runbooks", key: "basic" }, in: "header", name: "Authorization", format: "Basic {{value}}" } },
-            { name: "upload-pack", pathMatch: "Exact", path: "/acme/runbooks.git/git-upload-pack", methods: ["POST"], credentialBinding: { secretRef: { name: "gitlab-runbooks", key: "basic" }, in: "header", name: "Authorization", format: "Basic {{value}}" } },
-          ],
-        },
-      ],
-    },
+    url: "https://gitlab.com/acme/runbooks",
+    auth: { secretRef: { name: "gitlab-runbooks", key: "token" }, scheme: "basic", username: "oauth2", adminRelate: true },
+  });
+  add("GitRepository", "rhine", {
+    description: "Private acme/infra on GitHub with the read-only token pine",
+    permissions: flags("GitRepository"),
+    url: "https://github.com/acme/infra",
+    auth: { credentialRef: ref(pine), scheme: "basic", username: "x-access-token" },
   });
 
   // ---------- Endpoints (constellations) ----------
@@ -359,13 +277,13 @@ export function buildTestData(): { objects: Seed[]; values: Map<string, string> 
     endpointRefs: [ref(orion)],
   });
   add("Worker", "lynx", {
-    description: "Incident responder whose lists are locked by an admin",
-    permissions: flags("Worker", { adminRelate: true }),
-    systemPrompt: [{ promptRef: ref(fortissimo) }, { promptRef: ref(staccato) }],
-    modelRefs: [ref(beta), ref(epsilon)],
-    connectionRefs: [ref(topaz), ref(sapphire)],
+    description: "Incident responder; an admin locked some of its entries (Admin relate)",
+    permissions: flags("Worker"),
+    systemPrompt: [{ promptRef: ref(fortissimo), adminRelate: true }, { promptRef: ref(staccato) }],
+    modelRefs: [ref(beta), { id: epsilon, adminRelate: true }],
+    connectionRefs: [{ id: topaz, adminRelate: true }, ref(sapphire)],
     gitRepositoryRefs: [ref(nile)],
-    endpointRefs: [ref(pegasus), ref(draco)],
+    endpointRefs: [{ id: pegasus, adminRelate: true }, ref(draco)],
   });
   add("Worker", "marmot", {
     description: "Admin-maintained runbook helper, read-only for users",

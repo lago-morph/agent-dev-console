@@ -3,19 +3,20 @@ import type { Flags, Kind, Provider } from "./model";
 /** Stand-ins for the installation (Helm) values the real console reads. Prototype-only, fixed. */
 
 export const KIND_DEFAULT_FLAGS: Readonly<Record<Kind, Flags>> = {
-  Worker: { adminEdit: false, adminConnect: false, adminRelate: false },
-  Prompt: { adminEdit: false, adminConnect: false, adminRelate: false },
-  Model: { adminEdit: true, adminConnect: false, adminRelate: false },
-  Connection: { adminEdit: true, adminConnect: false, adminRelate: false },
-  GitRepository: { adminEdit: true, adminConnect: false, adminRelate: false },
-  Endpoint: { adminEdit: true, adminConnect: false, adminRelate: false },
-  Credential: { adminEdit: true, adminConnect: false, adminRelate: false },
+  Worker: { adminEdit: false, adminConnect: false },
+  Prompt: { adminEdit: false, adminConnect: false },
+  Model: { adminEdit: true, adminConnect: false },
+  Connection: { adminEdit: true, adminConnect: false },
+  GitRepository: { adminEdit: true, adminConnect: false },
+  Endpoint: { adminEdit: true, adminConnect: false },
+  Credential: { adminEdit: true, adminConnect: false },
 };
 
 export const ENDPOINT_DEFAULT_SIDES = { internal: true, external: false } as const;
 export const INBOUND_BASE_URLS = { internal: "https://agents.internal.example.com", external: "https://api.example.com" } as const;
 export const HARNESS_IMAGE = "ghcr.io/example/kagent-adk-harness:simulated";
-export const CLONE_DIRECTORY_DEFAULT = "/tmp/repos/{{.Name}}";
+/** Values-file setting: where GitRepositories are cloned in the agent's sandbox (one subdirectory per GitRepository name). */
+export const GIT_CLONE_ROOT = "/workspace/repos";
 
 export type FieldType = "string" | "integer" | "decimal" | "boolean" | "enum" | "json";
 export interface FieldDef {
@@ -37,7 +38,7 @@ export const PROVIDER_CONFIG: Readonly<Record<Provider, { readonly label: string
     label: "Anthropic",
     models: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"],
     fields: [
-      { name: "maxTokens", type: "integer", default: 8192 },
+      { name: "maxTokens", type: "integer" },
       { name: "temperature", type: "decimal" },
       { name: "topP", type: "decimal" },
       { name: "topK", type: "integer" },

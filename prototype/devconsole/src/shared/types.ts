@@ -29,7 +29,7 @@ export interface DataResult {
  * Error bodies (AppError) the API sends besides the framework's own:
  * 422 { code: "invalid", errors: string[] }
  * 403 { code: "forbidden", denials: { reason, message }[] }
- * 409 { code: "inUse", referrers: string[] }
+ * 409 { code: "inUse", contains: string[], referrers: string[] } (an object with any relationship cannot be deleted)
  */
 export interface InvalidBody {
   readonly code: "invalid";
@@ -41,5 +41,8 @@ export interface ForbiddenBody {
 }
 export interface InUseBody {
   readonly code: "inUse";
+  /** Objects this object holds a relationship to, e.g. "Model 'alpha'". */
+  readonly contains: readonly string[];
+  /** Objects that hold a relationship to this object. */
   readonly referrers: readonly string[];
 }

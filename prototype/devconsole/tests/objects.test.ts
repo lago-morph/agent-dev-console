@@ -153,7 +153,7 @@ describe("Credential values", () => {
   it("is displayable by an admin, and by a user only when adminEdit is unset", async () => {
     const { a, u } = await setup();
     const locked = await a.must("Credential", "locked", credentialSpec("api-key"), "v-locked");
-    const open_ = await a.must("Credential", "open", credentialSpec("api-key", { adminEdit: false, adminConnect: false, adminRelate: false }), "v-open");
+    const open_ = await a.must("Credential", "open", credentialSpec("api-key", { adminEdit: false, adminConnect: false }), "v-open");
     expect((await a.value(locked.id)).body).toEqual(expect.objectContaining({ value: "v-locked" }));
     expect((await a.value(open_.id)).body).toEqual(expect.objectContaining({ value: "v-open" }));
     const denied = await u.value(locked.id);
@@ -319,15 +319,48 @@ describe("validation", () => {
     expect(errorsOf(await a.create("Model", "m", noCred))).toMatch(/credential is required/);
   });
 
-  it("rejects a GitRepository whose URL origin is not an egress origin", async () => {
+  it("explains a GitRepository URL without a repository path, and accepts one with or without .git", async () => {
     const a = await adminSetup();
-    const r = await a.create("GitRepository", "repo", gitRepositorySpec({ url: "https://gitlab.com/acme/repo.git" }));
+    const r = await a.create("GitRepository", "repo", gitRepositorySpec({ url: "https://a.com" }));
     expect(r.status).toBe(422);
-    expect(errorsOf(r)).toMatch(/url: its origin must be one of the egress origins/);
-    // a host that merely starts with the origin's host must not count
-    const r2 = await a.create("GitRepository", "repo", gitRepositorySpec({ url: "https://github.com.evil.example/acme/repo.git" }));
-    expect(r2.status).toBe(422);
-    expect((await a.create("GitRepository", "repo", gitRepositorySpec({ url: "https://api.github.com/acme/repo.git", egress: egress("https://api.github.com") }))).status).toBe(201);
+    expect(errorsOf(r)).toMatch(/url: must be https:\/\/ followed by the host and the repository path, e\.g\. github\.com\/acme\/widgets/);
+    expect((await a.create("GitRepository", "plain", gitRepositorySpec({ url: "https://a.com/team/repo" }))).status).toBe(201);
+    expect((await a.create("GitRepository", "dotgit", gitRepositorySpec({ url: "https://a.com/team/repo.git" }))).status).toBe(201);
+  });
+
+  it("lets two GitRepositories point at remotes with the same repository name", async () => {
+    const a = await adminSetup();
+    expect((await a.create("GitRepository", "github-test", gitRepositorySpec({ url: "https://github.com/me/test" }))).status).toBe(201);
+    expect((await a.create("GitRepository", "bitbucket-test", gitRepositorySpec({ url: "https://bitbucket.org/me/test" }))).status).toBe(201);
+  });
+
+  it("checks the GitRepository credential scheme fields", async () => {
+    const a = await adminSetup();
+    const c = await a.must("Credential", "tok", credentialSpec("bearer-token"), "v");
+    const cred = { credentialRef: { id: c.id } };
+    const make = (auth: Record<string, unknown>) => a.create("GitRepository", "g", gitRepositorySpec({ auth }));
+    expect(errorsOf(await make({ ...cred, scheme: "basic" }))).toMatch(/username: required for Basic/);
+    expect(errorsOf(await make({ ...cred, scheme: "header", format: "{{value}}" }))).toMatch(/header name and a format/);
+    expect(errorsOf(await make({ scheme: "bearer" }))).toMatch(/credential: a credential is required/);
+    expect(errorsOf(await make({ ...cred, scheme: "bearer", username: "x" }))).toMatch(/username: only used with Basic/);
+    expect((await make({ ...cred, scheme: "basic", username: "x-access-token" })).status).toBe(201);
+  });
+
+  it("accepts a Connection origin without rules and checks rule paths and the credential", async () => {
+    const a = await adminSetup();
+    expect((await a.create("Connection", "open", connectionSpec({ egress: { origins: [{ name: "api", origin: "https://api.example.com", rules: [] }] } }))).status).toBe(201);
+    const slash = await a.create("Connection", "slash", connectionSpec({ egress: { origins: [{ name: "api", origin: "https://api.example.com", rules: [{ id: "r", path: "/repos/", methods: ["GET"] }] }] } }));
+    expect(errorsOf(slash)).toMatch(/must not end with '\/'/);
+    const noCred = await a.create("Connection", "nocred", connectionSpec({ credential: { in: "header", name: "Authorization", format: "Bearer {{value}}" } }));
+    expect(errorsOf(noCred)).toMatch(/credential: a credential is required/);
+  });
+
+  it("refuses http:// URLs (all egress is HTTPS)", async () => {
+    const a = await adminSetup();
+    const c = await a.must("Credential", "key", credentialSpec(), "v");
+    expect(errorsOf(await a.create("Model", "m", modelSpec(c.id, { baseUrl: "http://api.example.com" })))).toMatch(/baseUrl: must be https:\/\//);
+    expect(errorsOf(await a.create("GitRepository", "g", gitRepositorySpec({ url: "http://github.com/acme/repo" })))).toMatch(/^url:/m);
+    expect(errorsOf(await a.create("Connection", "c", connectionSpec({ egress: egress("http://api.example.com") })))).toMatch(/origin: must be https:\/\//);
   });
 
   it("rejects a Prompt over 65536 UTF-8 bytes and accepts exactly 65536", async () => {

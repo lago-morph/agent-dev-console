@@ -2,8 +2,10 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /*
  * What the console page shows, in a real browser: sign-in, the prototype header (simulated group,
- * switch, Clear database, Load test data), the themed test data in lists and detail pages, the
- * read-only and Credential-value behaviour for the "user" group, and a user creating a Prompt.
+ * switch, Clear database, Load test data, Dark mode switch), the themed test data in lists and detail pages, the
+ * read-only and Credential-value behaviour for the "user" group, a user creating a Prompt, the
+ * GitRepository form (https:// label, name filtering, derived egress, clone directory), and Admin
+ * relate on a Worker's entries plus the delete rule for objects with relationships.
  * Access rules, validation and error codes are tested through the API (tests/e2e/api).
  *
  * Edge cases:
@@ -32,7 +34,7 @@ const TEST_DATA_COUNTS: Readonly<Record<string, number>> = {
   Models: 5,
   Connections: 4,
   Endpoints: 5,
-  GitRepositories: 3,
+  GitRepositories: 4,
   Credentials: 6,
 };
 
@@ -116,6 +118,19 @@ test.describe("console page", () => {
     await expect(page.getByText("fake-bearer-birch", { exact: false })).toHaveCount(0);
   });
 
+  test("the Dark mode switch at the top changes the theme and is remembered after a reload", async () => {
+    const toggle = header().getByRole("switch", { name: "Dark mode" });
+    await toggle.check();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    const bg = await page.locator("body").evaluate((n) => getComputedStyle(n).backgroundColor);
+    expect(bg).toBe("rgb(15, 20, 26)");
+    await page.reload();
+    await expect(header().getByRole("switch", { name: "Dark mode" })).toBeChecked();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await header().getByRole("switch", { name: "Dark mode" }).uncheck();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  });
+
   test("Worker otter shows its Runtime Agents and Endpoint URLs", async () => {
     await openObject("Workers", "otter");
     for (const agent of ["otter-alpha", "otter-gamma", "otter-delta"]) await expect(page.getByRole("cell", { name: agent, exact: true }).first()).toBeVisible();
@@ -130,6 +145,42 @@ test.describe("console page", () => {
     await expect(page.getByRole("main").getByRole("link", { name: "otter", exact: true })).toBeVisible();
     await expect(page.getByRole("main").getByRole("link", { name: "lynx", exact: true })).toBeVisible();
     await expect(page.getByText("https://agents.internal.example.com/draco/lynx-beta", { exact: true })).toBeVisible();
+  });
+
+  test("as admin, a new GitRepository takes the URL after a fixed https:// and filters the name", async () => {
+    await openList("GitRepositories");
+    await page.getByRole("link", { name: "New GitRepository" }).click();
+    const nameInput = page.getByLabel("Name", { exact: true });
+    await nameInput.fill("My_Test Repo");
+    await expect(nameInput).toHaveValue("mytestrepo");
+    await expect(nameInput).toHaveAttribute("autocapitalize", "none");
+    await expect(page.getByText("lowercase letters, digits and '-'", { exact: false }).first()).toBeVisible();
+    await expect(page.getByText("/workspace/repos/mytestrepo", { exact: true })).toBeVisible();
+    await expect(page.locator(".url-prefix").first()).toHaveText("https://");
+    // No origins, rule names or method checkboxes for a GitRepository.
+    await expect(page.getByRole("checkbox", { name: "TRACE" })).toHaveCount(0);
+    await expect(page.getByText("Origin 1")).toHaveCount(0);
+    await page.getByLabel("Remote URL", { exact: false }).fill("https://a.com/team/repo");
+    await expect(page.getByLabel("Remote URL", { exact: false })).toHaveValue("a.com/team/repo");
+    await expect(page.getByText("Egress: GET and POST to https://a.com under /team/repo", { exact: false })).toBeVisible();
+    await page.getByRole("checkbox", { name: "Send a credential", exact: false }).check();
+    await expect(page.getByText("GitHub: Basic, user name x-access-token", { exact: false })).toBeVisible();
+    await page.getByRole("checkbox", { name: "Send a credential", exact: false }).uncheck();
+    await page.getByRole("button", { name: "Create" }).click();
+    await expect(page.getByText("GitRepository 'mytestrepo' created.")).toBeVisible();
+    // A new object with no relationships can be deleted.
+    await expect(page.getByRole("button", { name: "Delete" })).toBeEnabled();
+  });
+
+  test("as admin, Connection emerald explains default allow; adding a rule switches to default deny", async () => {
+    await openObject("Connections", "emerald");
+    await expect(page.getByText("No rules: every method on every path of this origin is allowed.", { exact: false })).toBeVisible();
+    await page.getByRole("button", { name: "Add rule" }).click();
+    await expect(page.getByText("Only requests matching a rule are allowed.", { exact: false })).toBeVisible();
+    await expect(page.getByLabel("Rule 1 path prefix")).toHaveValue("/");
+    await page.getByRole("button", { name: "Remove rule" }).click();
+    await expect(page.getByText("No rules: every method on every path of this origin is allowed.", { exact: false })).toBeVisible();
+    await expect(page.getByText("Sent on every request to every origin of this Connection.", { exact: false })).toBeVisible();
   });
 
   test("switching to user flips the header, hides New on Models and makes Model alpha read-only", async () => {
@@ -151,6 +202,26 @@ test.describe("console page", () => {
     await expect(page.getByText("Only an admin can edit this resource")).toHaveCount(0);
     await switchTo("user");
     await expect(page.getByText("Only an admin can edit this resource")).toBeVisible();
+  });
+
+  test("as user, Worker lynx keeps its Admin relate entries locked and cannot be deleted", async () => {
+    await openObject("Workers", "lynx");
+    const models = page.locator(".subsection").filter({ has: page.getByRole("heading", { name: "Models", exact: true }) });
+    const epsilonRow = models.locator(".picker-row").filter({ has: page.getByRole("link", { name: "epsilon", exact: true }) });
+    const betaRow = models.locator(".picker-row").filter({ has: page.getByRole("link", { name: "beta", exact: true }) });
+    await expect(epsilonRow.getByRole("checkbox").first()).toBeDisabled();
+    await expect(epsilonRow.getByRole("checkbox", { name: "Admin relate" })).toBeChecked();
+    await expect(betaRow.getByRole("checkbox").first()).toBeEnabled();
+    await expect(betaRow.getByRole("checkbox", { name: "Admin relate" })).toBeDisabled();
+    // A disabled checkbox's label is greyed out too.
+    const color = await betaRow.locator("label.relate").evaluate((n) => getComputedStyle(n).color);
+    expect(color).toBe("rgb(152, 162, 179)");
+    await expect(page.getByRole("button", { name: "Delete" })).toBeDisabled();
+    await expect(page.getByText("Cannot be deleted while it has relationships", { exact: false })).toBeVisible();
+    // The locked first prompt entry cannot be removed but can be moved down.
+    const firstEntry = page.locator(".chain-item").first();
+    await expect(firstEntry.getByRole("button", { name: "Remove" })).toBeDisabled();
+    await expect(firstEntry.getByRole("button", { name: "↓" })).toBeEnabled();
   });
 
   test("as user, creating a Prompt through the form shows it in the list", async () => {
