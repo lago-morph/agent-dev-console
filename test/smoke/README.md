@@ -20,11 +20,11 @@ Every variable is required and none has a default:
 |---|---|
 | `SLICE` | 1, 2, 3 or 4: the checks of `test/smoke/s<n>/` |
 | `CONTEXT` | the kube context. Must be `kind-agent-dev-console-<name>` (AGENTS.md host rules); any other context is refused |
-| `GITOPS_REPO` | the GitOps repo of that install, a URL or a local path, as `git clone` takes it. The clone uses the git credentials of the caller; the harness stores and prints none, and refuses a URL with a credential in it |
+| `GITOPS_REPO` | the GitOps repo of that install, a URL or a local path, as `git clone` takes it. The clone uses the git credentials of the caller; the harness stores and prints none, and refuses a URL with a user part before the host (`https://<user>@<host>/...`, `https://<token>@<host>/...`, `ssh://git@<host>/...`) |
 | `NAMESPACE` | the namespace of the two workloads below |
 | `CONSOLE` | the `adc-console` workload, as `kubectl logs` takes it: `<type>/<name>`, for example `deployment/<name>` |
 | `PROXY` | the Inbound Auth Proxy workload, same form |
-| `LOGS` | where the logs for the canary check come from. Only `kubectl` exists: the logs of the pods that run now, all containers (`kubectl logs <workload> --all-pods --all-containers`). Logs of pods that were replaced during the run are not in it |
+| `LOGS` | where the logs for the canary check come from. Only `kubectl` exists: the logs of the pods that run now, all containers (`kubectl logs <workload> --all-pods --all-containers`). Logs of pods that were replaced during the run are not in it. Logs of previous container instances (`kubectl logs --previous`, for example of a pod in CrashLoopBackOff) are not scanned either |
 
 The values of the MVP install are not written here: the repo and the namespace
 are in the owner decision adc-njl.1, the workload names come with the chart
@@ -47,7 +47,7 @@ the elapsed time is printed and nothing is aborted.
 | Exit status of `run.sh` | Meaning |
 |---|---|
 | 0 | every check and the canary check passed |
-| 1 | a check failed, a canary was found, or the canary check could not be done (clone, logs or scanner failed) |
+| 1 | a check failed, a canary was found, or the canary check could not be done (clone, logs or scanner failed, or there was nothing to scan: a GitOps repo without commits, or empty logs of a workload) |
 | 2 | a variable is missing or wrong, or the slice has no checks; nothing was run |
 
 `make` itself exits 2 for both failures; the last lines say which it was.
@@ -66,14 +66,19 @@ Same variables (no `SLICE`), same exit status. It makes a full clone of the
 GitOps repo (`git clone --mirror`: every ref), gets the logs of the two
 workloads, builds the scanner `test/canary` and runs it over both. A match is
 one line of the scanner (see `test/canary/README.md`; the value is never
-printed), then `FAIL canary check (...)`. The clone and the logs are in a
+printed), then `FAIL canary check (...)`. A check that scanned nothing does
+not pass: a GitOps repo without commits, or empty logs of one of the two
+workloads, is a FAIL. The clone and the logs are in a
 temporary directory that is removed at the end.
 
 ## Add a check to a slice
 
 A check is one file `test/smoke/s<n>/<name>.sh`:
 
-- The runner runs every `*.sh` file of the directory with `bash`, in the order
+- The runner runs every `*.sh` file of the directory with `bash -euo pipefail`
+  (you cannot forget it: a command that fails anywhere in the file, also the
+  first of a pipe, or an unset variable, fails the check; write `|| true` or
+  an `if` where a failure is expected), in the order
   of the file names (byte order), so start the name with a number:
   `10-login.sh`, `20-create-agent.sh`. The name without `.sh` is the name in
   the `PASS` / `FAIL` line.
@@ -112,8 +117,9 @@ telemetry query) is added under `test/smoke` by the slice that first needs it.
 ## Self-test
 
 `smoke_test.go` runs `run.sh` and the two make targets without a cluster: the
-checks are the fixtures in `testdata/` (a passing slice, a failing check, a
-check whose `wait_until` runs out, a directory without checks), `kubectl` is a
+checks are the fixtures in `testdata/` (a passing slice, a failing check, checks
+with a failing command in the middle and in a pipe, a check whose `wait_until`
+runs out, a directory without checks), `kubectl` is a
 stand-in that records its arguments, the scanner is a stand-in except in
 `TestRealScanner`, which builds `test/canary`. It checks the `PASS` / `FAIL`
 lines, that the canary step runs in every case, the exit statuses, the

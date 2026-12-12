@@ -36,8 +36,9 @@ check_inputs() {
   esac
   [ "$LOGS" = kubectl ] || usage_error "LOGS must be kubectl (the only log source there is; see test/smoke/README.md)"
   # The value is not printed: it would hold the credential.
-  if [[ "$GITOPS_REPO" =~ ^[A-Za-z0-9+.-]+://[^/@]*:[^/@]*@ ]]; then
-    usage_error "GITOPS_REPO must not hold a credential: use the caller's git credentials"
+  # Any user part (user@, token@, user:password@) in the authority of a URL is refused.
+  if [[ "$GITOPS_REPO" =~ ^[A-Za-z0-9+.-]+://[^/]*@ ]]; then
+    usage_error "GITOPS_REPO must not hold a user or credential before the host (https://<host>/..., not https://<user>@<host>/...): use the caller's git credentials"
   fi
 }
 
@@ -56,12 +57,25 @@ canary_check() {
     echo "FAIL canary check (could not clone the GitOps repo)"
     return 1
   fi
+  # A corpus with nothing in it is not a clean corpus: nothing scanned is a FAIL.
+  if [ -z "$(git --git-dir="$TMP/gitops.git" rev-list --all --max-count=1)" ]; then
+    echo "FAIL canary check (the GitOps repo has no commits: nothing to scan)"
+    return 1
+  fi
   if ! k -n "$NAMESPACE" logs "$CONSOLE" --all-pods=true --all-containers=true --tail=-1 >"$TMP/console.log"; then
     echo "FAIL canary check (could not get the logs of $CONSOLE in $NAMESPACE)"
     return 1
   fi
+  if [ ! -s "$TMP/console.log" ]; then
+    echo "FAIL canary check (the logs of $CONSOLE in $NAMESPACE are empty: nothing to scan)"
+    return 1
+  fi
   if ! k -n "$NAMESPACE" logs "$PROXY" --all-pods=true --all-containers=true --tail=-1 >"$TMP/proxy.log"; then
     echo "FAIL canary check (could not get the logs of $PROXY in $NAMESPACE)"
+    return 1
+  fi
+  if [ ! -s "$TMP/proxy.log" ]; then
+    echo "FAIL canary check (the logs of $PROXY in $NAMESPACE are empty: nothing to scan)"
     return 1
   fi
   "$scanner" -repo "$TMP/gitops.git" "$TMP/console.log" "$TMP/proxy.log"
@@ -107,7 +121,8 @@ trap 'rm -rf "$TMP"' EXIT
 fails=0
 for check in "${checks[@]}"; do
   name="$(basename "$check" .sh)"
-  bash "$check" </dev/null
+  # -euo pipefail for every check: a command that fails anywhere in it fails the check.
+  bash -euo pipefail "$check" </dev/null
   rc=$?
   if [ "$rc" -eq 0 ]; then
     echo "PASS $name"

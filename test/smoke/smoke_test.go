@@ -58,9 +58,9 @@ func newHarness(t *testing.T) *harness {
 	writeFile(t, scanner, scannerStandIn, 0o755)
 
 	repo := filepath.Join(dir, "gitops.git")
-	if out, err := exec.Command("git", "init", "--quiet", "--bare", repo).CombinedOutput(); err != nil {
-		t.Fatalf("git init: %v\n%s", err, out)
-	}
+	gitInit(t, repo)
+	git(t, repo, "-c", "user.name=self-test", "-c", "user.email=self-test@noreply.invalid",
+		"commit", "--quiet", "--allow-empty", "-m", "a commit")
 	testdata, err := filepath.Abs("testdata")
 	if err != nil {
 		t.Fatal(err)
@@ -86,6 +86,22 @@ func newHarness(t *testing.T) *harness {
 		"LOGS":             "kubectl",
 	}
 	return h
+}
+
+func gitInit(t *testing.T, dir string) {
+	t.Helper()
+	if out, err := exec.Command("git", "init", "--quiet", dir).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+}
+
+func git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
 }
 
 func writeFile(t *testing.T, name, content string, mode os.FileMode) {
@@ -240,7 +256,13 @@ func TestFailingCheck(t *testing.T) {
 		t.Errorf("exit status %d, want 1", status)
 	}
 	// The checks after the failing one run, and so does the canary step.
-	wantLines(t, stdout, "PASS 10-ok", "FAIL 20-bad (exit 1)", "PASS 30-after", "PASS canary check", "SLICE 2 FAIL")
+	// 40 and 50: a failing command in the middle of a check, and at the start of
+	// a pipe, fails the check (the runner runs it with bash -euo pipefail).
+	wantLines(t, stdout, "PASS 10-ok", "FAIL 20-bad (exit 1)", "PASS 30-after",
+		"FAIL 40-false-mid-file (exit 1)", "FAIL 50-false-in-pipe (exit 1)", "PASS canary check", "SLICE 2 FAIL")
+	if strings.Contains(stdout, "not reached") {
+		t.Errorf("a check went on after a failing command:\n%s", stdout)
+	}
 	if !strings.Contains(stdout, "want 3 replicas, got 1") {
 		t.Errorf("the output of the failing check is not shown:\n%s", stdout)
 	}
@@ -322,6 +344,54 @@ func TestCorpusNotAvailableFails(t *testing.T) {
 	})
 }
 
+// TestNothingToScanFails: a canary check that scanned nothing must not pass.
+func TestNothingToScanFails(t *testing.T) {
+	t.Run("repo without commits", func(t *testing.T) {
+		h := newHarness(t)
+		empty := filepath.Join(h.dir, "empty-repo")
+		gitInit(t, empty)
+		h.env["GITOPS_REPO"] = empty
+		stdout, _, status := h.smoke()
+		if status != 1 {
+			t.Errorf("exit status %d, want 1", status)
+		}
+		wantLines(t, stdout, "PASS 10-first", "PASS 20-second",
+			"FAIL canary check (the GitOps repo has no commits: nothing to scan)", "SLICE 1 FAIL")
+		if sc := h.calls(h.scannerCalls); len(sc) != 0 {
+			t.Errorf("the scanner ran: %q", sc)
+		}
+	})
+	t.Run("empty logs", func(t *testing.T) {
+		h := newHarness(t)
+		delete(h.env, "SLICE")
+		emptyLog := filepath.Join(h.dir, "empty.log")
+		writeFile(t, emptyLog, "", 0o600)
+		h.env["KUBECTL_LOG_FILE"] = emptyLog
+		stdout, _, status := h.canary()
+		if status != 1 {
+			t.Errorf("exit status %d, want 1", status)
+		}
+		wantLines(t, stdout,
+			"FAIL canary check (the logs of deployment/console-of-the-test in ns-of-the-test are empty: nothing to scan)")
+		if sc := h.calls(h.scannerCalls); len(sc) != 0 {
+			t.Errorf("the scanner ran: %q", sc)
+		}
+	})
+	t.Run("real scanner, repo without commits", func(t *testing.T) {
+		h := newHarness(t)
+		delete(h.env, "SLICE")
+		delete(h.env, "SMOKE_CANARY_BIN")
+		empty := filepath.Join(h.dir, "empty-repo")
+		gitInit(t, empty)
+		h.env["GITOPS_REPO"] = empty
+		stdout, _, status := h.canary()
+		if status != 1 {
+			t.Errorf("exit status %d, want 1", status)
+		}
+		wantLines(t, stdout, "FAIL canary check (the GitOps repo has no commits: nothing to scan)")
+	})
+}
+
 func TestCanaryAlone(t *testing.T) {
 	for _, tc := range []struct {
 		name, scannerStatus, line string
@@ -395,19 +465,44 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
-func TestCredentialInRepoURLRefusedAndNotPrinted(t *testing.T) {
+func TestUserPartInRepoURLRefusedAndNotPrinted(t *testing.T) {
+	for _, url := range []string{
+		"https://someone:not-a-real-token@git.invalid/owner/repo.git",
+		"https://not-a-real-token@git.invalid/owner/repo.git",
+		"https://someone:@git.invalid/owner/repo.git",
+		"ssh://not-a-real-token@git.invalid/owner/repo.git",
+	} {
+		h := newHarness(t)
+		h.env["GITOPS_REPO"] = url
+		stdout, stderr, status := h.smoke()
+		if status != 2 {
+			t.Errorf("%s: exit status %d, want 2", url, status)
+		}
+		if !strings.Contains(stderr, "error: GITOPS_REPO must not hold a user or credential before the host") {
+			t.Errorf("%s: standard error:\n%s", url, stderr)
+		}
+		if strings.Contains(stdout+stderr, "not-a-real-token") || strings.Contains(stdout+stderr, "someone") {
+			t.Errorf("%s: the user part of the URL was printed", url)
+		}
+		if c := h.calls(h.kubectlCalls); len(c) != 0 {
+			t.Errorf("%s: kubectl was called: %q", url, c)
+		}
+	}
+}
+
+// An @ after the host part is not a user part.
+func TestAtSignInRepoPathAccepted(t *testing.T) {
 	h := newHarness(t)
-	h.env["GITOPS_REPO"] = "https://someone:not-a-real-token@git.invalid/owner/repo.git"
+	repo := filepath.Join(h.dir, "at@sign")
+	gitInit(t, repo)
+	git(t, repo, "-c", "user.name=self-test", "-c", "user.email=self-test@noreply.invalid",
+		"commit", "--quiet", "--allow-empty", "-m", "a commit")
+	h.env["GITOPS_REPO"] = "file://" + repo
 	stdout, stderr, status := h.smoke()
-	if status != 2 {
-		t.Errorf("exit status %d, want 2", status)
+	if status != 0 {
+		t.Errorf("exit status %d, want 0:\n%s", status, stderr)
 	}
-	if !strings.Contains(stderr, "error: GITOPS_REPO must not hold a credential") {
-		t.Errorf("standard error:\n%s", stderr)
-	}
-	if strings.Contains(stdout+stderr, "not-a-real-token") {
-		t.Error("the credential of the URL was printed")
-	}
+	wantLines(t, stdout, "PASS 10-first", "PASS 20-second", "PASS canary check", "SLICE 1 PASS")
 }
 
 // TestMakeTargets: the commands of the bead, through test/Makefile.
