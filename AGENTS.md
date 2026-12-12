@@ -1,0 +1,127 @@
+# AGENTS.md
+
+Conventions for every agent that implements a bead of the MVP plan. The plan
+lives in beads: the map of all MVP epics is in the plan epic `adc-f2v`
+(`bd show adc-f2v`; live state: `bd graph --all --open`). How `bd` reaches its
+database on this host is in `.claude/skills/beads/`.
+
+## Docs baseline
+
+Build from the docs at the baseline commit: **TBD (adc-75r)**.
+`docs/00-inputs.md` wins over every other doc; later sections supersede earlier
+ones. The repo layout follows `docs/04-detailed-design.md` §2.
+
+## Rules for every MVP epic (same text in each epic)
+
+- Sources: docs/00-inputs.md wins (later sections supersede earlier ones).
+  Build from the docs baseline commit recorded by the F0 "Docs baseline" bead.
+  Where the docs disagree or are silent, do not decide: comment on the bead and
+  ask the owner.
+- Scope discipline (00 §19.1): build only what was asked. No speculative
+  features, limits or fallbacks.
+- Beads just in time: this epic's "Decompose" child creates its beads when the
+  epic becomes ready. Do not create beads for an epic that is still blocked;
+  the plan is revised at gates G1/G2 and reviews R1-R3.
+- Bead shape: one bead = one PR one agent can finish in one session. The title
+  states the outcome. The description cites the doc sections and requirement
+  ids (FR/UI/DM-INV/...) it implements, the paths it owns, and "Done when" as
+  named tests passing or a recorded check. Add dependencies between beads only
+  where real, so siblings stay parallel. Label every bead mvp.
+- Owned paths: touch only this epic's paths (listed below). A change needed
+  elsewhere, above all in api/openapi.yaml or the F0 interfaces, is its own
+  small bead in the owning epic.
+- Tests (MVP test scope, see the F0 "MVP test scope" bead): unit tests in the
+  same bead as the code; contract tests for F0 interfaces; cluster tests only
+  in the slices S1-S4. docs/07 and docs/08 are a catalogue to pick from, not a
+  checklist. Not in the MVP: fault injection, fuzz/property tests, install
+  variants, performance tests. The PR gate must stay under about 5 minutes.
+- Spike-dependent work: give the bead a dependency on the G1/G2 bead named in
+  the epic; never guess a spike result.
+- Credentials never go into the repo, beads, logs or command output.
+- Closing: when all children are closed and the exit criteria hold, close the
+  epic with the evidence. Other epics wait on it. Out-of-scope work you find: a
+  new bead in the right epic, or tell the owner.
+
+## Owned paths per epic
+
+| Epic | Bead | Owned paths |
+|---|---|---|
+| F0 Foundations and contracts | adc-xq7 | `go.mod`, `Makefile`, `.golangci.yml`, `.github/**`, `AGENTS.md`, `api/**`, `pkg/*/` interface and error files, `pkg/contracttest/**`, `pkg/telemetry/**`, `web/` skeleton, `charts/` skeleton, `docs/**` (docs beads) |
+| C1 Object model and storage | adc-5fz | `pkg/storage/**`, the object-model types wherever F0 put them (coordinate through F0's interface files) |
+| C2 Object Store and GitOps writer | adc-8b9 | `pkg/objectstore/**` |
+| C3 Authentication and PolicyEngine | adc-24f | `pkg/authz/**` |
+| C4 Generator core, Prompt Renderer, Endpoint URL Resolver | adc-r6u | `pkg/prompt/**`, `pkg/endpoints/**`, `pkg/runtime/` (neutral core, not `pkg/runtime/kagent`) |
+| C5 Console API server | adc-b1y | `cmd/adc-console/**`, `pkg/api/**` (handlers), `api/openapi.yaml` after R0 (tell C6) |
+| C6 Console UI | adc-pyt | `web/**` |
+| C7 Inbound Auth Proxy and side ingress | adc-vg1 | `cmd/adc-inbound-proxy/**`, `pkg/inbound/**`, `charts/adc-inbound-proxy/**` (chart values with C9) |
+| C8 Harness image | adc-5u6 | `images/harness/**` |
+| C9 Helm chart adc | adc-b82 | `charts/adc/**` |
+| C10 Test environment | adc-tiy | `test/**` except `test/spikes/**` |
+| C11 MVP platform on a fresh kind cluster | adc-njl | `platform/**` |
+| C12 Credential Store | adc-pyd | `pkg/credentials/**` |
+| C13 Runtime Adapter core | adc-6yi | `pkg/runtime/kagent/**`, own sub-package (agreed in the first adapter Decompose bead) |
+| C14 Runtime Adapter egress | adc-mk9 | `pkg/runtime/kagent/**`, own sub-package |
+| C15 Runtime Adapter inbound | adc-bbt | `pkg/runtime/kagent/**`, own sub-package |
+| S1-S4 slices | adc-cy3, adc-2zg, adc-80w, adc-bvw | no paths of their own: a defect fix touches the owning component's paths and says so in the bead |
+| ACC Acceptance | adc-cqp | `docs/install/**`, `test/acceptance/**` (if the MVP test plan puts it there), fixes as named in each bead |
+| Spikes | adc-6qj | `test/spikes/**` |
+
+## Layout
+
+One Go module, `github.com/lago-morph/agent-dev-console` (Go 1.27):
+
+- `cmd/adc-console`, `cmd/adc-inbound-proxy`: the two binaries (composition roots).
+- `pkg/api`, `pkg/authz`, `pkg/objectstore`, `pkg/storage` (+ `pkg/storage/configmap`),
+  `pkg/credentials`, `pkg/runtime` (+ `pkg/runtime/kagent`), `pkg/endpoints`,
+  `pkg/inbound`, `pkg/prompt`, `pkg/telemetry`.
+- `web/`: Console UI, React + TypeScript + Vite, Vitest.
+- `charts/adc`: Helm chart.
+- `images/harness`: harness image.
+- `test/`: cross-package and cluster tests; `test/spikes/**` is the spike epic's.
+
+Import rules (enforced by `depguard` in `.golangci.yml`; `make lint` fails on a
+violation):
+
+- kagent and agentgateway Go types (`github.com/kagent-dev/...`,
+  `github.com/agentgateway/...`) only in `pkg/runtime/kagent`.
+- `pkg/runtime/kagent` and `pkg/storage/configmap` are imported only by
+  themselves and by `cmd/**`; everything else uses the interfaces in
+  `pkg/runtime` and `pkg/storage`.
+- `pkg/inbound` and `cmd/adc-inbound-proxy` import neither `pkg/authz` nor the
+  console API packages (`pkg/api`, `cmd/adc-console`).
+
+## Build, lint and test
+
+```sh
+make build      # go build ./... and bin/ binaries; web build
+make lint       # golangci-lint (incl. import rules); oxlint + tsc; helm lint charts/adc
+make test       # go test ./...; vitest
+make generate   # go generate ./...
+make            # build lint test
+make clean      # removes bin/, web/dist, web/node_modules, .cache/
+```
+
+Each tool (`go`, `golangci-lint`, `npm`, `helm`) runs from `PATH` when it is
+installed, otherwise in a pinned Docker image (versions and digests at the top
+of the `Makefile`); `DOCKER=1 make ...` forces the images. Docker runs use your
+uid and keep caches in `.cache/` (gitignored). Tool pins: Go 1.27.5,
+golangci-lint v2.16.0, Node 22.22.0, Helm 3.16.4. Unit tests sit next to the
+code (`*_test.go`, `web/src/**/*.test.tsx`).
+
+Cluster tests run only in the slices S1-S4 (see the epic rules) on a kind
+cluster of this repo, named `agent-dev-console-<name>`.
+
+## Host rules (ai-sandbox)
+
+- Before any `kind` or `kubectl` command read the `kind` skill: list the
+  existing clusters, name yours `agent-dev-console-<name>`, always pass
+  `--context kind-<cluster>`, never `kubectl config use-context`, never touch
+  another repo's clusters.
+- Use the shared `kubectl` (and kind, Docker) that ai-sandbox installs; never
+  install, download or build another one. If it is missing or the wrong
+  version, stop and ask the owner.
+- Docker is the host's engine: use it as it is; never install or reconfigure it.
+- Never print credentials or write them to logs, command output, files, beads
+  or the repo.
+- Beads: follow `.claude/skills/beads/`; never run `bd init`, `bd dolt ...`,
+  `bd doctor --fix` or `bd migrate` on this host.

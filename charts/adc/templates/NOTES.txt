@@ -1,0 +1,1 @@
+Agent Dev Console chart skeleton: no objects are installed yet.

@@ -1,3 +1,7 @@
 # beads (bd) runtime files
 *.gate.lock*
 .beads-credential-key
+
+# build outputs and tool caches (Makefile)
+/bin/
+/.cache/
