@@ -101,10 +101,27 @@ func stringAttr(attrs []*commonpb.KeyValue, key string) string {
 }
 
 func TestSetupRejectsIncompleteConfig(t *testing.T) {
-	for name, cfg := range map[string]Config{
+	cases := map[string]Config{
 		"no service name": {OTLPEndpoint: "http://127.0.0.1:4317"},
 		"no endpoint":     {ServiceName: "adc-console"},
+	}
+	for _, endpoint := range []string{
+		"127.0.0.1:4317",
+		"otel-collector:4317",
+		"::bad",
+		"http://",
+		"http://:4317",
+		"http://otel-collector",
+		"grpc://otel-collector:4317",
+		"http://otel-collector:4317/v1/traces",
+		"http://otel-collector:4317/",
+		"http://otel-collector:4317?x=1",
+		"http://user@otel-collector:4317",
+		"http://otel-collector:4317#f",
 	} {
+		cases["endpoint "+endpoint] = Config{ServiceName: "adc-console", OTLPEndpoint: endpoint}
+	}
+	for name, cfg := range cases {
 		t.Run(name, func(t *testing.T) {
 			if _, err := Setup(context.Background(), cfg); err == nil {
 				t.Error("Setup returned no error")
@@ -300,4 +317,100 @@ func equalSets(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+// TestExportedSpansCarryNoQueryString: a secret in the query string of an
+// incoming or an outgoing request reaches no exported span (FR-155).
+func TestExportedSpansCarryNoQueryString(t *testing.T) {
+	const inSecret, outSecret, userSecret = "s3cr3t-incoming", "s3cr3t-outgoing", "s3cr3t-userinfo"
+	ctx := context.Background()
+	col, endpoint := startCollector(t)
+	captureStdout(t)
+
+	shutdown, err := Setup(ctx, Config{ServiceName: "adc-inbound-proxy", OTLPEndpoint: endpoint})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var downstreamQuery, downstreamAuth string
+	downstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		downstreamQuery = r.URL.RawQuery
+		downstreamAuth = r.Header.Get("Authorization")
+	}))
+	defer downstream.Close()
+	downstreamURL := strings.Replace(downstream.URL, "http://", "http://user:"+userSecret+"@", 1) + "/out?api_key=" + outSecret + "&x=1"
+
+	var serverQuery string
+	client := &http.Client{Transport: Transport(http.DefaultTransport)}
+	server := httptest.NewServer(Handler(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		serverQuery = r.URL.RawQuery
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, downstreamURL, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_ = resp.Body.Close()
+	})))
+	defer server.Close()
+
+	resp, err := http.Get(server.URL + "/hook/1?token=" + inSecret + "&y=2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if err := shutdown(ctx); err != nil {
+		t.Fatalf("shutdown: %v", err)
+	}
+
+	// The requests themselves are untouched.
+	if serverQuery != "token="+inSecret+"&y=2" || downstreamQuery != "api_key="+outSecret+"&x=1" || downstreamAuth == "" {
+		t.Fatalf("requests were changed: server query %q, downstream query %q, downstream has Authorization: %v",
+			serverQuery, downstreamQuery, downstreamAuth != "")
+	}
+
+	col.mu.Lock()
+	defer col.mu.Unlock()
+	spans, urlFull := 0, ""
+	for _, req := range col.traces {
+		// The whole export request: names, attributes, events, status.
+		if text := req.String(); strings.Contains(text, "s3cr3t") {
+			t.Errorf("exported spans contain a secret value:\n%s", text)
+		}
+		for _, rs := range req.GetResourceSpans() {
+			if _, ok := attr(rs.GetResource().GetAttributes(), "service.version"); ok {
+				t.Error("resource has service.version although Config.ServiceVersion is empty")
+			}
+			for _, ss := range rs.GetScopeSpans() {
+				for _, s := range ss.GetSpans() {
+					spans++
+					if v, ok := attr(s.GetAttributes(), "url.query"); ok {
+						t.Errorf("span %q has url.query %q", s.GetName(), v)
+					}
+					if v, ok := attr(s.GetAttributes(), "url.full"); ok {
+						urlFull = v
+					}
+				}
+			}
+		}
+	}
+	if spans != 2 {
+		t.Fatalf("collector got %d spans, want 2", spans)
+	}
+	if want := downstream.URL + "/out"; urlFull != want {
+		t.Errorf("client span url.full = %q, want %q", urlFull, want)
+	}
+}
+
+func attr(attrs []*commonpb.KeyValue, key string) (string, bool) {
+	for _, kv := range attrs {
+		if kv.GetKey() == key {
+			return kv.GetValue().GetStringValue(), true
+		}
+	}
+	return "", false
 }

@@ -129,3 +129,42 @@ func TestLogHandlerDropsSecretLikeKeys(t *testing.T) {
 		t.Errorf("outer.kept_outer=%v, want c", outer["kept_outer"])
 	}
 }
+
+func TestLogHandlerWritesTraceKeysOnce(t *testing.T) {
+	traceID, _ := trace.TraceIDFromHex("0af7651916cd43dd8448eb211c80319c")
+	spanID, _ := trace.SpanIDFromHex("b7ad6b7169203331")
+	ctx := trace.ContextWithSpanContext(context.Background(), trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID: traceID,
+		SpanID:  spanID,
+	}))
+
+	var buf bytes.Buffer
+	logger := slog.New(NewLogHandler(&buf)).With("trace_id", "caller-with")
+	logger.InfoContext(ctx, "hello",
+		"span_id", "caller-attr",
+		slog.Group("", slog.String("trace_id", "caller-inline")),
+		slog.Group("nested", slog.String("trace_id", "kept-nested")),
+	)
+
+	out := buf.String()
+	for _, key := range []string{`"trace_id"`, `"span_id"`} {
+		// One at the top level; "nested" holds one more trace_id.
+		want := 1
+		if key == `"trace_id"` {
+			want = 2
+		}
+		if got := strings.Count(out, key); got != want {
+			t.Errorf("%s appears %d times, want %d:\n%s", key, got, want, out)
+		}
+	}
+	if strings.Contains(out, "caller-") {
+		t.Errorf("log line holds a caller's trace_id or span_id:\n%s", out)
+	}
+	line := logLines(t, &buf)[0]
+	if line["trace_id"] != traceID.String() || line["span_id"] != spanID.String() {
+		t.Errorf("trace_id=%v span_id=%v, want the span's", line["trace_id"], line["span_id"])
+	}
+	if nested, _ := line["nested"].(map[string]any); nested["trace_id"] != "kept-nested" {
+		t.Errorf("nested.trace_id=%v, want kept-nested", nested["trace_id"])
+	}
+}

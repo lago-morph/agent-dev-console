@@ -3,7 +3,9 @@ package telemetry
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 
 	"go.opentelemetry.io/otel"
@@ -22,11 +24,13 @@ type Config struct {
 	// ServiceName is the service.name resource attribute: "adc-console" or
 	// "adc-inbound-proxy". Required.
 	ServiceName string
-	// ServiceVersion is the service.version resource attribute.
+	// ServiceVersion is the service.version resource attribute; empty leaves
+	// the attribute out.
 	ServiceVersion string
 	// OTLPEndpoint is the OTLP gRPC endpoint for traces and metrics (chart
 	// value telemetry.otlp.endpoint), for example
-	// "http://otel-collector.observability.svc:4317". Required.
+	// "http://otel-collector.observability.svc:4317": scheme http (plaintext)
+	// or https (TLS), host and port, nothing else. Required.
 	OTLPEndpoint string
 	// ResourceAttributes are further resource attributes (chart value
 	// telemetry.resourceAttributes), for example deployment.environment.
@@ -46,18 +50,18 @@ func Setup(ctx context.Context, cfg Config) (shutdown func(context.Context) erro
 	if cfg.ServiceName == "" {
 		return nil, errors.New("telemetry: Config.ServiceName is empty")
 	}
-	if cfg.OTLPEndpoint == "" {
-		return nil, errors.New("telemetry: Config.OTLPEndpoint is empty")
+	if err := checkEndpoint(cfg.OTLPEndpoint); err != nil {
+		return nil, err
 	}
 
 	attrs := make([]attribute.KeyValue, 0, len(cfg.ResourceAttributes)+2)
 	for k, v := range cfg.ResourceAttributes {
 		attrs = append(attrs, attribute.String(k, v))
 	}
-	attrs = append(attrs,
-		attribute.String("service.name", cfg.ServiceName),
-		attribute.String("service.version", cfg.ServiceVersion),
-	)
+	attrs = append(attrs, attribute.String("service.name", cfg.ServiceName))
+	if cfg.ServiceVersion != "" {
+		attrs = append(attrs, attribute.String("service.version", cfg.ServiceVersion))
+	}
 	res := resource.NewSchemaless(attrs...)
 
 	traceExporter, err := otlptracegrpc.New(ctx, otlptracegrpc.WithEndpointURL(cfg.OTLPEndpoint))
@@ -70,7 +74,7 @@ func Setup(ctx context.Context, cfg Config) (shutdown func(context.Context) erro
 	}
 
 	tracerProvider := sdktrace.NewTracerProvider(
-		sdktrace.WithBatcher(traceExporter),
+		sdktrace.WithBatcher(queryFreeExporter{traceExporter}),
 		sdktrace.WithResource(res),
 	)
 	meterProvider := sdkmetric.NewMeterProvider(
@@ -89,6 +93,19 @@ func Setup(ctx context.Context, cfg Config) (shutdown func(context.Context) erro
 	return func(ctx context.Context) error {
 		return errors.Join(tracerProvider.Shutdown(ctx), meterProvider.Shutdown(ctx))
 	}, nil
+}
+
+// checkEndpoint accepts only "http://host:port" and "https://host:port".
+func checkEndpoint(endpoint string) error {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return fmt.Errorf("telemetry: Config.OTLPEndpoint: %w", err)
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.Port() == "" ||
+		u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return fmt.Errorf("telemetry: Config.OTLPEndpoint %q is not of the form http://host:port or https://host:port", endpoint)
+	}
+	return nil
 }
 
 // Meter returns the meter a component registers its metrics with. name is the

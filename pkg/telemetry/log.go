@@ -15,7 +15,8 @@ var secretKey = regexp.MustCompile(`(?i)(secret|token|password|authorization|api
 
 // NewLogHandler returns a slog handler that writes one JSON object per line
 // to w. A record logged with a context that holds a span gets the top-level
-// attributes trace_id and span_id. Attributes and groups whose key matches a
+// attributes trace_id and span_id, which replace top-level attributes of the
+// same names. Attributes and groups whose key matches a
 // secret-like name (secret, token, password, authorization, api key, cookie,
 // signature; any case) are dropped. The match is on keys only: the message
 // and the values under other keys are written as they are.
@@ -91,9 +92,27 @@ func (h *logHandler) Handle(ctx context.Context, r slog.Record) error {
 			slog.String("trace_id", sc.TraceID().String()),
 			slog.String("span_id", sc.SpanID().String()),
 		)
+		attrs = withoutTraceKeys(attrs)
 	}
 	out.AddAttrs(attrs...)
 	return h.json.Handle(ctx, out)
+}
+
+// withoutTraceKeys returns the top-level attributes attrs without those named
+// trace_id or span_id, so that the line has these keys once, with the span's
+// values. A group with an empty key is written inline and is top level too.
+func withoutTraceKeys(attrs []slog.Attr) []slog.Attr {
+	kept := make([]slog.Attr, 0, len(attrs))
+	for _, a := range attrs {
+		if a.Key == "trace_id" || a.Key == "span_id" {
+			continue
+		}
+		if a.Key == "" && a.Value.Kind() == slog.KindGroup {
+			a.Value = slog.GroupValue(withoutTraceKeys(a.Value.Group())...)
+		}
+		kept = append(kept, a)
+	}
+	return kept
 }
 
 // redact returns attrs without the attributes whose key is secret-like, at
