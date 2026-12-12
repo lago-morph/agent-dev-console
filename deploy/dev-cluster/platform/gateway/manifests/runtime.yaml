@@ -1,0 +1,41 @@
+# Runtime namespace adc-runtime (fixture, 07 §1.5): what kagent v1.1.0-beta1 needs to run an
+# Agent there. Harness.spec.substrate.workerPoolRef is namespace-local
+# (go/api/v1alpha3/runtime_types.go), so the namespace gets its own WorkerPool, a copy of the
+# one the chart renders in kagent (helm/kagent/templates/substrate-workerpool.yaml, with
+# `kagent install`'s worker image). @WORKER_IMAGE@ is filled in by install.sh.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kagent-default
+  namespace: adc-runtime
+---
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: kagent-default
+  namespace: adc-runtime
+  labels:
+    kagent.dev/worker-pool-name: kagent-default
+    kagent.dev/worker-pool-namespace: adc-runtime
+spec:
+  replicas: 1
+  workerImage: "@WORKER_IMAGE@"
+  sandboxClasses:
+  - name: gvisor
+    configRef: {name: gvisor-default}
+  template:
+    serviceAccountName: kagent-default
+---
+# The single Harness of the runtime namespace (06 §1.1: Harness adc-kagent, Helm-rendered by
+# the console chart later; here by hand so spikes have it). Same shape as the chart's
+# kagent-default Harness; snapshots in Substrate's bundled RustFS bucket.
+apiVersion: api.kagent.dev/v1alpha3
+kind: Harness
+metadata:
+  name: adc-kagent
+  namespace: adc-runtime
+spec:
+  kagent: {}
+  substrate:
+    workerPoolRef: {name: kagent-default}
+    snapshotPolicy: {location: "s3://ate-snapshots/kagent/"}

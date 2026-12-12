@@ -1,0 +1,23 @@
+# Certificates for the https listeners of the side ingress Gateways (06 §6.1 sectionName https).
+# ClusterIssuers belong to area net.
+# adc-edge: origin certificate behind the Cloudflare tunnel (04 §9.3: "the platform's choice";
+# Cloudflare's edge presents the public certificate) from the private CA, for the Service names.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: adc-edge-tls, namespace: adc-system}
+spec:
+  secretName: adc-edge-tls
+  issuerRef: {group: cert-manager.io, kind: ClusterIssuer, name: adc-private-ca}
+  dnsNames:
+  - adc-edge.adc-system.svc
+  - adc-edge.adc-system.svc.cluster.local
+---
+# adc-internal: wildcard Let's Encrypt certificate for the internal zone (00 §21.5, DNS-01
+# through Cloudflare; 06 V-35).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: adc-internal-tls, namespace: adc-system}
+spec:
+  secretName: adc-internal-tls
+  issuerRef: {group: cert-manager.io, kind: ClusterIssuer, name: letsencrypt-cloudflare}
+  dnsNames: ["*.int.shareplay.com"]

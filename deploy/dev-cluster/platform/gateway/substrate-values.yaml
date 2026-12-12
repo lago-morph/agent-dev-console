@@ -1,0 +1,10 @@
+# Substrate chart values (on top of `kagent install`'s inline values). The credential provider
+# (it injects ModelConfig API keys into the agents' HTTPS calls) denies every fetch not granted
+# here (kagent v1.1.0-beta1 docs/architecture/credential-injection.md "Installation"). The CLI
+# grants only atespace kagent -> Secrets in kagent; Agents in the runtime namespace adc-runtime
+# need their own grant, else a model call ends in "403 Forbidden actor egress policy denied".
+# A list replaces the CLI's, so the kagent entry is repeated.
+credentialProvider:
+  namespacePolicies:
+  - {atespace: kagent, allowedNamespaces: [kagent]}
+  - {atespace: adc-runtime, allowedNamespaces: [adc-runtime]}
