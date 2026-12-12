@@ -92,9 +92,13 @@ Left from the bead close-out:
 | #37 `test/canary` | adc-tiy.2 | first round: fix first (two joined canaries printed one canary's hex; objects reachable only from a tag were missed); fixed, second round: merge |
 | #38 F0 interfaces | adc-zrd | contract matches 04 §4.1/§4.2, 05 §3, 06 §6.5; open points recorded on adc-mee |
 | #39 OpenAPI | adc-m56 | endpoint inventory and kinds match; open points recorded on adc-mee |
+| #40 smoke harness | adc-tiy.3 | merge; three minors fixed first (checks run with `bash -euo pipefail`; a canary check that scanned nothing fails; any user part in `GITOPS_REPO` refused, which also refuses `ssh://git@host/...`) |
+| #41 cloud sandbox cluster scripts | (no bead) | first round: fix first (the IPv6 patcher loop died on its first failure; `cluster.sh` no longer stopped when `ai-sandbox-kind-image` is missing; the Docker Hub mirror could resolve tags); fixed, second round: merge. With every `ADC_*` variable unset the scripts issue the same commands as before. Not run on the owner's host |
+| #42 contract suites and fakes | adc-4jv (left open) | first round: fix first (the GenerateCredential case rejected any non-ExternalSecret manifest, deciding the open PushSecret point); fixed and merged. Bead not closed: its "Done when" needs a run in the PR gate, which does not exist yet |
+| #43 stubs install | adc-tiy.1 | merge; smoke 13 of 13 on the cloud sandbox cluster, re-run by the reviewer. Not run on the owner's host cluster |
 
 There is no CI on the repository yet (see "Push the CI workflow"); each merge rests on local
-`make build lint test` and the review. `main` builds, tests and lints clean at `90c231f`.
+`make build lint test` and the review. `main` built, tested and linted clean at `90c231f`; later merges were checked on their branches.
 
 ## Questions raised by the F0 contracts, not decided (all recorded on adc-mee for R0)
 
@@ -131,3 +135,36 @@ Canary scanner (PR #37):
 The owner supplied a short-lived GitHub token for `lago-morph/adc-gitops-mvp` in the chat. It is
 stored only in the cloud sandbox at `~/.secrets/agent-dev-console/github-token` (mode 600). Read
 access was checked with `git ls-remote`; write access has not been exercised.
+
+## The cloud sandbox cluster (what it can and cannot show)
+
+`agent-dev-console-mvp` runs as a kind cluster inside the session's cloud sandbox, installed with
+the repo's own `platform/` scripts (PR #41). `platform/smoke.sh`: 109 PASS, 1 FAIL, 1 SKIP.
+
+- **No Agent can run there.** kagent's Substrate workers need cgroup v2; the sandbox is cgroup v1
+  (`FAIL WorkerPool adc-runtime/kagent-default ready`). Slices S2 and S3 need the owner's host.
+- **No Cloudflare tunnel can leave it.** cloudflared's connection is refused or reset by the
+  sandbox proxy. adc-njl.5 is written there but must be run on the owner's host.
+- It is ephemeral: nothing on it survives the session. Evidence recorded from it says so.
+
+## SP-40 (adc-qly)
+
+Prepared on the sandbox Vault without a tunnel: the owner opens a Cloudflare authorize link (valid
+10 minutes), authorizes the client `agent-dev-console-cs-sp40-vault`, and pastes back the address
+the browser lands on. Created for it: that OAuth client in Cloudflare and the Vault auth mount
+`oidc-cs-sp40/` (role `sp40`); the `vault` StatefulSet got `HTTPS_PROXY`/`NO_PROXY` env. Teardown:
+`test/spikes/sp-40/cloud-sandbox.sh teardown` on branch `claude/sp40-cloud-sandbox` (not run).
+
+## Questions raised by the contract suites (PR #42), not decided (on adc-4jv)
+
+17. Where does the PushSecret `adc-push-<cred-id>` come from? 04 §3.5, §4.2.6 and 06 §3.1.1 say it is generated with the Credential; 04 §4.2.8 gives `GenerateCredential` only the ExternalSecrets and no other method can return it.
+18. `Authenticator` has no way to set a cookie or session (no `ResponseWriter`), and `returnTo` is never returned.
+19. The suite tests admin resolution through a groups claim (IT-AUTHN-05); SP-40's preparation found the owner's IdP sends no groups claim.
+20. Left out for lack of a doc sentence: how often `Build` runs and what is validated on the merged tree (04 §4.2.3 vs IT-OS-09 vs IT-OS-11); create of a name that exists in the merged-into tree (IT-OS-08 names the withdrawn `ConflictError`); the error for an unknown `BaseCommit`; order of `Decision.Reasons`; `Authenticate` after login and `Logout`; all Unavailable / Timeout / Unsupported cases.
+
+## What the owner needs to do for the plan to move
+
+1. Push `docs/owner-review/pending/pr-gate.yml` to `.github/workflows/pr-gate.yml` (adc-0qg). F0 cannot close without the gate (adc-4jv, adc-mee wait for it), and every component epic waits for F0.
+2. Answer the contract questions 1–4 and 7 above before R0 (adc-mee): they change interfaces that C1–C15 build on.
+3. SP-40 sign-in (3 minutes, live).
+4. On the host: run `platform/up.sh` after PR #41, the stubs install, and the tunnel (adc-njl.5).
