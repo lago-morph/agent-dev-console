@@ -341,6 +341,17 @@ the real IdP; `stub-llm` only; no AWS API Gateway or tunnel in front of the side
 Gateways (SP-30); one Kubernetes-backed ESO store (a store outside Kubernetes only in SP-24);
 DNS through external-dns into `stub-dns` (mechanism: SP-29).
 
+*Secret store, revised 2026-12-12 r9 (`00` §21.2):* the MVP deployment's secret provider is
+**HashiCorp Vault** (KV v2) installed in the same kind cluster, as the backend of
+ClusterSecretStore `adc-store`. T3 gains install variant **V**: Vault in the kind cluster
+(test-owned root token, never logged) and `adc-store` backed by it, so `adc-store` is a store
+outside Kubernetes and every Credential gets its own PushSecret (`06` §3.1.1). Run against
+Vault (variant V): **SP-24**, and — after SP-24 reports — the remote-store parts of IT-SW-04,
+IT-SW-06, IT-SW-13, IT-ESO-01, IT-ESO-02, IT-ESO-08, IT-API-14 and IT-FI-09. The other T3 rows
+keep the Kubernetes-backed `adc-store`; T2 has no ESO controller and never talks to Vault. The
+console never talks to Vault in any tier (`02` FR-240; IT-ESO-08, IT-ESO-10). Vault is named
+only in test and deployment material (`00` §6).
+
 ### 1.3 Tooling
 
 | Concern | Tool |
@@ -666,7 +677,11 @@ are used through a `secretRef` slot, which the CredentialStore never touches.
 Setup: T2 envtest, console namespace `<console-ns>` (the only non-runtime namespace, `00` §19.5),
 Credential fixtures `test/fixtures/console/credentials/*.yaml`, chart's Kubernetes-backed store
 (Secret `adc-push-<cred>` written directly). A store outside Kubernetes (PushSecret) is only
-exercised by SP-24; rows depending on it are blocked on SP-24. All tests capture logs/spans and
+exercised by SP-24; rows depending on it are blocked on SP-24. *(Revised 2026-12-12 r9, `00`
+§21.2:)* the generated PushSecret manifest is under the console's control and is checked here
+without ESO (one per Credential, one `spec.data` entry, `deletionPolicy: Delete`; IT-SW-04,
+IT-SW-13); ESO's behaviour with it is checked against Vault in T3 variant V (§1.2) after
+SP-24. All tests capture logs/spans and
 run the canary scanner at the end (IT-SW-15).
 
 | ID | Purpose | Tier | Setup / steps | Expected | Traces-to |
@@ -674,7 +689,7 @@ run the canary scanner at the end (IT-SW-15).
 | IT-SW-01 | External-mode Credential rejects writes | — | — | **Withdrawn (2026-12-10: `*ExternallyManagedError` withdrawn — existing entries are writable, `00` §13.8; read-only behaviour now applies only to pinned versions, IT-SW-16)** | — |
 | IT-SW-02 | Value size/type validation (*Revised 2026-12-11 r7*) | T2 | 0 B; 65 537 B; `api-key` with `username` key | `*ValidationError` each; nothing written *r7:* type checks only; no size bound. *(r7 third set: `basic-auth` case withdrawn, DM-Q-24 design default.)* | Put Pre |
 | IT-SW-03 | Version preconditions | — | — | **Withdrawn (2026-12-11 r7: not requested — value version preconditions, replay idempotency and concurrent-write handling (overwrite protection, A-36))** | — |
-| IT-SW-04 | Put postconditions (*Revised 2026-12-11 r7*) | T2 | Credential, Put `CANARY-echo-a-token-…`, Kubernetes-backed store | Secret `adc-push-<cred-id>` (id of `echo-a-token`) in `<console-ns>` (key `value`), label `console.adc.dev/credential=<cred-id>`; `valueVersion` bumped in the same `write-value` commit; no value in labels, annotations or events. Store outside Kubernetes (PushSecret): **blocked on SP-24 (V-1, V-23)** | Put Post; FR-041, FR-046; `06` §3.1.1 |
+| IT-SW-04 | Put postconditions (*Revised 2026-12-11 r7*) | T2 | Credential, Put `CANARY-echo-a-token-…`, Kubernetes-backed store | Secret `adc-push-<cred-id>` (id of `echo-a-token`) in `<console-ns>` (key `value`), label `console.adc.dev/credential=<cred-id>`; `valueVersion` bumped in the same `write-value` commit; no value in labels, annotations or events. Store outside Kubernetes (PushSecret): **blocked on SP-24 (V-1, V-23)**. *(Revised 2026-12-12 r9, `00` §21.2:)* the manifest part is not blocked — with `secrets.storeRef` naming a store outside Kubernetes, the create commit holds exactly one PushSecret `adc-push-<cred-id>` for the Credential, with `spec.deletionPolicy: Delete`, `selector.secret.name: adc-push-<cred-id>` and exactly one `spec.data` entry (`secretKey: value` → `remoteKey` = `source.remoteRef.key`, `property: value`); two Credentials never share a PushSecret or a `remoteKey`; server-side dry-run against the ESO CRD passes. The entry ESO writes in Vault (one property `value`): T3 variant V after SP-24 | Put Post; FR-041, FR-046, FR-240; `06` §3.1.1 |
 | IT-SW-05 | basic-auth layout | — | — | **Withdrawn (2026-12-11 r7 third set: the `basic-auth` Credential type is withdrawn; a Secret holds the value exactly as injected, DM-Q-24 design default)** | — |
 | IT-SW-06 | PushSecret readiness (*Revised 2026-12-10*) (*Revised 2026-12-11 r7*) | T2 | variant `remote`; Put; test sets PushSecret `Ready=True` after 5 s; second case never Ready | **Blocked on SP-24 (GAP-29, V-1, V-23)** — the spike establishes PushSecret behaviour for a store outside Kubernetes; no expected result is fixed before it reports (no fallback). | Put Post; ADR-005 |
 | IT-SW-07 | Idempotent replay | — | — | **Withdrawn (2026-12-11 r7: not requested — value version preconditions, replay idempotency and concurrent-write handling (overwrite protection, A-36))** | — |
@@ -683,7 +698,7 @@ run the canary scanner at the end (IT-SW-15).
 | IT-SW-10 | Generate with overlap | — | — | **Withdrawn (2026-12-11 r7: not requested — rotation overlap (`previous`), A-15)** | — |
 | IT-SW-11 | Generate precondition (*Revised 2026-12-10 r2–r5*) | — | — | **Withdrawn (2026-12-11 r7: not requested — generation preconditions for existing entries / generation policy, `00` §19.2)** | — |
 | IT-SW-12 | Display and Meta (*Revised 2026-12-11 r7*; was "Reveal and Meta") | T2 | Display before any value; after Put; Meta | `*NotFoundError` before a value; after Put the value read from Secret `adc-push-<cred-id>` (`06` §3.1.1) — no reveal ExternalSecret or copy, no time limit, no audit; Meta reads no value and `ValueMeta` has no value-bearing field | Display, Meta; FR-016, FR-046; DM-INV-09; `00` §19.2 |
-| IT-SW-13 | Delete semantics (*Revised 2026-12-11 r7*) | T2 | Delete a Credential with a value twice; Delete a never-written one | Secret `adc-push-<cred-id>` absent; `nil` each time. Store outside Kubernetes (remote entry removal): **blocked on SP-24 (V-23)** | Delete; FR-045; DM-INV-24 |
+| IT-SW-13 | Delete semantics (*Revised 2026-12-11 r7*) | T2 | Delete a Credential with a value twice; Delete a never-written one | Secret `adc-push-<cred-id>` absent; `nil` each time. Store outside Kubernetes (remote entry removal): **blocked on SP-24 (V-23)**. *(Revised 2026-12-12 r9, `00` §21.2:)* the delete commit removes the Credential's PushSecret manifest (and no other PushSecret); removal of the Vault entry by ESO (`deletionPolicy: Delete`) is IT-ESO-08 in T3 variant V after SP-24 | Delete; FR-045, FR-240; DM-INV-24 |
 | IT-SW-14 | Kubernetes API unavailable | T2 | stop envtest API server (or toxiproxy reset) | `*UnavailableError{kubernetes}` for every method within the 5 s/3 s deadlines | errors; §6.4 |
 | IT-SW-15 | No value leakage | T2 | run IT-SW-02…22 with canaries | canary scan of captured logs, span attributes/events, error strings, Kubernetes Events, ConfigMaps: zero matches; spans `adc.credential.<op>` carry name, source type and value version only | NFR-001, FR-041 |
 | IT-SW-16 | Pinned version is read-only (new) | — | — | **Withdrawn (2026-12-11 r7: not requested — existing entries and pinned versions, `00` §19.2)** | — |
@@ -1234,20 +1249,23 @@ for `credentialRef` slots (runtime namespace for Models, `<console-ns>` for ever
 ClusterSecretStore `adc-store`). The `ext-fake` store and the per-property / never-delete store
 requirements are withdrawn with existing entries; PushSecret behaviour for a store outside
 Kubernetes is SP-24. Observations of ESO/consumer state are made by the test, never by the
-console.
+console. *(Revised 2026-12-12 r9, `00` §21.2:)* the rows listed in §1.2 also run in T3 variant V
+(`adc-store` backed by Vault in the kind cluster, the MVP's provider) once SP-24 reports; in
+that variant the test reads Vault directly (test token) to check entries, the console never
+does (FR-240).
 
 | ID | Purpose | Tier | Setup / steps | Expected | Traces-to |
 |---|---|---|---|---|---|
 | IT-ESO-01 | Console-managed value reaches consumers (*Revised 2026-12-11 r7*) | T3 | create Credential `stub-inference` (value canary) and Model `stub-a` with `credentialRef: stub-inference`; a Worker using `stub-a`; manifests synced from the GitOps repo by the platform | ExternalSecret `adc-cred-stub-inference` in the runtime namespace materialises a Secret whose value hash equals the canary hash (compared via hash only; observed by the test, not by the console) | ApplyCredential; ADR-005; FR-041, FR-053 |
-| IT-ESO-02 | PushSecret to the external store (*Revised 2026-12-10*) (*Revised 2026-12-11 r7*) | T3 | `secrets.pushToRemote=true`; Put on a managed Credential | **Blocked on SP-24 (GAP-29, V-1, V-23)** — the spike establishes PushSecret behaviour for a store outside Kubernetes; no expected result is fixed before it reports (no fallback). | Put; ADR-005 |
+| IT-ESO-02 | PushSecret to the external store (*Revised 2026-12-10*) (*Revised 2026-12-11 r7*) | T3 | `secrets.pushToRemote=true`; Put on a managed Credential. *(Revised 2026-12-12 r9, `00` §21.2:)* T3 variant V (`adc-store` backed by Vault); Put on two Credentials | **Blocked on SP-24 (GAP-29, V-1, V-23)** — the spike establishes PushSecret behaviour for a store outside Kubernetes; no expected result is fixed before it reports (no fallback). *(r9, `00` §21.2: whatever SP-24 reports, the expected result will include:)* each Credential's value is in its own Vault path `source.remoteRef.key` under the single property `value`; no path holds a property of another Credential. | Put; ADR-005; FR-240 |
 | IT-ESO-03 | Existing entry read, written and refreshed (*Revised 2026-12-10*) | — | — | **Withdrawn (2026-12-11 r7: not requested — existing entries, `00` §19.2)** | — |
 | IT-ESO-04 | Unresolvable reference | — | — | **Withdrawn (2026-12-11 r7: not requested — unresolved-reference status; A-28 rejected, `00` §19.5)** | — |
 | IT-ESO-05 | Rotation propagation (*Revised 2026-12-11 r7*) | T3 | E15 rotate `echo-a-token` | **Blocked on SP-07 (GAP-20)** — the spike establishes whether consumers pick up a changed Credential value without restart (FR-044); no expected result is fixed before it reports (no fallback). | RefreshCredential; UC-14; ASM-05 |
 | IT-ESO-06 | Endpoint Credential overlap window (*Revised 2026-12-10 r2–r5*) | — | — | **Withdrawn (2026-12-11 r7: not requested — rotation overlap, A-15)** | — |
 | IT-ESO-07 | basic encoding via ESO template | — | — | **Withdrawn (2026-12-11 r7 third set: `encoding: basic`, `basicUsername` and the `basic-auth` type removed; the Secret holds the value exactly as injected, DM-Q-24 design default)** | — |
-| IT-ESO-08 | Delete Credential (*Revised 2026-12-11 r7 third set*) | T3 (Kubernetes-backed store) | delete a Credential used by a Model via `credentialRef`; switch the Model to a `secretRef` (*revised 2026-12-12 round 8, `00` §20.3:* was "delete the Model" — the Model holds the relationship and cannot be deleted while it does), then delete the Credential | first delete 409 `inUse` (IT-API-54); then Secret `adc-push-<cred-id>` deleted at once; the generated `adc-cred-<cred>` ExternalSecrets and the `adc-push-<cred-id>` PushSecret manifest are removed from the repo in the delete commit (after sync they are gone — observed by the test). Remote entry removal: **blocked on SP-24 (V-23)** | FR-045; DM-INV-24 |
+| IT-ESO-08 | Delete Credential (*Revised 2026-12-11 r7 third set*) | T3 (Kubernetes-backed store; *r9:* remote part in variant V, Vault) | delete a Credential used by a Model via `credentialRef`; switch the Model to a `secretRef` (*revised 2026-12-12 round 8, `00` §20.3:* was "delete the Model" — the Model holds the relationship and cannot be deleted while it does), then delete the Credential | first delete 409 `inUse` (IT-API-54); then Secret `adc-push-<cred-id>` deleted at once; the generated `adc-cred-<cred>` ExternalSecrets and the `adc-push-<cred-id>` PushSecret manifest are removed from the repo in the delete commit (after sync they are gone — observed by the test). Remote entry removal: **blocked on SP-24 (V-23)**. *(Revised 2026-12-12 r9, `00` §21.2 — variant V, after SP-24:)* once the PushSecret is pruned, ESO deletes the Vault entry `source.remoteRef.key` (`deletionPolicy: Delete`; read by the test — whether only the latest version is soft-deleted or the whole entry is removed is fixed by SP-24); the entries of other Credentials are unchanged; Vault's audit log shows no request authenticated as the console (only ESO's role) | FR-045, FR-240; DM-INV-24 |
 | IT-ESO-09 | Orphan sweep (*Revised 2026-12-10*) | — | — | **Withdrawn (2026-12-11 r7: not requested — orphan sweep of cluster objects, `00` §19.5)** | — |
-| IT-ESO-10 | Least privilege (*Revised 2026-12-11 r7*) | T2 | SubjectAccessReview for the console and `adc-inbound-proxy` SAs against Helm-rendered RBAC | console: Secrets only in `<console-ns>` (`adc-push-*`); no write to the runtime namespace; proxy: read only label-selected Endpoint Credential Secrets, the identity signing key and ConfigMap `adc-inbound-routes` in `<console-ns>`; neither may read Secrets cluster-wide | NFR-006; §7.5; `00` §19.5 |
+| IT-ESO-10 | Least privilege (*Revised 2026-12-11 r7*) | T2 | SubjectAccessReview for the console and `adc-inbound-proxy` SAs against Helm-rendered RBAC | console: Secrets only in `<console-ns>` (`adc-push-*`); no write to the runtime namespace; proxy: read only label-selected Endpoint Credential Secrets, the identity signing key and ConfigMap `adc-inbound-routes` in `<console-ns>`; neither may read Secrets cluster-wide. *(Revised 2026-12-12 r9, `00` §21.2:)* the Helm values and the rendered console Deployment carry no secret-provider address or credential (no provider token, no provider auth role for the console SA) | NFR-006; FR-240; §7.5; `00` §19.5 |
 | IT-ESO-11 | Existing entries are never deleted (new) | — | — | **Withdrawn (2026-12-11 r7: not requested — existing entries, `00` §19.2)** | — |
 | IT-ESO-12 | Reveal end to end (new) | — | — | **Withdrawn (2026-12-11 r7: not requested — reveal copy, A-36 (display: IT-ESO-17))** | — |
 | IT-ESO-13 | Partial write preserves other properties (new) | — | — | **Withdrawn (2026-12-11 r7: not requested — existing entries, `00` §19.2)** | — |
@@ -1997,7 +2015,7 @@ backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), 
 | SP-21 | 06 GAP-27; V-28 | this project's harness image runs as UID 65532; a `stub-llm`-driven agent can use `curl` with the placeholder header and `git` with `http.extraHeader` | IT-HIMG-01…04 | 06 V-28 |
 | SP-22 | — | — | — | **Withdrawn (2026-12-10 r2–r5)** |
 | **SP-23** | 06 GAP-30; V-19 | inbound A2A 1.0 via side ingress → proxy → `adc-ingress` → kagent: SSE not buffered; identity header passes (card part withdrawn r7, A-39) | IT-PROXY-18 (T3) | 06 V-19 |
-| **SP-24** | 06 GAP-29; V-1, V-23 | PushSecret for a console-managed value in a store outside Kubernetes: create/update of the entry; status; whether deleting the PushSecret (or another mechanism) deletes the entry | IT-SW-04 (remote), IT-SW-06, IT-SW-13 (remote), IT-ESO-02, IT-ESO-08 (remote), IT-API-14, IT-FI-09 | FR-045 / DM-INV-24 for remote stores (06 V-23) |
+| **SP-24** | 06 GAP-29; V-1, V-23 | PushSecret for a console-managed value in a store outside Kubernetes: create/update of the entry; status; whether deleting the PushSecret (or another mechanism) deletes the entry. *Revised 2026-12-12 r9 (`00` §21.2, §21.10):* run against Vault (KV v2) in the kind cluster (T3 variant V) with the generated shape (one PushSecret and one Vault path per Credential, property `value`, `deletionPolicy: Delete`): create/update writes the path; a value change updates it; deleting the PushSecret deletes the path — also when the value Secret was deleted first; finalizer behaviour (PushSecret stuck or not when Vault is unreachable); removing one `spec.data` entry (documented as observed only; the design avoids it); KV v2 soft delete of the latest version vs. metadata delete (which versions remain readable); status conditions on success and failure | IT-SW-04 (remote), IT-SW-06, IT-SW-13 (remote), IT-ESO-01 (variant V), IT-ESO-02, IT-ESO-08 (remote), IT-API-14, IT-FI-09 | FR-045 / DM-INV-24 for remote stores (06 V-23) |
 | SP-25 | 06 GAP-31 | — | — | **Withdrawn (2026-12-11 r7: post-MVP composing backends)** |
 | SP-26 | 06 GAP-32; V-20, V-21 | — | — | **Withdrawn (2026-12-11 r7: VAP withdrawn with C8 (V-20); no controller finalizers (V-21 withdrawn, A-28))** |
 | SP-27 | 06 GAP-28 | default-template Skills/MCP tools that need egress reach their targets only through Connections or explicit Helm-provided egress | IT-RAG-34 (T3 part) | 06 GAP-28 |

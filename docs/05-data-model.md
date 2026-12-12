@@ -581,7 +581,11 @@ design):*
   Credential's value Secret in the console namespace, `06` §3.1.1), written and read by the
   console; for a store outside Kubernetes the PushSecret manifest that refers to that Secret is
   committed to git. The console's cluster access is limited to this (ESO PushSecret use and
-  reading Credential values, `00` §19.6).
+  reading Credential values, `00` §19.6). *(Revised 2026-12-12 r9, `00` §21.2:)* ESO is the
+  console's only interface to the secret provider (`02` FR-240). **One PushSecret and one store
+  entry per Credential:** PushSecret `adc-push-<id>` pushes the whole value, as the single
+  property `value`, to the entry `remoteRef.key` that belongs to this Credential alone, with
+  `spec.deletionPolicy: Delete` (`06` §3.1.1; DM-INV-24).
 * **Injected as stored** (Design default (r7, not a product-owner decision), DM-Q-24): the value is injected exactly as stored; the
   console computes no encodings. The `basic-auth` type and its `username` / `password`
   properties are withdrawn; a value that needs an encoding (e.g. HTTP basic) is stored already
@@ -600,7 +604,8 @@ design):*
   Credential's own Secret in the console namespace (`06` §3.1.1). **Withdrawn (2026-12-11 r7: not
   requested):** audit-specific handling of reveals, reveal time limits, the reveal copy
   `adc-reveal-<cred>` (A-24, A-36, DM-Q-16), overwrite protection.
-* **Delete.** Deleting a Credential deletes its value (A-24; DM-INV-24). A Credential that is
+* **Delete.** Deleting a Credential deletes its value (A-24; DM-INV-24; in a store outside
+  Kubernetes ESO deletes it, `deletionPolicy: Delete`, r9 `00` §21.2). A Credential that is
   referenced (in use) cannot be deleted (`00` §19.6 Q-46, §20.3; DM-INV-44), by an admin either.
 * **No rotation policy.** **Withdrawn (2026-12-11 r7: not requested):** `spec.rotation`
   (`refreshInterval`, `rotateAfterDays`, `overlapSeconds`), the `previous` value (A-15, DM-Q-6),
@@ -664,7 +669,9 @@ type CredentialRemoteRef struct {
 
     // Key of the entry in the store: "<secrets.remoteKeyPrefix>credentials/<id>" (revised
     // 2026-12-11 r7: the id, so a rename moves nothing, Q-47). The only property is "value"
-    // (basic-auth "username"/"password" withdrawn r7, DM-Q-24).
+    // (basic-auth "username"/"password" withdrawn r7, DM-Q-24). Revised 2026-12-12 r9
+    // (00 §21.2): the entry belongs to this Credential alone — no other Credential or system
+    // value is pushed to the same key (DM-INV-24).
     // +required
     Key string `json:"key"`
 }
@@ -1990,7 +1997,7 @@ controller re-check reported as a condition: Withdrawn (2026-12-11 r7: A-28).)*
 | DM-INV-21 | **Runtime capability limits** (18 − D distinct Prompts). **Withdrawn (2026-12-11 r7: not requested)** — A-26. kagent's own limit of 20 prompt data sources per AgentTemplate is a runtime fact; exceeding it is reported by kagent (`06` §5, §8). | — | — |
 | DM-INV-22 | **Deletion protection** (409 while referenced, finalizer `console.adc.dev/in-use`). **Withdrawn (2026-12-11 r7: not requested)** — A-24; the product-owner rule of `00` §19.6 Q-46 is DM-INV-44 (no finalizer). | — | — |
 | DM-INV-23 | **Worker deletion** *(rewritten 2026-12-12 round 8, `00` §20.3)*: allowed subject to DM-INV-08 and DM-INV-44 only — a Worker with any entry in `systemPrompt[].promptRef`, `modelRefs[]`, `connectionRefs[]`, `gitRepositoryRefs[]` or `endpointRefs[]` cannot be deleted by anyone. A deletable Worker therefore has no Runtime Agents and no subscriptions, and deleting it removes only its own ConfigMap. *(Superseded r7 text: "if the Worker's adminRelate is set and it contains at least one object, user deletion is denied (deleting removes its contained lists). Deleting a Worker removes, in the same commit, the generated manifests of all its Runtime Agents, their inbound routes and proxy routing-table entries (its Endpoint URLs then answer `404` once ArgoCD has synced). The Endpoints themselves are unaffected." Runtime Agents and routes are now removed when the Models / subscriptions are removed from the Worker, `02` FR-074, FR-076.)* *(Status ConfigMap and finalizer `console.adc.dev/runtime-cleanup`: Withdrawn (2026-12-11 r7: A-28).)* | FR-037, FR-076, UC-13 (FR-021 withdrawn r8), `00` §13.5, §20.3 | API |
-| DM-INV-24 | **Credential deletion** deletes its value (A-24, `00` §19.2): the Credential's Secret in the console namespace, the entry in a store outside Kubernetes (`06` §3.1.1) and its materialisations. An unmanaged Secret named by a `secretRef` is never touched. | FR-045, `00` §19.2 | API + CredentialStore |
+| DM-INV-24 | **Credential deletion** deletes its value (A-24, `00` §19.2): the Credential's Secret in the console namespace, the entry in a store outside Kubernetes (`06` §3.1.1) and its materialisations. An unmanaged Secret named by a `secretRef` is never touched. *Revised 2026-12-12 r9 (`00` §21.2):* the store entry is deleted by ESO, not by the console: the Credential's PushSecret (one per Credential, sole writer of its entry `remoteRef.key`, whole value under property `value`) has `spec.deletionPolicy: Delete`, and the deletion commit removes it from git. Cases ESO does not document (value Secret deleted first, finalizers, the provider's delete semantics) are SP-24. | FR-045, FR-240, `00` §19.2, §21.2 | API + CredentialStore |
 | DM-INV-25 | **No secret values in git:** no console kind has a value field. *(Withdrawn 2026-12-11 r7: not requested — the API scan refusing commits that contain known values.)* | FR-041, FR-132 | schema |
 | DM-INV-26 | **Edit conflicts use git only** *(rewritten 2026-12-11 r7, `00` §19.5, A-31)*: the console remembers the commit hash it read when the page loaded; on save it creates a branch from that hash, adds a commit with the change and merges it. A merge conflict fails the save with an error naming the conflict detected, the change commit and the commit it attempted to merge into. No other conflict check (the former blob-SHA ETag / `409` rule is withdrawn). | FR-034, Q-16 | API (git merge) |
 | DM-INV-27 | **Harness profile exists / admin-only override.** **Withdrawn (2026-12-10 r2: one harness for all Workers set in the Helm values; no per-Worker override, `00` §14.5).** | — | — |

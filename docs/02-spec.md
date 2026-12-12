@@ -862,13 +862,27 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 * **FR-044 Changing the value.** A Credential's value can be changed by anyone permitted to edit
   it (UC-14). Whether dependants pick up a changed value without restart is unknown — spike
   required (see 09 group B).
-* **FR-045 Deletion (A-24 resolved r7).** Deleting a console Credential deletes its value.
+* **FR-045 Deletion (A-24 resolved r7; revised 2026-12-12 r9, inputs §21.2).** Deleting a console
+  Credential deletes its value. Where the value is stored outside Kubernetes, ESO deletes the
+  provider entry (the PushSecret is generated with deletion policy `Delete`, FR-240); the console
+  does not delete it in the provider itself.
 * **FR-046 Read and write of values (inputs §13.8; revised 2026-12-11 r7, inputs §19.6
   D-Q-48).** The console both **reads and writes** Credential values. A Credential's value is
   stored in a Kubernetes Secret in the cluster, which the console writes and reads; where the
   value is stored outside Kubernetes, the console commits an ESO **PushSecret** manifest that
   refers to that Secret; consumers elsewhere receive the value through ESO (Q-29). (Entries that
   already exist in the secret provider: Withdrawn (2026-12-11 r7: Design default (r7, not a product-owner decision), Q-57).)
+* **FR-240 ESO is the only interface to the secret provider (new 2026-12-12 r9, inputs §21.2).**
+  The console never calls a secret provider (its API, CLI or SDK) directly, for any operation —
+  write, read, display or delete. Its only means of getting a value into or out of a store
+  outside Kubernetes is ESO: the value Secret it writes in the cluster and the ESO **PushSecret**
+  manifest it commits (FR-046, FR-138). Each Credential has **its own** PushSecret and its own
+  entry (key) in the store, holding the whole value under one property; no PushSecret or store
+  entry is shared between Credentials. Every generated PushSecret has deletion policy `Delete`,
+  so deleting the PushSecret deletes the provider entry (FR-045). The console holds no provider
+  credentials and needs no network access to the provider. Behaviour that ESO does not document
+  (removing a PushSecret data entry, finalizers, the value Secret deleted before the PushSecret,
+  provider soft-delete semantics) is checked by spike SP-24 (09).
 * **FR-047 No inline Credential creation (inputs §18.7).** Credentials are created only as
   Credentials (UC-2). The forms of other kinds only **select** an existing Credential (or name a
   Kubernetes Secret, FR-048); they offer no "create Credential" action.
@@ -1225,7 +1239,9 @@ create early on (inputs §9), each as an ordinary Connection (or GitRepository).
   Crossplane compositions, without changing the console object model, API or UI (NFR-010).
 * **FR-138 Cluster access (new 2026-12-11 r7, inputs §19.6).** The console has no cluster access
   except using the ESO PushSecret feature and reading the values of Credentials (FR-046). It does
-  not read the values of Secrets that are not Credentials.
+  not read the values of Secrets that are not Credentials. *(Revised 2026-12-12 r9, inputs
+  §21.2:)* it has no access to the secret provider either; ESO is its only interface to it
+  (FR-240).
 * **FR-139 Regeneration of generated manifests (new 2026-12-11 r7; Design default (r7, not a product-owner decision), Q-56).** A change
   made in the console regenerates the generated manifests it affects in the same commit (FR-136).
   On startup the console regenerates all generated manifests and commits any difference. This

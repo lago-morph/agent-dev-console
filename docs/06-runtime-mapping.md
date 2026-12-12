@@ -108,7 +108,11 @@ and are cited as **[K573:path]** / **[A:path]**. Markers:
 * **[ESO]** External Secrets Operator API (`external-secrets.io/v1` ExternalSecret:
   `secretStoreRef`, `target`, `data[].remoteRef.{key,property}`, `refreshInterval`,
   `target.template`, annotation `force-sync`). ESO is not covered by the research files; these
-  fields are flagged for verification against the installed ESO version (V-1).
+  fields are flagged for verification against the installed ESO version (V-1). *(Added
+  2026-12-12 r9, `00` §21.2:)* PushSecret (`external-secrets.io/v1alpha1` in the ESO docs:
+  `secretStoreRefs`, `selector.secret.name`, `data[].match.{secretKey, remoteRef.{remoteKey,
+  property}}`, `updatePolicy`, `deletionPolicy` `Delete`|`None`, default `None`) from
+  external-secrets.io/latest/api/pushsecret/ and …/guides/pushsecrets/.
 * **[DNS]** DNS automation (e.g. external-dns) and the ingress in front of the cluster
   (Cloudflare tunnel in dev, AWS API Gateway in the MVP; `00` §7) are **not covered by the
   research files**; everything about them is **proposed** and flagged (GAP-33, V-26, V-27).
@@ -215,7 +219,10 @@ the objects (`05` §8.1 `prune: true`).
 4. **Same-namespace ownerReferences** where they help: ESO `creationPolicy: Owner` makes each
    materialised `Secret` owned by its `ExternalSecret` [ESO].
 5. Gateway-token entries in secret/ESO (`<prefix>gateway-tokens/<a>`) are deleted by the
-   adapter (CredentialStore library) when a save removes the Runtime Agent.
+   adapter (CredentialStore library) when a save removes the Runtime Agent. *(Revised
+   2026-12-12 r9, `00` §21.2:)* in a store outside Kubernetes ESO deletes the entry when the
+   save removes the token's PushSecret (`deletionPolicy: Delete`, §2.4 step 1); the adapter
+   never calls the provider.
 
 ---
 
@@ -308,6 +315,11 @@ Consequences of B:
    256-bit random token on the save that first needs it and writes it via the CredentialStore
    library (`04` C5; ADR-005) to secret/ESO at
    `<secrets.remoteKeyPrefix>gateway-tokens/<a>`, property `token`. It is never in git.
+   *(Revised 2026-12-12 r9, `00` §21.2, `02` FR-240:)* the same ESO-only rule as Credential
+   values (§3.1.1) applies: the library writes a value Secret in the console namespace and, for a
+   store outside Kubernetes, the adapter generates one PushSecret per token (one entry, one
+   property, `deletionPolicy: Delete`); removing it deletes the entry (§2.3 item 5). The
+   library never calls the provider.
 2. **Agent side.** ExternalSecret `<a>-gw-token` (runtime namespace) materialises it; the agent's
    `EgressPolicy` destination for the gateway origin injects it ([K] §4
    `authentication.{header,prefix,secretKeyRef}`) as header `X-ADC-Gateway-Token`
@@ -372,11 +384,37 @@ access besides ESO PushSecret use, `00` §19.6); for a store outside Kubernetes 
 manifest that refers to that Secret is committed to git under `generated/` with the Credential.
 The Secret name and the remote key use the Credential's id, so a rename moves no value.
 
+*Revised 2026-12-12 r9 (`00` §21.2; `02` FR-240, ADR-005):* ESO is the console's only interface
+to the secret provider — the console never calls the provider, also not to delete. **One
+PushSecret and one store entry per Credential:** each Credential's PushSecret has exactly one
+`spec.data` entry, pushing the Secret key `value` to the entry `remoteRef.key` (property
+`value`), and no other PushSecret writes that entry. Reason: ESO property pushes merge into an
+existing entry, and on providers that delete single properties a deleted PushSecret leaves the
+entry's other properties behind [ESO] (PushSecret guide, external-secrets.io/latest/guides/pushsecrets/). Every generated PushSecret sets
+`spec.deletionPolicy: Delete` (default `None` keeps the provider entry [ESO]). Shape (field
+names from the ESO PushSecret docs; API version and status: V-1, V-23):
+
+```yaml
+apiVersion: external-secrets.io/v1alpha1         # VERIFY V-1 (installed ESO version)
+kind: PushSecret
+metadata: {name: adc-push-<id:github-webhook-secret>, namespace: <console-ns>, labels: <owner labels: Credential github-webhook-secret>}
+spec:
+  deletionPolicy: Delete                         # ESO deletes the provider entry when this PushSecret is deleted (r9)
+  updatePolicy: Replace                          # ESO default
+  # refreshInterval: ESO default
+  secretStoreRefs: [{kind: ClusterSecretStore, name: adc-store}]   # = Credential source.remoteRef.storeRef
+  selector: {secret: {name: adc-push-<id:github-webhook-secret>}}  # value Secret written by the console
+  data:                                          # exactly one entry (r9)
+  - match:
+      secretKey: value
+      remoteRef: {remoteKey: adc/credentials/<id:github-webhook-secret>, property: value}   # = source.remoteRef.key
+```
+
 | Operation | Objects (console namespace) | Notes |
 |---|---|---|
-| Write (create, or a new typed/generated value) | CredentialStore writes Secret `adc-push-<cred-id>` (key `value`) in the cluster and bumps `valueVersion` (one commit, `05` §3.1). **Store outside Kubernetes:** the same commit contains (on create) the manifest of ESO `PushSecret adc-push-<cred-id>` [ESO], which refers to that Secret and pushes it to `remoteRef.storeRef` / `remoteRef.key` (`00` §19.6 D-Q-48). **Kubernetes-backed store:** no PushSecret; `adc-push-<cred-id>` is the stored value (key mapping: I-06-8, V-1). | PushSecret field names and status: V-1, V-23. |
+| Write (create, or a new typed/generated value) | CredentialStore writes Secret `adc-push-<cred-id>` (key `value`) in the cluster and bumps `valueVersion` (one commit, `05` §3.1). **Store outside Kubernetes:** the same commit contains (on create) the manifest of ESO `PushSecret adc-push-<cred-id>` [ESO], which refers to that Secret and pushes it to `remoteRef.storeRef` / `remoteRef.key` (`00` §19.6 D-Q-48; one per Credential, `deletionPolicy: Delete`, shape above — r9 `00` §21.2). **Kubernetes-backed store:** no PushSecret; `adc-push-<cred-id>` is the stored value (key mapping: I-06-8, V-1). | PushSecret field names and status: V-1, V-23. |
 | Display | The console API reads `adc-push-<cred-id>` and returns the value to a user permitted to set it (`05` DM-INV-09). | No extra object. *(Reveal ExternalSecret/Secret `adc-reveal-<cred>`, audit handling, time limits: Withdrawn (2026-12-11 r7: not requested) — A-24, A-36.)* |
-| Delete | CredentialStore deletes `adc-push-<cred-id>`; for a store outside Kubernetes the remote entry is deleted as well (via the PushSecret deletion policy or the provider — which one works is unknown, V-23); the same commit removes the PushSecret and `adc-cred-<cred>` ExternalSecret manifests (`05` DM-INV-24). | A Credential in use cannot be deleted (`00` §19.6 Q-46, `05` DM-INV-44). |
+| Delete | CredentialStore deletes `adc-push-<cred-id>`; the same commit removes the PushSecret and `adc-cred-<cred>` ExternalSecret manifests (`05` DM-INV-24). **Store outside Kubernetes** (*revised 2026-12-12 r9, `00` §21.2*): when ArgoCD prunes the PushSecret, ESO deletes the remote entry because the PushSecret has `spec.deletionPolicy: Delete` [ESO]; the console never deletes it through the provider (*superseded: "or the provider"*). Not documented by ESO, checked by SP-24 (V-23): the value Secret is already gone when the PushSecret is pruned; finalizers; whether the provider's delete removes the entry or only its latest version (a key/value store with versions may soft-delete). | A Credential in use cannot be deleted (`00` §19.6 Q-46, `05` DM-INV-44). |
 
 ### 3.2 Model → kagent ModelConfig (+ inference credential)
 
@@ -1432,6 +1470,8 @@ spec:
     remoteRef: {key: adc/credentials/<id:github-webhook-secret>, property: value}
 ---
 # adc-cred-api-bearer-token: identical shape (remoteRef adc/credentials/<id:api-bearer-token>)
+# Store outside Kubernetes (r9, 00 §21.2): also one PushSecret adc-push-<id> per Credential
+# (github-webhook-secret, api-bearer-token, and anthropic-api-key of §9.1), shape in §3.1.1.
 # --- Ingress routes: one per (Endpoint, enabled side) ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -1590,7 +1630,7 @@ which decisions wait for the result. Known limitations that need no spike say so
 | GAP-26 | Prompt edit propagation (FR-066, UC-17) | **Unknown:** whether editing an included prompt-library ConfigMap creates a new kagent Agent revision (or is read per request) ([K] §5). | Waits for SP-18 (V-15): whether the adapter must do anything to make Prompt edits take effect. *(Pre-made fallback "content-hash annotation": Withdrawn (2026-12-11 r7: not requested).)* |
 | GAP-27 | Agent tools for API calls and git (FR-103) | Stock `golang-adk` image lacks `curl`, `jq` ([KH] Q1, Q3, Q4) | **Resolved 2026-12-10 r3** (`00` §15.5): own harness image (§5.2.1, V-28). |
 | GAP-28 | Default AgentTemplate with platform MCP tools / Skills (`00` §13.2) | kagent has no template inheritance ([K] §2). **Unknown:** egress for skill/plugin sources with `egressPolicyRefs` set (MCP tool URLs are added automatically, [K:go/core/internal/translator/adkconfig/builder.go:295-302]). | Adapter-side merge (§3.6.1). Waits for SP-27: whether default-template skills/plugins work for Workers with Connections. |
-| GAP-29 | Console-managed Credential values in a store outside Kubernetes (`00` §19.2) | ESO PushSecret is not covered by research. **Unknown:** PushSecret fields, status, and whether deleting the PushSecret (deletion policy) deletes the remote entry (V-1, V-23). | Waits for SP-24 / SP-15 (V-1, V-23): how the console writes and deletes a value in a remote store. *(Revised r7: updating properties of pre-existing entries and the reveal copy are withdrawn, `00` §19.2.)* |
+| GAP-29 | Console-managed Credential values in a store outside Kubernetes (`00` §19.2) | ESO PushSecret is not covered by research. **Unknown:** PushSecret fields, status, and whether deleting the PushSecret (deletion policy) deletes the remote entry (V-1, V-23). *Revised 2026-12-12 r9 (`00` §21.2):* the ESO docs settle the main deletion question — `spec.deletionPolicy: Delete` deletes the provider entry when the PushSecret is deleted (default `None` keeps it); the design uses it with one PushSecret and one entry per Credential (§3.1.1). Still unknown: field shapes / API version, status, removing a `spec.data` entry, finalizers, the value Secret deleted first, the provider's delete semantics (soft delete of the latest version vs. the whole entry). | Waits for SP-24 / SP-15 (V-1, V-23); SP-24 runs against the MVP's provider (`07` §1). *(Revised r7: updating properties of pre-existing entries and the reveal copy are withdrawn, `00` §19.2.)* |
 | GAP-30 | Inbound A2A through ingress + proxy + agentgateway | **Unknown:** SSE pass-through without buffering through the ingress/tunnel/API Gateway, the proxy and the `a2a` backend; JWT forwarding (V-19, V-27). | Waits for SP-23 / SP-30: whether sync-streaming works end to end on each side. |
 | GAP-31 | kro / Crossplane storage backends (ADR-001) | Neither project is in `research/`. **Unknown:** RGD/XRD field names, per-item fan-out (Worker × Model), adoption of existing kagent Agents. | Post-MVP (SP-25). Waits: whether and how either backend is used. |
 | GAP-32 | No server-side schema validation / status subresource for ConfigMap storage (ADR-001) | ConfigMaps have neither; Kubernetes CEL cannot parse YAML in `spec.yaml` | Known limitation: JSON Schema validation in the console API. *(Status ConfigMaps: Withdrawn (2026-12-11 r7: A-28).)* *(VAP and optional validating webhook: Withdrawn (2026-12-11 r7: not requested), `05` §2.5.)* |
@@ -1682,7 +1722,7 @@ and which decisions wait for the result. Fallbacks designed ahead of the result 
 | V-20 | ~~VAP CEL on the target Kubernetes version~~ | — | **Withdrawn (2026-12-11 r7: not requested)** — the VAP is removed (`05` §2.5). |
 | V-21 | ArgoCD behaviour with controller-added finalizers on synced ConfigMaps. **Withdrawn (2026-12-11 r7: A-28)** — no finalizers (§1.4). | — | — |
 | V-22 | ~~`traffic.rateLimit.concurrency` field shape~~ | — | **Withdrawn (2026-12-11 r7: not requested)** — A-18. |
-| V-23 | ESO PushSecret for a console-managed value in a store outside Kubernetes: create/update of the entry and whether deletion removes it (GAP-29). *(Revised r7: pre-existing entries and the reveal ExternalSecret withdrawn.)* | installed ESO version (SP-24). | How the console writes and deletes values in a remote store (§3.1.1). |
+| V-23 | ESO PushSecret for a console-managed value in a store outside Kubernetes: create/update of the entry and whether deletion removes it (GAP-29). *(Revised r7: pre-existing entries and the reveal ExternalSecret withdrawn.)* *Revised 2026-12-12 r9 (`00` §21.2):* with `spec.deletionPolicy: Delete` (documented) on a one-entry PushSecret per Credential, verify: the entry is created/updated with property `value`; deleting the PushSecret removes the whole entry, also when the value Secret was deleted first; finalizer behaviour; removing a `spec.data` entry (undocumented; the design avoids it); whether the provider delete is a soft delete of the latest version or removes all versions and metadata. | installed ESO version (SP-24). | How the console writes and deletes values in a remote store (§3.1.1). |
 | V-24 | Path handling end to end: `/<e>/<a>/x/%2F?b=2&a=1` reaches **agentgateway** byte for byte (proxy and side ingress: no decoding, re-encoding, reordering), and **kagent** receives exactly `POST /agents/<runtime-ns>/<a>` with no extra path and no query. | e2e test (`07`, SP-31). | None in the console model; confirms FR-187 / `00` §18.3 as designed. |
 | V-25 | kagent honours the A2A request form for the three modes: `SendMessage` + `returnImmediately: true` returns a Task without waiting; `SendMessage` returns the final result; `SendStreamingMessage` streams (GAP-35). | [K573:go/core/internal/a2agateway/interactions.go:75-79]; spike (SP-32). | Caller documentation of modes (§7); whether anything is needed if webhook `202`s are slow (`09` A-40). |
 | V-26 | DNS automation per side: external-dns (Gateway API HTTPRoute source) for the side hostnames; records for an AWS API Gateway custom domain (MVP) and a Cloudflare tunnel hostname (dev) (GAP-33). | external-dns / platform docs; spike (SP-29). | `inbound.<side>.dns` shape; `DNSReady` mapping. |
