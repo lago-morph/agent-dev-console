@@ -1,0 +1,48 @@
+# Loki, monolithic (single binary), one replica, filesystem storage on its PVC, one tenant
+# (auth_enabled false). No gateway, caches, canary, tests or rules sidecar (00 §8, §19.1).
+deploymentMode: Monolithic
+loki:
+  auth_enabled: false
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+  schemaConfig:
+    configs:
+      - from: "2024-01-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: index_
+          period: 24h
+  analytics:
+    reporting_enabled: false
+singleBinary:
+  replicas: 1
+  sidecar: false
+  persistence:
+    size: 2Gi
+  resources:
+    requests: {cpu: 50m, memory: 256Mi}
+    limits: {memory: 768Mi}
+gateway:
+  enabled: false
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false
+# The chart's simple-scalable targets default to replicas > 0; monolithic needs them at 0.
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0
+# Keep the chart's Role for the (disabled) rules sidecar in the namespace, not cluster-wide.
+rbac:
+  namespaced: true
