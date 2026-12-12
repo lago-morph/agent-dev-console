@@ -19,11 +19,20 @@ import (
 // each with the tree of console objects. A Mutate builds against the tree at
 // BaseCommit and merges into the head (A-31).
 //
-// Where it differs from git: the merge works per object, not per line. A
-// mutation conflicts when an object it writes or deletes was also changed
-// between BaseCommit and the head; git would still merge two changes to
-// different lines of one file. Build is called once, with the snapshot at
-// BaseCommit; nothing is validated on the merged tree.
+// Do not test merge behaviour against this fake. It deviates from the real
+// store in two ways:
+//
+//   - The merge works per object, not per line. A mutation conflicts whenever
+//     an object it writes or deletes was also changed between BaseCommit and
+//     the head. Git merges two changes to different lines of one file (docs/07
+//     IT-OS-25 variant, IT-GIT-10); the fake reports a conflict.
+//   - Nothing is validated on the merged tree. Build is called once, with the
+//     snapshot at BaseCommit. Two creates of the same name from one base both
+//     succeed and leave two objects of that name; the real pipeline answers
+//     422 mergeValidationFailed (D-Q-47, docs/07 IT-API-56).
+//
+// ChangeSet.Generated is the complete desired set of generated manifests
+// (docs/04 §3.6); the fake keeps it per change commit and writes no files.
 type ObjectStore struct {
 	mu        sync.Mutex
 	now       func() time.Time
@@ -183,8 +192,9 @@ func (s *ObjectStore) Mutate(_ context.Context, m objectstore.Mutation) (objects
 }
 
 // Generated returns the ChangeSet.Generated of the mutation that produced the
-// change commit. The Snapshot interface gives no access to generated
-// manifests; tests use this.
+// change commit: the complete set of generated manifests after that change
+// (docs/04 §3.6; a manifest absent from it is one the real store deletes). The
+// Snapshot interface gives no access to generated manifests; tests use this.
 func (s *ObjectStore) Generated(change core.CommitSHA) []runtime.Manifest {
 	s.mu.Lock()
 	defer s.mu.Unlock()

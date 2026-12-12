@@ -26,6 +26,13 @@ import (
 // "review" with the Models "alpha" and "beta" and no Connections, so
 // GenerateWorker needs no gateway token.
 //
+// Open point, not decided here: the PushSecret adc-push-<cred-id> of a
+// Credential in a store outside Kubernetes is generated and committed with the
+// Credential (docs/04 §3.5, §4.2.6; docs/06 §3.1.1), but docs/04 §4.2.8 gives
+// GenerateCredential only the ExternalSecrets as output and no other method
+// can return it. The GenerateCredential case therefore looks only at the
+// ExternalSecrets in the output and accepts manifests of other kinds.
+//
 // Not covered: GenerateConnection (runtime.ConnectionDesired has no fields
 // yet); *errs.UnsupportedError and *errs.UnavailableError; the content of
 // routes.yaml (its hash input is not defined, bead adc-mee).
@@ -216,20 +223,25 @@ func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeA
 	})
 
 	t.Run("GenerateCredential", func(t *testing.T) {
-		// One ExternalSecret adc-cred-<name> per consuming namespace.
+		// One ExternalSecret adc-cred-<name> per consuming namespace. Other
+		// kinds in the output are not judged here (see the PushSecret note in
+		// the suite's comment).
 		out := generate(t, func() ([]runtime.Manifest, error) {
 			return newAdapter(t).GenerateCredential(credential, []string{"ns-one", "ns-two"})
 		})
 		var namespaces []string
 		for _, m := range out {
-			if m.Kind != "ExternalSecret" || m.Name != "adc-cred-api-bearer-token" {
-				t.Errorf("got %s %s, want ExternalSecret adc-cred-api-bearer-token", m.Kind, m.Name)
+			if m.Kind != "ExternalSecret" {
+				continue
+			}
+			if m.Name != "adc-cred-api-bearer-token" {
+				t.Errorf("got ExternalSecret %s/%s, want the name adc-cred-api-bearer-token", m.Namespace, m.Name)
 			}
 			namespaces = append(namespaces, m.Namespace)
 		}
 		sort.Strings(namespaces)
 		if want := []string{"ns-one", "ns-two"}; !equalStrings(namespaces, want) {
-			t.Errorf("namespaces = %v, want %v", namespaces, want)
+			t.Errorf("ExternalSecret namespaces = %v, want one in each of %v", namespaces, want)
 		}
 	})
 

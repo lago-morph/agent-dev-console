@@ -78,8 +78,8 @@ func reasonCodes(d authz.Decision) []authz.ReasonCode {
 
 // PolicyEngineStub holds the cases of the PolicyEngine contract that do not
 // depend on a permission rule: an admin is always allowed (FR-003), and a
-// violated precondition of AuthorizeChange is a denial, never a panic (docs/04
-// §4.2.2 method table). The permissive stub of package fakes passes it;
+// violated precondition of AuthorizeChange is a denial, never a panic, for
+// user and admin (docs/04 §4.2.2 method table, docs/07 IT-PE-01). The permissive stub of package fakes passes it;
 // PolicyEngine includes it.
 func PolicyEngineStub(t *testing.T, newEngine func(t *testing.T, d authz.KindDefaults) authz.PolicyEngine) {
 	t.Run("AdminIsAlwaysAllowed", func(t *testing.T) {
@@ -115,11 +115,14 @@ func PolicyEngineStub(t *testing.T, newEngine func(t *testing.T, d authz.KindDef
 		pe := newEngine(t, ShippedKindDefaults())
 		a := &fakes.Object{Kind: core.KindPrompt, Name: "p1"}
 		b := &fakes.Object{Kind: core.KindPrompt, Name: "p2"}
-		if d := pe.AuthorizeChange(policyUser, nil, nil, policyFlags()); d.Allowed {
-			t.Error("before and after both nil: allowed, want a fail-safe denial")
-		}
-		if d := pe.AuthorizeChange(policyUser, a, b, policyFlags()); d.Allowed {
-			t.Error("before and after with different Refs: allowed, want a fail-safe denial")
+		// docs/07 IT-PE-01: for user and admin.
+		for _, p := range []core.Principal{policyUser, policyAdmin} {
+			if d := pe.AuthorizeChange(p, nil, nil, policyFlags()); d.Allowed {
+				t.Errorf("%s, before and after both nil: allowed, want a fail-safe denial", p.Role)
+			}
+			if d := pe.AuthorizeChange(p, a, b, policyFlags()); d.Allowed {
+				t.Errorf("%s, before and after with different Refs: allowed, want a fail-safe denial", p.Role)
+			}
 		}
 	})
 }

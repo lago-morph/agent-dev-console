@@ -8,6 +8,9 @@
 // docs/00 §19.5 (A-31) produce a concurrent commit. It has no other hooks: no
 // authentication, no rejected pushes, no stalls.
 //
+// Errors of the server's own git commands mark the test failed with t.Errorf
+// (never t.Fatalf, which must not run on the HTTP server's goroutine).
+//
 // Limit: requests go through Go's CGI handler, which refuses chunked request
 // bodies. git sends a push chunked only above http.postBuffer (1 MiB), far
 // more than a test repository holds.
@@ -33,7 +36,10 @@ import (
 // default branch.
 const Branch = "main"
 
-const repoName = "repo.git"
+const (
+	repoName = "repo.git"
+	zeroSHA  = "0000000000000000000000000000000000000000"
+)
 
 // Server is one bare repository served over smart HTTP.
 type Server struct {
@@ -42,8 +48,11 @@ type Server struct {
 	git  string // path of the git command
 	http *httptest.Server
 
+	commitMu sync.Mutex // one server-side Commit at a time
+
 	mu         sync.Mutex
 	seq        int
+	failures   int // errors reported with fail
 	beforePush func()
 }
 
@@ -56,8 +65,14 @@ func New(t testing.TB) *Server {
 		t.Fatalf("githttp: the git command is required: %v", err)
 	}
 	s := &Server{t: t, root: t.TempDir(), git: gitPath}
-	s.Git("init", "--quiet", "--bare", "--initial-branch="+Branch)
-	s.Git("config", "http.receivepack", "true")
+	for _, args := range [][]string{
+		{"init", "--quiet", "--bare", "--initial-branch=" + Branch},
+		{"config", "http.receivepack", "true"},
+	} {
+		if _, err := s.run(nil, nil, args...); err != nil {
+			t.Fatalf("githttp: %v", err)
+		}
+	}
 
 	backend := &cgi.Handler{
 		Path: gitPath,
@@ -76,9 +91,18 @@ func New(t testing.TB) *Server {
 			s.mu.Lock()
 			hook := s.beforePush
 			s.beforePush = nil
+			before := s.failures
 			s.mu.Unlock()
 			if hook != nil {
 				hook()
+			}
+			s.mu.Lock()
+			failed := s.failures != before
+			s.mu.Unlock()
+			if failed {
+				// The error is already reported to the test (fail).
+				http.Error(w, "githttp: the BeforeNextPush hook failed", http.StatusInternalServerError)
+				return
 			}
 		}
 		backend.ServeHTTP(w, r)
@@ -92,7 +116,9 @@ func (s *Server) URL() string { return s.http.URL + "/" + repoName }
 
 // BeforeNextPush registers f to run once, when the next push arrives and
 // before the server answers it. A Commit made by f moves the branch under the
-// pushing client, so its push is rejected as not fast-forward.
+// pushing client, so its push is rejected as not fast-forward. f runs on the
+// server's goroutine: it may call Commit, Head and Git, and must not call
+// t.Fatal or t.FailNow. If a call of f fails, the push is answered with 500.
 func (s *Server) BeforeNextPush(f func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -111,9 +137,35 @@ func (s *Server) Head() string {
 
 // Commit commits directly to Branch in the server's repository and returns
 // the new commit. files maps a path to its new content; a nil content deletes
-// the path. Other files stay as they are.
+// the path. Other files stay as they are. On an error the test is marked
+// failed (t.Errorf, so Commit may be called from a BeforeNextPush hook) and
+// Commit returns "".
 func (s *Server) Commit(message string, files map[string][]byte) string {
 	s.t.Helper()
+	s.commitMu.Lock()
+	defer s.commitMu.Unlock()
+	// The branch is moved only if it still points to the commit this one was
+	// built on, so a push that lands in between is never overwritten: the
+	// commit is then built again on the new head.
+	var err error
+	for attempt := 0; attempt < 5; attempt++ {
+		var commit string
+		var moved bool
+		if commit, moved, err = s.commit(message, files); err == nil && !moved {
+			return commit
+		}
+		if err != nil {
+			break
+		}
+		err = fmt.Errorf("%s moved under every attempt to commit", Branch)
+	}
+	s.fail(err)
+	return ""
+}
+
+// commit builds one commit on the current head and moves Branch to it. moved
+// reports that Branch changed meanwhile and nothing was written to it.
+func (s *Server) commit(message string, files map[string][]byte) (commit string, moved bool, err error) {
 	s.mu.Lock()
 	s.seq++
 	index := filepath.Join(s.root, fmt.Sprintf("index-%d", s.seq))
@@ -123,7 +175,9 @@ func (s *Server) Commit(message string, files map[string][]byte) string {
 
 	parent := s.Head()
 	if parent != "" {
-		s.mustRun(env, nil, "read-tree", parent)
+		if _, err := s.run(env, nil, "read-tree", parent); err != nil {
+			return "", false, err
+		}
 	}
 	paths := make([]string, 0, len(files))
 	for p := range files {
@@ -133,37 +187,65 @@ func (s *Server) Commit(message string, files map[string][]byte) string {
 	for _, p := range paths {
 		if files[p] == nil {
 			// Mode 0 removes the path (update-index --remove needs a work tree).
-			s.mustRun(env, []byte("0 0000000000000000000000000000000000000000\t"+p+"\n"), "update-index", "--index-info")
+			if _, err := s.run(env, []byte("0 "+zeroSHA+"\t"+p+"\n"), "update-index", "--index-info"); err != nil {
+				return "", false, err
+			}
 			continue
 		}
-		blob := strings.TrimSpace(s.mustRun(nil, files[p], "hash-object", "-w", "--stdin"))
-		s.mustRun(env, nil, "update-index", "--add", "--cacheinfo", "100644,"+blob+","+p)
+		blob, err := s.run(nil, files[p], "hash-object", "-w", "--stdin")
+		if err != nil {
+			return "", false, err
+		}
+		if _, err := s.run(env, nil, "update-index", "--add", "--cacheinfo", "100644,"+strings.TrimSpace(blob)+","+p); err != nil {
+			return "", false, err
+		}
 	}
-	treeSHA := strings.TrimSpace(s.mustRun(env, nil, "write-tree"))
-	args := []string{"commit-tree", treeSHA, "-m", message}
+	treeSHA, err := s.run(env, nil, "write-tree")
+	if err != nil {
+		return "", false, err
+	}
+	args := []string{"commit-tree", strings.TrimSpace(treeSHA), "-m", message}
+	old := zeroSHA // update-ref: the ref must not exist yet
 	if parent != "" {
 		args = append(args, "-p", parent)
+		old = parent
 	}
-	commit := strings.TrimSpace(s.mustRun(nil, nil, args...))
-	s.mustRun(nil, nil, "update-ref", "refs/heads/"+Branch, commit)
-	return commit
+	out, err := s.run(nil, nil, args...)
+	if err != nil {
+		return "", false, err
+	}
+	commit = strings.TrimSpace(out)
+	if _, err := s.run(nil, nil, "update-ref", "refs/heads/"+Branch, commit, old); err != nil {
+		if s.Head() != parent {
+			return "", true, nil
+		}
+		return "", false, err
+	}
+	return commit, false, nil
 }
 
 // Git runs a git command in the server's repository and returns its standard
-// output; the test fails if the command fails. Tests use it to look at what
-// was pushed, e.g. Git("log", "-1", "--format=%B", githttp.Branch).
+// output. Tests use it to look at what was pushed, e.g.
+// Git("log", "-1", "--format=%B", githttp.Branch). If the command fails the
+// test is marked failed (t.Errorf) and Git returns "".
 func (s *Server) Git(args ...string) string {
 	s.t.Helper()
-	return s.mustRun(nil, nil, args...)
-}
-
-func (s *Server) mustRun(env []string, stdin []byte, args ...string) string {
-	s.t.Helper()
-	out, err := s.run(env, stdin, args...)
+	out, err := s.run(nil, nil, args...)
 	if err != nil {
-		s.t.Fatalf("githttp: %v", err)
+		s.fail(err)
+		return ""
 	}
 	return out
+}
+
+// fail reports an error to the test. It uses t.Errorf, which, unlike
+// t.Fatalf, may be called from the HTTP server's goroutine.
+func (s *Server) fail(err error) {
+	s.t.Helper()
+	s.mu.Lock()
+	s.failures++
+	s.mu.Unlock()
+	s.t.Errorf("githttp: %v", err)
 }
 
 func (s *Server) run(env []string, stdin []byte, args ...string) (string, error) {
