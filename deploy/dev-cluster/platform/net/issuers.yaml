@@ -1,0 +1,62 @@
+# ClusterIssuers (00 §21.4, §21.5).
+# adc-private-ca: self-signed root (Secret cert-manager/adc-private-ca-root) -> CA issuer, for
+# the in-cluster HTTPS test origins. Consumers trust it through the ConfigMap adc-private-ca
+# (key ca.crt) that export-ca.sh writes into their namespaces.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: adc-selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: adc-private-ca-root
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: adc private CA (agent-dev-console-dev)
+  secretName: adc-private-ca-root
+  duration: 87600h      # 10 years
+  renewBefore: 720h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Never}
+  issuerRef: {kind: ClusterIssuer, name: adc-selfsigned, group: cert-manager.io}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: adc-private-ca
+spec:
+  ca:
+    secretName: adc-private-ca-root
+---
+# Let's Encrypt, DNS-01 through Cloudflare (zone shareplay.com; token Secret
+# cert-manager/cloudflare-api-token, made by install.sh from ~/.secrets/cloudflare).
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-cloudflare
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef: {name: letsencrypt-cloudflare-account}
+    solvers:
+      - selector: {dnsZones: [shareplay.com]}
+        dns01:
+          cloudflare:
+            apiTokenSecretRef: {name: cloudflare-api-token, key: api-token}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-cloudflare-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    privateKeySecretRef: {name: letsencrypt-cloudflare-staging-account}
+    solvers:
+      - selector: {dnsZones: [shareplay.com]}
+        dns01:
+          cloudflare:
+            apiTokenSecretRef: {name: cloudflare-api-token, key: api-token}

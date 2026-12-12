@@ -1,0 +1,7 @@
+# MetalLB chart values (L2 only; FRR/BGP off).
+controller:
+  logLevel: info
+speaker:
+  logLevel: info
+  frr:
+    enabled: false

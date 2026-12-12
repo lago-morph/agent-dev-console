@@ -1,0 +1,32 @@
+# external-dns #2 (external side): Gateway API HTTPRoute source -> Cloudflare zone shareplay.com.
+# Selects only routes attached to the Gateway adc-system/adc-edge. The record must be a CNAME to
+# the tunnel <tunnel-id>.cfargotunnel.com, set with the annotation
+# external-dns.alpha.kubernetes.io/target (where it goes is SP-29's question). Records are
+# proxied by default (a cfargotunnel.com CNAME only works proxied).
+# policy sync is safe here: with the txt registry external-dns only updates or deletes records
+# that carry its own ownership TXT (owner id adc-dev-external); unowned records such as
+# vault.shareplay.com or dev-console.shareplay.com are never touched.
+fullnameOverride: external-dns-external
+provider:
+  name: cloudflare
+sources: [gateway-httproute]
+policy: sync
+registry: txt
+txtOwnerId: adc-dev-external
+txtPrefix: "extdns-%{record_type}-"
+domainFilters: [shareplay.com]
+excludeDomains: [int.shareplay.com]
+interval: 1m
+triggerLoopOnEvent: true
+extraArgs:
+  - --gateway-namespace=adc-system
+  - --gateway-name=adc-edge
+  - --cloudflare-proxied
+  - --cloudflare-record-comment=external-dns adc-dev-external (agent-dev-console-dev)
+env:
+  - name: CF_API_TOKEN
+    valueFrom:
+      secretKeyRef: {name: cloudflare-api-token, key: api-token}
+resources:
+  requests: {cpu: 10m, memory: 32Mi}
+  limits: {memory: 128Mi}

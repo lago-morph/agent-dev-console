@@ -1,0 +1,15 @@
+# cert-manager chart values.
+crds:
+  enabled: true
+replicaCount: 1
+webhook:
+  replicaCount: 1
+cainjector:
+  replicaCount: 1
+# Split horizon: inside the cluster CoreDNS forwards int.shareplay.com to BIND (SOA
+# int.shareplay.com), but in public DNS int.shareplay.com is part of the Cloudflare zone
+# shareplay.com. DNS-01 zone discovery and the propagation self-check must use public resolvers,
+# else cert-manager looks for a Cloudflare zone "int.shareplay.com" and checks BIND for the TXT.
+extraArgs:
+  - --dns01-recursive-nameservers-only
+  - --dns01-recursive-nameservers=1.1.1.1:53,8.8.8.8:53
