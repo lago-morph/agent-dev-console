@@ -1,0 +1,22 @@
+# kind config of the MVP cluster agent-dev-console-mvp (00 §21.6, §22.3). Created by cluster.sh:
+#   kind create cluster --name agent-dev-console-mvp --image "$(ai-sandbox-kind-image)" --config kind-config.yaml
+# The node image is not set here: it is the ai-sandbox pin (versions.yaml kubernetes.kindNodeImage,
+# checked by cluster.sh). Settings that cannot change after creation:
+#   - disableDefaultCNI: Calico (NetworkPolicy-enforcing, ASM-14) is installed by cluster.sh;
+#   - podSubnet / serviceSubnet: kind's defaults, written out so calico-installation.yaml's
+#     IP pool matches; neither overlaps kind's Docker network (172.18.0.0/16 usually), from
+#     which MetalLB will later take Gateway addresses;
+#   - single node;
+#   - no extraPortMappings: outside access is through the Cloudflare tunnel, not host ports.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+networking:
+  # Keep the API server on loopback only.
+  apiServerAddress: "127.0.0.1"
+  disableDefaultCNI: true
+  podSubnet: "10.244.0.0/16"
+  serviceSubnet: "10.96.0.0/12"
+  # kube-proxy in iptables mode (kind's default); MetalLB L2 works with it.
+  kubeProxyMode: "iptables"
+nodes:
+  - role: control-plane
