@@ -1,0 +1,74 @@
+# <a>-inbound in the 06 §6.3 shape for Runtime Agent sp05-a with Endpoints e1, e2 (POST only,
+# URLRewrite ReplaceFullPath), plus <a>-inbound-rewrite (:path set, SP-36).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp05-a-inbound, namespace: spike-sp05}
+spec:
+  parentRefs: [{name: sp05-ingress}]
+  rules:
+    - name: ep-e1
+      matches: [{path: {type: PathPrefix, value: /e1/sp05-a}, method: POST}]
+      filters:
+        - type: URLRewrite
+          urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /agents/adc-runtime/sp05-a}}
+      backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp05-kagent-a2a}]
+    - name: ep-e2
+      matches: [{path: {type: PathPrefix, value: /e2/sp05-a}, method: POST}]
+      filters:
+        - type: URLRewrite
+          urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /agents/adc-runtime/sp05-a}}
+      backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp05-kagent-a2a}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp05-a-inbound-rewrite, namespace: spike-sp05}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp05-a-inbound, sectionName: ep-e1}
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp05-a-inbound, sectionName: ep-e2}
+  traffic:
+    transformation:
+      request:
+        set:
+          - {name: ":path", value: "'/agents/adc-runtime/sp05-a'"}
+---
+# NOT part of the 06 design (cards are not routed, A-39): a GET rule for the agent card, only to
+# record how the a2a backend treats the card (SP-16 note). Single match + ReplacePrefixMatch.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp05-a-card, namespace: spike-sp05}
+spec:
+  parentRefs: [{name: sp05-ingress}]
+  rules:
+    - name: card
+      matches: [{path: {type: PathPrefix, value: /card/sp05-a}, method: GET}]
+      filters:
+        - type: URLRewrite
+          urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /agents/adc-runtime/sp05-a}}
+      backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp05-kagent-a2a}]
+---
+# Header pass-through probe: same shape, a2a backend -> agent-recorder.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp05-rec-inbound, namespace: spike-sp05}
+spec:
+  parentRefs: [{name: sp05-ingress}]
+  rules:
+    - name: ep-rec
+      matches: [{path: {type: PathPrefix, value: /rec/sp05-a}, method: POST}]
+      filters:
+        - type: URLRewrite
+          urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /agents/sp05/rec}}
+      backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp05-recorder-a2a}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp05-rec-inbound-rewrite, namespace: spike-sp05}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp05-rec-inbound, sectionName: ep-rec}
+  traffic:
+    transformation:
+      request:
+        set:
+          - {name: ":path", value: "'/agents/sp05/rec'"}
