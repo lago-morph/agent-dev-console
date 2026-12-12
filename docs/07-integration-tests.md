@@ -14,7 +14,7 @@ the **Endpoint** kind (§3.8), ConfigMap storage envelope,
 models list (§3.2.1): `05-data-model.md`. Runtime
 mapping incl. the inbound path (§6), generated object names, the canonical runtime gap list
 (**GAP-01…GAP-40**, 06 §10; GAP-02, GAP-05, GAP-08, GAP-16, GAP-22 withdrawn, GAP-27 and GAP-34
-resolved, GAP-36 closed) and verification items (**V-1…V-36**, 06 §12; V-8, V-16, V-17, V-18
+resolved, GAP-36 closed) and verification items (**V-1…V-37, V-40…V-42**, 06 §12; V-38, V-39 unassigned (2026-12-12 G1 consistency); V-8, V-16, V-17, V-18
 withdrawn, V-14 resolved, V-29 closed):
 `06-runtime-mapping.md`. System-level acceptance criteria (AC-…), stubs (08 §3.3, incl.
 `stub-dns` and `agent-recorder`) and fixtures (08 §4): `08-acceptance-criteria.md`. Harness facts:
@@ -24,6 +24,12 @@ the platform; they are exercised here only as neighbours of console components.
 
 This plan **does not repeat** system ACs. Where a component test checks a lower-level cause of a
 system behaviour it cites the AC in "Traces-to"; the AC remains the acceptance evidence.
+
+**2026-12-12 G1 spike results (SP-01, -02, -03, -05, -07 kagent / agentgateway parts, -13
+egress side, -15, -16, -19, -24, -27, -29, -30, -32, -35, -36, -39).** Rows that waited for these
+spikes are written from the results and marked "2026-12-12 G1"; parts that wait for an owner
+decision name the `09` §A item. No new IDs; §0 "Blocked" and "On hold" recounted in the G1
+consistency pass (44 → 15, 0 → 10); §6 rows marked done.
 
 **Revision 2026-12-12 round 9 — MVP deployment, DNS and TLS (`00` §21.1, §21.3–§21.6,
 §21.10).** The MVP profile is the local kind dev cluster (`agent-dev-console-dev`) behind a
@@ -242,7 +248,8 @@ where older text in this document still mentions them or the D-Q-39 fallback, it
 "Total IDs" includes withdrawn IDs (kept for traceability). "Withdrawn" is cumulative; "Withdrawn
 r7", "Added r7" and "Revised r7" count only this revision. "Blocked" = active rows whose expected
 result (or part of it) waits for a spike (§6); "On hold" = active rows waiting for an open
-question of `02` (none after the r7 third set). Both are included in "Active" but are not CI gates until un-blocked.
+question of `02` (none after the r7 third set) *(2026-12-12 G1 consistency: or, for a part of
+their expected result, an open owner decision of `09` §A)*. Both are included in "Active" but are not CI gates until un-blocked.
 "Post-MVP" (*new 2026-12-12 r9*) = active rows that test only a post-MVP item (`00` §21.7–§21.9);
 they are included in "Active", kept for later and not run for the MVP.
 Counts are computed from the rows of this document (*recomputed for the r7 third set; "Revised r7" not recounted*).
@@ -258,9 +265,9 @@ Counts are computed from the rows of this document (*recomputed for the r7 third
 | IT-SB | §2.5.3 | StorageBackend (selection only) | 8 | 7 | 7 | 0 | 1 | 0 | 0 | 1 | 0 |
 | IT-SS | §2.5.4 | StatusStore (configmap) — withdrawn r7 | 11 | 11 | 11 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-ARGO | §2.5.5 | ArgoStatusReader — withdrawn r7 | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-SW | §2.6 | CredentialStore (C5) | 24 | 14 | 13 | 1 | 7 | 1 | 0 | 10 | 0 |
+| IT-SW | §2.6 | CredentialStore (C5) | 24 | 14 | 13 | 1 | 7 | 0 | 1 | 10 | 0 |
 | IT-PR | §2.7 | PromptRenderer (C13) | 7 | 2 | 2 | 0 | 1 | 0 | 0 | 5 | 0 |
-| IT-RA | §2.8 | RuntimeAdapter (C7) | 31 | 12 | 8 | 1 | 16 | 1 | 0 | 19 | 0 |
+| IT-RA | §2.8 | RuntimeAdapter (C7) | 31 | 12 | 8 | 1 | 16 | 1 | 1 | 19 | 0 |
 | IT-RC | §2.9 | RuntimeClient (C10) | 16 | 16 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-CAT | §2.10 | ConnectorCatalog (C12) — withdrawn | 8 | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-WV | §2.11 | WebhookVerifier (C17) | 10 | 4 | 3 | 2 | 3 | 0 | 0 | 6 | 0 |
@@ -268,36 +275,36 @@ Counts are computed from the rows of this document (*recomputed for the r7 third
 | IT-INV | §2.13 | InvocationService (C9) | 14 | 14 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-RT | §2.14.1 | RouteTable (C17) | 14 | 1 | 1 | 0 | 1 | 0 | 0 | 13 | 0 |
 | IT-CAUTH | §2.14.2 | CallerAuthenticator (C17) | 6 | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-IDF | §2.14.3 | IdentityForwarder (C17) | 6 | 1 | 1 | 0 | 1 | 1 | 0 | 5 | 0 |
+| IT-IDF | §2.14.3 | IdentityForwarder (C17) | 6 | 1 | 1 | 0 | 1 | 0 | 1 | 5 | 0 |
 | IT-EAUTH | §2.14.4 | EndpointAuthenticator (C17) | 8 | 2 | 2 | 0 | 0 | 0 | 0 | 6 | 0 |
 | IT-MODE | §2.14.5 | ModeClassifier (C17) — withdrawn | 7 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-WCONV | §2.14.6 | WebhookConverter (C17) — withdrawn | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-EP | §2.15 | EndpointResolver (C18) | 12 | 2 | 1 | 0 | 3 | 0 | 0 | 10 | 0 |
-| IT-IPG | §2.16 | InboundPolicyGenerator (C18) | 8 | 0 | 0 | 0 | 5 | 5 | 0 | 8 | 0 |
+| IT-IPG | §2.16 | InboundPolicyGenerator (C18) | 8 | 0 | 0 | 0 | 5 | 0 | 1 | 8 | 0 |
 | IT-MCAT | §2.17 | ModelCatalog (models.providers) | 7 | 1 | 1 | 1 | 5 | 1 | 0 | 6 | 0 |
 | IT-PM | §3.1.1 | API ↔ PolicyEngine matrix | 16 | 1 | 0 | 0 | 6 | 0 | 0 | 15 | 0 |
-| IT-API | §3.1.2 | Mutation pipeline / REST | 57 | 17 | 15 | 11 | 19 | 1 | 0 | 40 | 0 |
+| IT-API | §3.1.2 | Mutation pipeline / REST | 57 | 17 | 15 | 11 | 19 | 0 | 0 | 40 | 0 |
 | IT-GIT | §3.2 | API ↔ GitOpsWriter ↔ git | 19 | 5 | 5 | 2 | 7 | 0 | 0 | 14 | 0 |
-| IT-ESO | §3.3 | CredentialStore ↔ ESO | 17 | 9 | 8 | 2 | 6 | 2 | 0 | 8 | 0 |
-| IT-RAG | §3.4 | Adapter goldens | 57 | 15 | 8 | 5 | 22 | 7 | 0 | 42 | 4 |
+| IT-ESO | §3.3 | CredentialStore ↔ ESO | 17 | 9 | 8 | 2 | 6 | 0 | 1 | 8 | 0 |
+| IT-RAG | §3.4 | Adapter goldens | 57 | 15 | 8 | 5 | 22 | 3 | 1 | 42 | 4 |
 | IT-CTRL | §3.5 | Change propagation (former C6) | 20 | 15 | 15 | 0 | 5 | 1 | 0 | 5 | 0 |
 | IT-SWAP | §3.5.1 | Storage-backend swap | 7 | 2 | 2 | 0 | 2 | 0 | 0 | 5 | 0 |
 | IT-ADM | §3.6 | Admission (C8) — withdrawn r7 | 18 | 18 | 17 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-EGW | §3.7 | agentgateway egress traffic | 18 | 3 | 3 | 0 | 7 | 6 | 0 | 15 | 0 |
+| IT-EGW | §3.7 | agentgateway egress traffic | 18 | 3 | 3 | 0 | 7 | 1 | 1 | 15 | 0 |
 | IT-LLM | §3.7.1 | Per-Model LLM route traffic — withdrawn | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-A2A | §3.8 | InvocationService ↔ kagent | 15 | 15 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-WR | §3.9 | Webhook Receiver (C11) | 16 | 16 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-PROXY | §3.9.1 | Inbound Auth Proxy (C17) — auth only | 60 | 26 | 13 | 0 | 13 | 3 | 0 | 34 | 0 |
-| IT-EDGE | §3.9.2 | Side ingress, DNS, edge | 8 | 1 | 1 | 0 | 6 | 3 | 0 | 7 | 0 |
-| IT-IGW | §3.9.3 | agentgateway inbound rewrite / webhook policy traffic | 12 | 1 | 1 | 0 | 10 | 8 | 0 | 11 | 0 |
+| IT-PROXY | §3.9.1 | Inbound Auth Proxy (C17) — auth only | 60 | 26 | 13 | 0 | 13 | 5 | 0 | 34 | 0 |
+| IT-EDGE | §3.9.2 | Side ingress, DNS, edge | 8 | 1 | 1 | 0 | 6 | 1 | 0 | 7 | 0 |
+| IT-IGW | §3.9.3 | agentgateway inbound rewrite / webhook policy traffic | 12 | 1 | 1 | 0 | 10 | 0 | 2 | 11 | 0 |
 | IT-CC | §3.10 | Connector catalog — withdrawn | 13 | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-PRS | §3.11 | Prompt rendering integration | 12 | 6 | 4 | 0 | 2 | 0 | 0 | 6 | 0 |
 | IT-TEL | §3.12 | Telemetry (C15) | 17 | 13 | 10 | 0 | 3 | 2 | 0 | 4 | 0 |
 | IT-UI | §3.13 | UI components (C1) | 40 | 3 | 2 | 6 | 9 | 0 | 0 | 37 | 1 |
 | IT-HELM | §3.14 | Helm values validation | 22 | 2 | 2 | 4 | 7 | 0 | 0 | 20 | 0 |
 | IT-HIMG | §3.15 | Harness image | 5 | 1 | 1 | 0 | 1 | 0 | 0 | 4 | 0 |
-| IT-FI | §5 | Fault injection | 33 | 17 | 16 | 0 | 13 | 2 | 0 | 16 | 0 |
-| **Total** | | | **807** | **373** | **227** | **38** | **201** | **44** | **0** | **434** | **5** |
+| IT-FI | §5 | Fault injection | 33 | 17 | 16 | 0 | 13 | 0 | 1 | 16 | 0 |
+| **Total** | | | **807** | **373** | **227** | **38** | **201** | **15** | **10** | **434** | **5** |
 
 Before the r7 revision the plan had 762 IDs (145 withdrawn, 602 active incl. 15 Conditional).
 *Round 8 (2026-12-12, `00` §20):* the r7 columns are not re-based; Total IDs and Active include
@@ -321,6 +328,17 @@ IT-ESO-01, -02, -08, IT-API-14, IT-FI-09; IT-SW-13, IT-ESO-02, -08, -10 revised.
 only on the dev cluster (§1.2, A7-11); SP-29 and SP-30 revised. Correction (r9 recount): IT-WV
 counted 8 IDs, but IT-WV-09 and IT-WV-10 (`00` §19.7, r7) exist — IT-WV is 10 IDs, 2 added r7,
 6 active, and the totals rise by 2 (was 805 / 36 / 432).
+*(2026-12-12 G1 consistency; "Blocked" and "On hold" recounted from the rows after the G1 spike
+results; no ID added or withdrawn.)* **Blocked 44 → 15** — rows with a part still waiting for a
+spike: IT-RA-05 (Bedrock, SP-38, post-MVP), IT-MCAT-06 (SP-34), IT-RAG-26 (SP-18), IT-RAG-51
+(SP-37, post-MVP), IT-RAG-57 (SP-38, post-MVP), IT-CTRL-17, IT-PROXY-11 (value part), IT-PROXY-41
+(SP-07 proxy part, bead adc-6qj.29), IT-PROXY-17, IT-PROXY-46, IT-EDGE-01 (SP-31), IT-PROXY-18
+(SP-23), IT-EGW-09 (SigV4 variant, SP-06, post-MVP), IT-TEL-05, IT-TEL-06 (SP-11); the earlier
+count was also stale for IT-PROXY (IT-PROXY-11 and -41 were blocked before G1). **On hold 0 →
+10** — rows with a part waiting for an owner decision of `09` §A: IT-SW-04, IT-ESO-02 (value
+update, A-59), IT-RA-07, IT-EGW-09 (query part runs only if offered, A-56), IT-IDF-02 (signature,
+A-49), IT-IPG-02, IT-RAG-48 (`maxBytes` value, A-51), IT-IGW-05 (A-51, A-52), IT-IGW-06 (A-53),
+IT-FI-28 (orphan TXT, Q-64).
 Spikes: SP-01…SP-39 (§6; SP-38 added r7; SP-39 added r8; SP-04, SP-08, SP-09, SP-10, SP-14, SP-20, SP-22, SP-25,
 SP-28 withdrawn; SP-33 closed; *r9:* SP-06, SP-37, SP-38 deferred to post-MVP — 25 spikes for
 the MVP, `00` §21.10).
@@ -2078,7 +2096,7 @@ backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), 
 | SP-28 | 06 V-22 | — | — | **Withdrawn (2026-12-11 r7: not requested — concurrency limit, A-18)** |
 | **SP-29** | 06 GAP-33; V-26; *V-36 (r9)* | external-dns with the Gateway API HTTPRoute source publishes one record per side hostname from `adc-ep-*` routes; required annotations; behaviour when the last route of a hostname disappears. *Extended 2026-12-12 r9 (`00` §21.3, §21.4):* on T3 against `stub-dns`; on the dev cluster (a) the external side's record in the Cloudflare zone is a CNAME to `<tunnel-id>.cfargotunnel.com` set by the target annotation (where it sits; proxied or not), (b) the internal side's record reaches BIND9 by TSIG-signed RFC 2136 update with the MetalLB address as target and resolves from a pod through the CoreDNS forward | IT-RA-25, IT-RAG-42, IT-EDGE-02, IT-EDGE-03, IT-FI-28 | FR-176 DNS mechanism (06 GAP-33, V-26). **Done 2026-12-12 G1** (`test/spikes/sp-29/RESULTS.md`): one record + TXT per side hostname, routes need only `spec.hostnames`, target from the Gateway annotation; no DNS status; rows written. Open: `09` Q-63, Q-64. |
 | SP-30 | 06 V-27 | the side ingress layers (side Gateways on T3; the Cloudflare tunnel on the dev cluster, manual) preserve path and query and do not buffer SSE; *(r9)* whether a long `sync` call or an idle SSE stream is cut by the Cloudflare response timeout (`04` ASM-23). *Revised 2026-12-12 r9 (`00` §21.1, §21.10): the AWS API Gateway part is dropped (post-MVP); was "side Gateways; dev tunnel; MVP API Gateway, manual".* | IT-EDGE-06, IT-PROXY-18 (T3) | 06 V-27; `04` D-Q-15, R-08. **Done 2026-12-12 G1** (`test/spikes/sp-30/RESULTS.md`): path/query byte for byte, SSE unbuffered; Cloudflare timeout ~125 s (`524`, silent SSE reset); IT-EDGE-06 written, IT-PROXY-18 (T3) waits for SP-23 only. Open: `09` Q-61, Q-62. |
-| **SP-31** | 06 V-24 | `/<e>/<a>/x/%2F?b=2&a=1` passes side ingress and proxy and reaches agentgateway byte for byte; what the A2A backend (`agent-recorder`, variant R) receives | IT-PROXY-17 (T3), IT-PROXY-46 (T3), IT-IGW-01, IT-EDGE-01 (kagent part) | FR-187; 06 V-24 |
+| **SP-31** | 06 V-24 | `/<e>/<a>/x/%2F?b=2&a=1` passes side ingress and proxy and reaches agentgateway byte for byte; what the A2A backend (`agent-recorder`, variant R) receives | IT-PROXY-17 (T3), IT-PROXY-46 (T3), IT-EDGE-01 (kagent part) *(2026-12-12 G1 consistency: IT-IGW-01 is written from SP-36 and keeps only a pointer to SP-31 for what real kagent does)* | FR-187; 06 V-24 |
 | **SP-32** | 06 V-25; GAP-35 | whether kagent returns immediately for `SendMessage` + `configuration.returnImmediately: true`; plain `SendMessage` returns the final result; `SendStreamingMessage` streams; what a webhook sender receives | IT-PROXY-19, IT-IGW-02, IT-IGW-03…06/08/09 (with SP-35) | A-40 (whether kagent returns immediately; all webhook response decisions wait); the webhook response status is design-owned (`00` §19.6 Q-55). **Done 2026-12-12 G1** (`test/spikes/sp-32/RESULTS.md`): all three forms honoured; `returnImmediately` → `SUBMITTED` after ≈1 s accept; kagent never answers `202`; rows written (CancelTask / push: `06` V-37). Open: `09` Q-60 (NFR-044 needs no decision: withdrawn r7). |
 | SP-33 | 06 V-29 | — | — | **Closed r6 (documentation only); not run** |
 | SP-34 | 06 §3.2; V-31 (CRD side) | *(Re-scoped r7.)* *(Narrowed 2026-12-12 r9, `00` §21.10: Anthropic fields and `models.commonFields` only.)* every field of the shipped `models.providers.<p>.fields[]` exists in the installed kagent `ModelConfig` CRD with the same type and enum values | IT-MCAT-06 | FR-056 shipped field set incl. `models.commonFields` (`00` §19.6 Q-53) |
@@ -2144,6 +2162,9 @@ backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), 
 | V-32 | SP-35 |
 | V-33 (new r7) | SP-38 |
 | V-34 (new r8) | SP-39 |
+| V-35 (new r9) | MVP setup task on the dev cluster, no SP number (`09` group B) *(row added 2026-12-12 G1 consistency)* |
+| V-36 (new r9) | SP-29 (resolved 2026-12-12 G1) *(row added 2026-12-12 G1 consistency)* |
+| V-37 (new 2026-12-12 G1) | IT-IGW-02 (T3), AC-NFR-10 (`06` §12) *(row added 2026-12-12 G1 consistency)* |
 | V-40 (new 2026-12-12 G1) | IT-EGW-18 (c) (Gitea); AC-GITREPO-15 (GitHub, dev cluster) |
 | V-41 (new 2026-12-12 G1) | egress tracing check with a query binding, only if `in: query` is offered (`09` A-56) |
 | V-42 (new 2026-12-12 G1) | IT-EGW-17 setup (HTTPS `stub-llm` behind the test CA) |

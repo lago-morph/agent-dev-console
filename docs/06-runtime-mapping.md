@@ -44,6 +44,13 @@ telemetry attribute names (GAP-25). Doc fix: a route rule with `URLRewrite Repla
 takes exactly one match, so a console rule becomes one route rule per method (§3.4, §3.5, §9.2).
 Owner decisions the results raise are open in `09` §A (A-54…A-58); new V-40…V-42.
 
+*(2026-12-12 G1 secrets and inbound; summary added in the G1 consistency pass):* SP-07
+(kagent / agentgateway parts), SP-15 and SP-24 settle the ESO shapes, create and delete (V-1,
+V-23; §3.1, §3.1.1); how a value update reaches Vault, the push / re-read order, the 5-minute
+cache and deleting the value Secret alone are open (`09` A-59…A-62; GAP-20, GAP-29). SP-05,
+SP-16, SP-29, SP-30, SP-32, SP-35 and SP-36 verify the inbound path (GAP-18, GAP-35, GAP-38;
+V-2, V-9, V-10, V-25…V-27, V-30, V-32, V-36; §6); open: `09` A-49…A-53, Q-60…Q-64; new V-37.
+
 *Revised 2026-12-12 round 8 (`00` §20.16, §20.19):* the Prompt's `spec.format` is withdrawn
 (§3.3); the shipped Anthropic `maxTokens` field definition has no chart default, so a Model
 without a value writes no `maxTokens` to the ModelConfig and the provider decides (§3.2, §9).
@@ -1969,6 +1976,7 @@ V-5, V-6, V-20, V-22 (r7), V-8, V-16…V-18; resolved / closed: GAP-27, GAP-34, 
 *2026-12-12 G1 (inbound spikes):* GAP-18, GAP-35, GAP-38, V-2, V-9, V-10, V-25, V-26, V-27, V-30,
 V-32, V-36 resolved; V-37 new (still open after SP-32);
 *2026-12-12 G1 (egress spikes):* GAP-07, GAP-13, GAP-17, GAP-25, GAP-28, GAP-40 resolved; V-3, V-4, V-7, V-13, V-34 answered.
+*2026-12-12 G1 (secrets spikes; listed in the G1 consistency pass):* V-1, V-23 resolved; GAP-20 resolved for kagent and agentgateway (proxy part open, SP-07); GAP-29 partly resolved (value update and value-Secret deletion open, `09` A-59, A-60, A-62). V-38 and V-39 are not assigned.
 `04` refers to these IDs; `07` spikes (SP-xx) reference them.
 
 ---
