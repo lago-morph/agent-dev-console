@@ -1,0 +1,36 @@
+# external-dns, external side (bead adc-njl.6; 00 §21.3; 04 §9.3, ASM-19): Gateway API HTTPRoute
+# source -> Cloudflare zone shareplay.com. Selects only routes attached to (and accepted by) the
+# Gateway adc-system/adc-edge. The record is a CNAME to the tunnel, <tunnel-id>.cfargotunnel.com,
+# taken from the annotation external-dns.kubernetes.io/target on the Gateway (SP-29: on a route it
+# is ignored); proxied (a cfargotunnel.com CNAME only works proxied).
+# What it may touch: with the txt registry and owner id adc-mvp-external it creates records only
+# for names that have no record yet, and updates or deletes (policy sync) only records that carry
+# its own ownership TXT extdns-<type>-<host>. Records without one (vault.shareplay.com,
+# dev-console.shareplay.com, ...) and records of another owner id (the dev cluster's
+# adc-dev-external) are never changed (SP-29 case U1). Names under int.shareplay.com (the dev
+# cluster's internal zone and, below it, this cluster's mvp.int.shareplay.com) are excluded.
+# No --events-emit (09 Q-64 open).
+fullnameOverride: external-dns-external
+provider:
+  name: cloudflare
+sources: [gateway-httproute]
+policy: sync
+registry: txt
+txtOwnerId: adc-mvp-external
+txtPrefix: "extdns-%{record_type}-"
+domainFilters: [shareplay.com]
+excludeDomains: [int.shareplay.com]
+interval: 1m
+triggerLoopOnEvent: true
+extraArgs:
+  - --gateway-namespace=adc-system
+  - --gateway-name=adc-edge
+  - --cloudflare-proxied
+  - --cloudflare-record-comment=external-dns adc-mvp-external (agent-dev-console-mvp)
+env:
+  - name: CF_API_TOKEN
+    valueFrom:
+      secretKeyRef: {name: cloudflare-api-token, key: api-token}
+resources:
+  requests: {cpu: 10m, memory: 32Mi}
+  limits: {memory: 128Mi}

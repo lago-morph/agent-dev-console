@@ -1,0 +1,12 @@
+# Wildcard Let's Encrypt certificate of the internal zone (00 §21.5; 04 §9.3; 06 V-35; bead
+# adc-njl.6), issued by DNS-01 through the public Cloudflare zone shareplay.com (the challenge
+# record is _acme-challenge.mvp.int.shareplay.com there; the internal zone itself is private).
+# Secret adc-system/adc-internal-tls is what the https listener of the console chart's Gateway
+# adc-internal refers to (C9 adc-b82).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: adc-internal-tls, namespace: adc-system}
+spec:
+  secretName: adc-internal-tls
+  issuerRef: {group: cert-manager.io, kind: ClusterIssuer, name: letsencrypt-cloudflare}
+  dnsNames: ["*.mvp.int.shareplay.com"]
