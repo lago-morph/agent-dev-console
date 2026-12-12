@@ -1,5 +1,5 @@
 # kagent CLI config for `kagent --config kagent-cli.yaml install --profile minimal`
-# (install.sh step_kagent). Paths are relative to this file. The CLI applies our values file
+# (install.sh step_kagent). Paths are relative to this file. The CLI applies our values files
 # after its own inline values, so ours win, except over its --set values
 # (providers.default=anthropic and the Postgres client certificate) and its last values
 # layer providers.anthropic.apiKey (install.sh passes a placeholder there, never the key).
@@ -7,3 +7,5 @@ install:
   defaultModelProvider: Anthropic
   kagent:
     valuesFiles: [kagent-values.yaml]
+  substrate:
+    valuesFiles: [substrate-values.yaml]

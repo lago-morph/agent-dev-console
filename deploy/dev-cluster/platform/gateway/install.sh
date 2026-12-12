@@ -157,23 +157,17 @@ step_https() {
   k -n adc-system wait --for=condition=Programmed gateway/adc-edge gateway/adc-internal --timeout=120s >/dev/null
 }
 
-# Private CA trust for HTTPS backends (00 §20.4): copy the public CA certificate of ClusterIssuer
-# adc-private-ca into ConfigMap adc-system/adc-private-ca (key ca.crt). AgentgatewayPolicies
-# that originate TLS to in-cluster HTTPS origins reference it with
-# backend.tls.caCertificateRefs: [{name: adc-private-ca}] (README.md "Private CA").
+# Private CA trust for HTTPS backends (00 §20.4). Area net's export-ca.sh writes the public CA
+# certificate of ClusterIssuer adc-private-ca as ConfigMap adc-private-ca (key ca.crt) into
+# adc-system (and agentgateway-system, adc-runtime). AgentgatewayPolicies that originate TLS to
+# in-cluster HTTPS origins reference it with backend.tls.caCertificateRefs: [{name: adc-private-ca}]
+# (README.md "Private CA"). This step only checks it; it does not write another area's object.
 step_privateca() {
-  local ci ns secret
-  if ! ci="$(k get clusterissuer adc-private-ca -o json 2>/dev/null)"; then
-    log "privateca: ClusterIssuer adc-private-ca not present yet; skipped (rerun 'install.sh privateca')"
-    return 0
+  if k -n adc-system get configmap adc-private-ca >/dev/null 2>&1; then
+    log "privateca: ConfigMap adc-system/adc-private-ca present"
+  else
+    log "privateca: ConfigMap adc-system/adc-private-ca missing; run deploy/dev-cluster/platform/net/export-ca.sh (area net)"
   fi
-  secret="$(jq -r '.spec.ca.secretName // empty' <<<"$ci")"
-  [ -n "$secret" ] || { log "privateca: adc-private-ca is not a CA issuer; skipped"; return 0; }
-  ns="${CERT_MANAGER_NAMESPACE:-cert-manager}"   # cert-manager's cluster resource namespace
-  k -n "$ns" get secret "$secret" -o json | jq -r '.data["ca.crt"] // .data["tls.crt"]' | base64 -d \
-    | k -n adc-system create configmap adc-private-ca --from-file=ca.crt=/dev/stdin --dry-run=client -o yaml \
-    | k apply -f - >/dev/null
-  log "privateca: ConfigMap adc-system/adc-private-ca (ca.crt) from $ns/$secret"
 }
 
 ALL_STEPS=(crds agentgateway gateways kagent modelconfig runtime https privateca)

@@ -80,7 +80,8 @@ else
     '{jsonrpc:"2.0",id:1,method:"SendMessage",params:{message:{messageId:$id,role:"ROLE_USER",parts:[{text:"ping"}]}}}')
   ans=$(curl -sS -m 180 "http://127.0.0.1:$port/agents/adc-runtime/gw-smoke" \
     -H 'Content-Type: application/json' -H 'A2A-Version: 1.0' -H "Authorization: Bearer $jh.$jp.$js" -d "$body" 2>&1)
-  text=$(jq -r '[.. | objects | select(has("text")) | .text] | join(" ")' <<<"$ans" 2>/dev/null)
+  # the agent's words only: artifacts and the final status message (not the echoed history)
+  text=$(jq -r '.result.task // .result | [(.artifacts // [])[].parts[]?.text, (.status.message.parts // [])[].text, (.parts // [])[].text] | map(select(. != null)) | join(" ")' <<<"$ans" 2>/dev/null)
   if grep -qi pong <<<"$text"; then
     pass "A2A SendMessage to adc-runtime/gw-smoke answered: $(head -c 80 <<<"$text")"
   else
