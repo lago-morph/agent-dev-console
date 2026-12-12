@@ -6,3 +6,6 @@ Tests that span packages or need a cluster. Unit tests live next to the code
 - `test/spikes/**` belongs to the spike epic (adc-6qj); do not edit it here.
 - Everything else under `test/` belongs to epic C10 (test environment: stubs,
   cluster smoke harness, fixtures), see AGENTS.md.
+- `test/smoke/`: the slice smoke harness, `make -C test smoke SLICE=<n> CONTEXT=<ctx> ...`
+  and `make -C test canary CONTEXT=<ctx> ...` (`test/Makefile`). The checks of slice `<n>`
+  are in `test/smoke/s<n>/` and are written by the slices. See `test/smoke/README.md`.

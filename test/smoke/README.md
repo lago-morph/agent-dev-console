@@ -1,0 +1,125 @@
+# test/smoke: slice smoke harness
+
+Runs the smoke set of one slice (`docs/10` §6.2) against a named kube context,
+prints `PASS` or `FAIL` per check and ends with the canary check (`docs/10`
+§4). The harness is epic C10 (bead adc-tiy.3); the checks are written by the
+slices S1–S4 and live in `test/smoke/s<n>/`.
+
+## Run a slice
+
+From the repository root (needs `bash`, `kubectl`, `git` and `go` on `PATH`):
+
+```sh
+make -C test smoke SLICE=<n> CONTEXT=<ctx> \
+  GITOPS_REPO=<url or path> NAMESPACE=<ns> CONSOLE=<workload> PROXY=<workload> LOGS=kubectl
+```
+
+Every variable is required and none has a default:
+
+| Variable | Meaning |
+|---|---|
+| `SLICE` | 1, 2, 3 or 4: the checks of `test/smoke/s<n>/` |
+| `CONTEXT` | the kube context. Must be `kind-agent-dev-console-<name>` (AGENTS.md host rules); any other context is refused |
+| `GITOPS_REPO` | the GitOps repo of that install, a URL or a local path, as `git clone` takes it. The clone uses the git credentials of the caller; the harness stores and prints none, and refuses a URL with a credential in it |
+| `NAMESPACE` | the namespace of the two workloads below |
+| `CONSOLE` | the `adc-console` workload, as `kubectl logs` takes it: `<type>/<name>`, for example `deployment/<name>` |
+| `PROXY` | the Inbound Auth Proxy workload, same form |
+| `LOGS` | where the logs for the canary check come from. Only `kubectl` exists: the logs of the pods that run now, all containers (`kubectl logs <workload> --all-pods --all-containers`). Logs of pods that were replaced during the run are not in it |
+
+The values of the MVP install are not written here: the repo and the namespace
+are in the owner decision adc-njl.1, the workload names come with the chart
+(C9, adc-b82).
+
+Output: what the checks print, one line `PASS <check>` or `FAIL <check> (exit
+<status>)` per check, the canary check, then the result with the elapsed time:
+
+```
+PASS 10-login
+FAIL 20-create-agent (exit 1)
+PASS canary check
+SLICE 1 FAIL (elapsed 212s)
+```
+
+All checks run, also after a failure, and the canary check always runs. There
+is no time limit: `docs/10` §3 gives a budget (about 15 minutes per slice), so
+the elapsed time is printed and nothing is aborted.
+
+| Exit status of `run.sh` | Meaning |
+|---|---|
+| 0 | every check and the canary check passed |
+| 1 | a check failed, a canary was found, or the canary check could not be done (clone, logs or scanner failed) |
+| 2 | a variable is missing or wrong, or the slice has no checks; nothing was run |
+
+`make` itself exits 2 for both failures; the last lines say which it was.
+
+The harness never changes the current kube context: every `kubectl` call
+passes `--context`.
+
+## The canary check on its own
+
+```sh
+make -C test canary CONTEXT=<ctx> \
+  GITOPS_REPO=<url or path> NAMESPACE=<ns> CONSOLE=<workload> PROXY=<workload> LOGS=kubectl
+```
+
+Same variables (no `SLICE`), same exit status. It makes a full clone of the
+GitOps repo (`git clone --mirror`: every ref), gets the logs of the two
+workloads, builds the scanner `test/canary` and runs it over both. A match is
+one line of the scanner (see `test/canary/README.md`; the value is never
+printed), then `FAIL canary check (...)`. The clone and the logs are in a
+temporary directory that is removed at the end.
+
+## Add a check to a slice
+
+A check is one file `test/smoke/s<n>/<name>.sh`:
+
+- The runner runs every `*.sh` file of the directory with `bash`, in the order
+  of the file names (byte order), so start the name with a number:
+  `10-login.sh`, `20-create-agent.sh`. The name without `.sh` is the name in
+  the `PASS` / `FAIL` line.
+- The check passes if the file exits 0 and fails otherwise. Print what helps to
+  understand a failure (got and want); the runner shows the output as it is.
+  Never print a secret value.
+- It gets the context as `SMOKE_CONTEXT` and the two helpers from
+  `$SMOKE_LIB`. Use `k` for every kubectl call and do not call `kubectl`
+  directly, so that the context is always named.
+- No fixed `sleep`: wait with `wait_until` (`docs/10` §2).
+- Checks do not depend on the directory they are started from.
+- A slice directory without a `*.sh` file is an error, not a pass.
+
+```sh
+#!/usr/bin/env bash
+# S1: the console Deployment becomes available.
+# shellcheck source=SCRIPTDIR/../lib.sh
+. "$SMOKE_LIB"
+
+available() {
+  [ "$(k -n "$NS" get deploy "$NAME" -o jsonpath='{.status.conditions[?(@.type=="Available")].status}')" = True ]
+}
+wait_until 120 available
+```
+
+Helpers (`lib.sh`), only these two:
+
+| Helper | What it does |
+|---|---|
+| `k <kubectl arguments>` | `kubectl --context "$SMOKE_CONTEXT" ...` |
+| `wait_until <seconds> <command> [<argument>...]` | runs the command about once a second until it succeeds or `<seconds>` have passed; then it returns 1 with a line on standard error. The command can be a function of the check |
+
+Anything more (the Synced / Ready wait of `08` §2.3, a console API client, a
+telemetry query) is added under `test/smoke` by the slice that first needs it.
+
+## Self-test
+
+`smoke_test.go` runs `run.sh` and the two make targets without a cluster: the
+checks are the fixtures in `testdata/` (a passing slice, a failing check, a
+check whose `wait_until` runs out, a directory without checks), `kubectl` is a
+stand-in that records its arguments, the scanner is a stand-in except in
+`TestRealScanner`, which builds `test/canary`. It checks the `PASS` / `FAIL`
+lines, that the canary step runs in every case, the exit statuses, the
+refusals (missing variable, foreign context, no checks) and `--context` on
+every kubectl call. It runs with `make test`:
+
+```sh
+go test ./test/smoke
+```
