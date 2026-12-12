@@ -1,0 +1,18 @@
+{
+  "name": "adc-api-tools",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Pinned tools for api/openapi.yaml: lint and the TypeScript types of web/. Kept apart from web/ because openapi-typescript 7 needs TypeScript 5 as a peer and web/ uses TypeScript 7.",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "lint": "redocly lint --config redocly.yaml openapi.yaml",
+    "generate": "openapi-typescript openapi.yaml --output ../web/src/api/schema.gen.ts"
+  },
+  "devDependencies": {
+    "@redocly/cli": "2.91.0",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,2651 @@
+openapi: 3.1.0
+info:
+  title: Agent Dev Console API
+  version: v1
+  summary: REST API of the Agent Dev Console (setup only; no invocation operations).
+  description: |
+    Contract between the console API server and the console UI
+    (docs/04-detailed-design.md §4.3; object model docs/05-data-model.md §3).
+    Server stubs (Go) and UI types (TypeScript) are generated from this file
+    with `make generate`.
+
+    Conventions (04 §4.3.1):
+
+    * All paths are relative to `<externalPath>`.
+    * Request bodies are `application/json` and are decoded strictly: an
+      unknown field is rejected with 422. Errors are
+      `application/problem+json` (`Problem`).
+    * Every response to a read from git carries `X-ADC-Commit`, the commit
+      that was read. Every write carries `X-ADC-Base-Commit`, the commit the
+      page was loaded from (428 `preconditionRequired` if absent); the server
+      branches from it, commits and merges. A merge conflict is 409
+      `mergeConflict`.
+    * Console login is OIDC. How a request is authenticated is outside this
+      document (docs/00-inputs.md §19.1.3), so no security scheme is declared.
+    * References between objects are by name in this API (stored by id,
+      05 §2.3). Object ids are never shown.
+    * The API never returns a Credential value except from
+      `displayCredentialValue`.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: /
+    description: "`<externalPath>` of the installation, e.g. https://console.example.com"
+tags:
+  - name: session
+    description: Login and the logged-in principal.
+  - name: config
+    description: Installation configuration the UI needs for its forms.
+  - name: workers
+    description: Workers and their Endpoint URLs.
+  - name: models
+    description: Models and the configured model catalog.
+  - name: connections
+    description: Connections (egress).
+  - name: gitrepositories
+    description: GitRepositories.
+  - name: prompts
+    description: Prompts.
+  - name: credentials
+    description: Credentials and their values.
+  - name: endpoints
+    description: Endpoints (inbound) and their URLs.
+paths:
+  /auth/login:
+    get:
+      operationId: authLogin
+      tags: [session]
+      summary: Start the OIDC login (E36)
+      responses:
+        "302":
+          description: Redirect to the identity provider.
+        "401": {$ref: "#/components/responses/Problem"}
+  /auth/callback:
+    get:
+      operationId: authCallback
+      tags: [session]
+      summary: OIDC redirect target (E36)
+      responses:
+        "302":
+          description: Logged in; redirect to the console.
+        "401": {$ref: "#/components/responses/Problem"}
+  /auth/logout:
+    post:
+      operationId: authLogout
+      tags: [session]
+      summary: Log out (E36)
+      responses:
+        "204":
+          description: Logged out.
+        "401": {$ref: "#/components/responses/Problem"}
+  /api/v1/me:
+    get:
+      operationId: getMe
+      tags: [session]
+      summary: Principal and role (E1)
+      responses:
+        "200":
+          description: The logged-in principal.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Me"}
+        "401": {$ref: "#/components/responses/Problem"}
+  /api/v1/config:
+    get:
+      operationId: getConfig
+      tags: [config]
+      summary: UI configuration, including the per-kind defaults (E2)
+      responses:
+        "200":
+          description: Configuration from the Helm values.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Config"}
+        "401": {$ref: "#/components/responses/Problem"}
+  /api/v1/runtime/platform:
+    get:
+      operationId: getPlatform
+      tags: [config]
+      summary: Platform harness, read-only (E38)
+      responses:
+        "200":
+          description: The platform harness from the Helm values.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Platform"}
+        "401": {$ref: "#/components/responses/Problem"}
+  /api/v1/models/providers:
+    get:
+      operationId: listModelProviders
+      tags: [models]
+      summary: Configured providers, model ids and fields for the Model form (E45)
+      responses:
+        "200":
+          description: The model catalog from the Helm values (`models.providers`, `models.commonFields`).
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/Provider"}
+        "401": {$ref: "#/components/responses/Problem"}
+  /api/v1/workers:
+    get:
+      operationId: listWorkers
+      tags: [workers]
+      summary: List Workers (E3)
+      parameters:
+        - {$ref: "#/components/parameters/ListQ"}
+        - {$ref: "#/components/parameters/ListSort"}
+        - {$ref: "#/components/parameters/ListUsedBy"}
+      responses:
+        "200":
+          description: The Workers in git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WorkerList"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    post:
+      operationId: createWorker
+      tags: [workers]
+      summary: Create a Worker (E4)
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/WorkerWriteRequest"}
+      responses:
+        "201":
+          description: Created; one change commit merged.
+          headers:
+            Location: {$ref: "#/components/headers/Location"}
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WorkerResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/workers/{name}:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: getWorker
+      tags: [workers]
+      summary: Read a Worker (E5)
+      responses:
+        "200":
+          description: The Worker in git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WorkerResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+    put:
+      operationId: updateWorker
+      tags: [workers]
+      summary: Replace a Worker (E6)
+      description: >-
+        Full replace of `metadata.labels`, `flags` (optional) and `spec`. A
+        `metadata.name` different from the path name renames the object.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/WorkerWriteRequest"}
+      responses:
+        "200":
+          description: Updated; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WorkerResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    patch:
+      operationId: patchWorker
+      tags: [workers]
+      summary: Patch a Worker with a JSON Merge Patch (E7)
+      description: >-
+        The patch is applied to the `WorkerWriteRequest` form of the stored
+        object; the result has the semantics of the replace operation.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: {$ref: "#/components/schemas/MergePatch"}
+      responses:
+        "200":
+          description: Updated; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WorkerResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    delete:
+      operationId: deleteWorker
+      tags: [workers]
+      summary: Delete a Worker (E8)
+      description: >-
+        Rejected with 409 `inUse` for every actor while the object holds or is
+        held by a relationship.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      responses:
+        "200":
+          description: Deleted; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/workers/{name}/referrers:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: listWorkerReferrers
+      tags: [workers]
+      summary: Objects that reference a Worker (E9)
+      responses:
+        "200":
+          description: The "used by" list from git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Referrers"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+  /api/v1/workers/{name}/flags:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    put:
+      operationId: setWorkerFlags
+      tags: [workers]
+      summary: Change the permission flags of a Worker (E11)
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Flags"}
+      responses:
+        "200":
+          description: Flags changed; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WorkerFlagsResult"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/workers/{name}/endpoints:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: getWorkerEndpoints
+      tags: [workers]
+      summary: Endpoint URLs of a Worker, per Runtime Agent and subscribed Endpoint (E37)
+      responses:
+        "200":
+          description: Computed from git and the Helm values; no side effects.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WorkerEndpoints"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+  /api/v1/models:
+    get:
+      operationId: listModels
+      tags: [models]
+      summary: List Models (E3)
+      parameters:
+        - {$ref: "#/components/parameters/ListQ"}
+        - {$ref: "#/components/parameters/ListSort"}
+        - {$ref: "#/components/parameters/ListUsedBy"}
+      responses:
+        "200":
+          description: The Models in git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModelList"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    post:
+      operationId: createModel
+      tags: [models]
+      summary: Create a Model (E4)
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ModelWriteRequest"}
+      responses:
+        "201":
+          description: Created; one change commit merged.
+          headers:
+            Location: {$ref: "#/components/headers/Location"}
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModelResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/models/{name}:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: getModel
+      tags: [models]
+      summary: Read a Model (E5)
+      responses:
+        "200":
+          description: The Model in git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModelResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+    put:
+      operationId: updateModel
+      tags: [models]
+      summary: Replace a Model (E6)
+      description: >-
+        Full replace of `metadata.labels`, `flags` (optional) and `spec`. A
+        `metadata.name` different from the path name renames the object.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ModelWriteRequest"}
+      responses:
+        "200":
+          description: Updated; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModelResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    patch:
+      operationId: patchModel
+      tags: [models]
+      summary: Patch a Model with a JSON Merge Patch (E7)
+      description: >-
+        The patch is applied to the `ModelWriteRequest` form of the stored
+        object; the result has the semantics of the replace operation.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: {$ref: "#/components/schemas/MergePatch"}
+      responses:
+        "200":
+          description: Updated; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModelResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    delete:
+      operationId: deleteModel
+      tags: [models]
+      summary: Delete a Model (E8)
+      description: >-
+        Rejected with 409 `inUse` for every actor while the object holds or is
+        held by a relationship.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      responses:
+        "200":
+          description: Deleted; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/models/{name}/referrers:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: listModelReferrers
+      tags: [models]
+      summary: Objects that reference a Model (E9)
+      responses:
+        "200":
+          description: The "used by" list from git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Referrers"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+  /api/v1/models/{name}/flags:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    put:
+      operationId: setModelFlags
+      tags: [models]
+      summary: Change the permission flags of a Model (E11)
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Flags"}
+      responses:
+        "200":
+          description: Flags changed; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModelFlagsResult"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/connections:
+    get:
+      operationId: listConnections
+      tags: [connections]
+      summary: List Connections (E3)
+      parameters:
+        - {$ref: "#/components/parameters/ListQ"}
+        - {$ref: "#/components/parameters/ListSort"}
+        - {$ref: "#/components/parameters/ListUsedBy"}
+      responses:
+        "200":
+          description: The Connections in git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ConnectionList"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    post:
+      operationId: createConnection
+      tags: [connections]
+      summary: Create a Connection (E4)
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ConnectionWriteRequest"}
+      responses:
+        "201":
+          description: Created; one change commit merged.
+          headers:
+            Location: {$ref: "#/components/headers/Location"}
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ConnectionResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/connections/{name}:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: getConnection
+      tags: [connections]
+      summary: Read a Connection (E5)
+      responses:
+        "200":
+          description: The Connection in git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ConnectionResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+    put:
+      operationId: updateConnection
+      tags: [connections]
+      summary: Replace a Connection (E6)
+      description: >-
+        Full replace of `metadata.labels`, `flags` (optional) and `spec`. A
+        `metadata.name` different from the path name renames the object.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ConnectionWriteRequest"}
+      responses:
+        "200":
+          description: Updated; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ConnectionResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    patch:
+      operationId: patchConnection
+      tags: [connections]
+      summary: Patch a Connection with a JSON Merge Patch (E7)
+      description: >-
+        The patch is applied to the `ConnectionWriteRequest` form of the stored
+        object; the result has the semantics of the replace operation.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: {$ref: "#/components/schemas/MergePatch"}
+      responses:
+        "200":
+          description: Updated; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ConnectionResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    delete:
+      operationId: deleteConnection
+      tags: [connections]
+      summary: Delete a Connection (E8)
+      description: >-
+        Rejected with 409 `inUse` for every actor while the object holds or is
+        held by a relationship.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      responses:
+        "200":
+          description: Deleted; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/connections/{name}/referrers:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: listConnectionReferrers
+      tags: [connections]
+      summary: Objects that reference a Connection (E9)
+      responses:
+        "200":
+          description: The "used by" list from git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Referrers"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+  /api/v1/connections/{name}/flags:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    put:
+      operationId: setConnectionFlags
+      tags: [connections]
+      summary: Change the permission flags of a Connection (E11)
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Flags"}
+      responses:
+        "200":
+          description: Flags changed; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ConnectionFlagsResult"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/gitrepositories:
+    get:
+      operationId: listGitRepositories
+      tags: [gitrepositories]
+      summary: List GitRepositories (E3)
+      parameters:
+        - {$ref: "#/components/parameters/ListQ"}
+        - {$ref: "#/components/parameters/ListSort"}
+        - {$ref: "#/components/parameters/ListUsedBy"}
+      responses:
+        "200":
+          description: The GitRepositories in git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GitRepositoryList"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    post:
+      operationId: createGitRepository
+      tags: [gitrepositories]
+      summary: Create a GitRepository (E4)
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/GitRepositoryWriteRequest"}
+      responses:
+        "201":
+          description: Created; one change commit merged.
+          headers:
+            Location: {$ref: "#/components/headers/Location"}
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GitRepositoryResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/gitrepositories/{name}:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: getGitRepository
+      tags: [gitrepositories]
+      summary: Read a GitRepository (E5)
+      responses:
+        "200":
+          description: The GitRepository in git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GitRepositoryResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+    put:
+      operationId: updateGitRepository
+      tags: [gitrepositories]
+      summary: Replace a GitRepository (E6)
+      description: >-
+        Full replace of `metadata.labels`, `flags` (optional) and `spec`. A
+        `metadata.name` different from the path name renames the object.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/GitRepositoryWriteRequest"}
+      responses:
+        "200":
+          description: Updated; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GitRepositoryResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    patch:
+      operationId: patchGitRepository
+      tags: [gitrepositories]
+      summary: Patch a GitRepository with a JSON Merge Patch (E7)
+      description: >-
+        The patch is applied to the `GitRepositoryWriteRequest` form of the stored
+        object; the result has the semantics of the replace operation.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: {$ref: "#/components/schemas/MergePatch"}
+      responses:
+        "200":
+          description: Updated; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GitRepositoryResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    delete:
+      operationId: deleteGitRepository
+      tags: [gitrepositories]
+      summary: Delete a GitRepository (E8)
+      description: >-
+        Rejected with 409 `inUse` for every actor while the object holds or is
+        held by a relationship.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      responses:
+        "200":
+          description: Deleted; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/gitrepositories/{name}/referrers:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: listGitRepositoryReferrers
+      tags: [gitrepositories]
+      summary: Objects that reference a GitRepository (E9)
+      responses:
+        "200":
+          description: The "used by" list from git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Referrers"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+  /api/v1/gitrepositories/{name}/flags:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    put:
+      operationId: setGitRepositoryFlags
+      tags: [gitrepositories]
+      summary: Change the permission flags of a GitRepository (E11)
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Flags"}
+      responses:
+        "200":
+          description: Flags changed; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GitRepositoryFlagsResult"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/prompts:
+    get:
+      operationId: listPrompts
+      tags: [prompts]
+      summary: List Prompts (E3)
+      parameters:
+        - {$ref: "#/components/parameters/ListQ"}
+        - {$ref: "#/components/parameters/ListSort"}
+        - {$ref: "#/components/parameters/ListUsedBy"}
+      responses:
+        "200":
+          description: The Prompts in git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PromptList"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    post:
+      operationId: createPrompt
+      tags: [prompts]
+      summary: Create a Prompt (E4)
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PromptWriteRequest"}
+      responses:
+        "201":
+          description: Created; one change commit merged.
+          headers:
+            Location: {$ref: "#/components/headers/Location"}
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PromptResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/prompts/{name}:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: getPrompt
+      tags: [prompts]
+      summary: Read a Prompt (E5)
+      responses:
+        "200":
+          description: The Prompt in git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PromptResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+    put:
+      operationId: updatePrompt
+      tags: [prompts]
+      summary: Replace a Prompt (E6)
+      description: >-
+        Full replace of `metadata.labels`, `flags` (optional) and `spec`. A
+        `metadata.name` different from the path name renames the object.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PromptWriteRequest"}
+      responses:
+        "200":
+          description: Updated; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PromptResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    patch:
+      operationId: patchPrompt
+      tags: [prompts]
+      summary: Patch a Prompt with a JSON Merge Patch (E7)
+      description: >-
+        The patch is applied to the `PromptWriteRequest` form of the stored
+        object; the result has the semantics of the replace operation.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: {$ref: "#/components/schemas/MergePatch"}
+      responses:
+        "200":
+          description: Updated; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PromptResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    delete:
+      operationId: deletePrompt
+      tags: [prompts]
+      summary: Delete a Prompt (E8)
+      description: >-
+        Rejected with 409 `inUse` for every actor while the object holds or is
+        held by a relationship.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      responses:
+        "200":
+          description: Deleted; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/prompts/{name}/referrers:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: listPromptReferrers
+      tags: [prompts]
+      summary: Objects that reference a Prompt (E9)
+      responses:
+        "200":
+          description: The "used by" list from git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Referrers"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+  /api/v1/prompts/{name}/flags:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    put:
+      operationId: setPromptFlags
+      tags: [prompts]
+      summary: Change the permission flags of a Prompt (E11)
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Flags"}
+      responses:
+        "200":
+          description: Flags changed; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PromptFlagsResult"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/credentials:
+    get:
+      operationId: listCredentials
+      tags: [credentials]
+      summary: List Credentials (E3)
+      parameters:
+        - {$ref: "#/components/parameters/ListQ"}
+        - {$ref: "#/components/parameters/ListSort"}
+        - {$ref: "#/components/parameters/ListUsedBy"}
+      responses:
+        "200":
+          description: The Credentials in git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CredentialList"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    post:
+      operationId: createCredential
+      tags: [credentials]
+      summary: Create a Credential (E4)
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CredentialCreateRequest"}
+      responses:
+        "201":
+          description: Created; one change commit merged.
+          headers:
+            Location: {$ref: "#/components/headers/Location"}
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CredentialResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/credentials/{name}:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: getCredential
+      tags: [credentials]
+      summary: Read a Credential (E5)
+      responses:
+        "200":
+          description: The Credential in git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CredentialResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+    put:
+      operationId: updateCredential
+      tags: [credentials]
+      summary: Replace a Credential (E6)
+      description: >-
+        Full replace of `metadata.labels`, `flags` (optional) and `spec`. A
+        `metadata.name` different from the path name renames the object.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CredentialWriteRequest"}
+      responses:
+        "200":
+          description: Updated; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CredentialResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    patch:
+      operationId: patchCredential
+      tags: [credentials]
+      summary: Patch a Credential with a JSON Merge Patch (E7)
+      description: >-
+        The patch is applied to the `CredentialWriteRequest` form of the stored
+        object; the result has the semantics of the replace operation.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: {$ref: "#/components/schemas/MergePatch"}
+      responses:
+        "200":
+          description: Updated; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CredentialResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    delete:
+      operationId: deleteCredential
+      tags: [credentials]
+      summary: Delete a Credential (E8)
+      description: >-
+        Rejected with 409 `inUse` for every actor while the object holds or is
+        held by a relationship. The Credential's value is deleted too.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      responses:
+        "200":
+          description: Deleted; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/credentials/{name}/referrers:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: listCredentialReferrers
+      tags: [credentials]
+      summary: Objects that reference a Credential (E9)
+      responses:
+        "200":
+          description: The "used by" list from git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Referrers"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+  /api/v1/credentials/{name}/flags:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    put:
+      operationId: setCredentialFlags
+      tags: [credentials]
+      summary: Change the permission flags of a Credential (E11)
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Flags"}
+      responses:
+        "200":
+          description: Flags changed; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CredentialFlagsResult"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/credentials/{name}/value:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: getCredentialValueMeta
+      tags: [credentials]
+      summary: Metadata of a Credential value, never the value (E12)
+      responses:
+        "200":
+          description: Value version and last writer, from git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CredentialValueMeta"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+    put:
+      operationId: setCredentialValue
+      tags: [credentials]
+      summary: Set the value of a Credential (E13)
+      description: >-
+        The value is stored first, then one change commit bumps
+        `spec.valueVersion`. If the commit fails the response says so and the
+        stored value is already the new one.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CredentialValueInput"}
+      responses:
+        "200":
+          description: Value written.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CredentialValueMeta"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/credentials/{name}/value:display:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    post:
+      operationId: displayCredentialValue
+      tags: [credentials]
+      summary: Display the value of a Credential (E16)
+      description: >-
+        POST so that the response is not cacheable. Allowed to anyone
+        permitted to set the value, at any time.
+      responses:
+        "200":
+          description: The value.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CredentialValue"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/endpoints:
+    get:
+      operationId: listEndpoints
+      tags: [endpoints]
+      summary: List Endpoints (E3, E40)
+      parameters:
+        - {$ref: "#/components/parameters/ListQ"}
+        - {$ref: "#/components/parameters/ListSort"}
+        - {$ref: "#/components/parameters/ListUsedBy"}
+      responses:
+        "200":
+          description: The Endpoints in git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EndpointList"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    post:
+      operationId: createEndpoint
+      tags: [endpoints]
+      summary: Create a Endpoint (E4, E39)
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EndpointWriteRequest"}
+      responses:
+        "201":
+          description: Created; one change commit merged.
+          headers:
+            Location: {$ref: "#/components/headers/Location"}
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EndpointResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/endpoints/{name}:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: getEndpoint
+      tags: [endpoints]
+      summary: Read a Endpoint (E5, E41)
+      responses:
+        "200":
+          description: The Endpoint in git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EndpointResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+    put:
+      operationId: updateEndpoint
+      tags: [endpoints]
+      summary: Replace a Endpoint (E6, E42)
+      description: >-
+        Full replace of `metadata.labels`, `flags` (optional) and `spec`. A
+        `metadata.name` different from the path name renames the object.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EndpointWriteRequest"}
+      responses:
+        "200":
+          description: Updated; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EndpointResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    patch:
+      operationId: patchEndpoint
+      tags: [endpoints]
+      summary: Patch a Endpoint with a JSON Merge Patch (E7, E42)
+      description: >-
+        The patch is applied to the `EndpointWriteRequest` form of the stored
+        object; the result has the semantics of the replace operation.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: {$ref: "#/components/schemas/MergePatch"}
+      responses:
+        "200":
+          description: Updated; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EndpointResource"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+    delete:
+      operationId: deleteEndpoint
+      tags: [endpoints]
+      summary: Delete a Endpoint (E8, E43)
+      description: >-
+        Rejected with 409 `inUse` for every actor while the object holds or is
+        held by a relationship.
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      responses:
+        "200":
+          description: Deleted; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/endpoints/{name}/referrers:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: listEndpointReferrers
+      tags: [endpoints]
+      summary: Objects that reference a Endpoint (E9)
+      responses:
+        "200":
+          description: The "used by" list from git.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Referrers"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+  /api/v1/endpoints/{name}/flags:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    put:
+      operationId: setEndpointFlags
+      tags: [endpoints]
+      summary: Change the permission flags of a Endpoint (E11)
+      parameters:
+        - {$ref: "#/components/parameters/BaseCommit"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Flags"}
+      responses:
+        "200":
+          description: Flags changed; one change commit merged.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EndpointFlagsResult"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "409": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "428": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/endpoints/{name}/urls:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: getEndpointUrls
+      tags: [endpoints]
+      summary: Endpoint URLs of an Endpoint, per subscribed Runtime Agent and enabled side (E44)
+      responses:
+        "200":
+          description: Computed from git and the Helm values; no side effects.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EndpointUrls"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+components:
+  parameters:
+    ObjectName:
+      in: path
+      name: name
+      required: true
+      description: Object name.
+      schema: {$ref: "#/components/schemas/Name"}
+    BaseCommit:
+      in: header
+      name: X-ADC-Base-Commit
+      required: true
+      description: >-
+        The commit the page was loaded from (`X-ADC-Commit` of the read). The
+        server branches from it, commits and merges. Absent: 428
+        `preconditionRequired`.
+      schema: {type: string}
+    ListQ:
+      in: query
+      name: q
+      description: Substring of the name or description.
+      schema: {type: string}
+    ListSort:
+      in: query
+      name: sort
+      schema: {$ref: "#/components/schemas/SortKey"}
+    ListUsedBy:
+      in: query
+      name: usedBy
+      description: Only objects used by the object `<kind>/<name>`.
+      schema: {type: string}
+  headers:
+    X-ADC-Commit:
+      description: The commit read, or the merge commit of a write.
+      schema: {type: string}
+    Location:
+      description: URL of the created object.
+      schema: {type: string}
+  responses:
+    Problem:
+      description: >-
+        Error (RFC 7807). `code` identifies it: 401 `unauthenticated`; 403
+        `forbidden` with `violations`; 404 `notFound`; 409 `alreadyExists`,
+        `mergeConflict` (with `mergeConflict`) or `inUse` (with `contains`
+        and `referrers`); 422 `validation` (with `fieldErrors`) or
+        `unsupportedByRuntime`; 428 `preconditionRequired`; 503
+        `gitUnavailable`, `kubernetesUnavailable`, `secretStoreUnavailable`
+        or `idpUnavailable`.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+  schemas:
+    # ---- Common (04 §4.3.2) -------------------------------------------------
+    Name:
+      description: Console object name, a DNS label (FR-030, DM-INV-01).
+      type: string
+      pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+      maxLength: 63
+    Kind:
+      type: string
+      enum: [Worker, Model, Connection, GitRepository, Prompt, Credential, Endpoint]
+    SortKey:
+      type: string
+      enum: [name, updatedAt]
+    Flags:
+      description: >-
+        The two object permission flags (00 §20.1). Only an admin may change
+        them. Admin relate is not an object flag: it is on each relationship
+        (`adminRelate`, `credentialAdminRelate` in the specs).
+      type: object
+      additionalProperties: false
+      required: [adminEdit, adminConnect]
+      properties:
+        adminEdit:
+          description: Only an admin can edit or delete the object.
+          type: boolean
+        adminConnect:
+          description: Only an admin can add the object to a containing object.
+          type: boolean
+    Metadata:
+      type: object
+      required: [name, commit, schemaVersion]
+      properties:
+        name: {$ref: "#/components/schemas/Name"}
+        description:
+          description: Mirrors `spec.description`.
+          type: string
+        labels:
+          type: object
+          additionalProperties: {type: string}
+        commit:
+          description: Last commit touching the object.
+          type: string
+        schemaVersion:
+          description: Schema version of the kind, e.g. `v1alpha1`.
+          type: string
+        createdBy: {type: string, description: From the git history.}
+        createdAt: {type: string, format: date-time, description: From the git history.}
+        updatedBy: {type: string, description: From the git history.}
+        updatedAt: {type: string, format: date-time, description: From the git history.}
+        decodeError:
+          description: Set for a manifest in git that does not decode.
+          type: string
+    WriteMetadata:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {$ref: "#/components/schemas/Name"}
+        labels:
+          type: object
+          additionalProperties: {type: string}
+    ObjRef:
+      type: object
+      required: [kind, name]
+      properties:
+        kind: {$ref: "#/components/schemas/Kind"}
+        name: {type: string}
+    AssociationRef:
+      description: >-
+        One relationship. `container` is the containing object that holds it;
+        `target` is absent for inline prompt text and `secretRef` slots.
+      type: object
+      required: [container, role, as]
+      properties:
+        container: {$ref: "#/components/schemas/ObjRef"}
+        target: {$ref: "#/components/schemas/ObjRef"}
+        role:
+          description: E.g. `model`, `endpoint`, `promptChain[3]`, `credential.inference`.
+          type: string
+        as:
+          description: Relation id of 05 §1.3, e.g. `AS-3`.
+          type: string
+    Violation:
+      description: One reason of a 403 (FR-023).
+      type: object
+      required: [reason, resource]
+      properties:
+        reason:
+          type: string
+          enum: [adminEdit, adminConnect, adminRelate, adminOnlyKind, flagsAdminOnly, credentialValue]
+        resource:
+          description: The resource carrying the flag; for `adminRelate` the containing object.
+          $ref: "#/components/schemas/ObjRef"
+        association:
+          description: For `adminRelate` the locked relationship.
+          $ref: "#/components/schemas/AssociationRef"
+    AllowedActions:
+      description: What the logged-in principal may do with the object; the UI greys out from it.
+      type: object
+      required: [update, delete, changeFlags, changeContainedLists, protectedAssociations, editRelateFlags, denialHints]
+      properties:
+        update: {type: boolean}
+        delete: {type: boolean}
+        changeFlags: {type: boolean}
+        changeContainedLists:
+          description: False only when the principal may not update the object (adminEdit).
+          type: boolean
+        displayValue: {type: boolean, description: Credential only.}
+        writeValue: {type: boolean, description: Credential only.}
+        protectedAssociations:
+          description: Relationships with Admin relate set, locked for a user. Prompt chain entries stay movable.
+          type: array
+          items: {$ref: "#/components/schemas/AssociationRef"}
+        editRelateFlags:
+          description: The principal may set and clear Admin relate on relationships (admin only).
+          type: boolean
+        denialHints:
+          description: Why `update` / `delete` are false.
+          type: array
+          items: {$ref: "#/components/schemas/Violation"}
+    UsedBy:
+      description: From git. For an Endpoint, `count` is the number of subscribing Workers.
+      type: object
+      required: [count]
+      properties:
+        count: {type: integer}
+        runtimeAgents: {type: integer}
+    Referrers:
+      type: object
+      required: [referrers]
+      properties:
+        referrers:
+          description: Containing objects that reference the object; for an Endpoint the subscribing Workers.
+          type: array
+          items: {$ref: "#/components/schemas/ObjRef"}
+    MergePatch:
+      description: JSON Merge Patch (RFC 7396) document.
+      type: object
+      additionalProperties: true
+    AffectedWorkers:
+      type: object
+      required: [affectedWorkers]
+      properties:
+        affectedWorkers:
+          description: Names of the Workers currently associated with the object.
+          type: array
+          items: {type: string}
+
+    # ---- Error model (04 §4.3.3) --------------------------------------------
+    FieldError:
+      type: object
+      properties:
+        path: {type: string}
+        code: {type: string}
+        message: {type: string}
+    MergeConflict:
+      description: Details of a 409 `mergeConflict` (00 §19.5).
+      type: object
+      properties:
+        conflicts:
+          description: The conflict(s) git detected.
+          type: array
+          items: {type: string}
+        changeCommit: {type: string, description: The commit of the change.}
+        targetCommit: {type: string, description: The commit it attempted to merge into.}
+    Problem:
+      description: RFC 7807 problem. `detail` never contains secret values or stack traces.
+      type: object
+      required: [type, title, status, code, traceId]
+      properties:
+        type: {type: string, format: uri}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+        instance: {type: string}
+        code:
+          type: string
+          enum:
+            - unauthenticated
+            - forbidden
+            - notFound
+            - alreadyExists
+            - mergeConflict
+            - inUse
+            - preconditionRequired
+            - validation
+            - unsupportedByRuntime
+            - gitUnavailable
+            - kubernetesUnavailable
+            - secretStoreUnavailable
+            - idpUnavailable
+            - internal
+        traceId: {type: string}
+        violations:
+          description: Reasons of a 403.
+          type: array
+          items: {$ref: "#/components/schemas/Violation"}
+        fieldErrors:
+          description: Field errors of a 422.
+          type: array
+          items: {$ref: "#/components/schemas/FieldError"}
+        mergeConflict: {$ref: "#/components/schemas/MergeConflict"}
+        contains:
+          description: 409 `inUse` - objects the object holds a relationship to.
+          type: array
+          items: {$ref: "#/components/schemas/ObjRef"}
+        referrers:
+          description: 409 `inUse` - objects that hold a relationship to it.
+          type: array
+          items: {$ref: "#/components/schemas/ObjRef"}
+
+    # ---- Session and configuration (E1, E2, E38, E45) -----------------------
+    Me:
+      description: The logged-in principal (04 §4.1 Principal).
+      type: object
+      required: [subject, issuer, role]
+      properties:
+        subject: {type: string, description: IdP subject.}
+        issuer: {type: string}
+        displayName: {type: string, description: For display only.}
+        role: {type: string, enum: [user, admin]}
+    Config:
+      description: Installation configuration from the Helm values (E2).
+      type: object
+      required: [limits, consoleUrl, inbound, harness, capabilities, reservedEndpointNames, kindDefaults]
+      properties:
+        limits:
+          type: object
+          required: [promptBytes]
+          properties:
+            promptBytes:
+              description: Maximum size of a Prompt text in bytes (64 KiB).
+              type: integer
+        consoleUrl:
+          description: External URL of the console.
+          type: string
+        inbound:
+          description: >-
+            Endpoint base URL per side. A side is absent when no base URL is
+            configured for it; the Endpoint form greys out its checkbox.
+          type: object
+          properties:
+            internal: {$ref: "#/components/schemas/InboundSide"}
+            external: {$ref: "#/components/schemas/InboundSide"}
+        harness:
+          description: Name of the platform harness.
+          type: string
+        capabilities:
+          type: object
+          required: [providers, requestForms]
+          properties:
+            providers:
+              type: array
+              items: {$ref: "#/components/schemas/ProviderName"}
+            requestForms: {$ref: "#/components/schemas/RequestForms"}
+        reservedEndpointNames:
+          description: Names an Endpoint cannot have (DM-INV-39).
+          type: array
+          items: {type: string}
+        kindDefaults: {$ref: "#/components/schemas/KindDefaults"}
+    InboundSide:
+      type: object
+      required: [baseUrl, ingress, dns]
+      properties:
+        baseUrl:
+          description: Endpoint URL = `<baseUrl>/<endpoint>/<worker>-<model>`.
+          type: string
+        ingress: {type: boolean, description: The installation manages the ingress of this side.}
+        dns: {type: boolean, description: The installation manages the DNS of this side.}
+    RequestForms:
+      description: The A2A 1.0 request form callers use for each invocation mode (06 §7).
+      type: object
+      required: [async, sync, sync-streaming]
+      properties:
+        async: {type: string}
+        sync: {type: string}
+        sync-streaming: {type: string}
+    KindDefault:
+      description: Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1).
+      type: object
+      required: [permissions, adminOnlyCreate]
+      properties:
+        permissions:
+          description: Flags a new object gets; a user must create with exactly these.
+          $ref: "#/components/schemas/Flags"
+        adminOnlyCreate:
+          description: Only an admin can create objects of the kind (true iff `permissions.adminEdit`).
+          type: boolean
+        other:
+          description: The kind's other create-time defaults, as a fragment of its spec (Endpoint `internal`, `external`).
+          type: object
+          additionalProperties: true
+    KindDefaults:
+      description: One entry per kind, keyed by the lowercase kind.
+      type: object
+      required: [worker, model, connection, gitrepository, prompt, credential, endpoint]
+      properties:
+        worker: {$ref: "#/components/schemas/KindDefault"}
+        model: {$ref: "#/components/schemas/KindDefault"}
+        connection: {$ref: "#/components/schemas/KindDefault"}
+        gitrepository: {$ref: "#/components/schemas/KindDefault"}
+        prompt: {$ref: "#/components/schemas/KindDefault"}
+        credential: {$ref: "#/components/schemas/KindDefault"}
+        endpoint: {$ref: "#/components/schemas/KindDefault"}
+    Platform:
+      description: Read-only view of the platform harness, from the Helm values (FR-077).
+      type: object
+      required: [harness, harnessImage, template]
+      properties:
+        harness: {type: string}
+        harnessImage: {type: string}
+        template: {type: string}
+    ProviderName:
+      description: Model provider. The MVP supports Anthropic only (00 §21.7, §21.8).
+      type: string
+      enum: [anthropic]
+    ModelFieldDef:
+      description: One model-specific field definition (Helm `models.providers.<provider>.fields[]`, `models.commonFields[]`).
+      type: object
+      required: [name, type]
+      properties:
+        name:
+          description: Field name; `.` nests.
+          type: string
+        type:
+          type: string
+          enum: [string, integer, decimal, boolean, enum, json]
+        values:
+          description: Allowed values; `enum` only.
+          type: array
+          items: {type: string}
+        default:
+          description: Hint shown in the form; never stored or sent, except for a `required` field, which the form pre-fills with it.
+        required:
+          description: The API provider requires the field.
+          type: boolean
+    Provider:
+      type: object
+      required: [name, models, fields]
+      properties:
+        name: {$ref: "#/components/schemas/ProviderName"}
+        models:
+          description: Model ids offered for the provider.
+          type: array
+          items: {type: string}
+        fields:
+          description: Field definitions of the provider, including the common fields.
+          type: array
+          items: {$ref: "#/components/schemas/ModelFieldDef"}
+
+    # ---- Credential slot (00 §19.2; 05 §2.3) --------------------------------
+    NameRef:
+      description: Reference to a console object of a fixed kind, by name.
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {$ref: "#/components/schemas/Name"}
+    SecretKeyRef:
+      description: >-
+        One key of a Kubernetes Secret the console does not manage. Not
+        checked by the console.
+      type: object
+      additionalProperties: false
+      required: [name, key]
+      properties:
+        name:
+          description: Kubernetes Secret name.
+          type: string
+          pattern: "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+          maxLength: 253
+        key:
+          description: Key inside the Secret.
+          type: string
+          pattern: "^[-._a-zA-Z0-9]+$"
+          maxLength: 253
+
+    # ---- Worker (05 §3.6) ---------------------------------------------------
+    PromptChainItem:
+      description: Exactly one of `promptRef` / `text`.
+      type: object
+      additionalProperties: false
+      properties:
+        promptRef: {$ref: "#/components/schemas/NameRef"}
+        text:
+          description: Inline text owned by the Worker.
+          type: string
+          minLength: 1
+        adminRelate:
+          description: Admin relate on this entry - a user cannot remove it or change it, but may move it.
+          type: boolean
+    WorkerRef:
+      description: A Worker's reference to a Model, Connection, GitRepository or Endpoint.
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {$ref: "#/components/schemas/Name"}
+        adminRelate:
+          description: Admin relate on this reference - a user cannot change or remove it.
+          type: boolean
+    WorkerSpec:
+      type: object
+      additionalProperties: false
+      properties:
+        description: {type: string}
+        permissions: {$ref: "#/components/schemas/Flags"}
+        systemPrompt:
+          description: Ordered system-prompt chain.
+          type: array
+          items: {$ref: "#/components/schemas/PromptChainItem"}
+        modelRefs:
+          description: Zero or more Models; one Runtime Agent `<worker>-<model>` per Model.
+          type: array
+          items: {$ref: "#/components/schemas/WorkerRef"}
+        connectionRefs:
+          type: array
+          items: {$ref: "#/components/schemas/WorkerRef"}
+        gitRepositoryRefs:
+          type: array
+          items: {$ref: "#/components/schemas/WorkerRef"}
+        endpointRefs:
+          description: Endpoint subscriptions; entries are unique.
+          type: array
+          items: {$ref: "#/components/schemas/WorkerRef"}
+
+    # ---- Model (05 §3.2) ----------------------------------------------------
+    ModelSpec:
+      description: Exactly one of `credentialRef` / `secretRef` is required.
+      type: object
+      additionalProperties: false
+      required: [provider, modelId, baseUrl]
+      properties:
+        description: {type: string}
+        permissions: {$ref: "#/components/schemas/Flags"}
+        provider: {$ref: "#/components/schemas/ProviderName"}
+        modelId:
+          description: One of the model ids configured for the provider.
+          type: string
+        baseUrl:
+          description: API endpoint, URL including path. HTTPS only.
+          type: string
+          pattern: "^https://\\S+$"
+        credentialRef:
+          description: A console Credential of type `api-key` or `bearer-token`.
+          $ref: "#/components/schemas/NameRef"
+        secretRef:
+          description: A Secret in the runtime namespace.
+          $ref: "#/components/schemas/SecretKeyRef"
+        credentialAdminRelate:
+          description: Admin relate on the credential relationship - locks `credentialRef` / `secretRef` for users.
+          type: boolean
+        fields:
+          description: >-
+            Model-specific field values keyed by field name (`listModelProviders`).
+            Only non-empty values are stored. Value types follow the field
+            definition; a `decimal` is a string.
+          type: object
+          additionalProperties: true
+
+    # ---- Connection (05 §3.3) -----------------------------------------------
+    HttpMethod:
+      type: string
+      enum: [GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, CONNECT, TRACE]
+    EgressRule:
+      description: Allows requests whose path starts with `path` (whole segments) and whose method is in `methods`.
+      type: object
+      additionalProperties: false
+      required: [path, methods]
+      properties:
+        id:
+          description: Internal rule id, never displayed. Assigned by the API when absent and kept on later edits.
+          type: string
+          pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+          maxLength: 63
+        path:
+          description: Path prefix; starts with `/` and does not end with `/` (except `/`).
+          type: string
+          pattern: "^/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$"
+        methods:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {$ref: "#/components/schemas/HttpMethod"}
+    EgressOrigin:
+      type: object
+      additionalProperties: false
+      required: [name, origin]
+      properties:
+        name:
+          description: Short key of the origin, unique within the Connection.
+          type: string
+          pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+        origin:
+          description: "`https://host[:port]`, unique within the Connection."
+          type: string
+          pattern: "^https://[a-z0-9]([-a-z0-9.]*[a-z0-9])?(:[0-9]{1,5})?$"
+        rules:
+          description: >-
+            Empty or absent: every method on every path is allowed. Non-empty:
+            only requests matching a rule pass.
+          type: array
+          items: {$ref: "#/components/schemas/EgressRule"}
+    Egress:
+      type: object
+      additionalProperties: false
+      required: [origins]
+      properties:
+        origins:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/EgressOrigin"}
+    CredentialBinding:
+      description: >-
+        The Connection's one credential, sent on every request to every
+        origin. Exactly one of `credentialRef` / `secretRef`.
+      type: object
+      additionalProperties: false
+      properties:
+        credentialRef: {$ref: "#/components/schemas/NameRef"}
+        secretRef:
+          description: A Secret in the console namespace.
+          $ref: "#/components/schemas/SecretKeyRef"
+        in:
+          description: Where the credential is sent.
+          type: string
+          enum: [header]
+          default: header
+        name:
+          description: Header name.
+          type: string
+          pattern: "^[A-Za-z0-9!#$%&'*+.^_|~-]+$"
+          default: Authorization
+        format:
+          description: Literal prefix followed by exactly one `{{value}}` placeholder.
+          type: string
+          pattern: "^[^{}]*\\{\\{value\\}\\}$"
+          default: "Bearer {{value}}"
+        adminRelate:
+          description: Admin relate on the credential relationship - locks this whole block for users, never `egress`.
+          type: boolean
+    ConnectionSpec:
+      type: object
+      additionalProperties: false
+      required: [egress]
+      properties:
+        description: {type: string}
+        permissions: {$ref: "#/components/schemas/Flags"}
+        egress: {$ref: "#/components/schemas/Egress"}
+        credential: {$ref: "#/components/schemas/CredentialBinding"}
+
+    # ---- GitRepository (05 §3.4) --------------------------------------------
+    GitAuth:
+      description: >-
+        The GitRepository's one credential and how it is sent. Exactly one of
+        `credentialRef` / `secretRef`.
+      type: object
+      additionalProperties: false
+      required: [scheme]
+      properties:
+        credentialRef: {$ref: "#/components/schemas/NameRef"}
+        secretRef:
+          description: A Secret in the console namespace.
+          $ref: "#/components/schemas/SecretKeyRef"
+        scheme:
+          description: >-
+            `bearer`: `Authorization: Bearer <value>`; `basic`:
+            `Authorization: Basic base64(<username>:<value>)`; `header`:
+            `<headerName>: <format>`.
+          type: string
+          enum: [basic, bearer, header]
+        username:
+          description: Set iff `scheme` is `basic`.
+          type: string
+          pattern: "^[^:\\s]+$"
+        headerName:
+          description: Set iff `scheme` is `header`.
+          type: string
+          pattern: "^[A-Za-z0-9!#$%&'*+.^_|~-]+$"
+        format:
+          description: Only for `scheme` `header`; literal prefix and exactly one `{{value}}`. Absent = `{{value}}`.
+          type: string
+          pattern: "^[^{}]*\\{\\{value\\}\\}$"
+        adminRelate:
+          description: Admin relate on the credential relationship - locks `auth` for users, never `url`.
+          type: boolean
+    GitRepositorySpec:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        description: {type: string}
+        permissions: {$ref: "#/components/schemas/Flags"}
+        url:
+          description: >-
+            The one remote URL: `https://host[:port]/<path>`, at least one path
+            segment, no userinfo, query, fragment or trailing `/`; `.git` optional.
+          type: string
+          pattern: "^https://[a-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~-]+)+$"
+        auth: {$ref: "#/components/schemas/GitAuth"}
+
+    # ---- Prompt (05 §3.5) ---------------------------------------------------
+    PromptSpec:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        description: {type: string}
+        permissions: {$ref: "#/components/schemas/Flags"}
+        text:
+          description: UTF-8 text, at most 64 KiB (bytes; the API enforces the byte limit).
+          type: string
+          minLength: 1
+          maxLength: 65536
+
+    # ---- Credential (05 §3.1) -----------------------------------------------
+    CredentialType:
+      type: string
+      enum: [api-key, bearer-token, webhook-shared-secret, generic]
+    CredentialSpec:
+      description: A Credential never carries its value.
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        description: {type: string}
+        permissions: {$ref: "#/components/schemas/Flags"}
+        type:
+          description: Immutable.
+          $ref: "#/components/schemas/CredentialType"
+        valueVersion:
+          description: Counter incremented on every value write. Set by the console.
+          type: integer
+          format: int64
+          minimum: 1
+          readOnly: true
+    CredentialValueInput:
+      description: A value, typed or filled by the UI's Generate button. Never echoed back.
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: {type: string}
+    CredentialValueMeta:
+      type: object
+      required: [valueVersion]
+      properties:
+        valueVersion: {type: integer, format: int64}
+        updatedAt: {type: string, format: date-time, description: From git.}
+        updatedBy: {type: string, description: From git.}
+    CredentialValue:
+      type: object
+      required: [value]
+      properties:
+        value: {type: string}
+
+    # ---- Endpoint (05 §3.8) -------------------------------------------------
+    EndpointType:
+      type: string
+      enum: [open, webhook, bearer-token]
+    Mode:
+      description: Invocation mode. Derived from the Endpoint type, never stored.
+      type: string
+      enum: [async, sync, sync-streaming]
+    Side:
+      type: string
+      enum: [internal, external]
+    WebhookPayload:
+      type: object
+      additionalProperties: false
+      properties:
+        includeHeaders:
+          description: Request headers copied into the input message; never authentication or signature headers.
+          type: array
+          items: {type: string}
+        preamble:
+          description: Text placed before the webhook payload in the message the agent receives.
+          type: string
+    WebhookSettings:
+      type: object
+      additionalProperties: false
+      properties:
+        externalConfigUrl:
+          description: Link to the configuration page on the external system. HTTPS only.
+          type: string
+          pattern: "^https://\\S+$"
+        payload: {$ref: "#/components/schemas/WebhookPayload"}
+    EndpointSpec:
+      description: >-
+        `webhook` and `bearer-token`: exactly one of `credentialRef` /
+        `secretRef`; `open`: neither.
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        description: {type: string}
+        permissions: {$ref: "#/components/schemas/Flags"}
+        type: {$ref: "#/components/schemas/EndpointType"}
+        credentialRef:
+          description: >-
+            A console Credential: type `webhook-shared-secret` for `webhook`,
+            `bearer-token` for `bearer-token`.
+          $ref: "#/components/schemas/NameRef"
+        secretRef:
+          description: A Secret in the console namespace.
+          $ref: "#/components/schemas/SecretKeyRef"
+        credentialAdminRelate:
+          description: Admin relate on the credential relationship - locks `credentialRef` / `secretRef` for users.
+          type: boolean
+        internal:
+          description: >-
+            Exposed under the internal base URL. Omitted in a request: the
+            configured default. Always present in a response. Neither side
+            set = disabled.
+          type: boolean
+        external:
+          description: Exposed under the external base URL. As `internal`.
+          type: boolean
+        webhook:
+          description: Only for type `webhook`.
+          $ref: "#/components/schemas/WebhookSettings"
+
+    # ---- Endpoint URLs (E37, E44) -------------------------------------------
+    EndpointUrl:
+      description: One Runtime Agent through one subscribed Endpoint.
+      type: object
+      required: [endpoint, type, modes]
+      properties:
+        endpoint: {type: string}
+        type: {$ref: "#/components/schemas/EndpointType"}
+        modes:
+          type: array
+          items: {$ref: "#/components/schemas/Mode"}
+        internal:
+          description: "`<internal base URL>/<endpoint>/<worker>-<model>`"
+          type: string
+        external:
+          description: "`<external base URL>/<endpoint>/<worker>-<model>`"
+          type: string
+        disabled:
+          description: The Endpoint has neither side set; no URLs.
+          type: boolean
+    RuntimeAgentEndpoints:
+      type: object
+      required: [name, model, modelBaseUrl, endpointUrls]
+      properties:
+        name: {type: string, description: "Runtime Agent id `<worker>-<model>`."}
+        model: {type: string}
+        modelBaseUrl:
+          description: The Model's `baseUrl`.
+          type: string
+        endpointUrls:
+          description: One per subscribed Endpoint.
+          type: array
+          items: {$ref: "#/components/schemas/EndpointUrl"}
+    WorkerEndpoints:
+      type: object
+      required: [worker, protocol, requestForms, runtimeAgents, modelNote, hints]
+      properties:
+        worker: {type: string}
+        protocol: {type: string, enum: [a2a]}
+        requestForms: {$ref: "#/components/schemas/RequestForms"}
+        runtimeAgents:
+          description: Empty when the Worker has no Models.
+          type: array
+          items: {$ref: "#/components/schemas/RuntimeAgentEndpoints"}
+        modelNote:
+          description: General note that the Models' APIs are permitted for the Worker's agents.
+          type: string
+        hints:
+          description: E.g. `NoModels`, `NoEnabledEndpoint`, `WebhookInputOnly`.
+          type: array
+          items: {type: string}
+    EndpointSideUrl:
+      type: object
+      required: [side, baseUrl]
+      properties:
+        side: {$ref: "#/components/schemas/Side"}
+        baseUrl: {type: string}
+    EndpointSubscriber:
+      type: object
+      required: [worker, runtimeAgent]
+      properties:
+        worker: {type: string}
+        runtimeAgent: {type: string}
+        internal: {type: string}
+        external: {type: string}
+    EndpointUrls:
+      type: object
+      required: [endpoint, type, modes, enabled, sides, subscribers]
+      properties:
+        endpoint: {type: string}
+        type: {$ref: "#/components/schemas/EndpointType"}
+        modes:
+          type: array
+          items: {$ref: "#/components/schemas/Mode"}
+        enabled: {type: boolean}
+        sides:
+          description: The enabled sides.
+          type: array
+          items: {$ref: "#/components/schemas/EndpointSideUrl"}
+        subscribers:
+          description: One per subscribed Runtime Agent.
+          type: array
+          items: {$ref: "#/components/schemas/EndpointSubscriber"}
+
+    # ---- Per kind: resource, list, write request, flags result --------------
+    WorkerResource:
+      type: object
+      required: [kind, metadata, flags, spec, allowedActions]
+      properties:
+        kind: {$ref: "#/components/schemas/Kind"}
+        metadata: {$ref: "#/components/schemas/Metadata"}
+        flags:
+          description: Mirrors `spec.permissions`.
+          $ref: "#/components/schemas/Flags"
+        spec: {$ref: "#/components/schemas/WorkerSpec"}
+        allowedActions: {$ref: "#/components/schemas/AllowedActions"}
+        usedBy: {$ref: "#/components/schemas/UsedBy"}
+    WorkerList:
+      type: object
+      required: [items, commit]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/WorkerResource"}
+        commit: {type: string, description: The commit read.}
+    WorkerWriteRequest:
+      description: >-
+        `flags` omitted: the configured kind default on create, unchanged on
+        update. A `spec.permissions` that differs from `flags` is rejected (422).
+      type: object
+      additionalProperties: false
+      required: [metadata, spec]
+      properties:
+        metadata: {$ref: "#/components/schemas/WriteMetadata"}
+        flags: {$ref: "#/components/schemas/Flags"}
+        spec: {$ref: "#/components/schemas/WorkerSpec"}
+    WorkerFlagsResult:
+      allOf:
+        - {$ref: "#/components/schemas/WorkerResource"}
+        - {$ref: "#/components/schemas/AffectedWorkers"}
+    ModelResource:
+      type: object
+      required: [kind, metadata, flags, spec, allowedActions]
+      properties:
+        kind: {$ref: "#/components/schemas/Kind"}
+        metadata: {$ref: "#/components/schemas/Metadata"}
+        flags:
+          description: Mirrors `spec.permissions`.
+          $ref: "#/components/schemas/Flags"
+        spec: {$ref: "#/components/schemas/ModelSpec"}
+        allowedActions: {$ref: "#/components/schemas/AllowedActions"}
+        usedBy: {$ref: "#/components/schemas/UsedBy"}
+    ModelList:
+      type: object
+      required: [items, commit]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/ModelResource"}
+        commit: {type: string, description: The commit read.}
+    ModelWriteRequest:
+      description: >-
+        `flags` omitted: the configured kind default on create, unchanged on
+        update. A `spec.permissions` that differs from `flags` is rejected (422).
+      type: object
+      additionalProperties: false
+      required: [metadata, spec]
+      properties:
+        metadata: {$ref: "#/components/schemas/WriteMetadata"}
+        flags: {$ref: "#/components/schemas/Flags"}
+        spec: {$ref: "#/components/schemas/ModelSpec"}
+    ModelFlagsResult:
+      allOf:
+        - {$ref: "#/components/schemas/ModelResource"}
+        - {$ref: "#/components/schemas/AffectedWorkers"}
+    ConnectionResource:
+      type: object
+      required: [kind, metadata, flags, spec, allowedActions]
+      properties:
+        kind: {$ref: "#/components/schemas/Kind"}
+        metadata: {$ref: "#/components/schemas/Metadata"}
+        flags:
+          description: Mirrors `spec.permissions`.
+          $ref: "#/components/schemas/Flags"
+        spec: {$ref: "#/components/schemas/ConnectionSpec"}
+        allowedActions: {$ref: "#/components/schemas/AllowedActions"}
+        usedBy: {$ref: "#/components/schemas/UsedBy"}
+    ConnectionList:
+      type: object
+      required: [items, commit]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/ConnectionResource"}
+        commit: {type: string, description: The commit read.}
+    ConnectionWriteRequest:
+      description: >-
+        `flags` omitted: the configured kind default on create, unchanged on
+        update. A `spec.permissions` that differs from `flags` is rejected (422).
+      type: object
+      additionalProperties: false
+      required: [metadata, spec]
+      properties:
+        metadata: {$ref: "#/components/schemas/WriteMetadata"}
+        flags: {$ref: "#/components/schemas/Flags"}
+        spec: {$ref: "#/components/schemas/ConnectionSpec"}
+    ConnectionFlagsResult:
+      allOf:
+        - {$ref: "#/components/schemas/ConnectionResource"}
+        - {$ref: "#/components/schemas/AffectedWorkers"}
+    GitRepositoryResource:
+      type: object
+      required: [kind, metadata, flags, spec, allowedActions]
+      properties:
+        kind: {$ref: "#/components/schemas/Kind"}
+        metadata: {$ref: "#/components/schemas/Metadata"}
+        flags:
+          description: Mirrors `spec.permissions`.
+          $ref: "#/components/schemas/Flags"
+        spec: {$ref: "#/components/schemas/GitRepositorySpec"}
+        allowedActions: {$ref: "#/components/schemas/AllowedActions"}
+        usedBy: {$ref: "#/components/schemas/UsedBy"}
+    GitRepositoryList:
+      type: object
+      required: [items, commit]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/GitRepositoryResource"}
+        commit: {type: string, description: The commit read.}
+    GitRepositoryWriteRequest:
+      description: >-
+        `flags` omitted: the configured kind default on create, unchanged on
+        update. A `spec.permissions` that differs from `flags` is rejected (422).
+      type: object
+      additionalProperties: false
+      required: [metadata, spec]
+      properties:
+        metadata: {$ref: "#/components/schemas/WriteMetadata"}
+        flags: {$ref: "#/components/schemas/Flags"}
+        spec: {$ref: "#/components/schemas/GitRepositorySpec"}
+    GitRepositoryFlagsResult:
+      allOf:
+        - {$ref: "#/components/schemas/GitRepositoryResource"}
+        - {$ref: "#/components/schemas/AffectedWorkers"}
+    PromptResource:
+      type: object
+      required: [kind, metadata, flags, spec, allowedActions]
+      properties:
+        kind: {$ref: "#/components/schemas/Kind"}
+        metadata: {$ref: "#/components/schemas/Metadata"}
+        flags:
+          description: Mirrors `spec.permissions`.
+          $ref: "#/components/schemas/Flags"
+        spec: {$ref: "#/components/schemas/PromptSpec"}
+        allowedActions: {$ref: "#/components/schemas/AllowedActions"}
+        usedBy: {$ref: "#/components/schemas/UsedBy"}
+    PromptList:
+      type: object
+      required: [items, commit]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/PromptResource"}
+        commit: {type: string, description: The commit read.}
+    PromptWriteRequest:
+      description: >-
+        `flags` omitted: the configured kind default on create, unchanged on
+        update. A `spec.permissions` that differs from `flags` is rejected (422).
+      type: object
+      additionalProperties: false
+      required: [metadata, spec]
+      properties:
+        metadata: {$ref: "#/components/schemas/WriteMetadata"}
+        flags: {$ref: "#/components/schemas/Flags"}
+        spec: {$ref: "#/components/schemas/PromptSpec"}
+    PromptFlagsResult:
+      allOf:
+        - {$ref: "#/components/schemas/PromptResource"}
+        - {$ref: "#/components/schemas/AffectedWorkers"}
+    CredentialResource:
+      type: object
+      required: [kind, metadata, flags, spec, allowedActions]
+      properties:
+        kind: {$ref: "#/components/schemas/Kind"}
+        metadata: {$ref: "#/components/schemas/Metadata"}
+        flags:
+          description: Mirrors `spec.permissions`.
+          $ref: "#/components/schemas/Flags"
+        spec: {$ref: "#/components/schemas/CredentialSpec"}
+        allowedActions: {$ref: "#/components/schemas/AllowedActions"}
+        usedBy: {$ref: "#/components/schemas/UsedBy"}
+    CredentialList:
+      type: object
+      required: [items, commit]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/CredentialResource"}
+        commit: {type: string, description: The commit read.}
+    CredentialWriteRequest:
+      description: >-
+        `flags` omitted: the configured kind default on create, unchanged on
+        update. A `spec.permissions` that differs from `flags` is rejected (422).
+      type: object
+      additionalProperties: false
+      required: [metadata, spec]
+      properties:
+        metadata: {$ref: "#/components/schemas/WriteMetadata"}
+        flags: {$ref: "#/components/schemas/Flags"}
+        spec: {$ref: "#/components/schemas/CredentialSpec"}
+    CredentialCreateRequest:
+      description: A `CredentialWriteRequest` plus the write-only value.
+      type: object
+      additionalProperties: false
+      required: [metadata, spec, value]
+      properties:
+        metadata: {$ref: "#/components/schemas/WriteMetadata"}
+        flags: {$ref: "#/components/schemas/Flags"}
+        spec: {$ref: "#/components/schemas/CredentialSpec"}
+        value: {$ref: "#/components/schemas/CredentialValueInput"}
+    CredentialFlagsResult:
+      allOf:
+        - {$ref: "#/components/schemas/CredentialResource"}
+        - {$ref: "#/components/schemas/AffectedWorkers"}
+    EndpointResource:
+      type: object
+      required: [kind, metadata, flags, spec, allowedActions]
+      properties:
+        kind: {$ref: "#/components/schemas/Kind"}
+        metadata: {$ref: "#/components/schemas/Metadata"}
+        flags:
+          description: Mirrors `spec.permissions`.
+          $ref: "#/components/schemas/Flags"
+        spec: {$ref: "#/components/schemas/EndpointSpec"}
+        allowedActions: {$ref: "#/components/schemas/AllowedActions"}
+        usedBy: {$ref: "#/components/schemas/UsedBy"}
+    EndpointList:
+      type: object
+      required: [items, commit]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/EndpointResource"}
+        commit: {type: string, description: The commit read.}
+    EndpointWriteRequest:
+      description: >-
+        `flags` omitted: the configured kind default on create, unchanged on
+        update. A `spec.permissions` that differs from `flags` is rejected (422).
+      type: object
+      additionalProperties: false
+      required: [metadata, spec]
+      properties:
+        metadata: {$ref: "#/components/schemas/WriteMetadata"}
+        flags: {$ref: "#/components/schemas/Flags"}
+        spec: {$ref: "#/components/schemas/EndpointSpec"}
+    EndpointFlagsResult:
+      allOf:
+        - {$ref: "#/components/schemas/EndpointResource"}
+        - {$ref: "#/components/schemas/AffectedWorkers"}
