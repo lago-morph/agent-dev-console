@@ -24,7 +24,7 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 # pin <dotted.path>: prints a scalar from versions.yaml, e.g. "pin calico.version".
 # A small reader for the block-mapping style of versions.yaml (no yq needed); list items are
-# skipped and flow values ({...}, [...]) are not scalars, so only block-mapping paths can be read.
+# skipped; a flow map ({name: x, version: y}) can be read one level down (pin vault.chart.version); lists cannot.
 # Fails if the path is missing or not a scalar.
 pin() {
   local v
@@ -39,6 +39,17 @@ pin() {
       val = line; sub(/^[^:]*:[[:space:]]*/, "", val)
       while (depth > 0 && ind <= indent[depth]) depth--
       depth++; indent[depth] = ind; keys[depth] = key
+      if (depth == n - 1 && val ~ /^\{/) {
+        for (i = 1; i < n; i++) if (keys[i] != want[i]) next
+        # flow map, e.g. chart: {name: x, version: y}
+        m = val; gsub(/^\{[[:space:]]*|[[:space:]]*\}[[:space:]]*(#.*)?$/, "", m)
+        c = split(m, kv, /,[[:space:]]*/)
+        for (i = 1; i <= c; i++) {
+          k = kv[i]; sub(/:.*/, "", k)
+          if (k == want[n]) { v = kv[i]; sub(/^[^:]*:[[:space:]]*/, "", v); print v; exit }
+        }
+        exit
+      }
       if (depth != n) next
       for (i = 1; i <= n; i++) if (keys[i] != want[i]) next
       sub(/[[:space:]]+#.*$/, "", val); gsub(/^["\047]|["\047]$/, "", val)
