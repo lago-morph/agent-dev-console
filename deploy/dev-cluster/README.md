@@ -25,6 +25,44 @@ No secret is in this directory or printed by its scripts. Secrets live on the ho
 
 Vault 2.x also shows a built-in `agent-registry/` mount; it is Vault's own, not ours.
 
+## Spike environment (platform/)
+
+`up.sh` also installs the spike environment (bead adc-6qj.2). Each area has its own
+`install.sh` (idempotent), `smoke.sh` (PASS/FAIL per check) and README with versions and names:
+
+| Area | Contents | README |
+|---|---|---|
+| net | MetalLB (pool 172.18.250.0/26), BIND9 for int.shareplay.com (TSIG), CoreDNS forward, external-dns internal (RFC 2136) and external (Cloudflare), cert-manager with ClusterIssuers adc-private-ca, letsencrypt-cloudflare(-staging) | [platform/net](platform/net/README.md) |
+| gateway | Gateway API v1.7.0, agentgateway v1.8.1 (Gateways adc-edge, adc-internal, adc-ingress, adc-egress in adc-system), kagent v1.1.0-beta1 (trusted-proxy, watching adc-runtime) | [platform/gateway](platform/gateway/README.md) |
+| eso | External Secrets Operator 2.15.0, ClusterSecretStore adc-store -> Vault KV v2 (Kubernetes auth role eso), Vault file audit device, Anthropic key at adc/platform/anthropic | [platform/eso](platform/eso/README.md) |
+| otel | OpenTelemetry Collector (otel-collector.otel.svc:4317/4318) with file exporters | [platform/otel](platform/otel/README.md) |
+| stubs | echo-origin, stub-llm, agent-recorder, a2a-caller, hook-sender, stub-mcp in adc-stubs (sources in test/stubs/) | [platform/stubs](platform/stubs/README.md) |
+
+Smoke all areas: `for a in net gateway eso otel stubs; do deploy/dev-cluster/platform/$a/smoke.sh; done`.
+Known platform findings are in each area's README (e.g. the external-dns tunnel target
+annotation is read from the Gateway only; Substrate needs a namespace policy for adc-runtime).
+
+## Wildcard certificate *.int.shareplay.com (bead adc-6qj.3, 00 §21.5)
+
+- Certificate `adc-system/adc-internal-tls`, dnsNames `*.int.shareplay.com`, ClusterIssuer
+  `letsencrypt-cloudflare` (Let's Encrypt production, ACME DNS-01 through the Cloudflare zone
+  shareplay.com). Created by `platform/gateway/install.sh https`; it is the `https` listener
+  certificate of Gateway `adc-internal`. Staging (`letsencrypt-cloudflare-staging`) was proven first
+  by `platform/net/smoke.sh`.
+- Verified 2026-12-12: issuer `C=US, O=Let's Encrypt, CN=YR1`; from a pod,
+  `curl --resolve x.int.shareplay.com:443:172.18.250.1 https://x.int.shareplay.com/` gives
+  "SSL certificate verify ok" (HTTP 404 because no route matches).
+- Split horizon: `int.shareplay.com` is served only by the in-cluster BIND (not delegated
+  publicly). DNS-01 still works because the `_acme-challenge.int.shareplay.com` TXT goes into the
+  public Cloudflare zone; cert-manager runs with `--dns01-recursive-nameservers-only` and public
+  resolvers so its own check does not hit the in-cluster BIND (see platform/net/README.md).
+- Renewal: cert-manager renews 30 days before expiry (notAfter 2027-03-12, renewal 2027-02-10).
+- Token: Secret `cert-manager/cloudflare-api-token` (key `api-token`), created by
+  `platform/net/install.sh` from `~/.secrets/cloudflare`. To rotate: update `~/.secrets/cloudflare`
+  and rerun `platform/net/install.sh` (also refreshes the external-dns copy). The current token is
+  account-wide; a token with only Zone:DNS:Edit + Zone:Read on shareplay.com is enough (owner's
+  decision).
+
 ## Versions
 
 | Component | Version |
