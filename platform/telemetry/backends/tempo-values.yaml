@@ -1,0 +1,19 @@
+# Tempo, single binary, one replica, local storage on its PVC, one tenant. The collector sends
+# OTLP (04 §8.6). The chart also renders Jaeger receivers and ports, which it cannot switch off
+# (its Service template requires them). No tempo-query, no metrics generator (00 §8, §19.1).
+replicas: 1
+tempo:
+  reportingEnabled: false
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: "0.0.0.0:4317"
+        http:
+          endpoint: "0.0.0.0:4318"
+  resources:
+    requests: {cpu: 50m, memory: 256Mi}
+    limits: {memory: 768Mi}
+persistence:
+  enabled: true
+  size: 2Gi

@@ -1,0 +1,33 @@
+# Thanos Receive (router + ingestor, one replica each) and Thanos Query, local storage only
+# (00 §8: metrics -> Thanos via Prometheus remote write). No object storage: the objstore config
+# is the empty Secret thanos-objstore-empty made by install.sh, which Thanos Receive reads as "no
+# bucket, uploads disabled"; the TSDB stays on the ingestor's PVC for the chart's default
+# retention. (A chart-made empty Secret would render an empty checksum annotation that the first
+# helm upgrade removes, restarting the ingestor once.) No store gateway, compactor, ruler or
+# query-frontend.
+objstoreConfig:
+  create: false
+  name: thanos-objstore-empty
+storeGateway:
+  enabled: false
+query:
+  replicas: 1
+  resources:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {memory: 256Mi}
+receive:
+  enabled: true
+  replicationFactor: 1
+  router:
+    replicas: 1
+    resources:
+      requests: {cpu: 25m, memory: 64Mi}
+      limits: {memory: 256Mi}
+  ingestor:
+    replicas: 1
+    persistence:
+      enabled: true
+      size: 2Gi
+    resources:
+      requests: {cpu: 25m, memory: 128Mi}
+      limits: {memory: 512Mi}
