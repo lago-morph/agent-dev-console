@@ -449,11 +449,11 @@ What differs, and the optional setting for each (all unset on the owner's host):
 
 | Difference | Setting |
 | --- | --- |
-| No `ai-sandbox-kind-image` | none: `cluster.sh` then uses `kubernetes.kindNodeImage` as it is |
+| No `ai-sandbox-kind-image` | `ADC_SKIP_KIND_IMAGE_CHECK=1`: `cluster.sh` skips the host image check and uses `kubernetes.kindNodeImage` as it is. Without it the script stops there, as on the owner's host |
 | cgroup v1: the kubelet (1.35+) refuses to start. No CAP_SYS_RESOURCE: runc cannot lower `oom_score_adj`, no pod sandbox starts | `ADC_KIND_CONFIG_EXTRA=platform/kind-config-cloud-sandbox.yaml`: kind config keys appended to `kind-config.yaml` at creation (kubelet `failCgroupV1: false`; containerd `restrict_oom_score_adj = true` and registry `config_path`) |
 | The node's containerd cannot reach the registries | `ADC_NODE_HTTPS_PROXY` (a proxy URL the node can reach, given to kind as `HTTPS_PROXY` at creation) and `ADC_NODE_CA_FILE` (the proxy's CA, added to the node's trust store by `cluster.sh`). The sandbox's proxy listens on loopback only, so a small TCP relay on the Docker bridge address 172.17.0.1 passed connections on to it |
-| Docker Hub answers 429 (anonymous pull limit of the shared address) | `ADC_NODE_DOCKERHUB_MIRROR=https://mirror.gcr.io`: `cluster.sh` writes containerd's `certs.d/docker.io/hosts.toml` in the node. The images are still the digests of `versions.yaml` |
-| cert-manager cannot reach Let's Encrypt, Cloudflare or a resolver on port 53 | `ADC_POD_HTTPS_PROXY`, `ADC_POD_CA_FILE` (ConfigMap `cert-manager/adc-egress-ca`, `SSL_CERT_DIR`) and `ADC_DNS01_NAMESERVERS=https://cloudflare-dns.com/dns-query` (`net/install.sh`) |
+| Docker Hub answers 429 (anonymous pull limit of the shared address) | `ADC_NODE_DOCKERHUB_MIRROR=https://mirror.gcr.io`: `cluster.sh` writes containerd's `certs.d/docker.io/hosts.toml` in the node, giving the mirror the capability `pull` only. Every docker.io reference, tag or digest, is still resolved to a digest at Docker Hub (one HEAD request); only the content, which containerd checks against that digest, comes from the mirror first. So the mirror cannot substitute an image. Images referenced by tag (Loki and Tempo from their charts) are whatever Docker Hub's tag names, as on the owner's host. The HEAD request can itself get 429 while the address's quota is used up (seen for `busybox:1.37`, while `grafana/loki:3.7.11` and a digest reference resolved); the kubelet retries |
+| cert-manager cannot reach Let's Encrypt, Cloudflare or a resolver on port 53 | `ADC_POD_HTTPS_PROXY`, `ADC_POD_CA_FILE` (ConfigMap `cert-manager/adc-egress-ca`, `SSL_CERT_DIR`) and `ADC_DNS01_NAMESERVERS=https://cloudflare-dns.com/dns-query` (`net/install.sh`; the last two are refused without the first, and a proxy URL with `user:password@` is refused) |
 | No IPv6: every agentgateway proxy stops with `Address family not supported by protocol (os error 97)` | `ADC_NO_IPV6=1` (`gateway/install.sh`): `IPV6_ENABLED=false` for the Gateways' proxies through AgentgatewayParameters `agentgateway-system/adc-no-ipv6`, set as the parameters of GatewayClass `agentgateway`, and for Substrate's `atenet-egress` and `atenet-router` by patching the Deployments (their chart has no value for it) |
 
 Not solved: **Substrate workers do not start on cgroup v1.** The `kagent-default` worker pods
@@ -499,5 +499,9 @@ PASS cloudflare: no _acme-challenge.mvp-smoke-4c00b0.shareplay.com record left
 In an earlier `net/smoke.sh` run that last check failed once (`got 'unknown'`): the Cloudflare
 API answered the smoke script's zone lookup with error 971 (request throttling); a lookup a few
 minutes later found no record left.
+
+After the review fixes (mirror `pull` only, the checks above): `cluster.sh`, `net/install.sh` and
+`gateway/install.sh` converged (3s, 11s, 26s; no pod replaced or restarted) and `smoke.sh` (5m09s)
+gave the same totals: 109 PASS, 1 FAIL (the WorkerPool line), 1 SKIP.
 
 Sandbox afterwards: node container 5.3 GiB, 11 GiB memory available, 45 GB disk free.

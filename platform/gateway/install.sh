@@ -76,7 +76,7 @@ YAML
            --set gatewayClassParametersRefs.agentgateway.namespace=agentgateway-system)
   fi
   h upgrade -i -n agentgateway-system --version "$AGENTGATEWAY_VERSION" --wait --timeout 5m \
-    -f "$GW_DIR/agentgateway-values.yaml" "${extra[@]}" agentgateway oci://cr.agentgateway.dev/charts/agentgateway >/dev/null
+    -f "$GW_DIR/agentgateway-values.yaml" ${extra[@]+"${extra[@]}"} agentgateway oci://cr.agentgateway.dev/charts/agentgateway >/dev/null
   wait_for 120 "GatewayClass agentgateway Accepted" \
     k wait --for=condition=Accepted gatewayclass/agentgateway --timeout=5s
 }
@@ -115,14 +115,20 @@ step_kagent() {
   # second run passed. So: one retry.
   local try patcher=""
   if [ "$NO_IPV6" = 1 ]; then
-    # The CLI waits for Substrate's Deployments, so they are patched while it runs: as soon as
-    # each exists (first install) and again after the CLI's helm upgrade may have reset it.
+    # The CLI waits for Substrate's Deployments, so they are patched while it runs: every 5 s,
+    # whether or not they exist yet (first install) and again if the CLI's helm upgrade reset
+    # them. set +e: a failing kubectl must not end the loop. The loop ends when this function
+    # stops it (CLI done or failed), when the script is gone, or after 30 min at the latest.
     log "ADC_NO_IPV6=1: IPV6_ENABLED=false on ate-system atenet-egress and atenet-router"
-    ( for _ in $(seq 1 360); do
-        sleep 5
+    ( set +e
+      for _ in $(seq 1 360); do
+        kill -0 $$ 2>/dev/null || exit 0
         k -n ate-system set env deployment/atenet-egress deployment/atenet-router IPV6_ENABLED=false >/dev/null 2>&1
+        sleep 5
       done ) &
     patcher=$!
+    # shellcheck disable=SC2064
+    trap "kill $patcher 2>/dev/null || true" EXIT
     # shellcheck disable=SC2064
     trap "kill $patcher 2>/dev/null || true; rm -rf '$tmp'" RETURN
   fi

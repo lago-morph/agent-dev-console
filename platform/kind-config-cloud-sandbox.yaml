@@ -1,7 +1,7 @@
 # Extra kind config keys for a Docker host that is itself a restricted container (README "Cloud
 # sandbox"). Not used on the owner's host. cluster.sh appends this file to kind-config.yaml when
 # ADC_KIND_CONFIG_EXTRA names it, at cluster creation only:
-#   ADC_KIND_CONFIG_EXTRA=platform/kind-config-cloud-sandbox.yaml platform/cluster.sh
+#   ADC_SKIP_KIND_IMAGE_CHECK=1 ADC_KIND_CONFIG_EXTRA=platform/kind-config-cloud-sandbox.yaml platform/cluster.sh
 kubeadmConfigPatches:
   # The sandbox runs cgroup v1; since Kubernetes 1.35 the kubelet refuses to start there by default.
   - |

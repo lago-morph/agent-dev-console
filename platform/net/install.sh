@@ -27,6 +27,15 @@ ns() { k create namespace "$1" --dry-run=client -o yaml | k apply -f - >/dev/nul
 
 # ---------------------------------------------------------------- preflight
 [ -r "$CF_SECRETS_FILE" ] || die "$CF_SECRETS_FILE is missing"
+# The optional ADC_POD_* / ADC_DNS01_NAMESERVERS settings (section 2), checked before any change.
+if [ -z "${ADC_POD_HTTPS_PROXY:-}" ]; then
+  [ -z "${ADC_POD_CA_FILE:-}" ] || die "ADC_POD_CA_FILE is set without ADC_POD_HTTPS_PROXY"
+  [ -z "${ADC_DNS01_NAMESERVERS:-}" ] || die "ADC_DNS01_NAMESERVERS is set without ADC_POD_HTTPS_PROXY"
+else
+  # The URL becomes an environment variable of the cert-manager Deployment: no credentials in it.
+  case "$ADC_POD_HTTPS_PROXY" in *@*) die "ADC_POD_HTTPS_PROXY must not contain user information (user:password@)";; esac
+  [ -z "${ADC_POD_CA_FILE:-}" ] || [ -r "$ADC_POD_CA_FILE" ] || die "ADC_POD_CA_FILE $ADC_POD_CA_FILE is not readable"
+fi
 subnet="$(docker network inspect kind | jq -r '.[0].IPAM.Config[] | select(.Subnet | contains(":") | not) | .Subnet')"
 [ "$subnet" = "172.18.0.0/16" ] || die "kind Docker network is $subnet, metallb-pool.yaml assumes 172.18.0.0/16"
 # No container on the kind network may hold an address in the pool (.64-.127 of 172.18.250).
@@ -79,7 +88,7 @@ if [ -n "${ADC_POD_HTTPS_PROXY:-}" ]; then
   cm_extra=(-f "$tmp_values")
 fi
 h upgrade --install cert-manager cert-manager --repo "$(pin certManager.chart.repo)" --version "$cm_version" \
-  -n cert-manager -f "$NET/cert-manager-values.yaml" "${cm_extra[@]}" --wait --timeout 5m >/dev/null
+  -n cert-manager -f "$NET/cert-manager-values.yaml" ${cm_extra[@]+"${cm_extra[@]}"} --wait --timeout 5m >/dev/null
 
 log "Secret cert-manager/cloudflare-api-token from $CF_SECRETS_FILE"
 # shellcheck source=/dev/null
