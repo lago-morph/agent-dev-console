@@ -221,6 +221,36 @@ Endpoints for producers (console, agentgateway, kagent runtimes; 04 §9.1
 DaemonSet): each pod reaches the collector on its own node. The collector listens on its pod IP
 only, so `kubectl port-forward` to it does not work; send from a pod.
 
+## netpol
+
+Bead adc-njl.12; 04 §7 (T-10, T-17, R-03), §9.5 step 1; 06 §6.1. `netpol/install.sh` (idempotent,
+under 1 s) applies three plain Kubernetes NetworkPolicies (`netpol/policies.yaml`), which Calico
+enforces (00 §21.6). kagent accepts unsigned identity JWTs (SP-05), so these policies are what
+stops a workload that goes around the Inbound Auth Proxy.
+
+| NetworkPolicy | Selects | Admits |
+| --- | --- | --- |
+| `kagent/adc-kagent-a2a` | the kagent controller pods (`app.kubernetes.io/name=kagent`, `app.kubernetes.io/component=controller`) | TCP 8083 (the A2A listener, the controller's only port) from the pods of Gateway `adc-ingress` in `<console-ns>`, and from Substrate's egress gateway (`app=atenet-egress` in `ate-system`): kagent's own agent runtimes reach the controller only through it (every actor's base egress policy holds `http://kagent-controller.kagent.svc.cluster.local:8083`, SP-03) |
+| `<console-ns>/adc-ingress-from-proxy` | the pods of Gateway `adc-ingress` | every port from the Inbound Auth Proxy pods; TCP 15020 from the OpenTelemetry Collector pods in `observability` (telemetry/collector scrapes every agentgateway proxy) |
+| `<console-ns>/adc-inbound-proxy-external-port` | the Inbound Auth Proxy pods | TCP 8081 (external port) only from the pods of Gateway `adc-edge` in `<edge-ns>`; every other TCP port from anywhere (internal 8080: in-cluster callers authenticate per Endpoint type, 06 I-06-13; ops 9090) |
+
+Pod labels the selectors rely on: Gateway pods carry
+`gateway.networking.k8s.io/gateway-name=<Gateway name>` (set by agentgateway v1.8.1; seen on a
+throwaway Gateway on this cluster, next to `gateway-class-name=agentgateway` and
+`app.kubernetes.io/name=<Gateway name>`); the Inbound Auth Proxy pods of every instance carry
+`app.kubernetes.io/name=adc-inbound-proxy` (proposed to C7 in a comment on adc-vg1; a one-line
+change in `policies.yaml` if C7 settles on another label). The kubelet's probes and
+`kubectl port-forward` are not affected (Calico admits a node's traffic to its own pods).
+
+Settings (`netpol/settings.sh`): `<console-ns>` = `ADC_CONSOLE_NS`, default `adc-system`
+(adc-njl.1); `<edge-ns>` = `ADC_EDGE_GATEWAY_NS`, default `<console-ns>`, where the chart creates
+the side Gateways (04 §9.5 step 2). If 09 Q-63 is answered with the Gateways in another
+namespace, only this setting changes. `install.sh` creates `<console-ns>` if it does not exist
+(the policies must be there before the chart's pods are) and then runs `net/export-ca.sh` for it.
+
+Not here: an egress default policy on `adc-egress` (09 A-54 option b is a Gateway policy of the
+chart). Remove the policies: `kubectl --context kind-agent-dev-console-mvp delete networkpolicy -A -l app.kubernetes.io/part-of=adc-netpol`.
+
 ## Smoke results
 
 ### Cluster (`cluster-smoke.sh`, bead adc-njl.2)
@@ -434,6 +464,51 @@ PASS agentgateway proxy metric (:15020) found in Thanos
 ALL PASS
 PLATFORM PASS
 ```
+
+### Smoke results (`netpol/smoke.sh`, bead adc-njl.12)
+
+Checks, with busybox stand-in pods carrying the labels the policies select by (in `<console-ns>`
+an `adc-ingress` stand-in serving :8080, an Inbound Auth Proxy stand-in serving :8080 and :8081
+and an unlabelled pod; in `<edge-ns>` an `adc-edge` stand-in; in namespace `adc-smoke-netpol` a
+client) against the real kagent controller: the allowed paths answer, every other path gets no
+connection within 3 s. A stand-in never becomes Ready (a readiness gate nobody sets), so a
+Service of the console chart never sends it traffic. Stand-ins and namespace are deleted
+afterwards unless `KEEP=1`. Not covered: the real Gateways and proxy (slice S3, adc-80w) and the
+path of a running Agent through `atenet-egress` to the kagent controller.
+
+2026-12-12, in the cloud sandbox (below; Calico as on the owner's host): `install.sh` twice (the
+second run: three times `unchanged`), `smoke.sh` twice (40 s each), the same lines both times;
+with the three policies deleted the same script gave 13 FAILED (the three `present` lines and
+every `cannot reach` line with `got 'reached'`).
+
+```
+PASS NetworkPolicy kagent/adc-kagent-a2a present
+PASS NetworkPolicy adc-system/adc-ingress-from-proxy present
+PASS NetworkPolicy adc-system/adc-inbound-proxy-external-port present
+PASS adc-ingress stand-in reaches kagent-controller:8083
+PASS proxy stand-in reaches the adc-ingress stand-in :8080
+PASS adc-edge stand-in reaches the proxy stand-in's external port :8081
+PASS pod in another namespace reaches the proxy stand-in's internal port :8080
+PASS pod in another namespace cannot reach kagent-controller:8083
+PASS pod in another namespace cannot reach the adc-ingress stand-in :8080
+PASS pod in another namespace cannot reach the proxy stand-in's external port :8081
+PASS unlabelled pod in adc-system cannot reach kagent-controller:8083
+PASS unlabelled pod in adc-system cannot reach the adc-ingress stand-in :8080
+PASS unlabelled pod in adc-system cannot reach the proxy stand-in's external port :8081
+PASS proxy stand-in cannot reach kagent-controller:8083
+PASS adc-edge stand-in cannot reach kagent-controller:8083
+PASS adc-edge stand-in cannot reach the adc-ingress stand-in :8080
+PASS adc-ingress stand-in cannot reach the proxy stand-in's external port :8081
+ALL PASS
+```
+
+Then `platform/smoke.sh` (5m54s): 127 PASS, 1 FAIL, 0 SKIP: the 109 PASS from before, the 17
+above, and `trust: ConfigMap adc-system/adc-private-ca holds the root`, a SKIP until the
+namespace existed. `gateway/smoke.sh` gave the same lines as before the policies, the kagent
+A2A 401 through `kubectl port-forward` included; its one FAIL is the sandbox's WorkerPool line
+(below). Because no Agent runs in the sandbox, the `atenet-egress` rule of `adc-kagent-a2a` is
+not exercised: on the owner's host run an Agent (a model call and an A2A answer) with the
+policies applied.
 
 ## Cloud sandbox
 
