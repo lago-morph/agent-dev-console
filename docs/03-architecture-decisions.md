@@ -304,6 +304,8 @@ proxy instances.
      body transformation; design intent). Whether agentgateway can do this is **unknown until
      `06` V-32** (GAP-38); if it cannot, where the conversion happens is an open decision
      (`06` I-06-26). *(Proxy-side fallback, dedupe and accept timeout: Withdrawn (2026-12-11 r7: not requested) — A-40.)*
+     *(2026-12-12 G1 consistency, SP-35: it can, in agentgateway, with the corrected shape of
+     `06` §6.4; open owner decisions `09` A-51, A-52, A-53.)*
   3. defence in depth: only subscribed pairs are routed. *(Per-route rate/concurrency limits:
      Withdrawn (2026-12-11 r7: not requested) — A-18, A-21.)*
 * agentgateway has no HMAC verification (research/agentgateway.md §5) and kagent has no
@@ -440,6 +442,8 @@ no invocation history.
   **There is no Worker-level invocation-mode setting.** That the kagent controller honours the
   request form (in particular `returnImmediately`) is **unknown until `06` V-25** (GAP-35);
   what, if anything, is needed if webhook acceptance is slow is decided after it (A-40).
+  *(2026-12-12 G1 consistency, SP-32: all three request forms are honoured; `returnImmediately`
+  returns a submitted task after the runtime's accept, `06` §6.4, §7; open: `09` Q-60.)*
 * **What the console does:** it generates the inbound configuration (ADR-004) and **displays
   the Endpoint URLs** of each Runtime Agent, `<base-url>/<endpoint-name>/<worker-name>-<model-name>`,
   for every subscribed Endpoint and every side (`internal` / `external`) enabled on it, with
@@ -450,7 +454,9 @@ no invocation history.
   and takes the principal from a forwarded JWT whose signature it does not verify
   (research/kagent.md §6). The kagent A2A listener must therefore be reachable only from
   agentgateway (NetworkPolicy; platform), and the proxy/gateway must strip any client-supplied
-  identity header. Exact header/claims: unknown until `06` V-9 (GAP-18). kagent Sessions are owned by the
+  identity header. Exact header/claims: unknown until `06` V-9 (GAP-18) *(2026-12-12 G1
+  consistency, SP-05: one `Authorization: Bearer <JWT>` with `sub`, constant `iss`, `exp`, `06`
+  §6.4; open: `09` A-49, A-50)*. kagent Sessions are owned by the
   creating principal, so async results must be fetched through the same Endpoint.
   **All callers of one Endpoint share its identity** (`endpoint:<name>`; for `open` Endpoints
   everyone): **accepted** (`00` §18.5; A-04 accepted 2026-12-10 r6) — to differentiate callers,

@@ -5,12 +5,17 @@ Status: **draft, proposed**. Every design choice here is a proposal that impleme
 "Decisions of 2026-12-11", round 7, supersede anything earlier — §19 supersedes everything above
 it), `02-spec.md` (FR/UC/NFR/UI/Q IDs),
 `05-data-model.md` (console object model and storage), `06-runtime-mapping.md` (generated
-runtime objects, Helm keys it introduced, canonical GAP-01…GAP-40 and V-1…V-36 lists) and the
+runtime objects, Helm keys it introduced, canonical GAP-01…GAP-40 and V-1…V-37, V-40…V-42 lists) and the
 proposed ADRs (ADR-001…ADR-015) in
 `03-architecture-decisions.md`. Terminology follows `01-glossary.md` exactly. Runtime facts are
 taken only from `docs/research/kagent.md` (kagent `main` @ a7a377f2, `api.kagent.dev/v1alpha3`),
 `docs/research/kagent-harness.md` (kagent @ 573be104), `docs/research/agentgateway.md`
 (agentgateway v1.8.1, `agentgateway.dev/v1alpha1`) and the file-path citations in `06`.
+
+*(2026-12-12 G1 consistency:)* the results of the G1 spikes (SP-01, -02, -03, -05, -07 kagent /
+agentgateway parts, -13 egress side, -15, -16, -19, -24, -27, -29, -30, -32, -35, -36, -39;
+`test/spikes/<sp-id>/RESULTS.md`) are written into the sections they affect, marked "2026-12-12
+G1"; §10.3 records the result for each spike it lists and the owner questions of `09` group A that remain.
 
 *Revised (2026-12-10, `00` §13):* the console is **setup-only** (`00` §13.6: Invocation Service
 C9, RuntimeClient C10, all invocation REST endpoints, sequences and telemetry withdrawn); an
@@ -237,7 +242,7 @@ Markers used in this document:
 | Marker | Meaning |
 |---|---|
 | **(proposed)** | Design choice not decided by inputs; needs confirmation. |
-| **06 GAP-xx** / **06 V-n** | Runtime gap or verification item, numbered canonically in `06-runtime-mapping.md` §10 (GAP-01…GAP-40) and §12 (V-1…V-36); spikes SP-xx in `07` §6. Must be verified by spike before implementation of the dependent part. Former IDs of this document are mapped in §12. |
+| **06 GAP-xx** / **06 V-n** | Runtime gap or verification item, numbered canonically in `06-runtime-mapping.md` §10 (GAP-01…GAP-40) and §12 (V-1…V-37, V-40…V-42 — V-38, V-39 unassigned, 2026-12-12 G1 consistency); spikes SP-xx in `07` §6. Must be verified by spike before implementation of the dependent part. Former IDs of this document are mapped in §12. |
 | **ASM-nn** | Assumption about an external system not covered by the research (e.g. ArgoCD, ESO, IdP, external-dns behaviour). |
 | **D-Q-nn** | Open design question (§10). |
 | **Withdrawn (2026-12-10)** / **Withdrawn (2026-12-10 rN: …)** | Item removed by the 2026-12-10 decisions (round N = 2…6 given); ID kept for traceability. |
@@ -4349,7 +4354,7 @@ renames of this revision (CRD → console-object ConfigMap, SecretWriter → Cre
 ## 12. Gaps and assumptions register
 
 Runtime gaps are numbered **only** in `06-runtime-mapping.md` §10 (canonical GAP-01…GAP-40) and
-its verification items §12 (V-1…V-36); spikes are `07` §6 (SP-xx). This document refers to them as
+its verification items §12 (V-1…V-37, V-40…V-42 — V-38, V-39 unassigned, 2026-12-12 G1 consistency); spikes are `07` §6 (SP-xx). This document refers to them as
 "06 GAP-xx" / "06 V-xx". Gaps this design depends on (revised 2026-12-11 r7): GAP-06 (webhook and
 bearer tokens → proxy, authentication only), GAP-07 (per-agent egress authz, SP-01/SP-02),
 GAP-11 (push callbacks — not a console concern),

@@ -22,7 +22,10 @@ Conventions:
   in round 7 (inputs §19.3, §19.5). A-28 and A-31 were decided in round 7 (inputs §19.5): items that
   existed only for the rejected A-28 (status monitoring) read "Withdrawn (2026-12-11 r7: A-28)".
 * **"Unknown — spike required (see 09 group B)"** marks a dependency on runtime behaviour that is
-  not yet known. No fallback behaviour is specified for it (inputs §19.1.2).
+  not yet known. No fallback behaviour is specified for it (inputs §19.1.2). *(2026-12-12 G1
+  consistency:)* where the spike has reported, the marker is kept and followed by a dated
+  "2026-12-12 G1" note with the result; choices the result leaves open are `09` group A
+  questions (Q-65…Q-73 below, and `09` A-49…A-53, Q-60…Q-64).
 * All agent-call protocol terms are **A2A 1.0** as served by kagent (inputs §18.9): methods
   `SendMessage`, `SendStreamingMessage`, `GetTask`, `CancelTask`; `configuration.returnImmediately`;
   push-notification configs; header `A2A-Version: 1.0` (FR-189).
@@ -406,7 +409,9 @@ entirely by the Inbound Auth Proxy, agentgateway and the runtime (inputs §15.1,
      rewrites the request into the kagent A2A `POST` for that one Runtime Agent; the Endpoint is
      not part of the rewritten request (inputs §18.3; FR-088, FR-180).
   5. agentgateway responds `202 Accepted` (FR-180). Whether kagent returns the task immediately
-     is unknown — spike required (see 09 group B). The sender cannot retrieve the result through
+     is unknown — spike required (see 09 group B). *(2026-12-12 G1 consistency, SP-32, SP-35:)* it does — the
+     `202` carries the task id and follows the runtime's accept, before the model runs; open
+     owner decisions: `09` A-51, A-52, A-53, Q-60. The sender cannot retrieve the result through
      the Endpoint (inputs §18.4).
 * **Alternate / error flows:**
   * 3a. Unknown or disabled Endpoint → `404`.
@@ -656,7 +661,9 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   3. Depending on the requested mode:
      * **async:** the caller receives the A2A Task and later retrieves the result with `GetTask`
        sent to the same bare Endpoint URL with the same token (accepted 2026-12-10 r6, A-01);
-       whether kagent honours `returnImmediately` is unknown — spike required (see 09 group B);
+       whether kagent honours `returnImmediately` is unknown — spike required (see 09 group B)
+       *(2026-12-12 G1 consistency, SP-32: it does — a submitted task is returned after the runtime's
+       accept)*;
      * **sync:** the caller receives the complete answer in one response;
      * **sync-streaming:** the caller receives the answer incrementally until completion.
 * **Alternate / error flows:**
@@ -1071,7 +1078,9 @@ invocation history.
      actions — for `webhook` Endpoints it encapsulates the body in an async A2A 1.0 `SendMessage`
      (FR-180) — and rewrites the request into a correct kagent A2A `POST` for the one addressed
      Runtime Agent; the Endpoint is removed in the rewrite. Whether agentgateway can do this as
-     intended is unknown — spike required (see 09 group B);
+     intended is unknown — spike required (see 09 group B) *(2026-12-12 G1 consistency, SP-35, SP-36: it can,
+     `06` §6.3, §6.4; open owner decisions on the webhook body limit, non-UTF-8 bodies and
+     JSON-RPC errors: `09` A-51, A-52, A-53)*;
   3. **kagent controller**, which serves the Runtime Agent (no fan-out, inputs §15.1).
 * **FR-089** Withdrawn (2026-12-10 r4: mode chosen per request, constrained by Endpoint type).
 
@@ -1417,12 +1426,15 @@ fan-out (inputs §14.1, §15.1–§15.3, §18.3–§18.9).
   response; **sync-streaming** → the answer streamed incrementally (FR-186).
   * On `open` and `bearer-token` Endpoints, async results are retrieved with `GetTask` on the same
     bare Endpoint URL with the same credentials (accepted 2026-12-10 r6, A-01). Whether kagent
-    honours `returnImmediately` is unknown — spike required (see 09 group B).
+    honours `returnImmediately` is unknown — spike required (see 09 group B). *(2026-12-12 G1 consistency,
+    SP-32: it does.)*
   * **`webhook` Endpoints are input-only** (inputs §18.4). agentgateway encapsulates the body as
     the message body of a new async A2A message in which the correct fields are set — also when
     the body is itself an A2A message (accepted 2026-12-11 r7, A-41) — and answers `202
     Accepted`. Whether kagent returns the task immediately is unknown — spike required (see 09
-    group B). There is no dedupe (A-40). No result retrieval is offered through a `webhook`
+    group B). *(2026-12-12 G1 consistency, SP-32, SP-35: it does — `202` with the task id after the
+    runtime's accept; open owner decisions `09` A-51, A-52, A-53.)* There is no dedupe (A-40;
+    *redelivery dedupe by `messageId` is open as `09` Q-60*). No result retrieval is offered through a `webhook`
     Endpoint. Responses a Worker sends by its own logic are out of scope.
 * **FR-181 Reload.** The Inbound Auth Proxy reloads its Endpoint configuration (Endpoints, types,
   flags, subscriptions, Runtime Agent ids, credential values) when it changes, without restart. A
@@ -1931,11 +1943,11 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | Q-38 | Harness image layer | **RESOLVED r3**; residual **ACCEPTED r6 (A-08)** (FR-103, FR-144). |
 | Q-39 | BusyBox wget methods | **RESOLVED (obsolete) r3.** |
 | Q-40 | Worker-level invocation mode | **RESOLVED r4** (inputs §16.3). |
-| Q-41 | Per-request mode selection | **RESOLVED r5** (inputs §17; FR-186). Whether kagent honours the request form is unknown — spike required (see 09 group B). |
+| Q-41 | Per-request mode selection | **RESOLVED r5** (inputs §17; FR-186). Whether kagent honours the request form is unknown — spike required (see 09 group B). *(2026-12-12 G1 consistency, SP-32: it honours all three forms.)* |
 | Q-42 | Helm model list changes | **RESOLVED r7 (A-42):** a Helm upgrade fails if it would remove a model / option still used by a Model, or a field with a non-null value in an existing Model (FR-056; "option" includes an allowed value: design default r7). |
-| Q-43 | Webhook conversion location | **RESOLVED r6** (inputs §18.3): in agentgateway (FR-088). Whether agentgateway can do it is unknown — spike required (see 09 group B). |
+| Q-43 | Webhook conversion location | **RESOLVED r6** (inputs §18.3): in agentgateway (FR-088). Whether agentgateway can do it is unknown — spike required (see 09 group B). *(2026-12-12 G1 consistency, SP-35: it can; open owner decisions `09` A-51…A-53.)* |
 | Q-44 | Agent card through Endpoints | **WITHDRAWN r7 (A-39).** |
-| Q-45 | Webhook accept timeout and dedupe | **RESOLVED r7 (A-40):** no dedupe, no accept timeout, no fallback design; whether kagent returns immediately is unknown — spike required (see 09 group B). |
+| Q-45 | Webhook accept timeout and dedupe | **RESOLVED r7 (A-40):** no dedupe, no accept timeout, no fallback design; whether kagent returns immediately is unknown — spike required (see 09 group B). *(2026-12-12 G1 consistency, SP-32: it does; dedupe by `messageId` is open as `09` Q-60.)* |
 | Q-46 | Deleting a referenced object (new r7) | **RESOLVED r7** (inputs §19.6): an object in use cannot be deleted (FR-037, FR-183). **Extended r8** (inputs §20.3): also an object that holds a relationship; applies to admins too (FR-037, FR-200, UI-40). |
 | Q-47 | Renaming (new r7) | **RESOLVED r7** (inputs §19.6): renaming allowed; stable hidden identifier used by relations; name is an attribute (FR-036). Consequence: Runtime Agent ids and Endpoint URLs change on rename (FR-036, FR-175). |
 | Q-48 | Prompt chain separator (new r7) | **RESOLVED r7** (inputs §19.6): a newline after each prompt (FR-063). |
