@@ -28,7 +28,8 @@ stays (unrequested features, limits, policies and fallbacks are removed and mark
 the spike that resolves them and the decisions that wait); every credential slot is a console
 Credential **or** an unmanaged Kubernetes Secret (`00` §19.2); Models have providers `anthropic`,
 `bedrock`, `openai`, a required API endpoint and model-specific fields defined in the Helm values
-(`00` §19.4); webhook A2A bodies are wrapped (A-41); the agent card is not routed (A-39).
+(`00` §19.4; *revised 2026-12-12 r9, `00` §21.7, §21.8:* `anthropic` only for the MVP, `bedrock`
+and `openai` post-MVP); webhook A2A bodies are wrapped (A-41); the agent card is not routed (A-39).
 Notes marked **Revised 2026-12-11 r7 (§19.5)** apply `00` §19.5: A-28 is rejected — the console
 reads and writes only the GitOps repo (console objects and the manifests of the runtime objects
 generated for them) and does not monitor ArgoCD sync, the cluster or runtime status (no status
@@ -52,6 +53,13 @@ a GitRepository is a single-remote Connection with derived egress, a credential 
 clone root from the Helm values (§20.6–§20.12; ADR-014 is new in r8); Admin relate is a flag on
 each relationship, not on an object, and on a credential relationship locks only the credential
 and how it is sent (§20.1, §20.2, §20.17; ADR-012 is new in r8).
+Notes marked **Revised 2026-12-12 r9** apply `00` §21 (MVP deployment, providers, spikes), cited
+as §21.N: the MVP runs on a local kind cluster behind a Cloudflare tunnel, with DNS and TLS as
+platform prerequisites, and the AWS profile is post-MVP (§21.1, §21.3–§21.5; ADR-015 is new in
+r9); ESO is the console's only interface to the secret provider, one PushSecret and one store
+entry per Credential with `deletionPolicy: Delete` (§21.2; ADR-005 amended, `02` FR-240);
+Anthropic is the only MVP Model provider (§21.7, §21.8). §21.9 (AWS SigV4-signed Connections
+post-MVP) changes no ADR.
 
 ## ADR-001 Console objects are ConfigMaps in the GitOps repo, behind a modular StorageBackend
 
@@ -253,8 +261,9 @@ proxy instances.
   `https://api.example.com/github/review-alpha`.
 * **Path (every call, internal and external, `00` §18.3):** caller → **ingress for the side**
   (internal and/or external, only for sides whose flag is set; ingress class/Gateway,
-  hostnames and DNS zones from Helm values — the internal side uses its own DNS zone; dev:
-  Cloudflare tunnel, MVP: AWS API Gateway in front of the external ingress) → **Inbound Auth
+  hostnames and DNS zones from Helm values — the internal side uses its own DNS zone; MVP:
+  Cloudflare tunnel in front of the external ingress, *revised 2026-12-12 r9, `00` §21.1, ADR-015;
+  was "dev: Cloudflare tunnel, MVP: AWS API Gateway" — AWS API Gateway is post-MVP*) → **Inbound Auth
   Proxy** instance serving that side → **agentgateway ingress Gateway** `adc-ingress` →
   **kagent A2A endpoint** `POST /agents/<namespace>/<runtime-agent>` of the one addressed
   Runtime Agent. **No fan-out** (`00` §15.1). The console is not on this path.
@@ -363,8 +372,22 @@ entries" design).*
   `ExternalSecret` manifests that the Runtime Adapter generates into the GitOps repo (they hold
   references only, never values; ADR-002); unmanaged Secrets are referenced directly.
   *(Revised 2026-12-11 r7 (§19.5): no separate runtime/egress/proxy/secrets namespaces.)*
-* **Unknown** (`06` GAP-29, V-1, V-23): PushSecret fields and whether removing it deletes the
-  remote entry — decides how write and delete work for a store outside Kubernetes.
+* **ESO is the only interface to the secret provider** *(new 2026-12-12 r9, `00` §21.2; `02`
+  FR-240)*: the console never calls the provider (no provider API, SDK, CLI, credential or
+  network path); it writes the value Secret and commits the PushSecret, and ESO does the rest —
+  including deletion. Each Credential gets **one PushSecret and one store entry** (key
+  `remoteRef.key`), the whole value under one property; nothing is shared between Credentials,
+  because providers such as the MVP's remove single properties and property pushes merge into
+  an existing entry. Every generated PushSecret sets `spec.deletionPolicy: Delete` (ESO deletes
+  the provider entry when the PushSecret is deleted; the default `None` keeps it).
+  *Alternatives rejected:* the console deleting the entry through the provider's API (needs
+  provider credentials and a provider-specific client; breaks `00` §6); a shared PushSecret
+  with one `spec.data` entry per Credential (removing an entry is undocumented).
+* **Unknown** (`06` GAP-29, V-1, V-23; spike SP-24): PushSecret field shapes and status, and
+  the deletion behaviour ESO does not document — removing a `spec.data` entry, finalizers, the
+  value Secret deleted before the PushSecret, and whether the provider's delete is a soft delete
+  (`00` §21.2). *(Revised 2026-12-12 r9, §21.2: "whether removing it deletes the remote entry"
+  is settled by `deletionPolicy: Delete`; the provider-side delete option is dropped.)*
 * Gateway tokens (ADR-003) are written by the Runtime Adapter through the same CredentialStore
   library and follow the same rule (never in git).
 
@@ -511,6 +534,9 @@ ModelConfig fields are Helm-defined Model fields as well (`models.commonFields`,
   `baseUrl` with a note that these APIs are permitted for its agents (A-30). Nothing else is
   added on top of the ModelConfig (no LLM route, `00` §18.2). **Unknown:** how `baseUrl` and the
   credential reach a Bedrock ModelConfig (`06` GAP-39, V-33) — the Bedrock mapping waits for it.
+  *Revised 2026-12-12 r9 (`00` §21.7, §21.8):* the MVP supports the `anthropic` provider only;
+  `bedrock` and `openai` (and with them GAP-39 / SP-38 and SP-37) are post-MVP, kept as designed
+  here; the MVP chart ships only `models.providers.anthropic`.
   Anthropic thinking/effort fields arrive with the product owner's **upstream kagent PR** (`06`
   GAP-01); installers then add them to the Anthropic field list. *(Withdrawn by r7: the Model
   `effort` field, `models.available[].efforts[]`, adapter capability `effortValues`,
@@ -643,3 +669,33 @@ r2–r7 design) — superseded by §20.1.
 *Alternatives considered:* (1) keep the GitRepository as a thin shell over an editable
 Connection (r2–r7 design, `00` §14.3) — superseded by §20.6; (2) a per-object clone-directory
 field — superseded by §20.9.
+
+## ADR-015 MVP deployment: local kind behind a Cloudflare tunnel; DNS and TLS are platform prerequisites
+
+*New 2026-12-12 r9 (`00` §21.1, §21.3–§21.5; supersedes the MVP line of `00` §7).*
+
+* **Profile.** The MVP runs on a **local kind cluster**; the external side is reached only
+  through a **Cloudflare tunnel** (`cloudflared` in the cluster, outbound-only) that forwards the
+  console host and the external base-URL host to the external side Gateway `adc-edge`
+  (`02` FR-143, `04` §9.3). The AWS profile (AWS API Gateway → agentgateway on an EC2 instance
+  running kind, `04` §9.4) is **post-MVP** (A-34 post-MVP note).
+* **External DNS.** external-dns (Gateway API HTTPRoute source, Cloudflare provider) publishes
+  the external-side hostnames into the Cloudflare zone. Because the side is behind the tunnel,
+  the record is a **CNAME to `<tunnel-id>.cfargotunnel.com`**, set through the external-dns
+  target annotation, not the Gateway's address (`06` V-26, SP-29).
+* **Internal DNS.** A second external-dns instance (HTTPRoute source, RFC 2136 provider)
+  publishes the internal-side hostnames into an internal zone served by an in-cluster BIND9
+  (TSIG-signed dynamic updates); CoreDNS forwards that zone to BIND9; MetalLB gives the Gateway
+  Services addresses from kind's Docker network, which external-dns takes from the Gateway status
+  (`04` §12 ASM-19–ASM-21, `06` V-36).
+* **TLS.** Cloudflare's edge presents the public certificate for external hostnames. The
+  internal side uses a wildcard Let's Encrypt certificate for the internal zone, issued by
+  cert-manager with a DNS-01 challenge through Cloudflare (getting it is a spike task, `06`
+  V-35); in-cluster HTTPS test origins use a cert-manager private CA (`04` ASM-22).
+* **Why platform prerequisites, not console features:** the console only renders routes per
+  (Endpoint, side) and the DNS annotations the Helm values ask for (`02` FR-176); everything
+  above is installed and owned by the platform, and the console design stays provider-neutral
+  (`00` §6). The Helm keys (`ingress.profile`, `inbound.<side>.dns`) are unchanged.
+
+*Alternative considered:* AWS API Gateway in front of an EC2-hosted kind cluster for the MVP
+(`00` §7, r2–r8 design) — moved to post-MVP by §21.1.

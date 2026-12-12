@@ -68,6 +68,22 @@ credential and how it is sent), not on an object; locked chain entries can be re
 ACs; rewritten AC-PERM-15, AC-PERM-16, AC-PERM-30, AC-ENDPOINT-21; revised AC-PERM-01, -02,
 -24, -26 (checkboxes next to Save), AC-ENDPOINT-22, the fixture flag meaning (§4.2–§4.7), the
 per-kind fixture table before AC-PERM-01, §6 and I-21/I-22.
+**Round 9, MVP deployment, DNS and TLS (2026-12-12, inputs §21.1, §21.3–§21.6):** the MVP
+environment is the local kind dev cluster behind a Cloudflare tunnel, with external-dns into the
+Cloudflare zone, BIND9 / MetalLB for the internal zone and a wildcard Let's Encrypt certificate
+(§3.1); the AWS API Gateway profile is post-MVP and not tested. No new ACs; AC-INST-10 rewritten
+(one MVP profile, no longer split); §10 item 12 revised.
+**Round 9, secrets via ESO only (2026-12-12, inputs §21.2):** the MVP secret provider is Vault in
+the same kind cluster (§3.1); ESO is the console's only interface to it (FR-240); one PushSecret
+and one Vault path per Credential with `deletionPolicy: Delete`. No new ACs; revised AC-CRED-01,
+AC-CRED-04, AC-DEL-05 (now *Pending spike* SP-24).
+**Round 9, Anthropic only for the MVP (2026-12-12, inputs §21.7, §21.8):** new priority
+**Post-MVP** (§2.2); AC-MODEL-19 is Post-MVP; Post-MVP clauses in AC-MODEL-02, -13, -14, -16,
+-17, -18, -20; OpenAI and Bedrock fixtures are post-MVP (§3.3, §4.1, §4.3); AC-WORKER-22 uses the
+Anthropic fixture; §8 rows for Bedrock and OpenAI; §10 item 7 revised.
+**Round 9, SigV4 post-MVP (2026-12-12, inputs §21.9):** AWS SigV4-signed Connections are
+post-MVP (SP-06 deferred); §1 note and a §8 "Not tested (post-MVP)" row; no AC change.
+Inventory §5.0 recounted for round 9 (Post-MVP column).
 Earlier revision notes (rounds 1–6) are in the git history of this file.
 
 AC IDs are stable: removed ACs remain as one line "Withdrawn (date rN: reason)"; new ACs are
@@ -111,7 +127,9 @@ scope only as far as AC-WORKER-17 checks them. The open questions of `02` §10 m
 **PENDING** are not decided here: no AC asserts an answer to them (§8, §9).
 
 *Informational note:* the list of Connections an admin intends to create early on (spec §4.11) is
-a to-do list, not a product feature, and is **not acceptance scope**.
+a to-do list, not a product feature, and is **not acceptance scope**. *(2026-12-12 r9, inputs §21.9:*
+its "Cloud provider — AWS" item is not delivered in the MVP if it needs SigV4 signing;
+SigV4-signed Connections are post-MVP and no AC asserts them.)*
 
 ---
 
@@ -123,7 +141,7 @@ Each AC has an ID `AC-<AREA>-NN`, a title, and a header line:
 
 * **Trace** — UC / FR / NFR / UI / Q IDs it verifies.
 * **Priority** — `MVP-must` (acceptance blocker) or `MVP-should` (may be waived by the product
-  owner with a recorded justification).
+  owner with a recorded justification); *r9:* `Post-MVP` (not run for MVP acceptance, §2.2).
 * **Verify** — `automated e2e` (runs unattended in CI against the test environment), `manual`
   (human-executed script with recorded evidence), or `inspection` (review of configuration,
   manifests, documents or code-free artefacts such as the OpenAPI document).
@@ -140,6 +158,11 @@ reason of FR-023. "No commit" means the GitOps repo HEAD is unchanged.
   product-owner review" is **MVP-should** and cites the A-item; it is promoted when the product
   owner confirms the item, or revised to the answer. *(Revised 2026-12-11 r7: A-28 and A-31 are
   decided, `00` §19.5; no AC depends on them as pending any more.)*
+* *New 2026-12-12 r9 (inputs §21.7, §21.8):* an AC (or a clause marked "Post-MVP clause") that
+  verifies only a `02` item marked post-MVP has **Priority: Post-MVP**; it is kept for later, is
+  not run for MVP acceptance and does not count as MVP-must or MVP-should (Bedrock and OpenAI
+  Models: AC-MODEL-19 and the OpenAI / Bedrock clauses of AC-MODEL-02, -13, -14, -16, -17, -18,
+  -20).
 * An AC marked **Pending spike** asserts the requirement exactly as `02` states it and nothing
   else; it cannot be passed or waived until the spike result is known. If the spike shows that
   the requirement cannot be met as stated, the product owner decides and the AC is revised to that
@@ -223,12 +246,13 @@ release (FR-185), into a test cluster that already provides:
 
 | Component | Role in tests |
 |---|---|
-| Kubernetes cluster (kind for CI; EC2-hosted kind behind AWS API Gateway for the MVP-profile manual run) | Hosts everything below |
+| Kubernetes cluster (kind for CI; for the MVP-profile manual run (AC-INST-10) the local kind dev cluster `agent-dev-console-dev` (CNI Calico) behind a Cloudflare tunnel — *revised 2026-12-12 r9, inputs §21.1, §21.6; was "EC2-hosted kind behind AWS API Gateway", now post-MVP*) | Hosts everything below |
+| DNS and certificates (*new 2026-12-12 r9, inputs §21.3–§21.5*) | CI: `stub-dns` (§3.3) for both sides and a cert-manager test CA. Dev cluster: external-dns (Cloudflare provider) publishing the external side into the zone `shareplay.com` as a CNAME to the tunnel; BIND9 authoritative for `int.shareplay.com` with TSIG-signed updates from a second external-dns instance (RFC 2136), the CoreDNS forward for that zone and MetalLB addresses for the Gateways; cert-manager with a wildcard Let's Encrypt certificate `*.int.shareplay.com` (DNS-01 through Cloudflare) for the internal side and a private CA for the in-cluster HTTPS test origins (`echo-origin`, `stub-llm`); Cloudflare's edge presents the external certificate |
 | kagent (version recorded in the test report; API `v1alpha3`) | Runtime for Runtime Agents |
 | agentgateway | Egress path; inbound hop between the Inbound Auth Proxy and the kagent controller (FR-088, FR-187). Not on the inference path (FR-053) |
 | Ingress implementations for the internal and external sides (ingress classes `adc-internal`, `adc-external`) | Expose Endpoints on the side(s) enabled by their flags |
 | ArgoCD | Syncs the GitOps repo |
-| ESO + one secret/ESO store backed by a provider that supports ESO `PushSecret` and `ExternalSecret` reads of single properties; it holds a pre-created entry for the `existing`-entry criteria | Holds Credential values; console writes go through `PushSecret` (FR-046) |
+| ESO + one secret/ESO store backed by a provider that supports ESO `PushSecret` and `ExternalSecret` reads of single properties; it holds a pre-created entry for the `existing`-entry criteria. *Revised 2026-12-12 r9 (`00` §21.2):* for the MVP the provider is **HashiCorp Vault** (KV v2) installed in the same kind cluster, backing ClusterSecretStore `adc-store`; the pre-created-entry part is withdrawn with `existing` entries (r7). The harness has its own Vault token to read entries; the console has none | Holds Credential values; console writes go through `PushSecret` (FR-046); ESO is the console's only path to Vault (FR-240) |
 | Platform default AgentTemplate presets (via the fixture values, §4.1) | MCP tool from `stub-mcp` and Skill `adc-test-skill` (§3.3) |
 | GitOps repo on GitHub (`<test-org>/adc-acceptance-gitops`, fresh per run or reset to a tagged empty commit) | Console storage |
 | OIDC IdP (test realm) with groups `adc-admins` and `adc-ops` | Console login (FR-001, FR-002) |
@@ -264,7 +288,8 @@ configured to trust) answering on three hostnames: `echo-a.test`, `echo-b.test`,
 
 **`stub-llm`** — a deterministic model endpoint with two modes on separate paths: **Anthropic
 mode** (Anthropic Messages API, incl. streaming) and **OpenAI mode** (OpenAI Chat Completions API,
-incl. streaming). Runtime Agents reach it directly as the Model's API endpoint (§4.3).
+incl. streaming; *post-MVP, 2026-12-12 r9, inputs §21.8:* only Anthropic mode is used for MVP
+acceptance). Runtime Agents reach it directly as the Model's API endpoint (§4.3).
 
 * Rejects requests whose API key is neither the canary of Credential `stub-inference` nor the
   `inference` key of `ext-creds` (401); records every request: source address, headers, the **raw
@@ -360,14 +385,16 @@ proxy serving both sides (FR-188), the **per-kind defaults** exactly as shipped 
 
 **Models and fields (fixture, FR-056).** The provider-specific field definitions are the chart
 defaults, i.e. the fields, types, allowed values and defaults of `research/kagent-modelconfig.md`
-(the FR-056 table; AC-MODEL-20). The model list:
+(the FR-056 table; AC-MODEL-20). The model list (*revised 2026-12-12 r9, inputs §21.7, §21.8:*
+the MVP fixture has the Anthropic rows only; the OpenAI and Bedrock rows, Models and Worker
+`at-oai` are **post-MVP** fixtures, used only by Post-MVP clauses):
 
 | Provider | Model ids | Inference endpoint used by fixtures |
 |---|---|---|
 | Anthropic | `stub-1` | `stub-llm` Anthropic mode |
 | Anthropic | `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-fable-5-2` | Anthropic API |
-| OpenAI | `stub-o1`, `stub-o2` | `stub-llm` OpenAI mode |
-| Bedrock | `stub-b1` | none (form and storage only, §8: Q-52) |
+| OpenAI (post-MVP) | `stub-o1`, `stub-o2` | `stub-llm` OpenAI mode |
+| Bedrock (post-MVP) | `stub-b1` | none (form and storage only, §8: Q-52) |
 
 Install variants: **R** — agentgateway's A2A backend pointed at `agent-recorder` (AC-ENDPOINT-15,
 -31, -32, -36); **A/B** — target-cluster credential as Secret / ExternalSecret (AC-INST-09);
@@ -375,10 +402,12 @@ Install variants: **R** — agentgateway's A2A backend pointed at `agent-recorde
 unset, Endpoint flags on create `internal` and `external` (AC-PERM-32); **K2** — the remaining
 create defaults inverted: Model, Connection, GitRepository default adminEdit unset, Worker and
 Prompt default adminEdit set (AC-PERM-32); **F** — the installer removed `topK` from the Anthropic
-fields and `seed` from the OpenAI fields (AC-MODEL-20); **M** — upgrade attempts of AC-MODEL-17:
-(m1) model list without `stub-o2`, (m2) OpenAI fields without `reasoningEffort`, (m3) Anthropic
-fields without `topK`, (m4) `reasoningEffort` allowed values without `high`, (m5) no external base
-URL; **X** — a separate install without an external base URL (AC-INVOKE-23).
+fields and `seed` from the OpenAI fields (AC-MODEL-20; OpenAI part post-MVP); **M** — upgrade
+attempts of AC-MODEL-17 (*revised 2026-12-12 r9, inputs §21.8:* Anthropic cases for the MVP):
+(m1) Anthropic model list without `claude-fable-5-2`, (m2) Anthropic fields without `cacheTTL`,
+(m3) Anthropic fields without `topK`, (m4) `cacheTTL` allowed values without `1h`, (m5) no
+external base URL; post-MVP: (m1') model list without `stub-o2`, (m2') OpenAI fields without
+`reasoningEffort`, (m4') `reasoningEffort` allowed values without `high`; **X** — a separate install without an external base URL (AC-INVOKE-23).
 
 ### 4.2 Credentials
 
@@ -420,10 +449,10 @@ listed are set; all others are empty.
 | `stub-open` | Anthropic `stub-1` | same | `stub-inference` | `maxTokens` 1024 | none (admin cleared E) |
 | `stub-locked` | Anthropic `stub-1` | same | `stub-inference` | `maxTokens` 1024 | E, C |
 | `stub-pinned` | Anthropic `stub-1` | same | `stub-inference` | `maxTokens` 1024 | E (R withdrawn r8) |
-| `oai-default` | OpenAI `stub-o1` | `https://stub-llm.test/openai` | `stub-inference` | none | E |
-| `oai-high` | OpenAI `stub-o1` | same | `stub-inference` | `reasoningEffort` `high` | E |
-| `oai-plain` | OpenAI `stub-o2` | same | `stub-inference` | none | E |
-| `bedrock-a` | Bedrock `stub-b1` | `https://bedrock-runtime.eu-west-1.amazonaws.com` | `stub-inference` | `region` `eu-west-1` | E (not attached to Workers) |
+| `oai-default` (post-MVP) | OpenAI `stub-o1` | `https://stub-llm.test/openai` | `stub-inference` | none | E |
+| `oai-high` (post-MVP) | OpenAI `stub-o1` | same | `stub-inference` | `reasoningEffort` `high` | E |
+| `oai-plain` (post-MVP) | OpenAI `stub-o2` | same | `stub-inference` | none | E |
+| `bedrock-a` (post-MVP) | Bedrock `stub-b1` | `https://bedrock-runtime.eu-west-1.amazonaws.com` | `stub-inference` | `region` `eu-west-1` | E (not attached to Workers) |
 | `haiku` | Anthropic `claude-haiku-5-5` | `https://api.anthropic.com` | `anthropic-inference` | `maxTokens` 4096 | E |
 | `sonnet` | Anthropic `claude-sonnet-5-5` | same | `anthropic-inference` | `maxTokens` 8192 | E |
 | `fable` | Anthropic `claude-fable-5-2` | same | `anthropic-inference` | `maxTokens` 8192 | E, C |
@@ -503,7 +532,7 @@ No Worker has an invocation-mode setting (inputs §16.3). Workers created by ind
 | `at-rel-src` | `p-base`, inline `INLINE-R` | `stub-a` | `echo-a-items`, `gh-test-ro` | `ep-bearer` | R (by alice: on every relationship listed, r8) |
 | `at-hook` | `p-base` | `stub-a`, `stub-b` | — | `ep-hook` | none |
 | `at-real` | `p-base` | `haiku`, `sonnet` | `gh-test-ro` | `ep-bearer` | none |
-| `at-oai` | `p-base` | `oai-default`, `oai-high`, `oai-plain` | — | `ep-bearer` | none |
+| `at-oai` (post-MVP, inputs §21.8) | `p-base` | `oai-default`, `oai-high`, `oai-plain` | — | `ep-bearer` | none |
 
 Flags of contained objects (e.g., R on `p-safety`, `stub-pinned`, `echo-relate`,
 `gh-test-pinned`, `ep-pinned`, `pinned-token`) do not govern the associations that contain them
@@ -515,34 +544,34 @@ and AC-PERM-30 is rewritten to check per-relationship locks.)*
 
 ## 5. Acceptance criteria
 
-### 5.0 AC inventory (after the 2026-12-11 round-7 revision)
+### 5.0 AC inventory (after the 2026-12-11 round-7 revision; recounted 2026-12-12 r9)
 
 Generated by the traceability script of §7 from the AC headers, *Trace*/*Priority*/*Pending
 spike* lines and "Withdrawn"/"New" markers.
 
-| Area | Total IDs | Withdrawn (all) | of which withdrawn r7 | New r7 | Active | MVP-must | MVP-should | Pending spike |
-|---|---|---|---|---|---|---|---|---|
-| AC-INST | 12 | 1 | 1 | 0 | 11 | 8 (+1 split) | 2 | 0 |
-| AC-AUTH | 10 | 1 | 1 | 0 | 9 | 8 | 1 | 0 |
-| AC-PERM | 32 | 5 | 1 | 0 | 27 | 27 | 0 | 1 |
-| AC-CRED | 24 | 12 | 10 | 2 | 12 | 12 | 0 | 2 |
-| AC-MODEL | 20 | 5 | 1 | 2 | 15 | 15 | 0 | 1 |
-| AC-PROMPT | 11 | 4 | 4 | 0 | 7 | 7 | 0 | 1 |
-| AC-WORKER | 23 | 4 | 3 | 2 | 19 | 18 | 1 | 0 |
-| AC-EGRESS | 17 | 3 | 3 | 0 | 14 | 13 | 1 | 1 |
-| AC-GITREPO | 15 | 6 | 0 | 0 | 9 | 8 | 1 | 4 |
-| AC-HOOK | 17 | 17 | 0 | 0 | 0 | 0 | 0 | 0 |
-| AC-INVOKE | 23 | 15 | 1 | 0 | 8 | 7 | 1 | 3 |
-| AC-GITOPS | 14 | 6 | 6 | 1 | 8 | 7 | 1 | 0 |
-| AC-DEL | 5 | 2 | 2 | 0 | 3 | 3 | 0 | 0 |
-| AC-CAT | 14 | 14 | 0 | 0 | 0 | 0 | 0 | 0 |
-| AC-OBS | 9 | 6 | 6 | 0 | 3 | 3 | 0 | 0 |
-| AC-AUDIT | 9 | 8 | 7 | 0 | 1 | 1 | 0 | 0 |
-| AC-NEUT | 6 | 0 | 0 | 0 | 6 | 3 | 3 | 0 |
-| AC-NFR | 14 | 8 | 6 | 0 | 6 | 4 | 2 | 1 |
-| AC-UI | 8 | 2 | 2 | 0 | 6 | 6 | 0 | 0 |
-| AC-ENDPOINT | 37 | 2 | 2 | 2 | 35 | 34 | 1 | 8 |
-| **Total** | **320** | **121** | **56** | **9** | **199** | **184 (+1 split)** | **14** | **22** |
+| Area | Total IDs | Withdrawn (all) | of which withdrawn r7 | New r7 | Active | MVP-must | MVP-should | Post-MVP | Pending spike |
+|---|---|---|---|---|---|---|---|---|---|
+| AC-INST | 12 | 1 | 1 | 0 | 11 | 9 | 2 | 0 | 0 |
+| AC-AUTH | 10 | 1 | 1 | 0 | 9 | 8 | 1 | 0 | 0 |
+| AC-PERM | 32 | 5 | 1 | 0 | 27 | 27 | 0 | 0 | 1 |
+| AC-CRED | 24 | 12 | 10 | 2 | 12 | 12 | 0 | 0 | 2 |
+| AC-MODEL | 20 | 5 | 1 | 2 | 15 | 14 | 0 | 1 | 1 |
+| AC-PROMPT | 11 | 4 | 4 | 0 | 7 | 7 | 0 | 0 | 1 |
+| AC-WORKER | 23 | 4 | 3 | 2 | 19 | 18 | 1 | 0 | 0 |
+| AC-EGRESS | 17 | 3 | 3 | 0 | 14 | 13 | 1 | 0 | 1 |
+| AC-GITREPO | 15 | 6 | 0 | 0 | 9 | 8 | 1 | 0 | 4 |
+| AC-HOOK | 17 | 17 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| AC-INVOKE | 23 | 15 | 1 | 0 | 8 | 7 | 1 | 0 | 3 |
+| AC-GITOPS | 14 | 6 | 6 | 1 | 8 | 7 | 1 | 0 | 0 |
+| AC-DEL | 5 | 2 | 2 | 0 | 3 | 3 | 0 | 0 | 1 |
+| AC-CAT | 14 | 14 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| AC-OBS | 9 | 6 | 6 | 0 | 3 | 3 | 0 | 0 | 0 |
+| AC-AUDIT | 9 | 8 | 7 | 0 | 1 | 1 | 0 | 0 | 0 |
+| AC-NEUT | 6 | 0 | 0 | 0 | 6 | 3 | 3 | 0 | 0 |
+| AC-NFR | 14 | 8 | 6 | 0 | 6 | 4 | 2 | 0 | 1 |
+| AC-UI | 8 | 2 | 2 | 0 | 6 | 6 | 0 | 0 | 0 |
+| AC-ENDPOINT | 37 | 2 | 2 | 2 | 35 | 34 | 1 | 0 | 8 |
+| **Total** | **320** | **121** | **56** | **9** | **199** | **184** | **14** | **1** | **23** |
 
 Before round 7: 309 IDs, 244 active (202 MVP-must + 1 split, 41 MVP-should), 65 withdrawn.
 Round 7 withdrew 48 ACs, added 6 (AC-CRED-23, -24, AC-MODEL-19, -20, AC-WORKER-22,
@@ -564,6 +593,14 @@ GitRepository (§20.6–§20.12, §20.21) rewrote AC-GITREPO-02, -14, -15, revis
 -11 and the `gh-test-*` fixtures (§4.5), and marked AC-GITREPO-09, -10, -13, -15 *Pending spike*
 (Basic scheme, `02` Q-59; +4 pending, no new IDs);
 counts above include these changes.
+*Round 9 (2026-12-12, inputs §21; the "r7" columns are not re-based; recounted from the AC
+headers):* no new or withdrawn ACs. AC-INST-10 has one MVP profile (local kind behind the
+Cloudflare tunnel, §21.1) and is no longer split: AC-INST 9 MVP-must, 2 MVP-should (the "+1
+split" is gone). AC-MODEL-19 is **Post-MVP** (§2.2; §21.7, §21.8): AC-MODEL 14 MVP-must + 1
+Post-MVP; the Post-MVP clauses of AC-MODEL-02, -13, -14, -16, -17, -18, -20 do not change their
+counts. AC-DEL-05 is *Pending spike* SP-24 (Vault delete semantics, §21.2; +1 pending). Totals:
+199 active = 184 MVP-must + 14 MVP-should + 1 Post-MVP; 198 active for the MVP; 23 pending
+spike. (Before r9: 184 MVP-must + 1 split, 14 MVP-should, 22 pending.)
 
 ### 5.1 Installation and bootstrap via Helm (AC-INST)
 
@@ -648,16 +685,25 @@ counts above include these changes.
 - **Then** both pass.
 
 #### AC-INST-10 Ingress profiles
-*Trace:* FR-143, FR-176, NFR-004, UC-10, UC-22 · *Priority:* MVP-must (MVP profile) / MVP-should (dev profile) · *Verify:* manual
-- **Given** (a) the MVP profile: AWS API Gateway → agentgateway public edge Gateway `adc-edge` on an
-  EC2 instance running kind; (b) the dev profile: Cloudflare tunnel → `adc-edge` on kind on a home
-  machine (`04` D-Q-27; the edge forwards Endpoint traffic to the Inbound Auth Proxy)
+*Trace:* FR-143, FR-176, NFR-004, UC-10, UC-22 · *Priority:* MVP-must · *Verify:* manual
+*Rewritten 2026-12-12 r9 (inputs §21.1, §21.3–§21.6): one MVP profile — the local kind cluster
+behind a Cloudflare tunnel; the AWS API Gateway profile is post-MVP and not tested. Was: "(a) MVP
+profile: AWS API Gateway → `adc-edge` on an EC2 instance running kind (MVP-must); (b) dev profile:
+Cloudflare tunnel → `adc-edge` on kind on a home machine (MVP-should)".*
+- **Given** the MVP profile on the dev cluster (§3.1): Cloudflare tunnel → agentgateway edge
+  Gateway `adc-edge` on the local kind cluster (`04` §9.3, D-Q-27; the edge forwards Endpoint
+  traffic to the Inbound Auth Proxy); the fixture's external zone replaced by the Cloudflare zone
+  `shareplay.com` and the internal zone by `int.shareplay.com` (BIND9, §3.1); an Endpoint
+  with both sides enabled
 - **When** a tester logs in, `hook-sender` sends a valid webhook delivery to the external Endpoint
   URL of `at-hook-stub-a` on `ep-hook`, and `a2a-caller` (outside the cluster) makes a sync agent
   call to the external Endpoint URL of `at-beta-stub-a` on `ep-bearer`
-- **Then** in each profile the UI works over TLS, the webhook delivery returns 202 from the
+- **Then** the UI works over TLS, the webhook delivery returns 202 from the
   Inbound Auth Proxy, the external agent call returns the scripted answer, and an internal agent
-  call (AC-INVOKE-15) succeeds.
+  call (AC-INVOKE-15) succeeds; the external hostnames resolve publicly to a CNAME pointing at the
+  tunnel (`<tunnel-id>.cfargotunnel.com`) and present Cloudflare's edge certificate; the internal
+  base-URL host resolves from a pod in the cluster and presents the `*.int.shareplay.com`
+  certificate (DNS mechanism: SP-29; tunnel pass-through: SP-30).
 
 #### AC-INST-11 Console credentials are least-privilege (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — least-privilege review of the console credentials)
@@ -1098,7 +1144,7 @@ does not govern the association" — objects no longer carry adminRelate).*
 ### 5.4 Credential lifecycle (AC-CRED)
 
 #### AC-CRED-01 Admin creates a Credential with a value typed into the value field
-*Trace:* UC-2, FR-040, FR-041, FR-043, FR-046, FR-048, FR-130 · *Priority:* MVP-must · *Verify:* automated e2e
+*Trace:* UC-2, FR-040, FR-041, FR-043, FR-046, FR-048, FR-130, FR-240 · *Priority:* MVP-must · *Verify:* automated e2e
 *Revised 2026-12-11 r7 (value text field, FR-043; the console creates the manifests that make the value available in the cluster, FR-048).*
 - **Given** `alice`
 - **When** she creates Credential `at-cred` (type `bearer-token`) typing a canary value into the
@@ -1109,7 +1155,11 @@ does not govern the association" — objects no longer carry adminRelate).*
   inputs §13.8; *r7 third set, `00` §19.6 D-Q-48:* the value is held in a Kubernetes Secret in the
   console namespace and the `PushSecret` manifest is in the GitOps repo) and is retrievable from the secret/ESO store by the harness; the console has
   created the manifests (ESO `ExternalSecret`) that make the value available as a Kubernetes Secret
-  in the cluster; list/get responses contain no value.
+  in the cluster; list/get responses contain no value. *(Revised 2026-12-12 r9, `00` §21.2,
+  FR-240:)* the commit holds exactly one `PushSecret` for `at-cred`, with `deletionPolicy: Delete`
+  and one data entry; in the MVP environment (Vault, §3.1) the harness reads the canary from
+  `at-cred`'s own Vault path under the single property `value`, and no other Credential's value
+  is at that path; the console made no request to Vault (Vault audit log: only ESO's role).
 
 #### AC-CRED-02 Credential referencing an existing secret/ESO entry (withdrawn)
 Withdrawn (2026-12-11 r7 third set: Design default (r7, not a product-owner decision), Q-57 — a Credential is always console-created and owned; attaching a pre-existing secret/ESO entry is withdrawn, FR-040, FR-046)
@@ -1123,6 +1173,8 @@ Withdrawn (2026-12-11 r7 third set: Design default (r7, not a product-owner deci
 #### AC-CRED-04 secret/ESO write failure leaves no partial state
 *Trace:* UC-2 (4a), FR-043 · *Priority:* MVP-must · *Verify:* automated e2e (fault injection)
 - **Given** the console's write access to the secret/ESO store is revoked by the harness
+  *(revised 2026-12-12 r9, `00` §21.2: that is its write access to Secrets in the console
+  namespace — the console has no access to the provider itself, FR-240)*
 - **When** `alice` creates a Credential with an entered value, and separately a Credential whose
   value was filled with **Generate**
 - **Then** both saves fail with an error that names the store problem and contains no value; no
@@ -1296,16 +1348,21 @@ Withdrawn (2026-12-11 r7: not requested — overwrite guard, UI-20, A-36)
 *Trace:* FR-050, FR-056, FR-030, FR-035, FR-048, UC-3 (2a, 2b, 4a), Q-1 · *Priority:* MVP-must · *Verify:* automated e2e
 *Revised 2026-12-11 r7 (API endpoint and credential required, A-30; name length and effort cases removed; fields per provider from the Helm values).*
 *Revised 2026-12-12 r8 (inputs §20.4: an `http://` API endpoint is rejected).*
+*Revised 2026-12-12 r9 (inputs §21.7, §21.8: Anthropic only for the MVP; the OpenAI cases are a Post-MVP clause).*
 - **Given** `alice` and the fixture model list and field definitions (§4.1)
 - **When** she submits (API, bypassing the UI) Models with: an invalid name (`Bad_Name`); the name
   of an existing Model; no API endpoint; an invalid API endpoint URL; an `http://` API endpoint
   (`http://api.anthropic.com`); no credential; a non-existent
-  Credential; a model id not in the list (`openai` `gpt-unknown`); a listed model id under the
-  wrong provider (`openai` `claude-haiku-5-5`); a field the Helm values do not define for the
+  Credential; a model id not in the list (`anthropic` `claude-unknown`); a provider that is not
+  configured (`openai` `stub-o1`, `bedrock` `stub-b1`); a field the Helm values do not define for the
   provider (`reasoningEffort` on an Anthropic Model); a value outside the field's allowed values
-  (`reasoningEffort: extreme`, `cacheTTL: 2h`); a value of the wrong type (`maxTokens: 1.5`)
-- **Then** each is rejected with a field-specific error; nothing is committed; model `openai`
-  `stub-o1` with `reasoningEffort: low`, an API endpoint and a credential is accepted.
+  (`cacheTTL: 2h`); a value of the wrong type (`maxTokens: 1.5`)
+- **Then** each is rejected with a field-specific error; nothing is committed; model `anthropic`
+  `stub-1` with `cacheTTL: 1h`, an API endpoint and a credential is accepted.
+- **Post-MVP clause** (inputs §21.8; with the post-MVP OpenAI fixture): a model id not in the list
+  (`openai` `gpt-unknown`), a listed model id under the wrong provider (`openai`
+  `claude-haiku-5-5`) and `reasoningEffort: extreme` are rejected; model `openai` `stub-o1` with
+  `reasoningEffort: low`, an API endpoint and a credential is accepted.
 
 #### AC-MODEL-03 Runtime Agent name collisions are caught for new Models
 *Trace:* FR-072, Q-1 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -1373,6 +1430,9 @@ accept; tool use on the harness is covered by AC-GITREPO-13 and AC-EGRESS-01.)
 #### AC-MODEL-13 Model form: provider, model, API endpoint, credential and the Helm-defined fields
 *Trace:* UI-19, FR-050, FR-056, UC-3 (step 2) · *Priority:* MVP-must · *Verify:* automated e2e
 *Revised 2026-12-11 r7 (effort dropdown replaced by the provider-specific fields defined in the Helm values, inputs §19.4).*
+*Revised 2026-12-12 r9 (inputs §21.7, §21.8): MVP — the provider selector offers exactly Anthropic; the MVP checks the
+Anthropic model list and fields and the edit form of `stub-a` (`maxTokens` 1024, all other fields
+empty). The text below, with three providers and `oai-high`, is a **Post-MVP clause**.*
 - **Given** the fixture model list and field definitions (§4.1); `alice` opens Models → New and the
   edit form of `oai-high`
 - **When** she selects each provider (Anthropic, Bedrock, OpenAI) in turn and opens the model
@@ -1388,6 +1448,7 @@ accept; tool use on the harness is covered by AC-GITREPO-13 and AC-EGRESS-01.)
 #### AC-MODEL-14 Empty provider-specific fields are not stored and not sent
 *Trace:* FR-050, FR-054, UC-3 (step 2), UI-19, inputs §19.4 · *Priority:* MVP-must · *Verify:* automated e2e + inspection
 *Revised 2026-12-11 r7 (replaces "effort `default` sends no effort field", inputs §19.4).*
+*Revised 2026-12-12 r9 (inputs §21.8): the `at-oai-*` Runtime Agents and the OpenAI-mode check are a Post-MVP clause; the MVP runs the AC with `at-alpha-stub-a` only.*
 - **Given** Ready Runtime Agents `at-alpha-stub-a` (Anthropic provider, only `maxTokens` set),
   `at-oai-oai-default` and `at-oai-oai-plain` (OpenAI provider, no provider-specific field set;
   `stub-llm` in OpenAI mode)
@@ -1415,6 +1476,7 @@ accept; tool use on the harness is covered by AC-GITREPO-13 and AC-EGRESS-01.)
 #### AC-MODEL-16 Set provider-specific fields reach the inference request
 *Trace:* FR-054, FR-050, FR-056, FR-052, UC-3, inputs §19.4 · *Priority:* MVP-must · *Verify:* automated e2e
 *Revised 2026-12-11 r7 (any Helm-defined field, incl. OpenAI `reasoningEffort`, inputs §19.4).*
+*Revised 2026-12-12 r9 (inputs §21.8): the MVP runs the `stub-a` part only (`temperature: 0.3`, `topK: 5`, then cleared); every `oai-high` step and assertion is a Post-MVP clause.*
 - **Given** Ready Runtime Agents `at-oai-oai-high` (Model `oai-high`: OpenAI, `stub-o1`,
   `reasoningEffort: high`; `stub-llm` in OpenAI mode) and `at-beta-stub-a` (Model `stub-a`)
 - **When** each is called with `#script:answer ok`; then `alice` sets on `oai-high`
@@ -1431,6 +1493,12 @@ accept; tool use on the harness is covered by AC-GITREPO-13 and AC-EGRESS-01.)
 #### AC-MODEL-17 A Helm upgrade fails if it would remove a used model or a field with a value
 *Trace:* FR-056, FR-144, Q-42 · *Priority:* MVP-must · *Verify:* automated e2e
 *Revised 2026-12-11 r7 (A-42 accepted: the upgrade fails; inputs §19.4). Revised r7 third set (an "option" includes an allowed value of a field — Design default (r7, not a product-owner decision), §9 I-38).*
+*Revised 2026-12-12 r9 (inputs §21.8): MVP — Given Model `fable` (model `claude-fable-5-2`, AC-MODEL-01) and a Model
+`ttl-1h` (Anthropic `stub-1`, `cacheTTL: 1h`) created by the harness, and no Model with a value for
+`topK`; variant M (m1)–(m4) of §4.1 (Anthropic): (m1), (m2) and (m4) fail naming the Model and the
+model, field or allowed value still in use, the release and Models unchanged; (m3) succeeds and
+`topK` is no longer shown in the Anthropic Model form. The OpenAI text below ((m1'), (m2'),
+(m4') of §4.1) is a **Post-MVP clause**.*
 - **Given** Ready Models `oai-high` (`reasoningEffort: high`) and `oai-plain` (model `stub-o2`)
   used by `at-oai`, and no Model with a value for the Anthropic field `topK` (after AC-MODEL-16)
 - **When** the operator runs `helm upgrade` with install variant M (§4.1): (m1) the model list
@@ -1443,7 +1511,8 @@ accept; tool use on the harness is covered by AC-GITREPO-13 and AC-EGRESS-01.)
 #### AC-MODEL-18 Inference calls are not routed through agentgateway
 *Trace:* FR-053, FR-091, NFR-003, inputs §18.2 · *Priority:* MVP-must · *Verify:* automated e2e + inspection
 - **Given** Ready Runtime Agents `at-beta-stub-a` (Anthropic mode) and `at-oai-oai-high` (OpenAI
-  mode)
+  mode; *Post-MVP clause, 2026-12-12 r9, inputs §21.8:* the MVP runs the AC with `at-beta-stub-a`
+  only)
 - **When** each is called with `#script:answer ok`; the harness queries agentgateway's access logs
   and Tempo for the calls, lists the routing objects of the agentgateway instances, and compares
   `stub-llm`'s recorded source addresses with the Runtime Agent pods
@@ -1454,7 +1523,7 @@ accept; tool use on the harness is covered by AC-GITREPO-13 and AC-EGRESS-01.)
   route, backend or policy refers to a Model or to the `stub-llm` endpoint.
 
 #### AC-MODEL-19 Changing the provider asks for confirmation before erasing entered values
-*Trace:* FR-057, UC-3 (2c), UI-19 · *Priority:* MVP-must · *Verify:* automated e2e
+*Trace:* FR-057, UC-3 (2c), UI-19 · *Priority:* Post-MVP (was MVP-must; 2026-12-12 r9, inputs §21.7, §21.8: with Anthropic as the only MVP provider no provider change exists) · *Verify:* automated e2e
 *New 2026-12-11 r7 (inputs §19.4).*
 - **Given** `alice` edits a disposable copy of `oai-high` (`reasoningEffort: high`,
   `temperature: 0.2`)
@@ -1467,6 +1536,9 @@ accept; tool use on the harness is covered by AC-GITREPO-13 and AC-EGRESS-01.)
 #### AC-MODEL-20 The provider-specific fields are defined in the Helm chart, not hard-coded
 *Trace:* FR-056, FR-141, NFR-010, UI-19, inputs §19.4 · *Priority:* MVP-must · *Verify:* inspection + automated e2e
 *New 2026-12-11 r7 (inputs §19.4).*
+*Revised 2026-12-12 r9 (inputs §21.7, §21.8): the MVP checks the provider-independent fields and the Anthropic row
+(and, under variant F, the Anthropic form without `topK`); the MVP chart defines no Bedrock or
+OpenAI fields. The Bedrock and OpenAI parts below are a **Post-MVP clause**.*
 - **Given** the chart's default values and `research/kagent-modelconfig.md` (kagent @ f5926c88);
   install variant F (§4.1: the installer removed `topK` from the Anthropic fields and `seed` from
   the OpenAI fields)
@@ -1731,10 +1803,10 @@ Withdrawn (2026-12-11 r7: not requested — read-only presets panel, A-16)
 #### AC-WORKER-22 The Worker shows each Model's API URL and path with a note that these APIs are permitted
 *Trace:* FR-058, FR-053, UI-7, UC-7 (step 5) · *Priority:* MVP-must · *Verify:* automated e2e
 *New 2026-12-11 r7 (inputs §19.3, A-30).*
-- **Given** `at-oai` (Models `oai-default`, `oai-high`, `oai-plain`, API endpoint
-  `https://stub-llm.test/openai`) and `at-alpha` (Models `stub-a`, `stub-b`, API endpoint
-  `https://stub-llm.test`)
-- **When** `bob` opens both Workers' pages and edit forms, and selects `oai-high` in a new Worker
+- **Given** `at-real` (Models `haiku`, `sonnet`, API endpoint `https://api.anthropic.com`;
+  *revised 2026-12-12 r9, inputs §21.8: was `at-oai`, OpenAI post-MVP*) and `at-alpha` (Models
+  `stub-a`, `stub-b`, API endpoint `https://stub-llm.test`)
+- **When** `bob` opens both Workers' pages and edit forms, and selects `fable` in a new Worker
   form
 - **Then** next to each selected Model an informational message shows the URL and path set for
   that Model (exactly the Model's API endpoint) and a general note that these APIs are permitted
@@ -2421,12 +2493,17 @@ Withdrawn (2026-12-11 r7: not requested — in-flight-task warning; in-flight be
 Withdrawn (2026-12-11 r7: not requested — delete blocking on references, FR-031, A-24)
 
 #### AC-DEL-05 Deleting a Credential deletes its value
-*Trace:* FR-045, UI-15, Q-8, §5 matrix (Credential delete) · *Priority:* MVP-must · *Verify:* automated e2e
+*Trace:* FR-045, FR-240, UI-15, Q-8, §5 matrix (Credential delete) · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-045 for a store outside Kubernetes (Vault delete semantics, SP-24, `09` group B; r9)
 *Revised 2026-12-11 r7 (A-24: deleting a Credential deletes its value; delete confirmation, UI-15).*
 - **Given** Credential `at-cred` (value typed in the console, AC-CRED-01), not bound anywhere
 - **When** `alice` clicks Delete on it, reads the confirmation and confirms
 - **Then** the confirmation states that the value is deleted; one commit removes the Credential;
   the secret/ESO entry and the Kubernetes Secret the console created for it no longer exist.
+  *(Revised 2026-12-12 r9, `00` §21.2, FR-240:)* the same commit removes `at-cred`'s
+  `PushSecret`; after the sync ESO deletes `at-cred`'s Vault path (`deletionPolicy: Delete`);
+  the console makes no request to Vault; other Credentials' Vault paths are unchanged. How the
+  harness checks "no longer exists" in Vault (KV v2 soft delete of the latest version or
+  removal of all versions) is fixed by spike SP-24.
 
 ### 5.14 Connection templates (AC-CAT) — withdrawn
 
@@ -3529,6 +3606,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-216 | AC-GITREPO-02, AC-GITREPO-03 |
 | FR-217 | AC-GITREPO-14, AC-GITREPO-15 |
 | FR-226 | AC-ENDPOINT-02 |
+| FR-240 | AC-CRED-01, AC-DEL-05 (new 2026-12-12 r9, inputs §21.2) |
 
 #### NFR
 
@@ -3606,7 +3684,8 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-134 status vocabulary and `Error/SyncTimeout` | Withdrawn in `02` (2026-12-11 r7: A-28) | The status ACs are withdrawn (AC-CRED-05, -15, AC-WORKER-14, AC-GITOPS-02…04, -12). |
 | FR-131 commit format, FR-136 repo layout, FR-040 Credential types, FR-090 Prefix/Exact rules (*Exact withdrawn 2026-12-12 round 8, inputs §20.5: prefix only, AC-EGRESS-09/11*) | Accepted 2026-12-11 r7 (A-31, `00` §19.5) | Asserted: actor's IdP subject in the commit message (AC-GITOPS-01), ConfigMaps with the kind annotation (AC-GITOPS-10), generated runtime manifests committed with the console change (AC-NEUT-01); the envelope keys of §2.4 are test parameters. |
 | FR-054 / FR-050 "not sent" for fields the runtime defaults itself | Partially | Where the runtime sends its own default for an unset field (e.g. Anthropic `max_tokens`, `research/kagent-modelconfig.md`), only the runtime model configuration (no field set by the console) is asserted (AC-MODEL-14). |
-| Bedrock inference requests (FR-050, FR-054 for `bedrock`) | Form, storage and runtime configuration only | Bedrock fields are shown and provider-required fields have defaults in the values file (inputs §19.6 Q-52); how kagent authenticates to Bedrock is a spike (`09` group B); no AC sends a Bedrock inference request until it reports. |
+| Bedrock inference requests (FR-050, FR-054 for `bedrock`) | Form, storage and runtime configuration only — **Post-MVP** (2026-12-12 r9, inputs §21.7: Bedrock is not tested for the MVP) | Bedrock fields are shown and provider-required fields have defaults in the values file (inputs §19.6 Q-52); how kagent authenticates to Bedrock is a spike (`09` group B, SP-38 deferred); no AC sends a Bedrock inference request until it reports. |
+| OpenAI (Codex) Models (FR-050, FR-054, FR-056 for `openai`, FR-057) | **Post-MVP** (2026-12-12 r9, inputs §21.8) | AC-MODEL-19 and the Post-MVP clauses of AC-MODEL-02, -13, -14, -16, -17, -18, -20 are kept for later; SP-37 deferred. |
 | FR-056 "option still used by a Model" | Tested | Removal of a used model, a field with a value and a used allowed value (AC-MODEL-17; "option" includes allowed values — Design default (r7, not a product-owner decision), §9 I-38). |
 | FR-176 side without DNS configuration ("DNS not managed") | Partially | Only the "not managed" display is checked (AC-ENDPOINT-19). |
 | FR-188 separate internal and external proxy deployments | Configuration only | The MVP deploys one proxy; AC-INST-12 inspects that the values can configure two. |
@@ -3618,6 +3697,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | Open questions Q-46…Q-57 | Answered or closed (2026-12-11 r7 third set, inputs §19.6) | Asserted where testable: AC-DEL-03 (Q-46), AC-WORKER-23 (Q-47), AC-PROMPT-05 (Q-48), AC-EGRESS-09 (Q-49), §2.4 / AC-ENDPOINT-10, -11 (Q-50), AC-INVOKE-23 (Q-51), AC-ENDPOINT-04 (Q-54), AC-ENDPOINT-14 (Q-55); Q-56 / Q-57 design defaults: AC-WORKER-19, AC-GITOPS-14, AC-CRED-02/-16/-17 withdrawn. |
 | Open question Q-58 (GitHub as a webhook sender) | Answered (2026-12-11 r7, inputs §19.7) | Asserted with `hook-sender` GitHub-format modes: §2.4, AC-ENDPOINT-37; no AC uses a real GitHub delivery. |
 | Initial Connections to-do list (spec §4.11) | Not acceptance scope | Informational, not a product feature. |
+| AWS SigV4-signed Connections (spec §1.5; 06 GAP-19) | Not tested (post-MVP) | *New 2026-12-12 r9 (inputs §21.9):* SP-06 deferred; no AC-EGRESS / AC-CRED criterion asserts SigV4 signing. |
 
 ---
 
@@ -3676,13 +3756,15 @@ Issues I-1…I-36 are kept with their IDs; those about removed features are with
 The MVP is accepted when **all** of the following hold, evidenced in one test report for one
 release candidate (chart version and image digests, incl. the harness image, recorded):
 
-1. **Spikes decided**: every AC marked *Pending spike* (18 active ACs) has its spike result
-   recorded and, where the result required it, the AC revised to the product owner's decision.
-2. **All MVP-must ACs pass** (180 active, plus the MVP-must part of AC-INST-10; withdrawn ACs
-   are not executed): automated ones in two consecutive full runs on a freshly installed
-   environment (AC-INST-01 from an empty GitOps repo), manual ones once with recorded evidence.
-3. **MVP-should ACs** (21 active): each passes or has a waiver signed off by the product
-   owner (reason, follow-up ticket).
+1. **Spikes decided**: every AC marked *Pending spike* (23 active ACs, §5.0; *recounted
+   2026-12-12 r9*) has its spike result recorded and, where the result required it, the AC
+   revised to the product owner's decision.
+2. **All MVP-must ACs pass** (184 active, §5.0; *recounted 2026-12-12 r9:* AC-INST-10 is no
+   longer split, AC-MODEL-19 is Post-MVP; withdrawn and Post-MVP ACs are not executed):
+   automated ones in two consecutive full runs on a freshly installed environment (AC-INST-01
+   from an empty GitOps repo), manual ones once with recorded evidence.
+3. **MVP-should ACs** (14 active, §5.0; *recounted 2026-12-12 r9*): each passes or has a waiver
+   signed off by the product owner (reason, follow-up ticket).
 4. **Permission matrix**: all 55 active rows of §6 pass in every applicable column, including the
    three "no effect" rows (AC-PERM-29); the contains-relation ACs AC-PERM-15, -16, -30, -31 and
    AC-ENDPOINT-20…22 pass; the configured per-kind defaults govern creation for every kind
@@ -3694,11 +3776,13 @@ release candidate (chart version and image digests, incl. the harness image, rec
 6. **Secret hygiene**: AC-CRED-13 (GitOps history) and AC-NFR-01 (logs, telemetry, events,
    responses, ConfigMaps, browser storage) are clean on the final run, and AC-ENDPOINT-32 (header
    stripping) passes; no exceptions.
-7. **Models**: AC-MODEL-01, -02, -13, -14, -16, -17, -19, -20 and AC-WORKER-22 pass — API endpoint
+7. **Models**: AC-MODEL-01, -02, -13, -14, -16, -17, -20 and AC-WORKER-22 pass — API endpoint
    and credential required, provider-specific fields defined in the Helm chart (chart defaults =
    kagent defaults, installer-removable), empty fields neither stored nor sent, set fields sent,
-   Helm upgrade blocked for used models and fields with values, provider-change confirmation, and
-   the Model URL/path message on the Worker; inference not via agentgateway (AC-MODEL-18).
+   Helm upgrade blocked for used models and fields with values, and the Model URL/path message on
+   the Worker (*revised 2026-12-12 r9, inputs §21.7, §21.8:* Anthropic only; AC-MODEL-19,
+   provider-change confirmation, and the Post-MVP clauses are not run); inference not via
+   agentgateway (AC-MODEL-18).
 8. **Setup-only console and call path**: AC-INVOKE-12…17 pass — Endpoint URLs as specified (incl.
    the `https://api.example.com` → `…/github/review-alpha` and `…/github/review-beta` example),
    sync, async and sync-streaming calls chosen per request with A2A 1.0 through Inbound Auth Proxy
@@ -3712,7 +3796,9 @@ release candidate (chart version and image digests, incl. the harness image, rec
    restart, handling by the Inbound Auth Proxy with the console down.
 10. **End-to-end correlation**: AC-OBS-01 passes for a single agent call.
 11. **Runtime neutrality and storage**: AC-NEUT-01, AC-NEUT-02, AC-GITOPS-01, -10 and -11 pass.
-12. **MVP ingress profile**: AC-INST-10 passes on AWS API Gateway → agentgateway on EC2/kind.
+12. **MVP ingress profile**: AC-INST-10 passes on the local kind dev cluster behind the
+    Cloudflare tunnel (*revised 2026-12-12 r9, inputs §21.1; was "on AWS API Gateway →
+    agentgateway on EC2/kind", now post-MVP*).
 13. **No open defects** of severity 1 (security, data loss, secret exposure) or severity 2
     (MVP-must function broken without workaround).
 14. **Traceability**: §7 shows every active UC/FR/NFR/UI of `02` covered by at least one active AC
@@ -3730,16 +3816,16 @@ release candidate (chart version and image digests, incl. the harness image, rec
 | A-4 | The egress path can be configured to trust the test CA of `echo-origin`. |
 | A-5 | The test environment collects Runtime Agent, Inbound Auth Proxy and agentgateway (incl. its inbound access log with the raw request target) stdout logs into Loki. |
 | A-6 | The console API returns the trace ID of each request; the Inbound Auth Proxy accepts and propagates a caller-supplied W3C `traceparent` (FR-151). |
-| A-7 | `stub-llm` is reachable as a Model API endpoint directly from the kagent runtime, in Anthropic mode and in OpenAI mode, and the runtime can be configured to trust its test CA. |
+| A-7 | `stub-llm` is reachable as a Model API endpoint directly from the kagent runtime, in Anthropic mode and (post-MVP, inputs §21.8) in OpenAI mode, and the runtime can be configured to trust its test CA. |
 | A-8 | The harness may inject faults: scale ArgoCD, console and proxy workloads, block network paths, revoke credentials, make `stub-dns` reject writes, block ESO refreshes, and delete runtime objects. |
 | A-9 | Runtime Agents are observable as cluster objects named `<worker-name>-<model-name>` (inputs §15.3). |
 | A-10 | The test harness acts as a caller of Endpoint URLs with the credential values displayed by `alice` at fixture time, or the values of `ext-creds` it created itself. |
-| A-11 | The test secret/ESO store supports ESO `PushSecret` and pre-created entries (inputs §13.8). |
+| A-11 | The test secret/ESO store supports ESO `PushSecret` and pre-created entries (inputs §13.8). *Revised 2026-12-12 r9 (inputs §21.2):* the MVP store is Vault (KV v2) in the same kind cluster; ESO `PushSecret` with `deletionPolicy: Delete` deletes a Vault path (SP-24); pre-created entries are no longer needed (withdrawn r7). |
 | A-12 | The platform's default AgentTemplate can be configured through the fixture Helm values to include the `stub-mcp` tool and the `adc-test-skill` Skill (inputs §13.2). |
 | A-13 | Withdrawn (2026-12-10 r3: there is no Helm reasoning switch). |
 | A-14 | agentgateway's A2A backend is a Helm value, so variant R can point it at `agent-recorder` without changing console behaviour. |
 | A-15 | The Helm DNS configuration can point at `stub-dns`, and the ingress configuration at ingress classes available in the test cluster (FR-141, FR-176). |
 | A-16 | Withdrawn (2026-12-11 r7: whether the kagent controller honours the A2A request form is a spike, Q-41; see §2.2). |
-| A-17 | The kagent ModelConfig provider blocks send the fields of the FR-056 table to the providers' APIs as documented in `research/kagent-modelconfig.md` (e.g. OpenAI `reasoningEffort` as `reasoning_effort` with Chat Completions), so `stub-llm` can observe them (FR-054). |
+| A-17 | The kagent ModelConfig provider blocks send the fields of the FR-056 table to the providers' APIs as documented in `research/kagent-modelconfig.md` (e.g. OpenAI `reasoningEffort` as `reasoning_effort` with Chat Completions — post-MVP, inputs §21.8), so `stub-llm` can observe them (FR-054). |
 | A-18 | Install variants K, K2, F and M (§4.1) differ from the fixture install only in the per-kind defaults or the model and field definitions, and are applied (or, for M, attempted) by `helm upgrade` on a running release. |
 | A-19 | The release documents in which namespace a Kubernetes Secret named by a credential reference (FR-048) is looked up; the harness creates `ext-creds` there. |
