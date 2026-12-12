@@ -2,7 +2,7 @@
 # install.sh step https once the certificates exist; same Gateways as gateways.yaml plus https.
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
-metadata: {name: adc-edge, namespace: adc-system}
+metadata: {name: adc-edge, namespace: adc-system, labels: {adc.shareplay.com/side-ingress: "true"}}
 spec:
   gatewayClassName: agentgateway
   listeners:
@@ -15,7 +15,7 @@ spec:
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
-metadata: {name: adc-internal, namespace: adc-system}
+metadata: {name: adc-internal, namespace: adc-system, labels: {adc.shareplay.com/side-ingress: "true"}}
 spec:
   gatewayClassName: agentgateway
   listeners:

@@ -74,7 +74,15 @@ step_agentgateway() {
 
 step_gateways() {
   log "namespaces adc-system, adc-runtime; Gateways adc-edge, adc-internal, adc-ingress, adc-egress; tracing"
-  k apply -f "$G/manifests/namespaces.yaml" -f "$G/manifests/gateways.yaml" >/dev/null
+  k apply -f "$G/manifests/namespaces.yaml" >/dev/null
+  # Once both certificate Secrets exist, adc-edge/adc-internal come from gateways-https.yaml
+  # (step https), so a rerun never drops their https listeners.
+  if k -n adc-system get secret adc-edge-tls adc-internal-tls >/dev/null 2>&1; then
+    k apply -f "$G/manifests/gateways.yaml" -l 'adc.shareplay.com/side-ingress!=true' >/dev/null
+    k apply -f "$G/manifests/gateways-https.yaml" >/dev/null
+  else
+    k apply -f "$G/manifests/gateways.yaml" >/dev/null
+  fi
   k apply -f "$G/manifests/tracing-policy.yaml" >/dev/null
   k -n adc-system wait --for=condition=Programmed gateway --all --timeout=180s >/dev/null
   local gw
