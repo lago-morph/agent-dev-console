@@ -167,6 +167,9 @@ The MVP is accepted when all of the following hold, in one report for one releas
 7. **No open defects** of severity 1 (security, data loss, secret exposure) or severity 2 (MVP
    function broken without workaround). A failing criterion is fixed or waived by the owner.
 
-Dropped from `08` §10 for the MVP: criterion 12 (AWS profile, post-MVP per `00` §21.1), the
+Dropped from `08` §10 for the MVP: criterion 12 as a separate criterion (AC-INST-10; *corrected
+2026-12-12, docs baseline:* since r9 it is no longer the AWS profile, which is post-MVP per `00`
+§21.1, but the kind cluster behind the Cloudflare tunnel — items 1, 2 and 6 above keep the fresh
+install, the S3 smoke set on both sides and one call through the tunnel), the
 "two consecutive full runs" rule, the MVP-should rule (criterion 3), the full §6 matrix through
 the system (covered by the unit test, §4) and the traceability criterion (14).
