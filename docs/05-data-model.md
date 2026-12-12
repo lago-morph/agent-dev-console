@@ -1102,6 +1102,8 @@ type CredentialBinding struct {
     // +optional
     SecretRef *SecretKeyRef `json:"secretRef,omitempty"`
 
+    // Note 2026-12-12 r9 (00 §21.9): AWS SigV4 request signing is not a binding option;
+    // SigV4-signed Connections are post-MVP (SP-06 deferred, 06 GAP-19).
     // +kubebuilder:validation:Enum=header;query
     // +kubebuilder:default=header
     In string `json:"in"`

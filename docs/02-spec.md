@@ -146,6 +146,7 @@ Monitoring of ArgoCD sync, the cluster or runtime status (inputs §19.5, A-28 re
 | Inbound Auth Proxy built by this project | Yes (one proxy deployed) | Separate internal and external proxies (configurable, inputs §18.3); later replaced by plugging into another API gateway (post-MVP note, A-34) |
 | Internal inbound auth: Keycloak/OIDC JWT; no-auth with hard-coded identity | No | Yes |
 | Outbound calls as API calls through Connections | Yes | — |
+| AWS SigV4-signed Connections (agentgateway `backend.auth.aws` signing with the Connection's credential) (*new 2026-12-12 r9, inputs §21.9*) | No (SP-06 deferred) | Post-MVP, after SP-06 (`06` GAP-19) |
 | MCP servers (per supported pre-made Connection) | Only preset in the default AgentTemplate, not console-editable | Gradual migration from API calls to console-managed MCP |
 | Skills (from S3/OCI, zip file) | Only preset in the default AgentTemplate, not console-editable | Console-managed Skills |
 | Harness: one harness for all Workers, set in Helm values (own image layered on the kagent Go ADK image, adding `curl`, `jq`, …; inputs §15.5) | Yes | Per-Worker harness override (not planned for MVP) |
@@ -1184,7 +1185,7 @@ create early on (inputs §9), each as an ordinary Connection (or GitRepository).
 | SonarQube | — | — |
 | Nexus | — | — |
 | Container registry | read-only | GHCR |
-| Cloud provider | restricted read-only | AWS |
+| Cloud provider | restricted read-only | AWS (*2026-12-12 r9, inputs §21.9:* not delivered in the MVP if it needs SigV4 signing — SigV4-signed Connections are post-MVP) |
 
 ### 4.12 Storage and GitOps
 

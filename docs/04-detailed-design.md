@@ -1074,6 +1074,8 @@ object; the list in `02` §4.11 is a to-do list of Connections that admins creat
 the normal Connection / GitRepository forms. Information that the templates used to supply
 (extra origins such as GitHub `codeload`, read-only rule sets for EKS, AWS SigV4 needs — `06`
 GAP-12, GAP-19) is now the admin's responsibility when creating those Connections.
+*(2026-12-12 r9, `00` §21.9:* AWS SigV4-signed Connections are post-MVP — SP-06 deferred, `06`
+GAP-19; the MVP offers only static header / query injection (`05` §3.3 `CredentialBinding`).)*
 
 ### 3.13 C13 Prompt Renderer
 
@@ -4245,7 +4247,7 @@ Former IDs of this document map as follows:
 | GAP-03 | Model `baseUrl` origin with `egressPolicyRefs` | GAP-17 (V-13) | SP-03 |
 | GAP-04 | ~~kagent push callbacks to in-cluster HTTP~~ | GAP-11 (no longer a console concern) | SP-04 |
 | GAP-05 | trusted-proxy JWT header/claims (now minted by the proxy) | GAP-18 (V-9, V-10) | SP-05 |
-| GAP-06 | AWS SigV4 per Connection Credential | GAP-19 | SP-06 |
+| GAP-06 | AWS SigV4 per Connection Credential (*post-MVP, 2026-12-12 r9, `00` §21.9*) | GAP-19 | SP-06 (deferred to post-MVP) |
 | GAP-07 | rotated Secrets picked up without restart | GAP-20 | SP-07 |
 | GAP-08 | token usage exposure | GAP-21 | SP-08 |
 | GAP-09 | ~~A2A streaming event types~~ | GAP-16 (withdrawn) | — |
