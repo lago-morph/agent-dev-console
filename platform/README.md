@@ -81,3 +81,83 @@ PLATFORM PASS
 
 Host after creation (14 CPUs, 30 GiB RAM): the node container used about 1.8 GiB; 22 GiB
 memory still available with `agent-dev-console-dev` running too; disk 43 GB used.
+
+## vault
+
+Bead adc-njl.7; 00 §21.2, §21.6. Ported from the spike's `deploy/dev-cluster/vault*.sh`,
+`vault-values.yaml` and `admin-policy.hcl` (branch `claude/spikes`).
+
+| What | Value |
+| --- | --- |
+| Server | Helm chart `vault.chart` / image `vault.images.vault` (versions.yaml), release `vault`, namespace `vault`, one server `vault-0`, raft storage on a 1Gi PVC `data-vault-0`, agent injector off (`vault/values.yaml`) |
+| Address | `http://vault.vault.svc:8200`, in the cluster only (Service type ClusterIP). Not exposed through the tunnel: owner question 4 of adc-njl.1 is unanswered |
+| Master secrets | `vault operator init` (5 key shares, threshold 3) goes straight from vault-0 into `~/.secrets/agent-dev-console-mvp/vault` (dir 700, file 600; never printed, never in git). The initial root token stays in that file, as on the spike cluster: the install scripts pass it into vault-0 on stdin (`vault/vault-lib.sh`), never as an argument |
+| Engine | KV v2 at `adc/` |
+| Policies | `admin` (`vault/admin-policy.hcl`, attached to nothing yet: owner login depends on question 4), `eso` (see eso) |
+| Audit | file audit device `file/` -> `/vault/data/audit/vault-audit.log` on the data PVC (JSON lines, values HMAC'd). Read: `kubectl --context kind-agent-dev-console-mvp -n vault exec vault-0 -- cat /vault/data/audit/vault-audit.log` |
+
+Scripts (idempotent):
+
+* `vault/install.sh` — chart, waits for vault-0, runs `init.sh` and `unseal.sh`, then KV v2
+  `adc/`, policy `admin`, audit device.
+* `vault/init.sh` — initialises once; does nothing if Vault is initialised and never overwrites
+  the master secrets file (stops if the file exists but Vault is not initialised).
+* `vault/unseal.sh` — run after every restart of vault-0 (or the node, Docker, the host).
+* `vault/smoke.sh` — checks below; creates nothing.
+
+## eso
+
+Bead adc-njl.7; 00 §21.2, 04 §9.1. Ported from the spike's `deploy/dev-cluster/platform/eso`.
+
+| What | Value |
+| --- | --- |
+| ESO | Helm chart `externalSecrets.chart` / image `externalSecrets.images.externalSecrets` (versions.yaml), release and namespace `external-secrets`, one replica each of controller, webhook, cert-controller (`eso/values.yaml`). API: ExternalSecret / ClusterSecretStore `external-secrets.io/v1`, PushSecret `v1alpha1` only |
+| Store | `ClusterSecretStore platform-store` (04 §9.1 default storeRef) -> `http://vault.vault.svc:8200`, KV v2 `path: adc` (`eso/cluster-secret-store.yaml`). Remote keys are relative to `adc/` (`gitops-token`) or carry the prefix (`adc/gitops-token`): ESO strips a leading `adc/` |
+| Vault auth | method `kubernetes` at `auth/kubernetes` (`kubernetes_host=https://kubernetes.default.svc:443`, Vault's own SA reviews tokens); role `eso` bound to SA `external-secrets/external-secrets`, audience `vault`, policy `eso`, token TTL 1h / max 4h |
+| Vault policy | `eso` = `eso/vault-policy-eso.hcl`: create/read/update/delete/list on `adc/data/*` and `adc/metadata/*`, not `adc/delete/*` / `adc/destroy/*` |
+
+Scripts (idempotent): `eso/install.sh` (needs Vault unsealed), `eso/smoke.sh` (creates namespace
+`adc-smoke-eso` and Vault entries `adc/smoke/pull-<rand>` / `adc/smoke/push-<rand>`, removes them
+at the end and checks they are gone; `KEEP=1` keeps them).
+
+### Smoke results (vault, eso)
+
+2026-12-11: `vault/install.sh` from nothing (44s; init, unseal, configure), again (11s, no
+change); `eso/install.sh` from nothing (1m54s), again (15s); vault-0 deleted and `vault/unseal.sh`
+unsealed the new pod; then `smoke.sh` (PLATFORM PASS):
+
+```
+PASS Vault initialised
+PASS Vault unsealed
+PASS Vault version
+PASS pod vault-0 Ready
+PASS storage raft on a bound PVC
+PASS Service vault is ClusterIP only (not exposed)
+PASS KV v2 engine at adc/
+PASS audit device file/ enabled
+PASS audit log written
+PASS master secrets file mode (dir 700, file 600)
+PASS init.sh re-run does not overwrite the master secrets file
+ALL PASS
+PASS Vault unsealed
+PASS ESO deployment external-secrets available
+PASS ESO deployment external-secrets-webhook available
+PASS ESO deployment external-secrets-cert-controller available
+PASS ESO version
+PASS ClusterSecretStore platform-store Ready
+PASS PushSecret API version served
+PASS ExternalSecret materialises adc/smoke/pull-<rand>
+PASS PushSecret Ready
+PASS PushSecret wrote adc/smoke/push-<rand>
+PASS PushSecret deletion removed adc/smoke/push-<rand> (data and metadata)
+PASS audit log: role eso read adc/data/smoke/pull-<rand>
+INFO role eso operations on adc/data/smoke/push-<rand>: delete read update
+PASS audit log: role eso wrote and deleted adc/data/smoke/push-<rand>
+PASS audit log: role eso deleted adc/metadata/smoke/push-<rand>
+PASS cleanup: no adc/smoke/*-<rand> entries left
+PASS cleanup: namespace adc-smoke-eso gone
+ALL PASS
+```
+
+Node container after both areas: about 5.3 GiB (shared with the sibling areas being installed at
+the same time); host 19 GiB available.
