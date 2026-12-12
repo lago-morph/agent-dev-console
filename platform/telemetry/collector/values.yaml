@@ -1,0 +1,130 @@
+# opentelemetry-collector chart values (chart and image: versions.yaml openTelemetryCollector;
+# install.sh sets image.tag and image.digest from the pin). Bead adc-njl.11; 00 §8, 04 §8.6, §9.3.
+#
+# One collector, a DaemonSet (the filelog receiver reads the node's /var/log/pods), in namespace
+# observability. Service otel-collector.observability.svc: OTLP gRPC 4317, OTLP HTTP 4318, the
+# chart default of 04 §9.1 telemetry.otlp.endpoint and the endpoints kagent is configured with.
+# Pipelines (every one also runs memory_limiter, k8sattributes, transform/redact, batch):
+#   traces:  otlp                                   -> Tempo (OTLP gRPC)
+#   metrics: otlp + prometheus (agentgateway :15020) -> Thanos Receive (remote write)
+#   logs:    otlp + filelog (kagent, agentgateway)   -> Loki (OTLP HTTP)
+mode: daemonset
+fullnameOverride: otel-collector
+image:
+  repository: otel/opentelemetry-collector-contrib   # contrib build (ASM-07): filelog, prometheus, k8sattributes, transform, prometheusremotewrite
+command:
+  name: otelcol-contrib
+service:
+  enabled: true   # a DaemonSet gets no Service unless asked; internalTrafficPolicy Local (chart default for daemonset)
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {memory: 384Mi}   # memory_limiter (chart default) keeps the collector at 80% of this
+ports:
+  jaeger-compact: {enabled: false}
+  jaeger-thrift: {enabled: false}
+  jaeger-grpc: {enabled: false}
+  zipkin: {enabled: false}
+
+presets:
+  # filelog receiver + hostPath /var/log/pods; checkpoints in hostPath /var/lib/otelcol (the
+  # collector runs as root for both), so a restarted collector resumes instead of re-sending.
+  logsCollection:
+    enabled: true
+    storeCheckpoints: true
+  # k8sattributes processor on every pipeline, plus the ClusterRole (pods, namespaces,
+  # replicasets: get/list/watch) that the prometheus receiver's pod discovery also uses.
+  kubernetesAttributes:
+    enabled: true
+
+config:
+  receivers:
+    jaeger: null
+    zipkin: null
+    filelog:
+      # kagent and agentgateway stdout logs (kagent logs are not bridged to OTLP, 04 §8.6). Path:
+      # /var/log/pods/<namespace>_<pod>_<uid>/<container>/<n>.log. kagent: every container in
+      # namespace kagent but its PostgreSQL; agentgateway: the controller (namespace
+      # agentgateway-system) and every Gateway proxy, wherever the Gateway is (container
+      # "agentgateway"), except Substrate's own atenet proxies in ate-system.
+      include:
+        - /var/log/pods/kagent_*/*/*.log
+        - /var/log/pods/agentgateway-system_*/*/*.log
+        - /var/log/pods/*/agentgateway/*.log
+      exclude:
+        - /var/log/pods/kagent_*/postgresql/*.log
+        - /var/log/pods/ate-system_*/*/*.log
+      # With checkpoints, "beginning" only matters for files the collector has never seen.
+      start_at: beginning
+    prometheus:
+      config:
+        scrape_configs:
+          # agentgateway proxies (one Deployment per Gateway, 06 V-2), found by their pod labels,
+          # not by Gateway names, so the console chart's Gateways are covered too.
+          - job_name: agentgateway-proxy
+            scrape_interval: 15s
+            kubernetes_sd_configs:
+              - role: pod
+                selectors:
+                  - {role: pod, field: "spec.nodeName=${env:OTEL_K8S_NODE_NAME}"}   # this node's pods only
+            relabel_configs:
+              - source_labels: [__meta_kubernetes_pod_label_gateway_networking_k8s_io_gateway_class_name]
+                regex: agentgateway
+                action: keep
+              - source_labels: [__meta_kubernetes_pod_container_port_number]
+                regex: "15020"
+                action: keep
+              - source_labels: [__meta_kubernetes_pod_phase]
+                regex: Running
+                action: keep
+              - {source_labels: [__meta_kubernetes_namespace], target_label: namespace}
+              - {source_labels: [__meta_kubernetes_pod_name], target_label: pod}
+              - {source_labels: [__meta_kubernetes_pod_label_gateway_networking_k8s_io_gateway_name], target_label: gateway}
+  processors:
+    # FR-155: delete attributes whose key looks like a secret, on resources, spans, span events,
+    # log records and data points. A key matches when its last segment (after ".", "_" or "-")
+    # is one of the words below, or it ends in api_key / private_key / client_secret / access_token
+    # and the like; "gen_ai.usage.input_tokens" does not match.
+    transform/redact:
+      error_mode: ignore
+      trace_statements:
+        - context: resource
+          statements: &redact
+            - delete_matching_keys(attributes, "(?i)^(.*[._-])?(api[._-]?key|apikey|secret|client[._-]?secret|password|passwd|pwd|token|access[._-]?token|refresh[._-]?token|id[._-]?token|bearer|authorization|proxy[._-]authorization|cookie|set[._-]cookie|credentials?|private[._-]?key|x[._-]api[._-]key)$")
+        - context: span
+          statements: *redact
+        - context: spanevent
+          statements: *redact
+      metric_statements:
+        - context: resource
+          statements: *redact
+        - context: datapoint
+          statements: *redact
+      log_statements:
+        - context: resource
+          statements: *redact
+        - context: log
+          statements: *redact
+  exporters:
+    debug: null
+    otlp/tempo:
+      endpoint: tempo.observability.svc:4317
+      tls: {insecure: true}
+    prometheus_remote_write/thanos:
+      endpoint: http://thanos-receive-router.observability.svc:19291/api/v1/receive
+      tls: {insecure: true}
+    otlphttp/loki:
+      endpoint: http://loki.observability.svc:3100/otlp
+  service:
+    pipelines:
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, transform/redact, batch]
+        exporters: [otlp/tempo]
+      metrics:
+        receivers: [otlp, prometheus]
+        processors: [memory_limiter, k8sattributes, transform/redact, batch]
+        exporters: [prometheus_remote_write/thanos]
+      logs:
+        receivers: [otlp, filelog]
+        processors: [memory_limiter, k8sattributes, transform/redact, batch]
+        exporters: [otlphttp/loki]
