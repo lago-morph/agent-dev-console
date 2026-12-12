@@ -111,7 +111,9 @@ scope only as far as AC-WORKER-17 checks them. The open questions of `02` §10 m
 **PENDING** are not decided here: no AC asserts an answer to them (§8, §9).
 
 *Informational note:* the list of Connections an admin intends to create early on (spec §4.11) is
-a to-do list, not a product feature, and is **not acceptance scope**.
+a to-do list, not a product feature, and is **not acceptance scope**. *(2026-12-12 r9, inputs §21.9:*
+its "Cloud provider — AWS" item is not delivered in the MVP if it needs SigV4 signing;
+SigV4-signed Connections are post-MVP and no AC asserts them.)*
 
 ---
 
@@ -3618,6 +3620,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | Open questions Q-46…Q-57 | Answered or closed (2026-12-11 r7 third set, inputs §19.6) | Asserted where testable: AC-DEL-03 (Q-46), AC-WORKER-23 (Q-47), AC-PROMPT-05 (Q-48), AC-EGRESS-09 (Q-49), §2.4 / AC-ENDPOINT-10, -11 (Q-50), AC-INVOKE-23 (Q-51), AC-ENDPOINT-04 (Q-54), AC-ENDPOINT-14 (Q-55); Q-56 / Q-57 design defaults: AC-WORKER-19, AC-GITOPS-14, AC-CRED-02/-16/-17 withdrawn. |
 | Open question Q-58 (GitHub as a webhook sender) | Answered (2026-12-11 r7, inputs §19.7) | Asserted with `hook-sender` GitHub-format modes: §2.4, AC-ENDPOINT-37; no AC uses a real GitHub delivery. |
 | Initial Connections to-do list (spec §4.11) | Not acceptance scope | Informational, not a product feature. |
+| AWS SigV4-signed Connections (spec §1.5; 06 GAP-19) | Not tested (post-MVP) | *New 2026-12-12 r9 (inputs §21.9):* SP-06 deferred; no AC-EGRESS / AC-CRED criterion asserts SigV4 signing. |
 
 ---
 

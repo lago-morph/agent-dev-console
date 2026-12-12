@@ -1447,7 +1447,7 @@ absence of an `echo-origin` record (08 §2.3).
 | IT-EGW-06 | Per-agent gateway token authorisation (*Revised 2026-12-11 r7*) | T3 | token of `at-beta-stub-a` on `/c/echo-a-admin/…` (not attached to `at-beta`); no token; random token; token of a deleted Runtime Agent (after `Tc_route`) | **Blocked on SP-01 (V-4)** — the spike establishes per-agent gateway-key authentication and the Secret layout; no expected result is fixed before it reports (no fallback). | ADR-003; T-06; FR-091 |
 | IT-EGW-07 | Attach / detach without restart (*Revised 2026-12-11 r7*) | T3 | add `echo-a-admin` to `at-beta`; remove it | **Blocked on SP-01 (V-4)** — the spike establishes per-agent gateway-key authentication and the Secret layout; no expected result is fixed before it reports (no fallback). | FR-101, FR-074; 06 §4 |
 | IT-EGW-08 | Agent cannot override injected credential | T3 | probe sends its own `Authorization: Bearer attacker` and `X-Forwarded-Host` | origin receives the Connection credential only; spoofed host ignored | FR-094; NFR-003 |
-| IT-EGW-09 | Injection methods (*Revised 2026-12-11 r7*) | T3 | bindings: `Bearer {{value}}`; custom header `X-Api-Key: {{value}}`; `token {{value}}`; `Basic {{value}}` with a Credential holding the already-encoded value; `in: query` | headers as configured; the value is injected exactly as stored (*r7 third set:* basic-auth and `basicUsername` cases withdrawn, DM-Q-24 design default); query → route not generated + `NotSupported` condition until V-7 (SP-19) *r7:* query-parameter variant **blocked on SP-19 (V-7)**; SigV4 variant blocked on SP-06 (GAP-19). | FR-090; DM-INV-14; GAP-13 |
+| IT-EGW-09 | Injection methods (*Revised 2026-12-11 r7*) | T3 | bindings: `Bearer {{value}}`; custom header `X-Api-Key: {{value}}`; `token {{value}}`; `Basic {{value}}` with a Credential holding the already-encoded value; `in: query` | headers as configured; the value is injected exactly as stored (*r7 third set:* basic-auth and `basicUsername` cases withdrawn, DM-Q-24 design default); query → route not generated + `NotSupported` condition until V-7 (SP-19) *r7:* query-parameter variant **blocked on SP-19 (V-7)**; SigV4 variant blocked on SP-06 (GAP-19) — *post-MVP (2026-12-12 r9, `00` §21.9: SigV4-signed Connections and SP-06 deferred); not run for the MVP*. | FR-090; DM-INV-14; GAP-13 |
 | IT-EGW-10 | Credential rotation picked up (*Revised 2026-12-11 r7*) | T3 | rotate `echo-a-token` | **Blocked on SP-07 (GAP-20)** — the spike establishes whether consumers pick up a changed Credential value without restart (FR-044); no expected result is fixed before it reports (no fallback). | UC-14; GAP-20 (SP-07) |
 | IT-EGW-11 | Gateway token rotation with grace | — | — | **Withdrawn (2026-12-11 r7: not requested — gateway-token rotation)** | — |
 | IT-EGW-12 | TLS origination | — | — | **Withdrawn (2026-12-11 r7: not requested — TLS origination options (`tls.caBundleRef`))** | — |
@@ -1698,7 +1698,7 @@ behaviour of concrete origins is covered generically by IT-EGW and IT-RAG-09…1
 | IT-CC-09 | SonarQube | — |
 | IT-CC-10 | Nexus | IT-EGW-09 (`Basic {{value}}` injection) |
 | IT-CC-11 | GHCR read-only | — |
-| IT-CC-12 | AWS SigV4 | — (SP-06 / GAP-19 still apply to any SigV4 Connection) |
+| IT-CC-12 | AWS SigV4 | — (SP-06 / GAP-19 still apply to any SigV4 Connection; *post-MVP, 2026-12-12 r9, `00` §21.9*) |
 | IT-CC-13 | Template upgrade | — |
 ### 3.11 PromptRenderer (C13) integration — IT-PRS
 
@@ -1978,7 +1978,7 @@ backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), 
 | **SP-03** | 06 GAP-17; V-13 | a Runtime Agent with `egressPolicyRefs` (gateway origin only) still reaches its Model `baseUrl` with the key from `apiKeySecret`; an arbitrary origin is denied | IT-EGW-17 | FR-053 / FR-058 ("these APIs are permitted"): whether the console must add anything for the Model URL (06 GAP-17) |
 | SP-04 | 06 GAP-11 | — | — | **Withdrawn (2026-12-10)** |
 | **SP-05** | 06 GAP-18; V-9, V-10 | header and JWT claims kagent `trusted-proxy` mode accepts through agentgateway's `a2a` backend (`sub = endpoint:<e>`, `exp`, `iss`, `aud`, `kid`); kagent A2A Service name/port | IT-IDF-02, IT-PROXY-23, IT-IGW-11 (identity part) | 06 V-9 (`inbound.proxy.identityHeader` default), V-10 |
-| SP-06 | 06 GAP-19 | agentgateway `backend.auth.aws` signs with a per-Connection credential for one read-only API | IT-EGW-09 (SigV4 variant) | whether SigV4 Connections are offered (06 GAP-19) |
+| SP-06 | 06 GAP-19 | agentgateway `backend.auth.aws` signs with a per-Connection credential for one read-only API | IT-EGW-09 (SigV4 variant) | whether SigV4 Connections are offered (06 GAP-19). **Deferred to post-MVP (2026-12-12 r9, `00` §21.9)** — not run for the MVP |
 | **SP-07** | 06 GAP-20 | after a changed Credential value (new `valueVersion`): whether kagent (ModelConfig key, EgressPolicy-injected token), agentgateway (`backend.auth`, `apiKeyAuthentication`) and the proxy use the new value without restart; observed delay | IT-EGW-10, IT-ESO-05, IT-PROXY-41, IT-CTRL-17, IT-PROXY-11 (value part) | FR-044 ("whether dependants pick up a changed value without restart"); 06 GAP-20 |
 | SP-08 | 06 GAP-21 | — | — | **Withdrawn (2026-12-11 r7: not requested — token-usage metric, FR-153)** |
 | SP-09, SP-10 | 06 GAP-16, GAP-22 | — | — | **Withdrawn (2026-12-10)** |
@@ -2028,7 +2028,7 @@ backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), 
 | GAP-15 | withdrawn r7 (A-28) |
 | GAP-17 | SP-03 |
 | GAP-18 | SP-05 |
-| GAP-19 | SP-06 |
+| GAP-19 | SP-06 (deferred to post-MVP, `00` §21.9) |
 | GAP-20 | SP-07 |
 | GAP-21 | SP-08 withdrawn (FR-153 withdrawn; I-68) |
 | GAP-23, GAP-24, GAP-25 | SP-11, SP-12, SP-13 |
