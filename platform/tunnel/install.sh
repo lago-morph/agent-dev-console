@@ -55,10 +55,15 @@ k -n "$TUNNEL_NS" create configmap tunnel-info --from-literal=id="$tid" --dry-ru
 
 # ---------------------------------------------------------------- 4. tunnel token
 log "Secret $TUNNEL_NS/cloudflared-token"
-# The token flows API answer -> jq -> kubectl (stdin) -> manifest (pipe) -> kubectl apply.
-secret_out="$(cf GET "/accounts/@ACCOUNT@/cfd_tunnel/${tid}/token" | cf_ok "reading the tunnel token" | jq -j '.result' \
+# The token flows API answer -> jq -> shell variable -> kubectl (stdin, printf is a builtin: not
+# in any argument list) -> manifest (pipe) -> kubectl apply. It is read first and checked, so a
+# failed read never applies a Secret with an empty token.
+token="$(cf GET "/accounts/@ACCOUNT@/cfd_tunnel/${tid}/token" | cf_ok "reading the tunnel token" | jq -j '.result // empty')"
+[ -n "$token" ] || die "the Cloudflare API returned no token for tunnel $TUNNEL_NAME"
+secret_out="$(printf '%s' "$token" \
   | k -n "$TUNNEL_NS" create secret generic cloudflared-token --from-file=token=/dev/stdin --dry-run=client -o json \
   | k apply -f -)"
+unset token
 
 # ---------------------------------------------------------------- 5. cloudflared
 log "cloudflared $image, $REPLICAS replicas"
