@@ -1,0 +1,50 @@
+endpoints:
+- credential:
+    key: value
+    secret: adc-cred-api-bearer-token
+  hash: sha256:1111111111111111111111111111111111111111111111111111111111111111
+  name: api
+  sides:
+  - internal
+  - external
+  type: bearer-token
+- credential:
+    key: value
+    secret: adc-cred-github-webhook-secret
+  hash: sha256:2222222222222222222222222222222222222222222222222222222222222222
+  name: github
+  sides:
+  - external
+  type: webhook
+  webhook:
+    forwardHeaders:
+    - X-GitHub-Event
+    - X-GitHub-Delivery
+- hash: sha256:3333333333333333333333333333333333333333333333333333333333333333
+  name: public
+  sides:
+  - internal
+  type: open
+hash: sha256:4444444444444444444444444444444444444444444444444444444444444444
+identity:
+  subjectPrefix: 'endpoint:'
+routes:
+- endpoint: api
+  runtimeAgent: review-alpha
+  upstreamPath: /api/review-alpha
+  worker: review
+- endpoint: github
+  runtimeAgent: review-alpha
+  upstreamPath: /github/review-alpha
+  worker: review
+sides:
+  external:
+    basePath: ""
+    instance: adc-inbound
+    port: 8081
+  internal:
+    basePath: ""
+    instance: adc-inbound
+    port: 8080
+upstream: http://adc-ingress.adc-console.svc.cluster.local:8080
+version: 1
