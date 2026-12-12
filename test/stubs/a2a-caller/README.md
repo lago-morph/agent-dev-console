@@ -20,3 +20,14 @@ The harness's A2A 1.0 JSON-RPC client (08 §3.3). Image `adc-stub-a2a-caller:dev
   printing `callback` lines; `--wait` keeps the process alive after the call.
 * With `--data`/`--http-method`/`--no-body` it is a generic HTTP client (used by smoke.sh for the
   other stubs).
+
+## Outside the cluster (external base URL, 08 §3.3 (b))
+
+The same image, on a host that has it (`install.sh` builds it; it holds the public CA bundle):
+
+    docker run --rm -e EP_TOKEN adc-stub-a2a-caller:dev \
+      a2a-caller --bearer-env EP_TOKEN -t '#script:answer ok' https://<external base URL>/<endpoint>/<worker>-<model>
+
+`EP_TOKEN` is taken from the caller's environment, so the token is in no command line. Without
+Docker: `PYTHONPATH=test/stubs/_lib python3 test/stubs/a2a-caller/a2a_caller.py ...` (Python 3,
+stdlib only). `hook-sender` runs the same way (`adc-stub-hook-sender:dev`, `-e HOOK_SECRET`).

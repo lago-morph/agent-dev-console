@@ -1,8 +1,8 @@
 # test/stubs: the test stub services
 
 Stub services of `docs/08` §3.3, Python 3.13 stdlib, one directory each (code, Dockerfile,
-README) plus the shared `_lib/`. The MVP uses four of them (`docs/10` §6.1 row C10, bead
-adc-tiy.1); `agent-recorder` and `stub-mcp` exist from the spikes and are deployed only when named.
+README) plus the shared `_lib/`. The MVP uses four of them (`docs/10` §6.1 row C10, beads
+adc-tiy.1 and adc-tiy.4); `agent-recorder` and `stub-mcp` exist from the spikes and are deployed only when named.
 
 ## Install on a cluster
 
@@ -53,20 +53,86 @@ run as UID 65532 with a read-only root, 1 replica.
 
 ## Smoke check
 
-`smoke.sh` has 13 checks: the 4 Deployments Available; echo-origin over HTTP (200, request not
-reflected; raw target `/smoke/x/%2F//y?b=2&a=1&c=%20&d`, query and header recorded byte for
-byte); echo-origin over HTTPS with SNI `echo-b.test`, verified against `adc-private-ca` (200;
-`tls` and `sni` recorded); stub-llm (scripted answer; SSE deltas at least 300 ms apart at the
-client; body members and system prompt recorded, `x-api-key` only as a hash); hook-sender `valid`
-and `github-valid` delivered to echo-origin (200; signature headers recorded). It reads only the
-records after a baseline taken at its start and never clears records. The webhook secret is a
-throwaway value made per run and is not printed.
+`smoke.sh` has 28 checks: the 4 Deployments Available, then
 
-Recorded run: 2026-12-12, context `kind-agent-dev-console-mvp`, `install.sh` twice (the second
-run restarted no pod), `smoke.sh` after each: 13 of 13 PASS, `failures: 0`.
+* echo-origin: over HTTP 200 and the request not reflected; the raw target
+  `/smoke/x/%2F//y?b=2&a=1&c=%20&d`, query and a header recorded byte for byte; `Authorization`
+  and `traceparent` recorded as sent, `body_sha256`, `body_len` and the first 4096 of 5000 body
+  bytes; over HTTPS as `echo-a.test`, `echo-b.test` and `echo-c.test`, each verified against
+  `adc-private-ca` (200; `tls` and `sni` recorded).
+* stub-llm: scripted answer; SSE deltas at least 300 ms apart at the client; body members and
+  system prompt recorded, `x-api-key` only as a hash; `echo-system`; source address (the caller
+  pod), `traceparent` and the raw JSON body recorded; `delay` followed by `echo-input`; `fail`
+  (500); `http` and `sh`, each as two turns (one call of the tool `bash` with the expected
+  command, then the tool result as the answer).
+* a2a-caller: `SendMessage` without and with `returnImmediately`, `SendStreamingMessage`,
+  `GetTask` and `CancelTask` as echo-origin receives them; `A2A-Version: 1.0`, a fresh
+  `traceparent` per call, the bearer and an extra header sent; the bearer printed only as a hash.
+* hook-sender: the seven modes delivered to echo-origin (200); the recorded signatures checked
+  with a second implementation of both formats (they verify for `valid` and `github-valid` only,
+  `missing-signature` has none, tampered bodies differ from the body given); the secret neither
+  printed nor sent.
 
-## Open (asked of the owner in adc-tiy.1, not decided here)
+It reads only the records after a baseline taken at its start and never clears records. The
+bearer and the webhook secret are throwaway values made per run; the secret is not printed.
+
+Recorded runs, context `kind-agent-dev-console-mvp`:
+
+* 2026-12-12 (adc-tiy.1): `install.sh` twice (the second run restarted no pod), `smoke.sh` after
+  each: 13 of 13 PASS, `failures: 0`.
+* 2026-12-12 (adc-tiy.4): `install.sh` (stub-llm rebuilt), then `smoke.sh`: 28 of 28 PASS,
+  `failures: 0`.
+
+## Checked against `docs/08` §3.3 (bead adc-tiy.4)
+
+Every §3.3 feature of the four stubs that a check of the slice smoke sets (`docs/10` §6.2) uses.
+**present** = in the code as merged; **smoke** = `smoke.sh` checks it on the cluster. What no
+listed check uses was left as it is and not checked: echo-origin none; stub-llm `echo-tools`, the
+`ext-creds` key, OpenAI mode (post-MVP, answers 501); a2a-caller push-notification configs and
+the pre-1.0 method name; hook-sender `a2a-*` and `get`.
+
+| Stub | Feature (08 §3.3) | Used by (10 §6.2) | State |
+|---|---|---|---|
+| echo-origin | HTTPS with a private-CA certificate on `echo-a.test`, `echo-b.test`, `echo-c.test` | S2: AC-EGRESS-01, -02, -04, -07 | present, smoke. How the names resolve on the MVP cluster: open, see below |
+| echo-origin | records time, SNI and Host, method, path, query, all headers (incl. `Authorization`, `traceparent`), body hash and the first 4 KiB | S2: AC-EGRESS-01, -08, AC-CRED-07; S4: AC-OBS-01 | present, smoke |
+| echo-origin | answers `200 {"ok":true,"request_id":...}`, never reflects the request | S2: AC-EGRESS-01, -08, IT-HIMG-03 | present, smoke |
+| echo-origin | recorded requests on an admin port only the harness reaches | every check that reads records | present: NetworkPolicy `stubs-admin-port` (port 9090 only from pods in `adc-stubs`). Not checked with a request from another namespace |
+| stub-llm | Anthropic Messages API, not streamed and streamed | S2, S3, S4 | present, smoke |
+| stub-llm | 401 unless the key is the canary of Credential `stub-inference` | S2: AC-MODEL-18, IT-EGW-17 | present once Secret `stub-llm-keys` holds the canary (the slice creates it; without it any key passes). Checked with a local process (wrong and missing key 401, canary 200), not on the cluster: the Secret would switch the shared stub-llm for every user |
+| stub-llm | record: the raw JSON body and its members | S2: AC-MODEL-16, AC-WORKER-01 | present (`body`, `llm.members`), smoke |
+| stub-llm | record: the parsed system prompt | S2: AC-PROMPT-05 | present (`llm.system`), smoke |
+| stub-llm | record: source address | S2: AC-MODEL-18, IT-EGW-17; S3: AC-INVOKE-15 | present (`source`, the TCP peer), smoke |
+| stub-llm | record: headers incl. `traceparent`; the key only as a hash | S4: AC-OBS-01; S2: IT-EGW-17 | present, smoke |
+| stub-llm | record: messages incl. tool results, the `tools` list | S2: AC-EGRESS-01, -08 | present (`body`, `llm.tool_results`, `llm.tools`) |
+| stub-llm | `#script:answer`, `#script:echo-system`, `#script:echo-input` | S2: AC-PROMPT-05; S3: AC-INVOKE-15, AC-ENDPOINT-10, -37, -32 | present, smoke |
+| stub-llm | `#script:delay` followed by another directive (`delay 30` then `answer` or `echo-input`) | S3: AC-INVOKE-16, AC-ENDPOINT-10 | **fixed here** (before: only the last `#script:` line counted, the delay was dropped), smoke |
+| stub-llm | `#script:fail` | S3: AC-INVOKE-16 | present, smoke |
+| stub-llm | `#script:stream <n> <interval-ms>` | S3: AC-INVOKE-17 | present, smoke |
+| stub-llm | `#script:http <METHOD> <connection> <path> [header=value]` | S2: AC-EGRESS-01, -02, -04, -07, -08, AC-CRED-07; S4: AC-OBS-01 | present when the directive gives the agent-facing base URL as `<connection>` and the gateway header as `header=value` (`stub-llm/README.md`), smoke. A Connection name is not resolved and the header is not added by the stub: **asked of the owner** |
+| stub-llm | `#script:git <clone\|fetch\|push> <gitrepository> [branch]` | S2: AC-GITREPO-15 | **raised: bead adc-tiy.5.** The commands the stub builds cannot pass the egress gateway (no `http.extraHeader`, a clone directory under `/tmp`, a push of a branch that does not exist locally). Until then a check runs git with `#script:sh`, as SP-21 did |
+| stub-llm | `#script:sh <command>` | S2: IT-HIMG-03 | present, smoke. The command is one quoted shell word (`#script:sh 'curl ... \| jq .id'`): quotes outside it are removed |
+| a2a-caller | `SendMessage` without and with `configuration.returnImmediately`, `SendStreamingMessage`, `GetTask`, `CancelTask`, header `A2A-Version: 1.0` | S3: AC-INVOKE-15, -16, -17 | present, smoke |
+| a2a-caller | SSE event arrival times | S3: AC-INVOKE-17 | present (`sse` lines with `t_ms`), smoke (stub-llm stream) |
+| a2a-caller | path remainder and query sent byte for byte | S3: AC-ENDPOINT-15 | present, smoke |
+| a2a-caller | forged and extra headers | S3: AC-ENDPOINT-32, -12 | present (`-H`), smoke |
+| a2a-caller | bearer per Endpoint type | S3: AC-INVOKE-15, AC-ENDPOINT-12, -08 | present (`--bearer-env`, `--bearer-file`; none for `open`), smoke. Printed only as a hash |
+| a2a-caller | a fresh `traceparent` per call, or the one given with `-H` | S4: AC-OBS-01 | present, smoke |
+| a2a-caller | records status codes, response bodies and task states | S3: AC-ENDPOINT-08, -12, -07, -25 | present (`end` line: `status`, `body`, `json`) |
+| a2a-caller | runs in a pod for the internal base URL | S3 | present (Deployment `a2a-caller`), smoke |
+| a2a-caller | runs outside the cluster for the external base URL | S3: AC-ENDPOINT-06 | **fixed here**: `a2a-caller/README.md` says how (the same image with `docker run`). Checked on the host against a local echo-origin; no Endpoint exists yet to call through the tunnel |
+| hook-sender | `valid`, `wrong-secret`, `tampered-body`, `missing-signature` (Standard Webhooks v1) | S3: AC-ENDPOINT-10, -11, -25 | present, smoke |
+| hook-sender | `github-valid`, `github-wrong-secret`, `github-tampered-body` | S3: AC-ENDPOINT-37 | present, smoke |
+| hook-sender | path and query sent byte for byte | S3: AC-ENDPOINT-15 | present (the client code of a2a-caller) |
+| hook-sender | records response status and body | S3: AC-ENDPOINT-10, -11 | present (`end` line), smoke |
+| hook-sender | the secret is never printed | S3 | present, smoke |
+
+Expected results that wait for G2 (adc-knf) are not part of this table.
+
+## Open (asked of the owner in adc-tiy.1 and adc-tiy.4, not decided here)
 
 * `echo-{a,b,c}.test` and `stub-llm.test` (the fixture names of `docs/08` §4.3, §4.5) are not in
   cluster DNS; callers map them to the Service themselves (`a2a-caller --resolve ...`).
 * stub-llm serves plain HTTP; `docs/08` §4.3 writes its endpoint as HTTPS.
+* `#script:http`: `docs/08` §3.3 names a Connection; the stub takes a base URL and adds no
+  gateway header (`stub-llm/README.md`).
+* `#script:git`: bead adc-tiy.5.

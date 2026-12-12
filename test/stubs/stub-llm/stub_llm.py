@@ -17,7 +17,8 @@ Every request is recorded (stubkit record, full raw body up to 1 MiB) plus "llm"
   directive, tools (names), tool_results (texts of tool_result blocks in the last user message),
   answer (what was returned), tool_call (if the answer is a tool call).
 
-Scripts: a line "#script:<cmd> ..." in the last user message's text (see README.md).
+Scripts: lines "#script:<cmd> ..." in the text of the newest user message that has one (see
+README.md). One directive gives the answer; "#script:delay <s>" lines before or after it add a wait.
 """
 
 import json
@@ -73,17 +74,25 @@ def last_user(messages):
     return {}
 
 
-def last_directive(messages):
-    """The newest '#script:' line in any user message text (so that the directive still applies
-    after a tool round trip)."""
+def directives(messages):
+    """The '#script:' lines, in order, of the newest user message that has one (so that they still
+    apply after a tool round trip)."""
     for m in reversed(messages or []):
         if m.get("role") != "user":
             continue
-        for line in reversed(text_of(m.get("content")).splitlines()):
-            line = line.strip()
-            if line.startswith("#script:"):
-                return line[len("#script:"):].strip()
-    return None
+        ds = [line.strip()[len("#script:"):].strip() for line in text_of(m.get("content")).splitlines()
+              if line.strip().startswith("#script:")]
+        if ds:
+            return ds
+    return []
+
+
+def is_delay(directive):
+    return directive.partition(" ")[0] == "delay"
+
+
+def delay_seconds(directive):
+    return float(directive.partition(" ")[2].strip() or 0)
 
 
 def pick_shell_tool(tools):
@@ -161,7 +170,10 @@ class LLM(stubkit.RecordingHandler):
         msgs = req.get("messages") or []
         lu = last_user(msgs)
         tools = req.get("tools") or []
-        directive = last_directive(msgs)
+        ds = directives(msgs)
+        others = [d for d in ds if not is_delay(d)]
+        # "#script:delay 30" followed by another directive: wait, then answer as the other one says
+        directive = (others or ds or [None])[-1]
         info.update(model=req.get("model"), stream=bool(req.get("stream")), members=sorted(req.keys()),
                     system=system, last_user_text=text_of(lu.get("content")), directive=directive,
                     tools=[t.get("name") for t in tools], tool_results=tool_results_of(lu.get("content")))
@@ -170,12 +182,14 @@ class LLM(stubkit.RecordingHandler):
             return self.send_json(401, {"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}})
 
         answer, tool_call, delay, stream_n, stream_ms = self.script(directive, info, system, lu, tools)
+        if others:
+            delay = sum(delay_seconds(d) for d in ds if is_delay(d))
         info.update(answer=answer, tool_call=tool_call)
         self.recorder.update(self.seq, llm=info)
-        if answer is None and tool_call is None:  # #script:fail
-            return self.send_json(500, {"type": "error", "error": {"type": "api_error", "message": "stub-llm scripted failure"}})
         if delay:
             time.sleep(delay)
+        if answer is None and tool_call is None:  # #script:fail
+            return self.send_json(500, {"type": "error", "error": {"type": "api_error", "message": "stub-llm scripted failure"}})
         model = req.get("model") or "stub-model"
         if req.get("stream"):
             return self.stream(model, answer, tool_call, stream_n, stream_ms)
