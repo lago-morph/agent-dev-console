@@ -1,0 +1,22 @@
+# remoteRef.property variants against the Vault-backed adc-store.
+# (a) property absent -> what lands in the Secret key?
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: sp15-noprop, namespace: spike-sp15}
+spec:
+  secretStoreRef: {kind: ClusterSecretStore, name: adc-store}
+  target: {name: sp15-noprop}
+  data:
+  - secretKey: value
+    remoteRef: {key: adc/spikes/sp15/credentials/c-sp15a}
+---
+# (b) property that does not exist in the entry -> error expected
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: sp15-badprop, namespace: spike-sp15}
+spec:
+  secretStoreRef: {kind: ClusterSecretStore, name: adc-store}
+  target: {name: sp15-badprop}
+  data:
+  - secretKey: value
+    remoteRef: {key: adc/spikes/sp15/credentials/c-sp15a, property: username}
