@@ -55,6 +55,20 @@ platform/smoke.sh       # or platform/cluster-smoke.sh for the cluster only
 
 Recreate from nothing: `kind delete cluster --name agent-dev-console-mvp`, then `platform/up.sh`.
 
+## Net (`net/`, bead adc-njl.4)
+
+`net/install.sh` (idempotent; reads `~/.secrets/cloudflare` only in a subshell, prints no secret):
+
+| Where | What |
+| --- | --- |
+| `metallb-system` | MetalLB `metallb.chart.version`, L2 only (`metallb-values.yaml`); IPAddressPool + L2Advertisement `adc-mvp` = **172.18.250.64/26** (.64-.127) of kind's Docker network 172.18.0.0/16 (`metallb-pool.yaml`), disjoint from the dev cluster's 172.18.250.0/26, kagent's 172.18.255.0-231 and node addresses (172.18.0.2 upwards). `install.sh` stops if the kind network is not 172.18.0.0/16 or a container on it holds an address in the pool. |
+| `cert-manager` | cert-manager `certManager.chart.version`, one replica each, with `--dns01-recursive-nameservers-only` and public resolvers 1.1.1.1 / 8.8.8.8 (`cert-manager-values.yaml`; the internal zone served in the cluster would otherwise hide the public `_acme-challenge` records). Secret `cloudflare-api-token` (key `api-token`) piped from `~/.secrets/cloudflare`. |
+| cluster | ClusterIssuers (`issuers.yaml`): `adc-selfsigned`; `adc-private-ca` (CA issuer, ECDSA root `cert-manager/adc-private-ca-root`, 10 years); `letsencrypt-cloudflare` and `letsencrypt-cloudflare-staging` (ACME DNS-01 through Cloudflare, zone shareplay.com). |
+| consumer namespaces | `export-ca.sh [ns...]` writes ConfigMap `adc-private-ca` (key `ca.crt`, public root only) into each namespace that exists; default `agentgateway-system adc-system adc-runtime` (console/runtime names as proposed in adc-njl.1 question 5, unanswered). Rerun it after a consumer namespace is created. |
+
+DNS (BIND, CoreDNS forward, external-dns, internal wildcard certificate) is bead adc-njl.6: it
+adds its own section at the end of `install.sh` and its checks to `smoke.sh`.
+
 ## gateway (`gateway/`, `registry/`, bead adc-njl.3)
 
 `gateway/install.sh [step...]` (steps `crds agentgateway kagent runtime registry`, idempotent;
@@ -78,48 +92,44 @@ Not here: the Gateways `adc-edge`, `adc-internal`, `adc-ingress`, `adc-egress`, 
 AgentgatewayParameters and routes, the Harness and any ModelConfig key: the console chart's
 (04 §9.5 step 2). No node containerd setting is needed for the registry: Substrate's atelet pulls
 agent images itself (go-containerregistry, plain HTTP to private IPs), not through containerd.
-## Net (`net/`, bead adc-njl.4)
 
-`net/install.sh` (idempotent; reads `~/.secrets/cloudflare` only in a subshell, prints no secret):
+## vault
 
-| Where | What |
+Bead adc-njl.7; 00 §21.2, §21.6. Ported from the spike's `deploy/dev-cluster/vault*.sh`,
+`vault-values.yaml` and `admin-policy.hcl` (branch `claude/spikes`).
+
+| What | Value |
 | --- | --- |
-| `metallb-system` | MetalLB `metallb.chart.version`, L2 only (`metallb-values.yaml`); IPAddressPool + L2Advertisement `adc-mvp` = **172.18.250.64/26** (.64-.127) of kind's Docker network 172.18.0.0/16 (`metallb-pool.yaml`), disjoint from the dev cluster's 172.18.250.0/26, kagent's 172.18.255.0-231 and node addresses (172.18.0.2 upwards). `install.sh` stops if the kind network is not 172.18.0.0/16 or a container on it holds an address in the pool. |
-| `cert-manager` | cert-manager `certManager.chart.version`, one replica each, with `--dns01-recursive-nameservers-only` and public resolvers 1.1.1.1 / 8.8.8.8 (`cert-manager-values.yaml`; the internal zone served in the cluster would otherwise hide the public `_acme-challenge` records). Secret `cloudflare-api-token` (key `api-token`) piped from `~/.secrets/cloudflare`. |
-| cluster | ClusterIssuers (`issuers.yaml`): `adc-selfsigned`; `adc-private-ca` (CA issuer, ECDSA root `cert-manager/adc-private-ca-root`, 10 years); `letsencrypt-cloudflare` and `letsencrypt-cloudflare-staging` (ACME DNS-01 through Cloudflare, zone shareplay.com). |
-| consumer namespaces | `export-ca.sh [ns...]` writes ConfigMap `adc-private-ca` (key `ca.crt`, public root only) into each namespace that exists; default `agentgateway-system adc-system adc-runtime` (console/runtime names as proposed in adc-njl.1 question 5, unanswered). Rerun it after a consumer namespace is created. |
+| Server | Helm chart `vault.chart` / image `vault.images.vault` (versions.yaml), release `vault`, namespace `vault`, one server `vault-0`, raft storage on a 1Gi PVC `data-vault-0`, agent injector off (`vault/values.yaml`) |
+| Address | `http://vault.vault.svc:8200`, in the cluster only (Service type ClusterIP). Not exposed through the tunnel: owner question 4 of adc-njl.1 is unanswered |
+| Master secrets | `vault operator init` (5 key shares, threshold 3) goes straight from vault-0 into `~/.secrets/agent-dev-console-mvp/vault` (dir 700, file 600; never printed, never in git). The initial root token stays in that file, as on the spike cluster: the install scripts pass it into vault-0 on stdin (`vault/vault-lib.sh`), never as an argument |
+| Engine | KV v2 at `adc/` |
+| Policies | `admin` (`vault/admin-policy.hcl`, attached to nothing yet: owner login depends on question 4), `eso` (see eso) |
+| Audit | file audit device `file/` -> `/vault/data/audit/vault-audit.log` on the data PVC (JSON lines, values HMAC'd). Read: `kubectl --context kind-agent-dev-console-mvp -n vault exec vault-0 -- cat /vault/data/audit/vault-audit.log` |
 
-DNS (BIND, CoreDNS forward, external-dns, internal wildcard certificate) is bead adc-njl.6: it
-adds its own section at the end of `install.sh` and its checks to `smoke.sh`.
+Scripts (idempotent):
 
-## Smoke results
+* `vault/install.sh` — chart, waits for vault-0, runs `init.sh` and `unseal.sh`, then KV v2
+  `adc/`, policy `admin`, audit device.
+* `vault/init.sh` — initialises once; does nothing if Vault is initialised and never overwrites
+  the master secrets file (stops if the file exists but Vault is not initialised).
+* `vault/unseal.sh` — run after every restart of vault-0 (or the node, Docker, the host).
+* `vault/smoke.sh` — checks below; creates nothing.
 
-### Cluster (`cluster-smoke.sh`, bead adc-njl.2)
+## eso
 
-Checks: all nodes Ready; `tigerastatus calico` Available; Installation `status.calicoVersion`
-equals `calico.version`; CoreDNS readyReplicas = replicas; in namespace `adc-smoke-cluster`
-(deleted afterwards) a busybox client reaches a busybox httpd server through its Service by DNS
-name and by pod IP, then a NetworkPolicy selecting the server with `policyTypes: [Ingress]` and no
-rules blocks both (ASM-14).
+Bead adc-njl.7; 00 §21.2, 04 §9.1. Ported from the spike's `deploy/dev-cluster/platform/eso`.
 
-2026-12-11, cluster created from nothing by `cluster.sh` (1m04s), converged by a second
-`cluster.sh` run (4s) and by `up.sh`; then `smoke.sh` (54s):
+| What | Value |
+| --- | --- |
+| ESO | Helm chart `externalSecrets.chart` / image `externalSecrets.images.externalSecrets` (versions.yaml), release and namespace `external-secrets`, one replica each of controller, webhook, cert-controller (`eso/values.yaml`). API: ExternalSecret / ClusterSecretStore `external-secrets.io/v1`, PushSecret `v1alpha1` only |
+| Store | `ClusterSecretStore platform-store` (04 §9.1 default storeRef) -> `http://vault.vault.svc:8200`, KV v2 `path: adc` (`eso/cluster-secret-store.yaml`). Remote keys are relative to `adc/` (`gitops-token`) or carry the prefix (`adc/gitops-token`): ESO strips a leading `adc/` |
+| Vault auth | method `kubernetes` at `auth/kubernetes` (`kubernetes_host=https://kubernetes.default.svc:443`, Vault's own SA reviews tokens); role `eso` bound to SA `external-secrets/external-secrets`, audience `vault`, policy `eso`, token TTL 1h / max 4h |
+| Vault policy | `eso` = `eso/vault-policy-eso.hcl`: create/read/update/delete/list on `adc/data/*` and `adc/metadata/*`, not `adc/delete/*` / `adc/destroy/*` |
 
-```
-PASS node Ready
-PASS tigerastatus calico Available
-PASS Calico version
-PASS CoreDNS ready (2/2)
-PASS client -> server Service by DNS name, no policy
-PASS client -> server pod IP, no policy
-PASS NetworkPolicy deny: client -> server Service blocked
-PASS NetworkPolicy deny: client -> server pod IP blocked
-ALL PASS
-PLATFORM PASS
-```
-
-Host after creation (14 CPUs, 30 GiB RAM): the node container used about 1.8 GiB; 22 GiB
-memory still available with `agent-dev-console-dev` running too; disk 43 GB used.
+Scripts (idempotent): `eso/install.sh` (needs Vault unsealed), `eso/smoke.sh` (creates namespace
+`adc-smoke-eso` and Vault entries `adc/smoke/pull-<rand>` / `adc/smoke/push-<rand>`, removes them
+at the end and checks they are gone; `KEEP=1` keeps them).
 
 ## telemetry/backends
 
@@ -157,37 +167,6 @@ In-cluster endpoints (for the collector, adc-njl.11, and S4, adc-bvw). No tenant
 | Tempo query | `http://tempo.observability.svc:3200/api/traces/<trace id>`, search `/api/search` |
 | Thanos Receive remote write | `http://thanos-receive-router.observability.svc:19291/api/v1/receive` |
 | Thanos Query (PromQL, Prometheus HTTP API) | `http://thanos-query.observability.svc:10902/api/v1/query` (gRPC StoreAPI `:10901`) |
-
-### Smoke results (`telemetry/backends/smoke.sh`, bead adc-njl.10)
-
-Checks: the five workloads ready; then, through `kubectl port-forward` to the Services, each with
-a fresh random id: a log line pushed to Loki is found by a LogQL query; a span sent OTLP/HTTP
-(JSON) to Tempo is found by trace id; a sample `adc_smoke_test{smoke_id=<id>} 1` remote-written to
-Thanos Receive (a protobuf WriteRequest in a snappy block, built in the script) is returned by a
-Thanos Query instant query. Needs `curl` and `od` on the host. The test data stays in the
-backends (none of them has a delete API) and expires with retention.
-
-2026-12-12: namespace deleted, `install.sh` from nothing (1m46s), second run (18s) changed nothing
-(every StatefulSet still at controller revision 1, no pod restarted), a third run from a directory
-holding a `loki/` subdirectory changed nothing either; then `platform/smoke.sh` (58s):
-
-```
-PASS statefulset/loki ready (1/1)
-PASS statefulset/tempo ready (1/1)
-PASS statefulset/thanos-receive-ingestor ready (1/1)
-PASS deployment/thanos-receive-router ready (1/1)
-PASS deployment/thanos-query ready (1/1)
-PASS Loki push accepted
-PASS Loki LogQL finds the pushed line
-PASS Tempo OTLP span accepted
-PASS Tempo finds the span by trace id
-PASS Thanos Receive remote write accepted
-PASS Thanos Query returns the remote-written sample
-ALL PASS
-PLATFORM PASS
-```
-
-The five pods use about 115 MiB working set when idle.
 
 ## telemetry/collector
 
@@ -242,41 +221,72 @@ Endpoints for producers (console, agentgateway, kagent runtimes; 04 §9.1
 DaemonSet): each pod reaches the collector on its own node. The collector listens on its pod IP
 only, so `kubectl port-forward` to it does not work; send from a pod.
 
-### Smoke results (`telemetry/collector/smoke.sh`, bead adc-njl.11)
+## Smoke results
 
-Checks: DaemonSet ready and Service ports; then from a busybox pod in namespace
-`adc-smoke-collector` (deleted afterwards), each with a fresh random id, OTLP/HTTP JSON to
-`otel-collector.observability.svc.cluster.local:4318`: a span is found in Tempo by trace id, its
-`api_key` (span) and `client_secret` (resource) attributes are absent there while `smoke.id` and
-`gen_ai.usage.input_tokens` are kept; a log record is found in Loki; a gauge is returned by Thanos
-Query. The latest kagent controller and agentgateway controller log lines (as `kubectl logs`
-shows them) are found in Loki. A throwaway Gateway with a ClusterIP AgentgatewayParameters: a log
-line of its proxy is found in Loki and its `agentgateway_config_synchronized` metric, scraped from
-`:15020`, in Thanos Query. Needs `curl`, `jq` and `od` on the host.
+### Cluster (`cluster-smoke.sh`, bead adc-njl.2)
 
-2026-12-12: `helm uninstall`, `install.sh` from nothing (10s), second run (8s) changed nothing
-(DaemonSet generation 1, same pod, no restart); then `platform/smoke.sh` (1m59s for all areas):
+Checks: all nodes Ready; `tigerastatus calico` Available; Installation `status.calicoVersion`
+equals `calico.version`; CoreDNS readyReplicas = replicas; in namespace `adc-smoke-cluster`
+(deleted afterwards) a busybox client reaches a busybox httpd server through its Service by DNS
+name and by pod IP, then a NetworkPolicy selecting the server with `policyTypes: [Ingress]` and no
+rules blocks both (ASM-14).
+
+2026-12-11, cluster created from nothing by `cluster.sh` (1m04s), converged by a second
+`cluster.sh` run (4s) and by `up.sh`; then `smoke.sh` (54s):
 
 ```
-PASS daemonset/otel-collector-agent ready (1/1)
-PASS Service otel-collector ports
-PASS OTLP span accepted by the collector
-PASS span found in Tempo by trace id
-PASS span attribute api_key absent in Tempo
-PASS resource attribute client_secret absent in Tempo
-PASS ordinary attributes kept (smoke.id, gen_ai.usage.input_tokens)
-PASS OTLP log record accepted by the collector
-PASS log record found in Loki by id
-PASS OTLP metric accepted by the collector
-PASS metric found in Thanos Query
-PASS kagent controller log line found in Loki
-PASS agentgateway controller log line found in Loki
-PASS throwaway Gateway proxy Available
-PASS agentgateway proxy log line found in Loki
-PASS agentgateway proxy metric (:15020) found in Thanos
+PASS node Ready
+PASS tigerastatus calico Available
+PASS Calico version
+PASS CoreDNS ready (2/2)
+PASS client -> server Service by DNS name, no policy
+PASS client -> server pod IP, no policy
+PASS NetworkPolicy deny: client -> server Service blocked
+PASS NetworkPolicy deny: client -> server pod IP blocked
 ALL PASS
 PLATFORM PASS
 ```
+
+Host after creation (14 CPUs, 30 GiB RAM): the node container used about 1.8 GiB; 22 GiB
+memory still available with `agent-dev-console-dev` running too; disk 43 GB used.
+
+### Net (`net/smoke.sh`, bead adc-njl.4)
+
+Checks: MetalLB controller and speaker ready; pool `adc-mvp` is 172.18.250.64/26; a LoadBalancer
+Service in namespace `adc-smoke-net` (deleted afterwards unless `KEEP=1`) gets an address in
+172.18.250.64/26 and not in 172.18.250.0/26, and the host fetches HTTP from it (L2); the four
+ClusterIssuers Ready; a certificate from `adc-private-ca` verifies against the root
+(`openssl verify`); ConfigMap `adc-private-ca` equals the root in each consumer namespace that
+exists (SKIP otherwise); a Let's Encrypt staging certificate for the throwaway name
+`mvp-smoke-<random>.shareplay.com` is issued by DNS-01, deleted with its Secret, and no
+`_acme-challenge.mvp-smoke-<random>.shareplay.com` record is left in Cloudflare.
+`SMOKE_ACME=0` skips the staging certificate.
+
+2026-12-12, `net/install.sh` first run 1m49s, second and third runs (converged, 33s each);
+then `net/smoke.sh` (2m09s):
+
+```
+PASS metallb: controller ready
+PASS metallb: speaker ready
+PASS metallb: pool adc-mvp is 172.18.250.64/26
+PASS metallb: LoadBalancer Service got an address (172.18.250.64) from 172.18.250.64/26
+PASS metallb: address not in the dev cluster's 172.18.250.0/26
+PASS metallb: host reaches http://172.18.250.64/ (L2 announcement)
+PASS cert-manager: ClusterIssuer adc-selfsigned Ready
+PASS cert-manager: ClusterIssuer adc-private-ca Ready
+PASS cert-manager: ClusterIssuer letsencrypt-cloudflare Ready
+PASS cert-manager: ClusterIssuer letsencrypt-cloudflare-staging Ready
+PASS cert-manager: adc-private-ca certificate verifies against the root
+PASS trust: ConfigMap agentgateway-system/adc-private-ca holds the root
+SKIP trust: namespace adc-system does not exist yet (rerun net/export-ca.sh after it does)
+PASS trust: ConfigMap adc-runtime/adc-private-ca holds the root
+PASS cert-manager: staging certificate for mvp-smoke-62d049.shareplay.com issued by DNS-01
+PASS cert-manager: issuer is Let's Encrypt staging (issuer=C=US, O=Let's Encrypt, CN=(STAGING) Ersatz Emmer YR2)
+PASS cert-manager: staging certificate and its Secret deleted
+PASS cloudflare: no _acme-challenge.mvp-smoke-62d049.shareplay.com record left
+ALL PASS
+```
+
 ### gateway (`gateway/smoke.sh`, bead adc-njl.3)
 
 Checks: 15 CRDs (Gateway API, agentgateway, kagent, `workerpools.ate.dev`); GatewayClass
@@ -315,79 +325,6 @@ ALL PASS
 ```
 
 Host afterwards (other areas installing in parallel): node container 5.4 GiB, 19 GiB available.
-### Net (`net/smoke.sh`, bead adc-njl.4)
-
-Checks: MetalLB controller and speaker ready; pool `adc-mvp` is 172.18.250.64/26; a LoadBalancer
-Service in namespace `adc-smoke-net` (deleted afterwards unless `KEEP=1`) gets an address in
-172.18.250.64/26 and not in 172.18.250.0/26, and the host fetches HTTP from it (L2); the four
-ClusterIssuers Ready; a certificate from `adc-private-ca` verifies against the root
-(`openssl verify`); ConfigMap `adc-private-ca` equals the root in each consumer namespace that
-exists (SKIP otherwise); a Let's Encrypt staging certificate for the throwaway name
-`mvp-smoke-<random>.shareplay.com` is issued by DNS-01, deleted with its Secret, and no
-`_acme-challenge.mvp-smoke-<random>.shareplay.com` record is left in Cloudflare.
-`SMOKE_ACME=0` skips the staging certificate.
-
-2026-12-12, `net/install.sh` first run 1m49s, second and third runs (converged, 33s each);
-then `net/smoke.sh` (2m09s):
-
-```
-PASS metallb: controller ready
-PASS metallb: speaker ready
-PASS metallb: pool adc-mvp is 172.18.250.64/26
-PASS metallb: LoadBalancer Service got an address (172.18.250.64) from 172.18.250.64/26
-PASS metallb: address not in the dev cluster's 172.18.250.0/26
-PASS metallb: host reaches http://172.18.250.64/ (L2 announcement)
-PASS cert-manager: ClusterIssuer adc-selfsigned Ready
-PASS cert-manager: ClusterIssuer adc-private-ca Ready
-PASS cert-manager: ClusterIssuer letsencrypt-cloudflare Ready
-PASS cert-manager: ClusterIssuer letsencrypt-cloudflare-staging Ready
-PASS cert-manager: adc-private-ca certificate verifies against the root
-PASS trust: ConfigMap agentgateway-system/adc-private-ca holds the root
-SKIP trust: namespace adc-system does not exist yet (rerun net/export-ca.sh after it does)
-PASS trust: ConfigMap adc-runtime/adc-private-ca holds the root
-PASS cert-manager: staging certificate for mvp-smoke-62d049.shareplay.com issued by DNS-01
-PASS cert-manager: issuer is Let's Encrypt staging (issuer=C=US, O=Let's Encrypt, CN=(STAGING) Ersatz Emmer YR2)
-PASS cert-manager: staging certificate and its Secret deleted
-PASS cloudflare: no _acme-challenge.mvp-smoke-62d049.shareplay.com record left
-ALL PASS
-```
-## vault
-
-Bead adc-njl.7; 00 §21.2, §21.6. Ported from the spike's `deploy/dev-cluster/vault*.sh`,
-`vault-values.yaml` and `admin-policy.hcl` (branch `claude/spikes`).
-
-| What | Value |
-| --- | --- |
-| Server | Helm chart `vault.chart` / image `vault.images.vault` (versions.yaml), release `vault`, namespace `vault`, one server `vault-0`, raft storage on a 1Gi PVC `data-vault-0`, agent injector off (`vault/values.yaml`) |
-| Address | `http://vault.vault.svc:8200`, in the cluster only (Service type ClusterIP). Not exposed through the tunnel: owner question 4 of adc-njl.1 is unanswered |
-| Master secrets | `vault operator init` (5 key shares, threshold 3) goes straight from vault-0 into `~/.secrets/agent-dev-console-mvp/vault` (dir 700, file 600; never printed, never in git). The initial root token stays in that file, as on the spike cluster: the install scripts pass it into vault-0 on stdin (`vault/vault-lib.sh`), never as an argument |
-| Engine | KV v2 at `adc/` |
-| Policies | `admin` (`vault/admin-policy.hcl`, attached to nothing yet: owner login depends on question 4), `eso` (see eso) |
-| Audit | file audit device `file/` -> `/vault/data/audit/vault-audit.log` on the data PVC (JSON lines, values HMAC'd). Read: `kubectl --context kind-agent-dev-console-mvp -n vault exec vault-0 -- cat /vault/data/audit/vault-audit.log` |
-
-Scripts (idempotent):
-
-* `vault/install.sh` — chart, waits for vault-0, runs `init.sh` and `unseal.sh`, then KV v2
-  `adc/`, policy `admin`, audit device.
-* `vault/init.sh` — initialises once; does nothing if Vault is initialised and never overwrites
-  the master secrets file (stops if the file exists but Vault is not initialised).
-* `vault/unseal.sh` — run after every restart of vault-0 (or the node, Docker, the host).
-* `vault/smoke.sh` — checks below; creates nothing.
-
-## eso
-
-Bead adc-njl.7; 00 §21.2, 04 §9.1. Ported from the spike's `deploy/dev-cluster/platform/eso`.
-
-| What | Value |
-| --- | --- |
-| ESO | Helm chart `externalSecrets.chart` / image `externalSecrets.images.externalSecrets` (versions.yaml), release and namespace `external-secrets`, one replica each of controller, webhook, cert-controller (`eso/values.yaml`). API: ExternalSecret / ClusterSecretStore `external-secrets.io/v1`, PushSecret `v1alpha1` only |
-| Store | `ClusterSecretStore platform-store` (04 §9.1 default storeRef) -> `http://vault.vault.svc:8200`, KV v2 `path: adc` (`eso/cluster-secret-store.yaml`). Remote keys are relative to `adc/` (`gitops-token`) or carry the prefix (`adc/gitops-token`): ESO strips a leading `adc/` |
-| Vault auth | method `kubernetes` at `auth/kubernetes` (`kubernetes_host=https://kubernetes.default.svc:443`, Vault's own SA reviews tokens); role `eso` bound to SA `external-secrets/external-secrets`, audience `vault`, policy `eso`, token TTL 1h / max 4h |
-| Vault policy | `eso` = `eso/vault-policy-eso.hcl`: create/read/update/delete/list on `adc/data/*` and `adc/metadata/*`, not `adc/delete/*` / `adc/destroy/*` |
-
-Scripts (idempotent): `eso/install.sh` (needs Vault unsealed), `eso/smoke.sh` (creates namespace
-`adc-smoke-eso` and Vault entries `adc/smoke/pull-<rand>` / `adc/smoke/push-<rand>`, removes them
-at the end and checks they are gone; `KEEP=1` keeps them).
 
 ### Smoke results (vault, eso)
 
@@ -430,3 +367,141 @@ ALL PASS
 
 Node container after both areas: about 5.3 GiB (shared with the sibling areas being installed at
 the same time); host 19 GiB available.
+
+### Smoke results (`telemetry/backends/smoke.sh`, bead adc-njl.10)
+
+Checks: the five workloads ready; then, through `kubectl port-forward` to the Services, each with
+a fresh random id: a log line pushed to Loki is found by a LogQL query; a span sent OTLP/HTTP
+(JSON) to Tempo is found by trace id; a sample `adc_smoke_test{smoke_id=<id>} 1` remote-written to
+Thanos Receive (a protobuf WriteRequest in a snappy block, built in the script) is returned by a
+Thanos Query instant query. Needs `curl` and `od` on the host. The test data stays in the
+backends (none of them has a delete API) and expires with retention.
+
+2026-12-12: namespace deleted, `install.sh` from nothing (1m46s), second run (18s) changed nothing
+(every StatefulSet still at controller revision 1, no pod restarted), a third run from a directory
+holding a `loki/` subdirectory changed nothing either; then `platform/smoke.sh` (58s):
+
+```
+PASS statefulset/loki ready (1/1)
+PASS statefulset/tempo ready (1/1)
+PASS statefulset/thanos-receive-ingestor ready (1/1)
+PASS deployment/thanos-receive-router ready (1/1)
+PASS deployment/thanos-query ready (1/1)
+PASS Loki push accepted
+PASS Loki LogQL finds the pushed line
+PASS Tempo OTLP span accepted
+PASS Tempo finds the span by trace id
+PASS Thanos Receive remote write accepted
+PASS Thanos Query returns the remote-written sample
+ALL PASS
+PLATFORM PASS
+```
+
+The five pods use about 115 MiB working set when idle.
+
+### Smoke results (`telemetry/collector/smoke.sh`, bead adc-njl.11)
+
+Checks: DaemonSet ready and Service ports; then from a busybox pod in namespace
+`adc-smoke-collector` (deleted afterwards), each with a fresh random id, OTLP/HTTP JSON to
+`otel-collector.observability.svc.cluster.local:4318`: a span is found in Tempo by trace id, its
+`api_key` (span) and `client_secret` (resource) attributes are absent there while `smoke.id` and
+`gen_ai.usage.input_tokens` are kept; a log record is found in Loki; a gauge is returned by Thanos
+Query. The latest kagent controller and agentgateway controller log lines (as `kubectl logs`
+shows them) are found in Loki. A throwaway Gateway with a ClusterIP AgentgatewayParameters: a log
+line of its proxy is found in Loki and its `agentgateway_config_synchronized` metric, scraped from
+`:15020`, in Thanos Query. Needs `curl`, `jq` and `od` on the host.
+
+2026-12-12: `helm uninstall`, `install.sh` from nothing (10s), second run (8s) changed nothing
+(DaemonSet generation 1, same pod, no restart); then `platform/smoke.sh` (1m59s for all areas):
+
+```
+PASS daemonset/otel-collector-agent ready (1/1)
+PASS Service otel-collector ports
+PASS OTLP span accepted by the collector
+PASS span found in Tempo by trace id
+PASS span attribute api_key absent in Tempo
+PASS resource attribute client_secret absent in Tempo
+PASS ordinary attributes kept (smoke.id, gen_ai.usage.input_tokens)
+PASS OTLP log record accepted by the collector
+PASS log record found in Loki by id
+PASS OTLP metric accepted by the collector
+PASS metric found in Thanos Query
+PASS kagent controller log line found in Loki
+PASS agentgateway controller log line found in Loki
+PASS throwaway Gateway proxy Available
+PASS agentgateway proxy log line found in Loki
+PASS agentgateway proxy metric (:15020) found in Thanos
+ALL PASS
+PLATFORM PASS
+```
+
+## Cloud sandbox
+
+The platform also comes up inside an ephemeral cloud sandbox container (tried 2026-12-12: root,
+4 CPUs, 15 GiB RAM, Docker 29.9.3 in the same container, cgroup v1, no CAP_SYS_RESOURCE, kernel
+booted with `ipv6.disable=1`, all outbound traffic through a TLS-terminating HTTPS proxy on the
+sandbox's loopback, no direct way out for containers). The host rules of AGENTS.md are the
+owner's host's: there, nothing below is set and the scripts behave as before. In the sandbox
+kind v0.33.0, kubectl v1.37.3 (`versions.yaml`) and Helm 3.16.4 were installed from their release
+sites, and `~/.secrets/cloudflare` was written from the session's environment.
+
+What differs, and the optional setting for each (all unset on the owner's host):
+
+| Difference | Setting |
+| --- | --- |
+| No `ai-sandbox-kind-image` | `ADC_SKIP_KIND_IMAGE_CHECK=1`: `cluster.sh` skips the host image check and uses `kubernetes.kindNodeImage` as it is. Without it the script stops there, as on the owner's host |
+| cgroup v1: the kubelet (1.35+) refuses to start. No CAP_SYS_RESOURCE: runc cannot lower `oom_score_adj`, no pod sandbox starts | `ADC_KIND_CONFIG_EXTRA=platform/kind-config-cloud-sandbox.yaml`: kind config keys appended to `kind-config.yaml` at creation (kubelet `failCgroupV1: false`; containerd `restrict_oom_score_adj = true` and registry `config_path`) |
+| The node's containerd cannot reach the registries | `ADC_NODE_HTTPS_PROXY` (a proxy URL the node can reach, given to kind as `HTTPS_PROXY` at creation) and `ADC_NODE_CA_FILE` (the proxy's CA, added to the node's trust store by `cluster.sh`). The sandbox's proxy listens on loopback only, so a small TCP relay on the Docker bridge address 172.17.0.1 passed connections on to it |
+| Docker Hub answers 429 (anonymous pull limit of the shared address) | `ADC_NODE_DOCKERHUB_MIRROR=https://mirror.gcr.io`: `cluster.sh` writes containerd's `certs.d/docker.io/hosts.toml` in the node, giving the mirror the capability `pull` only. Every docker.io reference, tag or digest, is still resolved to a digest at Docker Hub (one HEAD request); only the content, which containerd checks against that digest, comes from the mirror first. So the mirror cannot substitute an image. Images referenced by tag (Loki and Tempo from their charts) are whatever Docker Hub's tag names, as on the owner's host. The HEAD request can itself get 429 while the address's quota is used up (seen for `busybox:1.37`, while `grafana/loki:3.7.11` and a digest reference resolved); the kubelet retries |
+| cert-manager cannot reach Let's Encrypt, Cloudflare or a resolver on port 53 | `ADC_POD_HTTPS_PROXY`, `ADC_POD_CA_FILE` (ConfigMap `cert-manager/adc-egress-ca`, `SSL_CERT_DIR`) and `ADC_DNS01_NAMESERVERS=https://cloudflare-dns.com/dns-query` (`net/install.sh`; the last two are refused without the first, and a proxy URL with `user:password@` is refused) |
+| No IPv6: every agentgateway proxy stops with `Address family not supported by protocol (os error 97)` | `ADC_NO_IPV6=1` (`gateway/install.sh`): `IPV6_ENABLED=false` for the Gateways' proxies through AgentgatewayParameters `agentgateway-system/adc-no-ipv6`, set as the parameters of GatewayClass `agentgateway`, and for Substrate's `atenet-egress` and `atenet-router` by patching the Deployments (their chart has no value for it) |
+
+Not solved: **Substrate workers do not start on cgroup v1.** The `kagent-default` worker pods
+(namespaces `kagent` and `adc-runtime`) crash-loop with
+
+```
+while setting up cgroup delegation: worker needs a private cgroup namespace (cgroup path "/kubelet.slice/...", want /): workers must run unprivileged
+```
+
+so no Agent can run in the sandbox. The sandbox's own supervisor holds the cgroup v1 memory and
+pids hierarchies, so the host cannot be moved to cgroup v2. The cluster tests of the slices need
+the owner's host (or another cgroup v2 host).
+
+Not installed: cloudflared and the vault CLI (no script here uses them; area `tunnel` is not
+built yet).
+
+### Smoke results (cloud sandbox)
+
+2026-12-12: `cluster.sh` from nothing 1m00s; `vault/install.sh` 21s, `eso/install.sh` 37s,
+`net/install.sh` 50s, `gateway/install.sh` not timed from nothing (it was rerun while the IPv6
+setting was worked out; a converging run takes about 40s), `telemetry/backends/install.sh` 1m32s, `telemetry/collector/install.sh` 6s; then `up.sh` (converge,
+64s) and `smoke.sh` (5m00s): 109 PASS, 1 FAIL, 1 SKIP. Per area: cluster 8 PASS; net 17 PASS,
+1 SKIP; gateway 30 PASS, 1 FAIL; vault 11 PASS; eso 16 PASS; telemetry/backends 11 PASS;
+telemetry/collector 16 PASS. Every line that is not a PASS:
+
+```
+SKIP trust: namespace adc-system does not exist yet (rerun net/export-ca.sh after it does)
+FAIL WorkerPool adc-runtime/kagent-default ready (1) (got '', want '1')
+1 FAILED
+INFO role eso operations on adc/data/smoke/push-<rand>: delete read update
+PLATFORM FAIL: gateway
+```
+
+The Let's Encrypt staging certificate by DNS-01 passed through the proxy:
+
+```
+PASS cert-manager: staging certificate for mvp-smoke-4c00b0.shareplay.com issued by DNS-01
+PASS cert-manager: issuer is Let's Encrypt staging (issuer=C = US, O = Let's Encrypt, CN = (STAGING) Dastardly Durum YR1)
+PASS cert-manager: staging certificate and its Secret deleted
+PASS cloudflare: no _acme-challenge.mvp-smoke-4c00b0.shareplay.com record left
+```
+
+In an earlier `net/smoke.sh` run that last check failed once (`got 'unknown'`): the Cloudflare
+API answered the smoke script's zone lookup with error 971 (request throttling); a lookup a few
+minutes later found no record left.
+
+After the review fixes (mirror `pull` only, the checks above): `cluster.sh`, `net/install.sh` and
+`gateway/install.sh` converged (3s, 11s, 26s; no pod replaced or restarted) and `smoke.sh` (5m09s)
+gave the same totals: 109 PASS, 1 FAIL (the WorkerPool line), 1 SKIP.
+
+Sandbox afterwards: node container 5.3 GiB, 11 GiB memory available, 45 GB disk free.

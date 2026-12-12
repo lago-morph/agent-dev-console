@@ -51,10 +51,32 @@ step_crds() {
     agentgateway-crds oci://cr.agentgateway.dev/charts/agentgateway-crds >/dev/null
 }
 
+# ADC_NO_IPV6=1 (optional; README "Cloud sandbox"): for a host whose kernel has no IPv6
+# (ipv6.disable=1), where every agentgateway proxy stops at start with "Address family not
+# supported by protocol". Each proxy then gets the environment variable IPV6_ENABLED=false:
+# the Gateways' proxies through AgentgatewayParameters adc-no-ipv6, set as the parameters of
+# GatewayClass agentgateway (a Gateway's own parameters are merged over it); Substrate's
+# atenet-egress and atenet-router, whose chart has no value for it, by patching the Deployments.
+NO_IPV6="${ADC_NO_IPV6:-0}"
+
 step_agentgateway() {
   log "agentgateway $AGENTGATEWAY_VERSION (controller, GatewayClass agentgateway)"
+  local extra=()
+  if [ "$NO_IPV6" = 1 ]; then
+    log "ADC_NO_IPV6=1: GatewayClass agentgateway parameters adc-no-ipv6 (IPV6_ENABLED=false)"
+    k apply -f - >/dev/null <<'YAML'
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata: {name: adc-no-ipv6, namespace: agentgateway-system}
+spec:
+  env:
+  - {name: IPV6_ENABLED, value: "false"}
+YAML
+    extra=(--set gatewayClassParametersRefs.agentgateway.name=adc-no-ipv6
+           --set gatewayClassParametersRefs.agentgateway.namespace=agentgateway-system)
+  fi
   h upgrade -i -n agentgateway-system --version "$AGENTGATEWAY_VERSION" --wait --timeout 5m \
-    -f "$GW_DIR/agentgateway-values.yaml" agentgateway oci://cr.agentgateway.dev/charts/agentgateway >/dev/null
+    -f "$GW_DIR/agentgateway-values.yaml" ${extra[@]+"${extra[@]}"} agentgateway oci://cr.agentgateway.dev/charts/agentgateway >/dev/null
   wait_for 120 "GatewayClass agentgateway Accepted" \
     k wait --for=condition=Accepted gatewayclass/agentgateway --timeout=5s
 }
@@ -91,14 +113,38 @@ step_kagent() {
   # On a fresh cluster the CLI's first run failed once preparing the kagent database while the
   # bundled PostgreSQL restarted after initdb ("the database system is shutting down"); the
   # second run passed. So: one retry.
-  local try
+  local try patcher=""
+  if [ "$NO_IPV6" = 1 ]; then
+    # The CLI waits for Substrate's Deployments, so they are patched while it runs: every 5 s,
+    # whether or not they exist yet (first install) and again if the CLI's helm upgrade reset
+    # them. set +e: a failing kubectl must not end the loop. The loop ends when this function
+    # stops it (CLI done or failed), when the script is gone, or after 30 min at the latest.
+    log "ADC_NO_IPV6=1: IPV6_ENABLED=false on ate-system atenet-egress and atenet-router"
+    ( set +e
+      for _ in $(seq 1 360); do
+        kill -0 $$ 2>/dev/null || exit 0
+        k -n ate-system set env deployment/atenet-egress deployment/atenet-router IPV6_ENABLED=false >/dev/null 2>&1
+        sleep 5
+      done ) &
+    patcher=$!
+    # shellcheck disable=SC2064
+    trap "kill $patcher 2>/dev/null || true" EXIT
+    # shellcheck disable=SC2064
+    trap "kill $patcher 2>/dev/null || true; rm -rf '$tmp'" RETURN
+  fi
   for try in 1 2; do
     (cd / && KUBECONFIG="$tmp/kubeconfig" ANTHROPIC_API_KEY="placeholder-not-a-key" \
       "$KAGENT_CLI" --config "$tmp/kagent-cli.yaml" install --profile minimal </dev/null >&2) && break
-    (( try < 2 )) || die "kagent install failed twice"
+    (( try < 2 )) || { [ -z "$patcher" ] || kill "$patcher" 2>/dev/null; die "kagent install failed twice"; }
     log "kagent install failed; retrying in 20 s"
     sleep 20
   done
+  if [ -n "$patcher" ]; then
+    kill "$patcher" 2>/dev/null || true
+    k -n ate-system set env deployment/atenet-egress deployment/atenet-router IPV6_ENABLED=false >/dev/null
+    k -n ate-system rollout status deployment/atenet-egress --timeout=180s >/dev/null
+    k -n ate-system rollout status deployment/atenet-router --timeout=180s >/dev/null
+  fi
   k -n kagent rollout status deployment/kagent-controller --timeout=300s >/dev/null
   wait_for 120 "Harness kagent/kagent-default" k -n kagent get harness kagent-default
 }
