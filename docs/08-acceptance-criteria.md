@@ -703,7 +703,7 @@ Cloudflare tunnel → `adc-edge` on kind on a home machine (MVP-should)".*
   call (AC-INVOKE-15) succeeds; the external hostnames resolve publicly to a CNAME pointing at the
   tunnel (`<tunnel-id>.cfargotunnel.com`) and present Cloudflare's edge certificate; the internal
   base-URL host resolves from a pod in the cluster and presents the `*.int.shareplay.com`
-  certificate (DNS mechanism: SP-29; tunnel pass-through: SP-30).
+  certificate (DNS mechanism: SP-29; tunnel pass-through: SP-30 — both verified 2026-12-12 G1).
 
 #### AC-INST-11 Console credentials are least-privilege (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — least-privilege review of the console credentials)
@@ -2289,7 +2289,7 @@ reason removed, A-28).*
   they revert.
 
 #### AC-INVOKE-15 sync call through the Inbound Auth Proxy reaches the Runtime Agent
-*Trace:* FR-088, FR-172, FR-180, FR-186, FR-189, UC-18 (step 3), UC-22, G-1, Q-41, inputs §13.6 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-088, Q-41 (`09` group B)
+*Trace:* FR-088, FR-172, FR-180, FR-186, FR-189, UC-18 (step 3), UC-22, G-1, Q-41, inputs §13.6 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-088, Q-41~~ — *resolved 2026-12-12 G1 (SP-32, SP-36; `09` group B)*
 *Revised 2026-12-11 r7 (agent-card clause removed, A-39).*
 - **Given** `at-alpha` with Ready Runtime Agents `at-alpha-stub-a`, `at-alpha-stub-b`, subscribed
   to `ep-bearer`
@@ -2303,7 +2303,7 @@ reason removed, A-28).*
   console's request log/trace shows no request during the call.
 
 #### AC-INVOKE-16 async call through the Inbound Auth Proxy
-*Trace:* FR-088, FR-180, FR-186, FR-187, FR-189, UC-22 (step 3), Q-41, inputs §13.6, inputs §17 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-180 (`returnImmediately`), Q-41 (`09` group B)
+*Trace:* FR-088, FR-180, FR-186, FR-187, FR-189, UC-22 (step 3), Q-41, inputs §13.6, inputs §17 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-180 (`returnImmediately`), Q-41~~ — *resolved 2026-12-12 G1 (SP-32; `09` group B)*
 *Revised 2026-12-11 r7 (no timing figure; whether kagent honours `returnImmediately` is a spike, A-40).*
 - **Given** `at-beta` subscribed to `ep-bearer`
 - **When** `a2a-caller` sends `SendMessage` with `configuration.returnImmediately: true` and
@@ -2317,7 +2317,7 @@ reason removed, A-28).*
   pass the Inbound Auth Proxy and agentgateway (traces).
 
 #### AC-INVOKE-17 sync-streaming call through the Inbound Auth Proxy
-*Trace:* FR-088, FR-180, FR-186, FR-189, UC-22 (step 3), Q-41, inputs §17 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-088, Q-41 (`09` group B)
+*Trace:* FR-088, FR-180, FR-186, FR-189, UC-22 (step 3), Q-41, inputs §17 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-088, Q-41~~ — *resolved 2026-12-12 G1 (SP-32, SP-36; `09` group B)*
 *Revised 2026-12-11 r7 (no timing figure).*
 - **Given** `at-beta` subscribed to `ep-bearer`
 - **When** `a2a-caller` sends an A2A 1.0 `SendStreamingMessage` with `#script:stream 10 500` to
@@ -2762,7 +2762,7 @@ Withdrawn (2026-12-11 r7: not requested — performance target, NFR-045, A-20)
 - **Then** the repo contains either one complete commit for the change or none; retrying succeeds.
 
 #### AC-NFR-10 Runtime Agents and agent calls survive console downtime
-*Trace:* NFR-031 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-180 (`returnImmediately`, `09` group B)
+*Trace:* NFR-031 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-180 (`returnImmediately`)~~ — *resolved 2026-12-12 G1 (SP-32; `09` group B)*
 - **Given** an async agent call (`SendMessage` with `configuration.returnImmediately: true`) to `at-beta-stub-a` with
   `#script:delay 60` was submitted by `a2a-caller`
 - **When** the console's UI/API workload is scaled to zero for 90 s, during which `a2a-caller`
@@ -2992,7 +2992,7 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
   two requests without a Runtime Agent segment return `404` and cause no run.
 
 #### AC-ENDPOINT-10 Webhook: a valid Standard Webhooks signature starts an async run (input only)
-*Trace:* UC-10, FR-172, FR-180, FR-186, FR-192, FR-151 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-088, FR-180 (`09` group B)
+*Trace:* UC-10, FR-172, FR-180, FR-186, FR-192, FR-151 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-088, FR-180~~ — *resolved 2026-12-12 G1 (SP-35, SP-32; `09` group B)*
 *Revised 2026-12-11 r7 (no timing figure, no delivery-ID fallback, no metric; whether kagent returns the task immediately is a spike, A-40).*
 - **Given** `at-hook` subscribed to `ep-hook`; `hook-sender` holds `ep-hook-secret`; the stub
   script is `#script:delay 30` followed by `#script:echo-input`
@@ -3026,7 +3026,7 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
   served (sync answer).
 
 #### AC-ENDPOINT-13 Open: no authentication required
-*Trace:* UC-23, FR-172, FR-180, FR-186, FR-189, FR-192 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-180 (`returnImmediately`), Q-41 (`09` group B)
+*Trace:* UC-23, FR-172, FR-180, FR-186, FR-189, FR-192 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-180 (`returnImmediately`), Q-41~~ — *resolved 2026-12-12 G1 (SP-32; `09` group B)*
 - **Given** `at-beta` subscribed to `ep-open`
 - **When** `a2a-caller` sends, without any credential and with `A2A-Version: 1.0`, a `SendMessage`
   without `configuration.returnImmediately` (`#script:answer OPEN-OK`), a `SendMessage` with
@@ -3038,7 +3038,7 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
   served the same way; the proxy logs identity `endpoint:ep-open` with no caller identity.
 
 #### AC-ENDPOINT-14 Invocation modes per Endpoint type
-*Trace:* FR-186, FR-180, FR-172, FR-189, UC-22 (step 1, 3), UC-23 (step 3), Q-41, inputs §15.2, inputs §17 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* Q-41 (request form honoured by kagent), FR-180 (`09` group B)
+*Trace:* FR-186, FR-180, FR-172, FR-189, UC-22 (step 1, 3), UC-23 (step 3), Q-41, inputs §15.2, inputs §17 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~Q-41 (request form honoured by kagent), FR-180~~ — *resolved 2026-12-12 G1 (SP-32; `09` group B)*
 *Revised 2026-12-11 r7 (A-41: every `webhook` body is encapsulated as an async call; `400 modeNotAllowedForEndpointType` withdrawn, inputs §19.6 Q-55).*
 - **Given** `at-beta` subscribed to `ep-open` and `ep-bearer`, and `at-hook` subscribed to
   `ep-hook`
@@ -3051,7 +3051,7 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
   only; A2A bodies on `webhook` Endpoints: AC-ENDPOINT-36).
 
 #### AC-ENDPOINT-15 Path remainder and query string reach agentgateway verbatim; kagent receives a plain A2A 1.0 request
-*Trace:* FR-187, FR-088, FR-175, FR-189, UC-10 (step 3, 4), UC-18 (step 1), UC-22 (step 2), UC-23 (step 2), inputs §15.3, inputs §18.3 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-088 (agentgateway rewrite, `09` group B)
+*Trace:* FR-187, FR-088, FR-175, FR-189, UC-10 (step 3, 4), UC-18 (step 1), UC-22 (step 2), UC-23 (step 2), inputs §15.3, inputs §18.3 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-088 (agentgateway rewrite)~~ — *resolved 2026-12-12 G1 (SP-36); the kagent receipt is still confirmed by SP-31 (V-24, `09` group B)*
 *Revised 2026-12-11 r7 (agent-card request removed, A-39; trailing slash asserted as verbatim, FR-187).*
 - **Given** install variant R (`agent-recorder` as agentgateway's A2A backend, §3.3) and the
   standard install; Worker `review` (Models `alpha`, `beta`) subscribed to `ep-open` and
@@ -3234,7 +3234,7 @@ Withdrawn (2026-12-11 r7: not requested — authentication-failure and `open` ra
   `HOOK-RESULT` or other result content.
 
 #### AC-ENDPOINT-31 Every call, internal and external, takes the path proxy → agentgateway → kagent
-*Trace:* FR-088, FR-188, FR-187, FR-172, NFR-003, UC-10 (step 2–4), UC-22 (step 2), UC-23 (step 2), G-6, inputs §18.3 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-088 (agentgateway rewrite, `09` group B)
+*Trace:* FR-088, FR-188, FR-187, FR-172, NFR-003, UC-10 (step 2–4), UC-22 (step 2), UC-23 (step 2), G-6, inputs §18.3 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-088 (agentgateway rewrite)~~ — *resolved 2026-12-12 G1 (SP-36); the kagent receipt is still confirmed by SP-31 (V-24, `09` group B)*
 - **Given** install variant R and the standard install; `at-beta` subscribed to `ep-bearer` and
   `ep-open`; `at-hook` subscribed to `ep-hook`
 - **When** `a2a-caller` sends one sync `SendMessage` each through the internal base URL (from a
@@ -3278,7 +3278,7 @@ Withdrawn (2026-12-11 r7: not requested — authentication-failure and `open` ra
   are byte-identical (apart from request ids); none starts a run.
 
 #### AC-ENDPOINT-34 One caller identity per Endpoint; callers of an Endpoint share it
-*Trace:* FR-192, FR-172, FR-173, UC-23 (postcondition), UC-22 (postcondition), UC-10 (postcondition), NFR-050, inputs §18.5 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-180 (`returnImmediately`, `09` group B)
+*Trace:* FR-192, FR-172, FR-173, UC-23 (postcondition), UC-22 (postcondition), UC-10 (postcondition), NFR-050, inputs §18.5 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-180 (`returnImmediately`)~~ — *resolved 2026-12-12 G1 (SP-32; identity per Endpoint: SP-05; `09` group B)*
 - **Given** `at-beta` subscribed to `ep-open`, `ep-bearer` and `ep-bearer-2`; two independent
   callers `c1` and `c2` (separate `a2a-caller` instances, different source addresses)
 - **When** `c1` starts an async task `T1` on `ep-open` and `c2` calls `GetTask` for `T1` on
@@ -3309,7 +3309,7 @@ Withdrawn (2026-12-11 r7: not requested — authentication-failure and `open` ra
   `CancelTask`, `configuration.returnImmediately`) — none of `message/send`, `message/stream`,
   `tasks/get`, `tasks/cancel` or "blocking" occurs.
 #### AC-ENDPOINT-36 A2A bodies on `webhook` Endpoints are encapsulated, not rejected
-*Trace:* FR-180, FR-186, FR-088, UC-10 (step 4), Q-55 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-088 (agentgateway rewrite, `09` group B)
+*Trace:* FR-180, FR-186, FR-088, UC-10 (step 4), Q-55 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-088 (agentgateway rewrite)~~ — *resolved 2026-12-12 G1 (SP-35; `09` group B)*
 *New 2026-12-11 r7 (inputs §19.3, A-41).*
 - **Given** install variant R and the standard install; `at-hook` subscribed to `ep-hook`; stub
   script `#script:echo-input`
@@ -3323,7 +3323,7 @@ Withdrawn (2026-12-11 r7: not requested — authentication-failure and `open` ra
   request; no existing task is read or cancelled.
 
 #### AC-ENDPOINT-37 Webhook: a GitHub-format signature is verified with the same credential
-*Trace:* UC-10, FR-172, FR-179, FR-191 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-088 (the `202` and the run behind agentgateway, `09` group B)
+*Trace:* UC-10, FR-172, FR-179, FR-191 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-088 (the `202` and the run behind agentgateway)~~ — *resolved 2026-12-12 G1 (SP-35; `09` group B)*
 *New 2026-12-11 r7 (inputs §19.7 Q-58).*
 - **Given** `at-hook` subscribed to `ep-hook`; `hook-sender` holds `ep-hook-secret` (the
   `whsec_…` value produced by **Generate**); stub script `#script:echo-input`
@@ -3742,7 +3742,7 @@ Issues I-1…I-36 are kept with their IDs; those about removed features are with
 | I-23 | Order of the `404` and `401` checks. | RESOLVED r6 — FR-179; AC-ENDPOINT-17, -33. |
 | I-24 | Endpoint-specific DNS records. | RESOLVED r6 — FR-176; `DNS_RECORD`. |
 | I-25 | Observation point for FR-187. | RESOLVED r6 — agentgateway access log and variant R (AC-ENDPOINT-15, -31). |
-| I-26 | The kagent controller honouring the A2A 1.0 request form (Q-41) is unverified; AC-ENDPOINT-14 and AC-INVOKE-15…17 depend on it. | OPEN — spike (`09` group B); the ACs are marked *Pending spike*. |
+| I-26 | The kagent controller honouring the A2A 1.0 request form (Q-41) is unverified; AC-ENDPOINT-14 and AC-INVOKE-15…17 depend on it. | **RESOLVED 2026-12-12 G1** — SP-32 verified all three request forms on kagent 1.1.0-beta1 (`06` V-25); the *Pending spike* marks of these ACs are resolved. |
 | I-27 | Status code for a disallowed mode marked "proposed". | RESOLVED r6. |
 | I-28 | `GetTask` / agent card on `webhook` Endpoints. | RESOLVED r7 — every `webhook` body is encapsulated (A-41), agent card removed (A-39); AC-ENDPOINT-30, -36. |
 | I-29 | Stripping of `Authorization` and the signature header. | RESOLVED — FR-191; AC-ENDPOINT-32. |
