@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copies the console's GitHub token from a host file to Vault at adc/gitops-token (property
 # token), where the console chart's ExternalSecret reads it (04 §9.1 gitops.credential).
-# Usage: put-gitops-token.sh [file]     default: ~/.secrets/agent-dev-console/github-token
+# Usage: put-gitops-token.sh [file]     default: GITOPS_TOKEN_FILE of argocd-lib.sh
 # The value goes from the file into vault-0 through a pipe: never an argument, never printed.
 # Idempotent: writes no new version when Vault already holds the same value (compared by hash).
 # shellcheck source=SCRIPTDIR/../lib.sh

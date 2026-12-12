@@ -15,16 +15,24 @@ GITOPS_BRANCH="main"                                 # gitops.branch
 GITOPS_TOKEN_KEY="gitops-token"
 GITOPS_TOKEN_PROPERTY="token"
 # The owner's fine-grained GitHub token (Contents read/write on GITOPS_REPO only), created in the
-# GitHub UI and kept in this host file (mode 600; never in git, beads or output).
-GITOPS_TOKEN_FILE="${HOME}/.secrets/agent-dev-console/github-token"
+# GitHub UI and kept on the host with this cluster's other secrets (SECRETS_DIR of ../lib.sh;
+# mode 600; never in git, beads or output). Another file: ADC_GITOPS_TOKEN_FILE, or the path
+# argument of put-gitops-token.sh / gitops-repo.sh.
+GITOPS_TOKEN_FILE="${ADC_GITOPS_TOKEN_FILE:-${SECRETS_DIR}/github-token}"
+
+# The scripts of this area hold the token in a shell variable: a traced shell would print it.
+case "$-" in *x*) die "refusing to run with shell tracing (set -x / bash -x): it would print the git token";; esac
 
 # gitops_git <git args>: git with the token in $GITOPS_TOKEN as the HTTPS password. The token
 # reaches git only in the environment of that one process and is answered by a credential helper:
-# never an argument, a URL or a config value. Other credential helpers (gh's, a keychain) are
-# switched off so that the answer is about this token.
+# never an argument, a URL or a config value. The host's git configuration does not apply (no
+# global or system file, no GIT_CONFIG_COUNT entries from the environment, no hooks), so no
+# url.*.insteadOf can move the request to another URL or to SSH, no other credential helper (gh's,
+# a keychain) can answer in the token's place and no extra header or hook can see it.
 gitops_git() {
   # shellcheck disable=SC2016  # the helper is expanded by the shell git starts, not here
-  GIT_TERMINAL_PROMPT=0 GITOPS_TOKEN="$GITOPS_TOKEN" git -c credential.helper= \
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=0 GIT_TERMINAL_PROMPT=0 \
+  GITOPS_TOKEN="$GITOPS_TOKEN" git -c core.hooksPath=/dev/null -c credential.helper= \
     -c credential.helper='!f() { [ "$1" = get ] && printf "username=x-access-token\npassword=%s\n" "$GITOPS_TOKEN"; }; f' \
     "$@"
 }
