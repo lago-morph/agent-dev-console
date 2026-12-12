@@ -1,0 +1,28 @@
+# Smoke Agent of area gateway: one tiny A2A call (smoke.sh) with the cheapest current
+# Anthropic model. The key Secret gw-smoke-anthropic is created by install.sh from
+# ~/.secrets/claude-api-key (never in git).
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: gw-smoke-anthropic
+  namespace: adc-runtime
+spec:
+  provider: Anthropic
+  model: claude-haiku-5-5
+  apiKeySecret: gw-smoke-anthropic
+  apiKeySecretKey: ANTHROPIC_API_KEY
+  anthropic:
+    maxTokens: 32
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: gw-smoke
+  namespace: adc-runtime
+spec:
+  harnessRef: {name: adc-kagent}
+  template:
+    inline:
+      modelConfig: {name: gw-smoke-anthropic}
+      description: Smoke test agent of the spike environment (area gateway).
+      systemPrompt: Answer every message with the single word pong.

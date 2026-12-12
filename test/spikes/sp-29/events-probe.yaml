@@ -1,0 +1,68 @@
+# SP-29 case E: what Kubernetes events external-dns v0.24 emits with --events-emit (the shared
+# instances run without it). Two throwaway instances that never touch a real zone:
+#   sp29-edns-ok   provider inmemory (zone int.shareplay.com) -> RecordReady / RecordDeleted
+#   sp29-edns-err  provider rfc2136 against 127.0.0.1:5353 (nothing listens) -> RecordError
+# Both read routes attached to adc-system/adc-internal only. Cluster-scoped RBAC is unavoidable
+# (Gateways/HTTPRoutes/Namespaces are read cluster-wide, events written in the route's namespace).
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: sp29-edns, namespace: spike-sp29}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: sp29-edns}
+rules:
+- apiGroups: [""]
+  resources: [namespaces]
+  verbs: [get, list, watch]
+- apiGroups: [gateway.networking.k8s.io]
+  resources: [gateways, httproutes]
+  verbs: [get, list, watch]
+- apiGroups: ["", events.k8s.io]
+  resources: [events]
+  verbs: [create, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: sp29-edns}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: sp29-edns}
+subjects: [{kind: ServiceAccount, name: sp29-edns, namespace: spike-sp29}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sp29-edns-ok, namespace: spike-sp29}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: sp29-edns-ok}}
+  template:
+    metadata: {labels: {app: sp29-edns-ok}}
+    spec:
+      serviceAccountName: sp29-edns
+      containers:
+      - name: external-dns
+        image: registry.k8s.io/external-dns/external-dns:v0.24.0
+        args: [--log-level=debug, --interval=1m, --events, --source=gateway-httproute, --policy=sync,
+               --registry=txt, --txt-owner-id=sp29-probe, "--txt-prefix=extdns-%{record_type}-",
+               --domain-filter=int.shareplay.com, --provider=inmemory, --inmemory-zone=int.shareplay.com,
+               --gateway-namespace=adc-system, --gateway-name=adc-internal, --label-filter=sp29-spike=true,
+               --events-emit=RecordReady, --events-emit=RecordDeleted, --events-emit=RecordError]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sp29-edns-err, namespace: spike-sp29}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: sp29-edns-err}}
+  template:
+    metadata: {labels: {app: sp29-edns-err}}
+    spec:
+      serviceAccountName: sp29-edns
+      containers:
+      - name: external-dns
+        image: registry.k8s.io/external-dns/external-dns:v0.24.0
+        args: [--log-level=debug, --interval=1m, --events, --source=gateway-httproute, --policy=sync,
+               --registry=txt, --txt-owner-id=sp29-probe-err, "--txt-prefix=extdns-%{record_type}-",
+               --domain-filter=int.shareplay.com, --provider=rfc2136, --rfc2136-host=127.0.0.1,
+               --rfc2136-port=5353, --rfc2136-zone=int.shareplay.com, --rfc2136-insecure,
+               --gateway-namespace=adc-system, --gateway-name=adc-internal, --label-filter=sp29-spike=true,
+               --events-emit=RecordReady, --events-emit=RecordDeleted, --events-emit=RecordError]

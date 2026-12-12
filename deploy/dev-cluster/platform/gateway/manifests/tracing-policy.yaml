@@ -1,0 +1,20 @@
+# agentgateway tracing for all four Gateways: OTLP gRPC to area eso-otel's collector
+# (otel-collector.otel.svc:4317). Shape as kagent-collab's kagent-edge-tracing (agentgateway
+# v1.7.0, works on v1.8.1: AgentgatewayPolicy.spec.frontend.tracing). frontend may only
+# target Gateways. While the collector is absent, spans are dropped; traffic is unaffected.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: adc-gateways-tracing, namespace: adc-system}
+spec:
+  targetRefs:
+  - {group: gateway.networking.k8s.io, kind: Gateway, name: adc-edge}
+  - {group: gateway.networking.k8s.io, kind: Gateway, name: adc-internal}
+  - {group: gateway.networking.k8s.io, kind: Gateway, name: adc-ingress}
+  - {group: gateway.networking.k8s.io, kind: Gateway, name: adc-egress}
+  frontend:
+    tracing:
+      url: http://otel-collector.otel.svc.cluster.local:4317
+      protocol: GRPC
+      randomSampling: "true"     # start a trace when the request has no traceparent
+      resources:
+      - {name: service.name, expression: '"agentgateway"'}

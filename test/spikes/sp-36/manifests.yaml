@@ -1,0 +1,131 @@
+# SP-36 (V-30): inbound rewrite (:path transformation) vs URLRewrite on the a2a backend.
+# Own Gateway in spike-sp36 reproducing 06 §6.3 shape (adc-ingress + <a>-inbound + <a>-inbound-rewrite),
+# install variant R: the a2a AgentgatewayBackend points at agent-recorder (adc-stubs:8083).
+apiVersion: v1
+kind: Namespace
+metadata: {name: spike-sp36}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata: {name: sp36-clusterip, namespace: spike-sp36}
+spec:
+  service: {spec: {type: ClusterIP}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: sp36-ingress, namespace: spike-sp36}
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef: {group: agentgateway.dev, kind: AgentgatewayParameters, name: sp36-clusterip}
+  listeners:
+  - {name: http, port: 8080, protocol: HTTP, allowedRoutes: {namespaces: {from: Same}}}
+---
+# = adc-kagent-a2a (06 §6.3 / line 829), variant R
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp36-a2a, namespace: spike-sp36}
+spec:
+  a2a: {host: agent-recorder.adc-stubs.svc.cluster.local, port: 8083}
+---
+# comparison only: same recorder as a plain static backend
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp36-static, namespace: spike-sp36}
+spec:
+  static: {host: agent-recorder.adc-stubs.svc.cluster.local, port: 8083}
+---
+# = <a>-inbound with <a> = sp36a; each rule = one Endpoint e1..e6.
+# Distinct URLRewrite / :path literals per rule so the winner is visible in the recorded target.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp36a-inbound, namespace: spike-sp36}
+spec:
+  parentRefs: [{name: sp36-ingress}]
+  rules:
+  - name: ep-e1        # 06 shape: URLRewrite + policy (multi-target policy P1)
+    matches: [{path: {type: PathPrefix, value: /e1/sp36a}, method: POST}]
+    filters:
+    - {type: URLRewrite, urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /agents/sp36/urlrw-e1}}}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp36-a2a}]
+  - name: ep-e2        # 06 shape, second targetRef of P1
+    matches: [{path: {type: PathPrefix, value: /e2/sp36a}, method: POST}]
+    filters:
+    - {type: URLRewrite, urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /agents/sp36/urlrw-e2}}}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp36-a2a}]
+  - name: ep-e3        # URLRewrite only, no policy (control)
+    matches: [{path: {type: PathPrefix, value: /e3/sp36a}, method: POST}]
+    filters:
+    - {type: URLRewrite, urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /agents/sp36/urlrw-e3}}}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp36-a2a}]
+  - name: ep-e4        # policy only (P2), no URLRewrite
+    matches: [{path: {type: PathPrefix, value: /e4/sp36a}, method: POST}]
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp36-a2a}]
+  - name: ep-e5        # URLRewrite + observing policy P3 (headers show the path the transformation sees)
+    matches: [{path: {type: PathPrefix, value: /e5/sp36a}, method: POST}]
+    filters:
+    - {type: URLRewrite, urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /agents/sp36/urlrw-e5}}}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp36-a2a}]
+  - name: ep-e6        # 06 shape but static backend (is the a2a backend type relevant?), third targetRef of P1
+    matches: [{path: {type: PathPrefix, value: /e6/sp36a}, method: POST}]
+    filters:
+    - {type: URLRewrite, urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /agents/sp36/urlrw-e6}}}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp36-static}]
+  - name: ep-e7        # URLRewrite + policy whose :path literal carries a query (shows the URLRewrite runs after and keeps the query it is given)
+    matches: [{path: {type: PathPrefix, value: /e7/sp36a}, method: POST}]
+    filters:
+    - {type: URLRewrite, urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /agents/sp36/urlrw-e7}}}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp36-a2a}]
+---
+# = <a>-inbound-rewrite (06 §6.3): one policy, several targetRefs by sectionName, :path = CEL string literal
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp36a-inbound-rewrite, namespace: spike-sp36}
+spec:
+  targetRefs:
+  - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp36a-inbound, sectionName: ep-e1}
+  - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp36a-inbound, sectionName: ep-e2}
+  - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp36a-inbound, sectionName: ep-e6}
+  traffic:
+    transformation:
+      request:
+        set:
+        - {name: ":path", value: "'/agents/sp36/pol'"}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp36-polonly, namespace: spike-sp36}
+spec:
+  targetRefs:
+  - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp36a-inbound, sectionName: ep-e4}
+  traffic:
+    transformation:
+      request:
+        set:
+        - {name: ":path", value: "'/agents/sp36/pol-e4'"}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp36-observe, namespace: spike-sp36}
+spec:
+  targetRefs:
+  - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp36a-inbound, sectionName: ep-e5}
+  traffic:
+    transformation:
+      request:
+        set:
+        - {name: "x-sp36-seen-path", value: "request.path"}
+        - {name: "x-sp36-seen-uri", value: "request.uri"}
+        - {name: ":path", value: "'/agents/sp36/pol-e5'"}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp36-polquery, namespace: spike-sp36}
+spec:
+  targetRefs:
+  - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp36a-inbound, sectionName: ep-e7}
+  traffic:
+    transformation:
+      request:
+        set:
+        - {name: ":path", value: "'/agents/sp36/pol-e7?k=v'"}

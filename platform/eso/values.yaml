@@ -1,0 +1,18 @@
+# Values for the external-secrets chart (install.sh pins chart and image from ../versions.yaml),
+# as on the spike cluster (deploy/dev-cluster/platform/eso/values.yaml): one replica of each
+# component, CRDs from the chart, small requests; defaults otherwise.
+replicaCount: 1
+installCRDs: true
+resources:
+  requests: {cpu: 20m, memory: 64Mi}
+  limits: {memory: 256Mi}
+webhook:
+  replicaCount: 1
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 128Mi}
+certController:
+  replicaCount: 1
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 128Mi}

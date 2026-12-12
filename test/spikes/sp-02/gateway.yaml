@@ -1,0 +1,98 @@
+# SP-02: own egress Gateway in namespace spike-sp02, shaped like 06 §2.2-§2.4 / §3.4 (adc-egress).
+# Secrets sp02-gwkeys (gateway keys, one key per Runtime Agent) and sp02-cred (the Connection
+# credential canary) and ConfigMap adc-private-ca (copy of adc-system's) are created by run.sh.
+apiVersion: v1
+kind: Namespace
+metadata: {name: spike-sp02, labels: {adc.dev/spike: sp-02}}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata: {name: sp02-clusterip, namespace: spike-sp02}
+spec:
+  service:
+    spec: {type: ClusterIP}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: sp02-egress, namespace: spike-sp02}
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef: {group: agentgateway.dev, kind: AgentgatewayParameters, name: sp02-clusterip}
+  listeners:
+  - {name: http, protocol: HTTP, port: 8080, allowedRoutes: {namespaces: {from: Same}}}
+---
+# Origin: echo-origin over HTTPS (06: every origin is https://; private CA trust per policy).
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp02-echo, namespace: spike-sp02}
+spec:
+  static: {host: echo-origin.adc-stubs.svc.cluster.local, port: 443}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp02-echo-tls, namespace: spike-sp02}
+spec:
+  targetRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp02-echo}]
+  backend:
+    tls:
+      caCertificateRefs: [{name: adc-private-ca}]
+      sni: echo-origin.adc-stubs.svc.cluster.local
+---
+# Diagnostic route "raw": NO strip, NO api-key check, NO credential. Forwards the request as the
+# gateway received it, so echo-origin's record shows exactly what kagent/Substrate put in
+# X-ADC-Gateway-Token (the spike's observation point; not a 06 shape).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp02-raw-echo, namespace: spike-sp02}
+spec:
+  parentRefs: [{name: sp02-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/sp02-raw/echo}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        hostname: echo-origin.adc-stubs.svc.cluster.local
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /sp02-raw}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp02-echo}]
+---
+# 06-shaped route "full": Connection sp02-full, origin echo (no rules = default allow):
+# api-key check on X-ADC-Gateway-Token (06 §2.4 item 3), strip of the header (item 4),
+# Connection credential injection Authorization: Bearer <canary> (§3.4).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp02-full-echo, namespace: spike-sp02}
+spec:
+  parentRefs: [{name: sp02-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/sp02-full/echo}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        hostname: echo-origin.adc-stubs.svc.cluster.local
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /sp02-full}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp02-echo}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp02-full-echo-access, namespace: spike-sp02}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp02-full-echo}]
+  traffic:
+    apiKeyAuthentication:
+      mode: Strict
+      secretRef: {name: sp02-gwkeys}
+      location: {header: {name: X-ADC-Gateway-Token}}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp02-full-echo-cred, namespace: spike-sp02}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp02-full-echo}]
+  backend:
+    auth:
+      secretRef: {name: sp02-cred, key: value}

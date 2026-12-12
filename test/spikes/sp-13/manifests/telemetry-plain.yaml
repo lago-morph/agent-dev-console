@@ -1,0 +1,15 @@
+# Phase "plain": tracing exactly like adc-system/adc-gateways-tracing (no extra attributes),
+# access log with no settings (built-in legacy fields).
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp13-telemetry, namespace: spike-sp13}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: Gateway, name: sp13-egress}]
+  frontend:
+    tracing:
+      protocol: GRPC
+      randomSampling: "true"
+      url: http://otel-collector.otel.svc.cluster.local:4317
+      resources:
+      - {name: service.name, expression: '"sp13-agentgateway"'}
+    accessLog: {}

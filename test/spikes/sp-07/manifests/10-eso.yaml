@@ -1,0 +1,31 @@
+# SP-07 phase B: the same three Secrets materialised by ESO from Vault (06 §2.4, §3.1, §9.1 shapes),
+# Vault paths under adc/spikes/sp07/. run.sh bumps force-sync to the new valueVersion after a write.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: sp07-model-key, namespace: adc-runtime, labels: {adc.dev/spike: sp-07}, annotations: {force-sync: "1"}}
+spec:
+  secretStoreRef: {kind: ClusterSecretStore, name: adc-store}
+  target: {name: sp07-model-key, creationPolicy: Owner}
+  data:
+  - secretKey: value
+    remoteRef: {key: adc/spikes/sp07/credentials/sp07-model-key, property: value}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: sp07-a-gw-token, namespace: adc-runtime, labels: {adc.dev/spike: sp-07}, annotations: {force-sync: "1"}}
+spec:
+  secretStoreRef: {kind: ClusterSecretStore, name: adc-store}
+  target: {name: sp07-a-gw-token, creationPolicy: Owner}
+  data:
+  - secretKey: token
+    remoteRef: {key: adc/spikes/sp07/gateway-tokens/sp07-a, property: token}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: sp07-gwkeys, namespace: spike-sp07, labels: {adc.dev/spike: sp-07}, annotations: {force-sync: "1"}}
+spec:
+  secretStoreRef: {kind: ClusterSecretStore, name: adc-store}
+  target: {name: sp07-gwkeys, creationPolicy: Owner}
+  data:
+  - secretKey: sp07-a
+    remoteRef: {key: adc/spikes/sp07/gateway-tokens/sp07-a, property: token}

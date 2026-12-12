@@ -1,0 +1,44 @@
+SP-29 run r=ee30fa  start=2026-12-12T04:42:25Z
+images: external-dns-external=registry.k8s.io/external-dns/external-dns:v0.24.0 external-dns-internal=registry.k8s.io/external-dns/external-dns:v0.24.0 
+        bind=internetsystemsconsortium/bind9:9.20@sha…
+          adc-internal status address: 172.18.250.1; tunnel target: <tunnel-id>.cfargotunnel.com
+PASS      Gateway adc-system/adc-edge carries external-dns.kubernetes.io/target=<tunnel-id>.cfargotunnel.com
+PASS      M1-int route sp29-ep-a -> A sp29-ee30fa.int.shareplay.com 172.18.250.1 in BIND after 6.4s
+PASS      M1-int sp29-ee30fa.int.shareplay.com resolves from a pod in spike-sp29 through CoreDNS after 6.7s (V-36)
+          txt: "heritage=external-dns,external-dns/owner=adc-dev-internal,external-dns/resource=httproute/adc-system/sp29-ep-a-int-ee30fa"
+PASS      M2-int two routes, one hostname -> exactly 1 A + 1 TXT
+PASS      M3-int first route deleted, 75s later A still present
+OBSERVED  M3-int ownership TXT now: external-dns/resource=httproute/adc-system/sp29-ep-a-int-ee30fa
+PASS      M4-int last route deleted -> A + TXT removed from BIND after 7.2s
+PASS      M4-int NXDOMAIN from a pod through CoreDNS after 7.3s (since route deletion)
+PASS      M1-ext route sp29-ep-a -> CNAME sp29-ee30fa.shareplay.com -> <tunnel-id>.cfargotunnel.com after 8.1s
+          record: CNAME <tunnel-id>.cfargotunnel.com proxied=true ttl=1
+          txt:    extdns-cname-sp29-ee30fa.shareplay.com external-dns/resource=httproute/adc-system/sp29-ep-a-ext-ee30fa, owner: owner=adc-dev-external
+OBSERVED  M1-ext public resolution of sp29-ee30fa.shareplay.com via 1.1.1.1 (Cloudflare anycast A) after 10.2s
+PASS      M2-ext two routes, one hostname -> exactly 1 CNAME + 1 TXT (external-dns/resource=httproute/adc-system/sp29-ep-a-ext-ee30fa)
+PASS      M3-ext first route deleted, 75s later CNAME still present
+OBSERVED  M3-ext ownership TXT now: external-dns/resource=httproute/adc-system/sp29-ep-a-ext-ee30fa
+PASS      M4-ext last route deleted -> CNAME + TXT removed after 9.5s
+OBSERVED  A1 route with annotations target=example.com, ttl=300, cloudflare-proxied=false -> after 8.7s: CNAME <tunnel-id>.cfargotunnel.com proxied=false ttl=300
+PASS      A1 route deleted -> records removed after 9.2s
+PASS      H1 route hostname changed sp29-ee30fah1.int.shareplay.com -> sp29-ee30fah2.int.shareplay.com: new A after 6.4s, old A+TXT removed by 6.7s
+PASS      X1 route in spike-sp29 -> adc-system/adc-internal (Accepted=False/NotAllowedByListeners) -> no record
+PASS      X2 shareplay.com hostname on adc-internal -> no record in BIND nor Cloudflare (sides isolated)
+OBSERVED  U1 route on a hostname held by an unowned A record, 75s later: [A 192.0.2.1 proxied=false ttl=60;] TXT: [] log: 
+PASS      U1 unowned record untouched after the route is deleted
+OBSERVED  S1 HTTPRoute status: only the Gateway controller writes .status.parents; external-dns writes nothing to routes
+OBSERVED  S2 Kubernetes events from the shared instances (owner adc-dev-*): 0 (they run without --events-emit; --events is only the event-triggered sync)
+OBSERVED  S3 metrics external (aggregate only): external_dns_controller_consecutive_soft_errors 0 external_dns_registry_errors_total 6 external_dns_source_endpoints_total 0 
+OBSERVED  S3 metrics internal (aggregate only): external_dns_controller_consecutive_soft_errors 0 external_dns_registry_errors_total 0 external_dns_source_endpoints_total 0 
+PASS      E1 RecordReady event on HTTPRoute sp29-ev-a after 6.9s
+PASS      E1 RecordError event (provider unreachable) on the same route after 7.0s
+OBSERVED  E2 RecordDeleted after the last route was deleted (5.8s)
+          events on sp29-ev-a-ee30fa: 1 RecordDeleted type=Normal action=Deleted note=(external-dns) record:sp29-ee30fae.int.shareplay.com,owner:sp29-probe,type:A,ttl:0,targets:172.18.250.1
+          events on sp29-ev-a-ee30fa: 2 RecordError type=Normal action=Created note=(external-dns) record:sp29-ee30fae.int.shareplay.com,owner:sp29-probe-err,type:A,ttl:0,targets:172.18.250.1
+          events on sp29-ev-a-ee30fa: 1 RecordReady type=Normal action=Created note=(external-dns) record:sp29-ee30fae.int.shareplay.com,owner:sp29-probe,type:A,ttl:0,targets:172.18.250.1
+          events on sp29-ev-b-ee30fa: 2 RecordError type=Normal action=Created note=(external-dns) record:sp29-ee30fae.int.shareplay.com,owner:sp29-probe-err,type:A,ttl:0,targets:172.18.250.1
+PASS      Z1 Cloudflare zone holds no sp29 record or TXT
+PASS      Z2 BIND holds none of this run's sp29 names
+PASS      Z3 vault.shareplay.com and dev-console.shareplay.com untouched
+
+sp-29: no FAIL

@@ -24,10 +24,10 @@ third-party products and are described only as far as the console needs them.
 | **ArgoCD sync** | ArgoCD applying the GitOps repo's current commit to the cluster. The console does not monitor it (`00` §19.5, A-28). |
 | **Association** | A Contains relation between two console objects. Synonym: **Relationship**. |
 | **async** | Invocation mode in which the caller receives a task at once and obtains the result later. See **Invocation**. |
-| **Bedrock** *(external)* | Amazon Bedrock, one of the three Model providers. |
+| **Bedrock** *(external)* | Amazon Bedrock, one of the three Model providers; post-MVP (`00` §21.7). |
 | **Claude** | The **Anthropic** Model provider (and its models). |
 | **Clone root** | The directory inside a Runtime Agent's sandbox, set in the Helm values file, into which GitRepositories are cloned, one subdirectory per GitRepository console name (`00` §20.9). See `02-spec.md` FR-215. |
-| **Codex** | The **OpenAI** Model provider (and its models). |
+| **Codex** | The **OpenAI** Model provider (and its models); post-MVP (`00` §21.8). |
 | **Connection** | Console object describing an external system that Workers may call — **outbound only**: one or more named HTTPS origins, optional egress rules per origin, and at most one credential, injected on every request to every origin. See `02-spec.md` FR-090–FR-094 (`00` §20.4, §20.5). |
 | **Console namespace** | The one Kubernetes namespace that holds everything of the installation except the runtime objects: console-object ConfigMaps, console components, the Inbound Auth Proxy, agentgateway objects and the Secrets of console Credentials (`00` §19.5). It is the namespace the Helm release is installed into (`00` §19.6). |
 | **Containing object** | The object in a Contains relation that holds the references; each reference carries its own adminRelate flag (`00` §20.1). |
@@ -41,7 +41,7 @@ third-party products and are described only as far as the console needs them.
 | **Endpoint** | Console object for **inbound** calls into agents. Its type is `open` (no authentication), `webhook` (HMAC-signed per Standard Webhooks v1 or in GitHub's `X-Hub-Signature-256` format, `00` §19.6, §19.7; input-only event delivery) or `bearer-token` (token authentication); its `internal` and `external` flags say on which sides it is exposed, and with neither set it is **disabled**. See `02-spec.md` §4.16. |
 | **Endpoint subscription** | An entry in a Worker's list of Endpoints through which its Runtime Agents can be called. |
 | **Endpoint URL** | The URL at which one Runtime Agent is called through one Endpoint on one side: `<base-url>/<endpoint-name>/<runtime-agent-id>`. See `02-spec.md` FR-175. |
-| **ESO (External Secrets Operator)** *(external)* | A Kubernetes operator that synchronises secrets between an external secret provider and Kubernetes Secrets. |
+| **ESO (External Secrets Operator)** *(external)* | A Kubernetes operator that synchronises secrets between an external secret provider and Kubernetes Secrets. It is the console's only interface to the secret provider: the console never calls the provider directly (*2026-12-12 r9, `00` §21.2*; `02` FR-240). |
 | **ExternalSecret** *(external)* | The ESO resource that declares which secret-provider entry is materialised as which Kubernetes Secret; it contains only references. |
 | **Gateway token** | A per-Runtime-Agent secret by which the egress gateway recognises which Runtime Agent is calling. See `02-spec.md` FR-106. |
 | **GitOps repo** | The git repository holding the declarative manifests of all console objects and of the runtime objects generated for them, which ArgoCD syncs into the cluster. The console reads and writes only this repo (`00` §19.5, A-28). |
@@ -56,7 +56,7 @@ third-party products and are described only as far as the console needs them.
 | **Kind defaults** | The permission flags (and other settings) a new object of a kind starts with. See `02-spec.md` FR-011, FR-145. |
 | **Kubernetes Secret reference** | A credential specified by Kubernetes Secret name + key; the console does not control that Secret's lifecycle. |
 | **Loki** *(external)* | A log aggregation system. |
-| **Model** | Console object naming an inference model of a provider (Anthropic, Bedrock or OpenAI) with its API endpoint, credential and **provider-specific fields**, for use by Workers. |
+| **Model** | Console object naming an inference model of a provider (Anthropic, Bedrock or OpenAI; the MVP supports Anthropic only, `00` §21.7, §21.8) with its API endpoint, credential and **provider-specific fields**, for use by Workers. |
 | **Observability signals** | The logs, metrics and traces emitted by the console, the Inbound Auth Proxy, Runtime Agents and agentgateway. |
 | **Origin** (Connection origin) | A named `https://` host (and optional port) a Connection allows egress to; the name is unique within the Connection. See `02-spec.md` FR-090. |
 | **OTel (OpenTelemetry)** *(external)* | A vendor-neutral standard and toolset for collecting and exporting telemetry. |
@@ -64,6 +64,7 @@ third-party products and are described only as far as the console needs them.
 | **Prompt** | Console object holding reusable prompt text. |
 | **Prompt chain** | The ordered list of Prompt references and inline-text items that together form a Worker's system prompt. |
 | **Provider-specific fields** (model-specific fields) | The per-provider settings of a Model (e.g. `maxTokens`, `temperature`, OpenAI `reasoningEffort`) that the runtime's model configuration supports; their set is defined in the Helm chart. |
+| **PushSecret** *(external)* | The ESO resource that pushes a Kubernetes Secret's key to a secret-provider entry. The console generates one per Credential (one entry, one property) with `deletionPolicy: Delete`, so deleting it deletes the provider entry (*new 2026-12-12 r9, `00` §21.2*; `06` §3.1.1). |
 | **Reasoning effort** (effort) | The OpenAI provider-specific field `reasoningEffort`, which selects how much reasoning the model applies. |
 | **relate-edit** | Any change to a containing object's contained list: add, remove, replace, reorder, or change an item's attributes. |
 | **Relationship** | Synonym for **Association**. |

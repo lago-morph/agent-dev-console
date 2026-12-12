@@ -1,0 +1,19 @@
+# Own Gateway (class agentgateway) in spike-sp16, same shape as adc-ingress/adc-egress
+# (ClusterIP via AgentgatewayParameters, routes from Same namespace) plus a 2nd listener
+# to see how listener ports map to Service ports.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata: {name: sp16-clusterip, namespace: spike-sp16}
+spec:
+  service: {spec: {type: ClusterIP}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: sp16-gw, namespace: spike-sp16}
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef: {group: agentgateway.dev, kind: AgentgatewayParameters, name: sp16-clusterip}
+  listeners:
+    - {name: http, port: 8080, protocol: HTTP, allowedRoutes: {namespaces: {from: Same}}}
+    - {name: alt, port: 9091, protocol: HTTP, allowedRoutes: {namespaces: {from: Same}}}

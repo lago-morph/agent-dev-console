@@ -1,0 +1,48 @@
+# SP-34 wire check: same field set against stub-llm (Anthropic Messages API stub that records
+# request bodies and headers). adc-runtime is watched by the kagent controller.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sp34-stub-key
+  namespace: adc-runtime
+stringData:
+  ANTHROPIC_API_KEY: sp34-not-a-real-key   # stub-llm is in "open" mode (any non-empty key)
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: sp34-stub-all
+  namespace: adc-runtime
+spec:
+  provider: Anthropic
+  model: claude-haiku-5-5
+  apiKeySecret: sp34-stub-key
+  apiKeySecretKey: ANTHROPIC_API_KEY
+  stream: false
+  defaultHeaders:
+    X-Sp34-Probe: "common-field"
+  tls:
+    disableVerify: true
+  anthropic:
+    baseUrl: http://stub-llm.adc-stubs.svc.cluster.local:8080
+    maxTokens: 64
+    temperature: "0.5"
+    topP: "0.9"
+    topK: 40
+    promptCaching: true
+    cacheTTL: "1h"
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: sp34-stub
+  namespace: adc-runtime
+spec:
+  harnessRef:
+    name: adc-kagent
+  template:
+    inline:
+      description: SP-34 field probe against stub-llm.
+      modelConfig:
+        name: sp34-stub-all
+      systemPrompt: SP-34 probe. Answer briefly.

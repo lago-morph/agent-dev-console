@@ -1,0 +1,21 @@
+# MetalLB L2 pool from kind's Docker network 172.18.0.0/16 (00 §21.4). That network is shared
+# with other repos' kind clusters on this host: kagent / kagent-collab pools use
+# 172.18.255.0-172.18.255.231 and Docker hands out node addresses from 172.18.0.2 upwards, so
+# this cluster takes 172.18.250.0/26, disjoint from both.
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: adc-dev
+  namespace: metallb-system
+spec:
+  addresses:
+    - 172.18.250.0/26
+  avoidBuggyIPs: true   # skip .0 / .255 addresses
+---
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: adc-dev
+  namespace: metallb-system
+spec:
+  ipAddressPools: [adc-dev]
