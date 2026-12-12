@@ -45,6 +45,7 @@ Recorded as comments on `adc-njl.1` and `adc-njl`; bead closed.
 | Item | Needed for |
 |---|---|
 | Fine-grained GitHub token for `lago-morph/adc-gitops-mvp` (Contents read/write, that repo only) | adc-njl.8 on the owner's host; the console's git identity in Vault |
+| **Push the CI workflow (adc-0qg).** GitHub refuses workflow files from this session's credential (no `workflow` scope). The finished file is `docs/owner-review/pending/pr-gate.yml`: copy it to `.github/workflows/pr-gate.yml`, push, open a PR, and check its first run (never run so far; locally actionlint, golangci-lint v2.16.0, web lint, helm lint, go test and vitest pass). Its choices: lint and test only (no `make build`), `DOCKER=1` so the Makefile keeps the pins, path filter in a `changes` job, docs-only PRs skip the gate, `pull_request` trigger only, no `-race` yet (needs a Makefile hook). | F0 PR gate; until then PRs are checked by running `make lint test` locally |
 | One sign-in with Sign in with Cloudflare during the SP-40 capture | adc-qly, then adc-az3 and the Runtime Adapter core |
 | The open items of `09` §A (A-49…A-62, Q-60…Q-64) and the spike items without a register id (SP-12, SP-17, SP-18, SP-21, SP-34, SP-40 admin role) | see the table "Provisional defaults" below once work reaches them |
 
