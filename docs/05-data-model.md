@@ -2,7 +2,7 @@
 
 Status: draft for review. Authoritative inputs: `00-inputs.md`. Terminology: `01-glossary.md`
 (used exactly). Functional requirements: `02-spec.md` (FR/UC/Q IDs referenced below).
-Architecture: `03-architecture-decisions.md` (ADR-001…ADR-010 followed). Runtime mapping of
+Architecture: `03-architecture-decisions.md` (ADR-001…ADR-012, ADR-014, ADR-015 followed). Runtime mapping of
 every kind defined here: `06-runtime-mapping.md`. Components that read and write these kinds:
 `04-detailed-design.md`.
 
@@ -46,7 +46,8 @@ console manages) **or** `secretRef {name, key}` (an unmanaged Kubernetes Secret 
 references); a console Credential's value is typed or generated in a text field and can be
 displayed at any time by anyone permitted to set it; `source.type: existing` and the reveal copy
 are withdrawn; (3) **Model** (`00` §19.3 A-30, §19.4): provider `anthropic` | `bedrock` |
-`openai`, a required API endpoint `baseUrl` and credential, and **model-specific fields** defined
+`openai` (*revised 2026-12-12 r9, `00` §21.7, §21.8:* `anthropic` only for the MVP, `bedrock` and
+`openai` post-MVP), a required API endpoint `baseUrl` and credential, and **model-specific fields** defined
 per provider in the Helm values (`models.providers.<provider>.fields[]`, §3.2.1); `effort`,
 `maxTokens`, `parameters` and the §18.1 effort list are withdrawn; a Helm upgrade fails if it
 would remove a model id, a field or a field value still used by a Model (A-42); (4) webhook
@@ -111,6 +112,13 @@ and `modelRefs[]` / `connectionRefs[]` / `gitRepositoryRefs[]` / `endpointRefs[]
 GitRepository `auth.adminRelate`. A locked relation cannot be changed or removed by a user; a
 locked chain item can be moved; a credential lock covers only the credential and how it is sent
 (§1.2, §1.3, §2.2, §2.2.1, §3, §6, DM-INV-10, DM-INV-12, DM-INV-13, DM-Q-12, DM-Q-14).
+
+*Revised 2026-12-12 r9 (`00` §21.2, §21.7–§21.9):* ESO is the console's only interface to the
+secret provider; one PushSecret and one store entry (property `value`) per Credential, with
+`deletionPolicy: Delete`, so ESO deletes the entry (§3.1, DM-INV-24; `02` FR-240); the provider
+enum keeps `anthropic` | `bedrock` | `openai`, but the MVP configures `anthropic` only and
+DM-INV-41 rejects the others (`00` §21.7, §21.8); AWS SigV4 signing is not a binding option
+(comment in §3.3 only, `00` §21.9). §21.1, §21.3–§21.6 (MVP deployment) change nothing here.
 
 **Storage (ADR-001, rewritten 2026-12-10, `00` §13.11).** Each console object is stored as a
 **ConfigMap** in the GitOps repo (envelope in §2.0); the console kind is carried in an
@@ -210,7 +218,7 @@ erDiagram
     MODEL {
         string id PK "stable, hidden (Q-47)"
         string name "DNS label, free-form (00 16.1)"
-        enum provider "anthropic|bedrock|openai (00 19.4)"
+        enum provider "anthropic|bedrock|openai (00 19.4); MVP anthropic only (00 21.7, 21.8)"
         string modelId "from Helm models.providers.<provider>.models"
         string baseUrl "API endpoint, required (A-30)"
         map fields "model-specific fields, only non-empty ones (Helm models.providers.<provider>.fields)"
@@ -580,7 +588,11 @@ design):*
   Credential's value Secret in the console namespace, `06` §3.1.1), written and read by the
   console; for a store outside Kubernetes the PushSecret manifest that refers to that Secret is
   committed to git. The console's cluster access is limited to this (ESO PushSecret use and
-  reading Credential values, `00` §19.6).
+  reading Credential values, `00` §19.6). *(Revised 2026-12-12 r9, `00` §21.2:)* ESO is the
+  console's only interface to the secret provider (`02` FR-240). **One PushSecret and one store
+  entry per Credential:** PushSecret `adc-push-<id>` pushes the whole value, as the single
+  property `value`, to the entry `remoteRef.key` that belongs to this Credential alone, with
+  `spec.deletionPolicy: Delete` (`06` §3.1.1; DM-INV-24).
 * **Injected as stored** (Design default (r7, not a product-owner decision), DM-Q-24): the value is injected exactly as stored; the
   console computes no encodings. The `basic-auth` type and its `username` / `password`
   properties are withdrawn; a value that needs an encoding (e.g. HTTP basic) is stored already
@@ -599,7 +611,8 @@ design):*
   Credential's own Secret in the console namespace (`06` §3.1.1). **Withdrawn (2026-12-11 r7: not
   requested):** audit-specific handling of reveals, reveal time limits, the reveal copy
   `adc-reveal-<cred>` (A-24, A-36, DM-Q-16), overwrite protection.
-* **Delete.** Deleting a Credential deletes its value (A-24; DM-INV-24). A Credential that is
+* **Delete.** Deleting a Credential deletes its value (A-24; DM-INV-24; in a store outside
+  Kubernetes ESO deletes it, `deletionPolicy: Delete`, r9 `00` §21.2). A Credential that is
   referenced (in use) cannot be deleted (`00` §19.6 Q-46, §20.3; DM-INV-44), by an admin either.
 * **No rotation policy.** **Withdrawn (2026-12-11 r7: not requested):** `spec.rotation`
   (`refreshInterval`, `rotateAfterDays`, `overlapSeconds`), the `previous` value (A-15, DM-Q-6),
@@ -663,7 +676,9 @@ type CredentialRemoteRef struct {
 
     // Key of the entry in the store: "<secrets.remoteKeyPrefix>credentials/<id>" (revised
     // 2026-12-11 r7: the id, so a rename moves nothing, Q-47). The only property is "value"
-    // (basic-auth "username"/"password" withdrawn r7, DM-Q-24).
+    // (basic-auth "username"/"password" withdrawn r7, DM-Q-24). Revised 2026-12-12 r9
+    // (00 §21.2): the entry belongs to this Credential alone — no other Credential or system
+    // value is pushed to the same key (DM-INV-24).
     // +required
     Key string `json:"key"`
 }
@@ -737,6 +752,10 @@ model-specific fields the runtime supports for that provider + an inference cred
 **names are free-form** and chosen by the admin (`00` §16.1).
 
 * **Providers:** `anthropic` (Claude), `bedrock`, `openai` (Codex) (`00` §19.1.4, §19.4).
+  *Revised 2026-12-12 r9 (`00` §21.7, §21.8):* the MVP supports `anthropic` only; `bedrock` and
+  `openai` are **post-MVP**. The schema below keeps all three (adding them later needs no schema
+  change); in the MVP the chart configures only `models.providers.anthropic`, so DM-INV-41
+  rejects a Model with another provider.
 * **Required:** `provider`, `modelId`, the API endpoint `baseUrl` and a credential —
   `credentialRef` or `secretRef` (A-30, `00` §19.2).
 * **Model-specific fields:** `fields` holds values for the fields that the Helm values define for
@@ -745,11 +764,12 @@ model-specific fields the runtime supports for that provider + an inference cred
   configuration, not part of the schema; the chart ships the fields kagent ModelConfig supports
   (research `kagent-modelconfig.md` @ f5926c88), and an installer may delete fields so they are
   not shown.
-* **Bedrock** (`00` §19.6 Q-52): for a Bedrock Model the Bedrock fields are displayed. How
-  kagent authenticates to Bedrock and whether a custom endpoint can be set is unknown — spike
-  SP-38 (`06` GAP-39).
+* **Bedrock** (`00` §19.6 Q-52; post-MVP, `00` §21.7): for a Bedrock Model the Bedrock fields are
+  displayed. How kagent authenticates to Bedrock and whether a custom endpoint can be set is
+  unknown — spike SP-38 (`06` GAP-39), deferred to post-MVP.
 * **Changing the provider** of an existing Model erases the entered field values; the UI asks for
-  confirmation first (`00` §19.4; `02`/`04` own the form).
+  confirmation first (`00` §19.4; `02`/`04` own the form). With one MVP provider this cannot
+  occur before Bedrock or OpenAI is added (`00` §21.7, §21.8).
 * **Worker information (A-30):** wherever a Worker shows a Model it uses, an informational
   message shows the Model's `baseUrl` (URL and path) and a general note that these APIs are
   permitted for the Worker's agents. The console takes it from the Model object (§5), not from
@@ -774,6 +794,8 @@ type Model struct {
 }
 
 // Revised 2026-12-11 r7 (00 §19.4): anthropic (Claude), bedrock, openai (Codex).
+// Revised 2026-12-12 r9 (00 §21.7, §21.8): MVP = anthropic only (enforced by DM-INV-41 through the
+// configured providers); bedrock and openai are post-MVP and stay in the enum.
 // +kubebuilder:validation:Enum=anthropic;bedrock;openai
 type ModelProvider string
 
@@ -839,7 +861,9 @@ as-is); each stored field → the field of the same name in the provider block (
 `00` §19.4: the fields per provider are defined in the Helm chart, not hard-coded; the chart
 defaults equal what kagent ModelConfig supports (research `kagent-modelconfig.md`); an installer
 may remove fields. The model ids offered per provider stay a Helm list (`00` §18.1, without the
-per-model effort choices). Proposed keys (`04` §9.1 owns the Helm schema):
+per-model effort choices). Proposed keys (`04` §9.1 owns the Helm schema). *Revised 2026-12-12 r9
+(`00` §21.7, §21.8):* the MVP chart ships only the `anthropic` entry (and `commonFields`); the
+`bedrock` and `openai` entries below are post-MVP and are kept for then:
 
 ```yaml
 models:
@@ -857,7 +881,7 @@ models:
       - {name: topK,          type: integer}
       - {name: promptCaching, type: boolean, default: false}
       - {name: cacheTTL,      type: enum, values: ["5m", "1h"], default: "5m"}
-    bedrock:                         # provider Bedrock, block "bedrock"
+    bedrock:                         # provider Bedrock, block "bedrock" — post-MVP (00 §21.7)
       models: []                     # installer lists Bedrock model ids
       fields:
       - {name: region,                       type: string, required: true, default: us-east-1}   # kagent: required in the block; the chart default must be set (00 §19.6 Q-52); installers change it
@@ -869,7 +893,7 @@ models:
       - {name: guardrail.trace,              type: enum, values: [disabled, enabled, enabled_full], default: disabled}
       - {name: readTimeout,                  type: integer, default: 1800}   # seconds
       - {name: connectTimeout,               type: integer}                  # seconds
-    openai:                          # provider OpenAI, block "openAI"
+    openai:                          # provider OpenAI, block "openAI" — post-MVP (00 §21.8)
       models: []                     # installer lists OpenAI model ids
       fields:
       - {name: organization,        type: string}    # research: not used by the kagent Go ADK harness
@@ -904,10 +928,13 @@ together, Bedrock `region`) are not duplicated by the console; a violation is re
 
 Rules (DM-INV-41):
 
-* The Model form offers the three providers, a model-id dropdown from
+* The Model form offers the configured providers (the three of `00` §19.4; *r9:* Anthropic
+  only in the MVP, `00` §21.7, §21.8), a model-id dropdown from
   `models.providers.<provider>.models` and one input per field definition of the provider and
   per `commonFields` entry (for a Bedrock Model: the Bedrock fields, `00` §19.6 Q-52).
-* Saving a Model is rejected (`422`) if its `modelId` is not listed for its provider
+* Saving a Model is rejected (`422`) if its `provider` is not configured in
+  `models.providers` (*r9:* in the MVP any provider other than `anthropic`, `00` §21.7, §21.8)
+  or its `modelId` is not listed for its provider
   (`ModelNotAvailable`) or if `fields` contains a name not defined for the provider (or in
   `commonFields`), a value of the wrong type, or an enum value not in `values`
   (`FieldNotAvailable`), or if a `required` field is empty. Empty values are dropped before
@@ -955,7 +982,8 @@ data:
 ```
 
 Example with OpenAI reasoning effort and an unmanaged Secret (`spec.yaml` only, envelope as
-above, `model.<id:gamma>`; requires `gpt-5.6` in `models.providers.openai.models`):
+above, `model.<id:gamma>`; requires `gpt-5.6` in `models.providers.openai.models`; **post-MVP**,
+`00` §21.8 — not valid in the MVP):
 
 ```yaml
 description: OpenAI reasoning tier for long analyses
@@ -1102,6 +1130,8 @@ type CredentialBinding struct {
     // +optional
     SecretRef *SecretKeyRef `json:"secretRef,omitempty"`
 
+    // Note 2026-12-12 r9 (00 §21.9): AWS SigV4 request signing is not a binding option;
+    // SigV4-signed Connections are post-MVP (SP-06 deferred, 06 GAP-19).
     // +kubebuilder:validation:Enum=header;query
     // +kubebuilder:default=header
     In string `json:"in"`
@@ -1974,7 +2004,7 @@ controller re-check reported as a condition: Withdrawn (2026-12-11 r7: A-28).)*
 | DM-INV-21 | **Runtime capability limits** (18 − D distinct Prompts). **Withdrawn (2026-12-11 r7: not requested)** — A-26. kagent's own limit of 20 prompt data sources per AgentTemplate is a runtime fact; exceeding it is reported by kagent (`06` §5, §8). | — | — |
 | DM-INV-22 | **Deletion protection** (409 while referenced, finalizer `console.adc.dev/in-use`). **Withdrawn (2026-12-11 r7: not requested)** — A-24; the product-owner rule of `00` §19.6 Q-46 is DM-INV-44 (no finalizer). | — | — |
 | DM-INV-23 | **Worker deletion** *(rewritten 2026-12-12 round 8, `00` §20.3)*: allowed subject to DM-INV-08 and DM-INV-44 only — a Worker with any entry in `systemPrompt[].promptRef`, `modelRefs[]`, `connectionRefs[]`, `gitRepositoryRefs[]` or `endpointRefs[]` cannot be deleted by anyone. A deletable Worker therefore has no Runtime Agents and no subscriptions, and deleting it removes only its own ConfigMap. *(Superseded r7 text: "if the Worker's adminRelate is set and it contains at least one object, user deletion is denied (deleting removes its contained lists). Deleting a Worker removes, in the same commit, the generated manifests of all its Runtime Agents, their inbound routes and proxy routing-table entries (its Endpoint URLs then answer `404` once ArgoCD has synced). The Endpoints themselves are unaffected." Runtime Agents and routes are now removed when the Models / subscriptions are removed from the Worker, `02` FR-074, FR-076.)* *(Status ConfigMap and finalizer `console.adc.dev/runtime-cleanup`: Withdrawn (2026-12-11 r7: A-28).)* | FR-037, FR-076, UC-13 (FR-021 withdrawn r8), `00` §13.5, §20.3 | API |
-| DM-INV-24 | **Credential deletion** deletes its value (A-24, `00` §19.2): the Credential's Secret in the console namespace, the entry in a store outside Kubernetes (`06` §3.1.1) and its materialisations. An unmanaged Secret named by a `secretRef` is never touched. | FR-045, `00` §19.2 | API + CredentialStore |
+| DM-INV-24 | **Credential deletion** deletes its value (A-24, `00` §19.2): the Credential's Secret in the console namespace, the entry in a store outside Kubernetes (`06` §3.1.1) and its materialisations. An unmanaged Secret named by a `secretRef` is never touched. *Revised 2026-12-12 r9 (`00` §21.2):* the store entry is deleted by ESO, not by the console: the Credential's PushSecret (one per Credential, sole writer of its entry `remoteRef.key`, whole value under property `value`) has `spec.deletionPolicy: Delete`, and the deletion commit removes it from git. Cases ESO does not document (value Secret deleted first, finalizers, the provider's delete semantics) are SP-24. | FR-045, FR-240, `00` §19.2, §21.2 | API + CredentialStore |
 | DM-INV-25 | **No secret values in git:** no console kind has a value field. *(Withdrawn 2026-12-11 r7: not requested — the API scan refusing commits that contain known values.)* | FR-041, FR-132 | schema |
 | DM-INV-26 | **Edit conflicts use git only** *(rewritten 2026-12-11 r7, `00` §19.5, A-31)*: the console remembers the commit hash it read when the page loaded; on save it creates a branch from that hash, adds a commit with the change and merges it. A merge conflict fails the save with an error naming the conflict detected, the change commit and the commit it attempted to merge into. No other conflict check (the former blob-SHA ETag / `409` rule is withdrawn). | FR-034, Q-16 | API (git merge) |
 | DM-INV-27 | **Harness profile exists / admin-only override.** **Withdrawn (2026-12-10 r2: one harness for all Workers set in the Helm values; no per-Worker override, `00` §14.5).** | — | — |
@@ -1991,7 +2021,7 @@ controller re-check reported as a condition: Withdrawn (2026-12-11 r7: A-28).)*
 | DM-INV-38 | *(New 2026-12-10 r2.)* **Subscription referential integrity:** each `Worker.spec.endpointRefs[]` entry is unique and names an existing Endpoint not being deleted (DM-INV-06); subscribing to a **disabled** Endpoint is allowed (UC-21 2c). Every proxy routing-table entry and inbound route rule corresponds to exactly one (Endpoint ∈ `endpointRefs`, Runtime Agent of that Worker) pair; nothing else is routed (no fan-out, `00` §15.1). *(Revised 2026-12-11 r7: an Endpoint with subscribers is in use and cannot be deleted, DM-INV-44.)* | FR-177, FR-178 | SCH (listMapKey), API |
 | DM-INV-39 | *(New 2026-12-10 r2; accepted 2026-12-10 r6, A-11 (c).)* **Reserved Endpoint names:** names that collide with paths of the Inbound Auth Proxy (`healthz`, `livez`, `readyz`, `metrics`) are rejected. | FR-171, Q-36 c | SCH (CEL), API |
 | DM-INV-40 | **Inbound payload ≤ 1 MiB.** **Withdrawn (2026-12-11 r7: all Endpoint payload limits removed, `00` §19.6)** — with it `maxBodyBytes` (Endpoint, Helm defaults, `inbound.proxy`) and the `413` response. | — | — |
-| DM-INV-41 | *(Rewritten 2026-12-11 r7, `00` §19.4, A-30, A-42.)* **Model from the configured providers:** `provider` ∈ {`anthropic`, `bedrock`, `openai`}; `modelId` is listed in Helm `models.providers.<provider>.models`; `baseUrl` (an `https://` URL; *revised 2026-12-12 r8, `00` §20.4*) and exactly one of `credentialRef` / `secretRef` are set; every key of `fields` is a field defined in `models.providers.<provider>.fields[]`, its value matches the field `type`, an enum value is in `values`; empty values are not stored; `required` fields are set (`00` §19.6 Q-52); `commonFields` are allowed for every provider (Q-53). A Helm upgrade that would remove a model id, a field or an allowed enum value a Model uses, or a base URL an Endpoint uses, fails and names the blocking objects (pre-upgrade hook, §3.2.1; `00` §19.6 Q-51; I-38 Design default (r7, not a product-owner decision)). | `00` §19.3 A-30, A-42, §19.4, §19.6 | API (422 `ModelNotAvailable` / `FieldNotAvailable`), Helm pre-upgrade hook |
+| DM-INV-41 | *(Rewritten 2026-12-11 r7, `00` §19.4, A-30, A-42.)* **Model from the configured providers:** `provider` ∈ {`anthropic`, `bedrock`, `openai`} and configured in Helm `models.providers` (*revised 2026-12-12 r9, `00` §21.7, §21.8:* MVP: `anthropic` only; `bedrock`, `openai` post-MVP); `modelId` is listed in Helm `models.providers.<provider>.models`; `baseUrl` (an `https://` URL; *revised 2026-12-12 r8, `00` §20.4*) and exactly one of `credentialRef` / `secretRef` are set; every key of `fields` is a field defined in `models.providers.<provider>.fields[]`, its value matches the field `type`, an enum value is in `values`; empty values are not stored; `required` fields are set (`00` §19.6 Q-52); `commonFields` are allowed for every provider (Q-53). A Helm upgrade that would remove a model id, a field or an allowed enum value a Model uses, or a base URL an Endpoint uses, fails and names the blocking objects (pre-upgrade hook, §3.2.1; `00` §19.6 Q-51; I-38 Design default (r7, not a product-owner decision)). | `00` §19.3 A-30, A-42, §19.4, §19.6 | API (422 `ModelNotAvailable` / `FieldNotAvailable`), Helm pre-upgrade hook |
 | DM-INV-42 | *(New 2026-12-10 r6; A-05 accepted; revised 2026-12-11 r7, Q-50, Q-58.)* **No authentication headers copied:** `webhook.payload.includeHeaders` contains neither `Authorization`, `Proxy-Authorization`, `Cookie`, `webhook-signature` nor `X-Hub-Signature-256` (case-insensitive). | A-05, NFR-001 | SCH (CEL) |
 | DM-INV-43 | *(New 2026-12-11 r7, `00` §19.6 Q-47.)* **Stable id, renamable name:** the id (label `console.adc.dev/id`, ConfigMap name suffix, file name) is set on create and never changes; every relation stores the id (§2.3). A rename changes only label `console.adc.dev/name` and is validated like a create name (DM-INV-01, -02, -04, -05, -39). Stated consequence: Runtime Agent ids and Endpoint URLs are built from names, so renaming a Worker, Model or Endpoint changes them in the same commit's generated manifests; the old URLs answer `404`. | FR-036 | API |
 | DM-INV-44 | *(New 2026-12-11 r7, `00` §19.6 Q-46; revised 2026-12-12 round 8, `00` §20.3, §20.21.)* **Objects with relationships cannot be deleted:** a delete is rejected, for admin and user alike, while the object **holds** any relation of §1.3 (it is the container: a Worker's AS-1, AS-3, AS-4, AS-5, AS-11 entries; a Model's, Connection's, GitRepository's or Endpoint's `credentialRef`) or **is held** by one (another object references it). AS-2 inline text and `secretRef` slots are not relations and do not block. The error is `409 {code: inUse, contains: [...], referrers: [...]}`: `contains` names the objects it references, `referrers` the objects that reference it. *(r7 text, superseded: only "while any other object references the object"; "the error names the referencing objects".)* | FR-037, FR-200 | API (409 `inUse`) |

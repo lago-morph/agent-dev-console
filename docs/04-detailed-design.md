@@ -5,8 +5,8 @@ Status: **draft, proposed**. Every design choice here is a proposal that impleme
 "Decisions of 2026-12-11", round 7, supersede anything earlier — §19 supersedes everything above
 it), `02-spec.md` (FR/UC/NFR/UI/Q IDs),
 `05-data-model.md` (console object model and storage), `06-runtime-mapping.md` (generated
-runtime objects, Helm keys it introduced, canonical GAP-01…GAP-39 and V-1…V-33 lists) and the
-proposed ADRs (ADR-001…ADR-011) in
+runtime objects, Helm keys it introduced, canonical GAP-01…GAP-40 and V-1…V-36 lists) and the
+proposed ADRs (ADR-001…ADR-015) in
 `03-architecture-decisions.md`. Terminology follows `01-glossary.md` exactly. Runtime facts are
 taken only from `docs/research/kagent.md` (kagent `main` @ a7a377f2, `api.kagent.dev/v1alpha3`),
 `docs/research/kagent-harness.md` (kagent @ 573be104), `docs/research/agentgateway.md`
@@ -96,7 +96,9 @@ superseded 2026-12-11 r7 by the `secretRef` slot, `00` §19.2*).
   Credential; the console controls the value's lifecycle) or `secretRef {name, key}` (a
   Kubernetes Secret the console does not manage). Credential value: text field + **Generate**;
   anyone permitted to set it may display it; deleting a Credential deletes its value.
-* **Models** (`00` §19.3 A-30, A-42, §19.4): provider `anthropic` | `bedrock` | `openai`,
+* **Models** (`00` §19.3 A-30, A-42, §19.4): provider `anthropic` | `bedrock` | `openai`
+  (*revised 2026-12-12 r9, `00` §21.7, §21.8:* `anthropic` only for the MVP; `bedrock` and
+  `openai` are post-MVP, their design below is kept for then),
   `modelId`, required `baseUrl` and credential, provider-specific `fields` defined in Helm
   `models.providers.<provider>` (`05` §3.2.1); unset fields are not stored or sent; changing the
   provider asks for confirmation when it would erase values; a Helm upgrade that would remove a
@@ -147,7 +149,8 @@ conflict):*
   non-POST on `webhook` → `405`; other `4xx` codes are design-owned and stay as §4.3.5 defines
   them (Q-55).
 * **Models:** Bedrock fields shown for Bedrock Models; provider-required fields need a chart
-  default (Q-52); provider-independent fields `models.commonFields` (Q-53).
+  default (Q-52); provider-independent fields `models.commonFields` (Q-53). *(Narrowed
+  2026-12-12 r9, `00` §21.7, §21.8: Anthropic only for the MVP; Bedrock post-MVP.)*
 * **Namespaces and cluster access:** `<console-ns>` is the Helm release namespace; the console's
   only cluster access is writing / reading Credential value Secrets and ESO PushSecret use; the
   PushSecret manifest is committed to git and refers to the value Secret (D-Q-48). R-27 noted,
@@ -202,6 +205,15 @@ the credential and its sending fields only, never origins, rules or the remote U
 shows an Admin relate checkbox per relationship (C1; `02` UI-6, UI-36, UI-37); §5.8 and the 403
 example are updated. No per-kind default for adminRelate (§3.2 `default` step).
 
+*Revised (2026-12-12 r9, `00` §21 — MVP deployment, providers, spikes; supersedes everything
+above where they conflict):* the MVP deployment is a local kind cluster behind a Cloudflare tunnel
+with external-dns, BIND9, MetalLB and cert-manager as platform prerequisites; the former MVP
+topology (AWS API Gateway) is post-MVP (§9.3, §9.4; ADR-015; ASM-18–ASM-23; `06` V-35, V-36;
+`00` §21.1, §21.3–§21.6). C5 never calls the secret provider: ESO is its only interface, one
+PushSecret and one store entry per Credential with `deletionPolicy: Delete` (`02` FR-240; `00`
+§21.2). The MVP chart ships the `anthropic` provider only; `bedrock` and `openai` are post-MVP
+(`00` §21.7, §21.8). AWS SigV4-signed Connections are post-MVP, SP-06 deferred (`00` §21.9).
+
 Withdrawn components, interfaces, endpoints and questions keep their IDs with the marker
 **Withdrawn (2026-12-10)**, **Withdrawn (2026-12-10 rN: reason)** (N = 2…6) or **Withdrawn
 (2026-12-11 r7: not requested)**; new items get new IDs.
@@ -225,7 +237,7 @@ Markers used in this document:
 | Marker | Meaning |
 |---|---|
 | **(proposed)** | Design choice not decided by inputs; needs confirmation. |
-| **06 GAP-xx** / **06 V-n** | Runtime gap or verification item, numbered canonically in `06-runtime-mapping.md` §10 (GAP-01…GAP-39) and §12 (V-1…V-33); spikes SP-xx in `07` §6. Must be verified by spike before implementation of the dependent part. Former IDs of this document are mapped in §12. |
+| **06 GAP-xx** / **06 V-n** | Runtime gap or verification item, numbered canonically in `06-runtime-mapping.md` §10 (GAP-01…GAP-40) and §12 (V-1…V-36); spikes SP-xx in `07` §6. Must be verified by spike before implementation of the dependent part. Former IDs of this document are mapped in §12. |
 | **ASM-nn** | Assumption about an external system not covered by the research (e.g. ArgoCD, ESO, IdP, external-dns behaviour). |
 | **D-Q-nn** | Open design question (§10). |
 | **Withdrawn (2026-12-10)** / **Withdrawn (2026-12-10 rN: …)** | Item removed by the 2026-12-10 decisions (round N = 2…6 given); ID kept for traceability. |
@@ -280,8 +292,8 @@ flowchart LR
   end
 
   subgraph Edge["Ingress (per Endpoint side, Helm inbound.&lt;side&gt;.ingress)"]
-    CF["dev: Cloudflare tunnel"]
-    APIGW["MVP: AWS API Gateway"]
+    CF["MVP: Cloudflare tunnel (r9, 00 §21.1)"]
+    APIGW["post-MVP: AWS API Gateway"]
     AGWEDGE["external ingress Gateway adc-edge<br/>HTTPRoutes adc-ep-&lt;e&gt;-external"]
     AGWINT["internal ingress Gateway (e.g. adc-internal)<br/>HTTPRoutes adc-ep-&lt;e&gt;-internal"]
   end
@@ -384,8 +396,8 @@ passes through `adc-console` (`00` §13.6, FR-182, NFR-031).
 | X5 | Git server (GitHub) | external | SaaS | Hosts the GitOps repo | FR-131 |
 | X6 | IdP | external | SaaS / platform | OIDC provider; admin group claim | ADR-010 |
 | X7 | OTel Collector → Loki / Thanos / Tempo | external | platform (dev: single collector) | Telemetry pipeline and backends | FR-150 |
-| X8 | Ingress: Cloudflare tunnel (dev) / AWS API Gateway (MVP) in front of the side ingress Gateways | external | platform | Public HTTPS entry; must preserve path/query and not buffer SSE (`06` V-27) | FR-143, FR-176 |
-| X9 | DNS automation (e.g. external-dns) (*new r2, proposed*) | external | platform | Publishes the side hostnames of generated ingress routes into the Helm-configured zones (`06` §6.2, GAP-33, V-26) | FR-176 |
+| X8 | Ingress: Cloudflare tunnel (MVP) / AWS API Gateway (post-MVP) in front of the external side ingress Gateway (*revised 2026-12-12 r9, `00` §21.1, ADR-015*) | external | platform | Public HTTPS entry; must preserve path/query and not buffer SSE (`06` V-27) | FR-143, FR-176 |
+| X9 | DNS automation (e.g. external-dns) (*new r2, proposed*; *revised 2026-12-12 r9, `00` §21.3, §21.4*) | external | platform | Publishes the side hostnames of generated ingress routes into the Helm-configured zones (`06` §6.2, GAP-33, V-26). MVP deployment: one external-dns instance per side — external side into the Cloudflare zone as a CNAME to the tunnel (ASM-19), internal side via RFC 2136 into an in-cluster BIND9 zone that CoreDNS forwards to, with MetalLB Gateway addresses and cert-manager certificates (ASM-20–ASM-22, `06` V-35, V-36) | FR-176 |
 
 ### 1.3 Adjustments to the expected component list (with justification)
 
@@ -557,7 +569,9 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
     allow writing (e.g. a `git-receive-pack` POST rule)" — the derived egress always allows it,
     `00` §20.11.)* Credential Admin relate on the form: §20.1 (FR-111).
   * **Model form (UI-19, FR-050, FR-056, FR-057; *rewritten r7*, `00` §19.3 A-30, §19.4):**
-    provider selector (Anthropic, Bedrock, OpenAI; from E45); model selector listing
+    provider selector (Anthropic, Bedrock, OpenAI; from E45 — *revised 2026-12-12 r9, `00`
+    §21.7, §21.8:* in the MVP E45 returns `anthropic` only, so the selector offers Anthropic;
+    Bedrock and OpenAI are post-MVP); model selector listing
     `models.providers.<provider>.models` (E45); **API endpoint** (`baseUrl`, required;
     *revised 2026-12-12 round 8, `00` §20.4:* `https://` only, a URL field behind the fixed
     `https://` label, UI-50);
@@ -566,14 +580,15 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
     `models.providers.<provider>.fields[]` (E45; input kind from the field `type`, enum values
     from `values`, chart default shown as placeholder; a `required` field is pre-filled with its
     chart default and cannot be emptied, `00` §19.6 Q-52), plus one input per
-    `models.commonFields` entry (Q-53). For a Bedrock Model the Bedrock fields are shown (Q-52).
+    `models.commonFields` entry (Q-53). For a Bedrock Model the Bedrock fields are shown (Q-52;
+    post-MVP, `00` §21.7).
     Empty fields are not stored and not sent (`05` §3.2.1); a field without a chart default (e.g.
     Anthropic `maxTokens`, *revised 2026-12-12 round 8, `00` §20.19*) starts blank and, left blank,
     the provider decides. Changing the provider when it would erase entered field values asks for
     confirmation first (FR-057). Model names are free-form. *(Effort dropdown: Withdrawn
     2026-12-11 r7, superseded by provider fields, `00` §19.4.)* Bedrock: whether kagent uses
-    the endpoint and credential is unknown (`06` GAP-39 / V-33, spike SP-38); the form keeps both
-    required (A-30).
+    the endpoint and credential is unknown (`06` GAP-39 / V-33, spike SP-38, deferred with
+    Bedrock to post-MVP, `00` §21.7); the form keeps both required (A-30).
   * **Create forms (UI-3, FR-145; new r6):** flags and other per-kind defaults (Endpoint sides;
     clone directory: withdrawn 2026-12-12 r8, `00` §20.9) are preset from the configured
     `defaults.<kind>` (E2 `kindDefaults`); "New" is offered to users only for kinds whose
@@ -819,6 +834,10 @@ policies and the rotation overlap `previous`: Withdrawn 2026-12-11 r7: not reque
     value. Writing / reading these Secrets and ESO PushSecret use are the console's only cluster
     access (`00` §19.6, FR-138). Exact PushSecret shape and the store-specific key
     mapping are unknown until spikes SP-15 / SP-24 (`06` V-1, V-23, GAP-29, I-06-8).
+    *(Revised 2026-12-12 r9, `00` §21.2, FR-240:)* C5 never calls the secret provider; ESO is its
+    only interface to it. One PushSecret and one store entry (`remoteRef.key`) per Credential,
+    the whole value under the single property `value`, `spec.deletionPolicy: Delete` (`06`
+    §3.1.1).
   * **Generate** (FR-043, A-44): the UI's **Generate** button fills the value text field with a
     random webhook-compatible secret; the result is saved like a typed value. Format: Standard
     Webhooks — `whsec_` + base64 of 32 random bytes (`05` §3.1). Produced in the browser only;
@@ -827,8 +846,11 @@ policies and the rotation overlap `previous`: Withdrawn 2026-12-11 r7: not reque
     permitted to set it (PolicyEngine `ActionDisplayValue`). No audit-specific handling, no time
     limit, no extra object.
   * **Delete** (FR-045, DM-INV-24, A-24): delete `adc-push-<cred-id>`; for a store outside
-    Kubernetes also delete the remote entry — whether the PushSecret deletion policy or the
-    provider does this is unknown (`06` V-23, GAP-29; spike SP-24). A Credential in use cannot be
+    Kubernetes the commit removes the PushSecret manifest and ESO deletes the remote entry
+    through the PushSecret's `deletionPolicy: Delete` — C5 does not touch the provider
+    (*revised 2026-12-12 r9, `00` §21.2, FR-240*: the "or the provider" option is dropped). The
+    value Secret is deleted before ArgoCD prunes the PushSecret; whether ESO still deletes the
+    entry then, and how the provider deletes, is checked by spike SP-24 (`06` V-23, GAP-29). A Credential in use cannot be
     deleted (`00` §19.6 Q-46, §20.3, DM-INV-44; checked by the API before C5 is called).
   * The **git-side** effect of a value write (bump of `spec.valueVersion`, commit verb
     `write-value`, `05` §3.1 / §8.3) is performed by the API via the Object Store, not by C5.
@@ -936,7 +958,7 @@ is authoritative for them. When `StorageBackend.Capabilities().ComposesRuntimeOb
 | Sub-reconciler | Input | Output objects (runtime namespace `<runtime-ns>` unless noted) | Basis |
 |---|---|---|---|
 | **CredentialSync** † | Credential | ESO `ExternalSecret` `adc-cred-<credential>` per consumer namespace — `<runtime-ns>` (Model inference keys, *revised r3*), `<console-ns>` (Connection/GitRepository bindings; Endpoint Credentials — webhook shared secrets and bearer tokens — read by C17, key `value`) — reading `source.remoteRef`; created only where a consumer references the Credential through `credentialRef`. A `secretRef` generates nothing: the named Secret is referenced as-is in the consumer namespace (Model → `<runtime-ns>`, binding and Endpoint → `<console-ns>`; not checked, `00` §19.2). *(`previous` key: Withdrawn 2026-12-11 r7: not requested, A-15.)* | ADR-005, `05` §3.1, `06` §3.1 |
-| **ModelSync** † (*rewritten r3; rewritten r7*) | Model | kagent `ModelConfig` `adc-model-<m>` per `06` §3.2: provider `anthropic` → `Anthropic`, `bedrock` → `Bedrock`, `openai` → `OpenAI`; `model` = `spec.modelId`; `spec.baseUrl` → `anthropic.baseUrl` / `openAI.baseUrl` (**Bedrock: unknown**, `BedrockConfig` has no base-URL field — `06` GAP-39 / V-33); credential: `credentialRef` → `apiKeySecret: adc-cred-<cred>` / `apiKeySecretKey: value` materialised in `adc-runtime`, `secretRef` → `apiKeySecret: <name>` / `apiKeySecretKey: <key>` (the Secret must be in `<runtime-ns>`; Bedrock: whether `apiKeySecret` is used is unknown, GAP-39); each non-empty `spec.fields.<name>` copied to `spec.<block>.<name>` (`.` = nesting; decimals as strings, `json` as object); unset fields are not written; `stream: true`. Nothing else is added. *(Effort mapping, `EffortValues`, `unappliedSettings`, the `maxTokens` → `maxCompletionTokens` translation: Withdrawn 2026-12-11 r7, superseded by `00` §19.4.)* Inference traffic goes directly from the Runtime Agent through kagent's model client (key injected by kagent); nothing is added on top of the ModelConfig. *(Per-Model LLM route — also as a future option —, gateway key, `-claude` ModelConfig variant and the reasoning switch: Withdrawn 2026-12-10 r2–r3, r6.)* | ADR-003, ADR-008, `06` §3.2 |
+| **ModelSync** † (*rewritten r3; rewritten r7*) | Model | kagent `ModelConfig` `adc-model-<m>` per `06` §3.2: provider `anthropic` → `Anthropic`, `bedrock` → `Bedrock`, `openai` → `OpenAI` (*r9, `00` §21.7, §21.8:* MVP maps `anthropic` only; the `bedrock` and `openai` mappings are post-MVP); `model` = `spec.modelId`; `spec.baseUrl` → `anthropic.baseUrl` / `openAI.baseUrl` (**Bedrock: unknown**, `BedrockConfig` has no base-URL field — `06` GAP-39 / V-33); credential: `credentialRef` → `apiKeySecret: adc-cred-<cred>` / `apiKeySecretKey: value` materialised in `adc-runtime`, `secretRef` → `apiKeySecret: <name>` / `apiKeySecretKey: <key>` (the Secret must be in `<runtime-ns>`; Bedrock: whether `apiKeySecret` is used is unknown, GAP-39); each non-empty `spec.fields.<name>` copied to `spec.<block>.<name>` (`.` = nesting; decimals as strings, `json` as object); unset fields are not written; `stream: true`. Nothing else is added. *(Effort mapping, `EffortValues`, `unappliedSettings`, the `maxTokens` → `maxCompletionTokens` translation: Withdrawn 2026-12-11 r7, superseded by `00` §19.4.)* Inference traffic goes directly from the Runtime Agent through kagent's model client (key injected by kagent); nothing is added on top of the ModelConfig. *(Per-Model LLM route — also as a future option —, gateway key, `-claude` ModelConfig variant and the reasoning switch: Withdrawn 2026-12-10 r2–r3, r6.)* | ADR-003, ADR-008, `06` §3.2 |
 | **PromptSync** † | Prompt | ConfigMap `adc-prompt-<p>` (key `prompt`, label `kagent.dev/prompt-library: "true"`), generated **only while** at least one Worker with at least one Runtime Agent contains the Prompt | ADR-007, `06` §3.3 |
 | **ConnectionSync** † (incl. GitRepository) | Connection / GitRepository | in `<console-ns>`, per used origin `<o>`: `AgentgatewayBackend` `<c>-<o>`, `HTTPRoute` `<c>-<o>` (listener `http`; one route rule named by the hidden rule id per console rule: path-prefix + method match, `URLRewrite`, header strip — or, for an origin without rules, one rule `all` matching `PathPrefix /c/<c>/<o>` with no method, *r8, `00` §20.5*), access `AgentgatewayPolicy` `<c>-<o>-access` (`traffic.apiKeyAuthentication`), credential `AgentgatewayPolicy` `<c>-<o>-cred` per origin when the Connection has a `credential` (`backend.auth`, whole route; *revised 2026-12-12 round 8, `00` §20.5:* was `<c>-<o>-<r>-cred` per rule with a binding); ExternalSecret `adc-gwkeys-<c>`. A GitRepository is translated exactly like a Connection (thin shell, `00` §14.3) and adds only its clone instructions. *(Revised 2026-12-12 r8, `00` §20.6, §20.7, §20.12; ADR-014:)* a GitRepository has no `egress`: ConnectionSync derives origin `<o>` = `git` from its `url` with one route rule `git` (PathPrefix `/c/<c>/git<url path>`, methods GET and POST) and one credential policy `<c>-git-cred` from `auth` (`bearer` / `header` as a Connection credential; `basic`: unknown — spike required, `06` GAP-40 / V-34, `02` Q-59). *(Inbound webhook objects on Connections: Withdrawn 2026-12-10 r2.)* | ADR-003, `06` §3.4–§3.5 |
 | **WorkerSync** | WorkerDesired | per Runtime Agent `<a>` = `<worker>-<model>`: kagent `AgentTemplate` `<a>` = **merge** of the single default AgentTemplate `runtime.kagent.defaultTemplate.name` (`06` §3.6.1: console owns `modelConfig`, `description`, `systemPrompt`, `promptTemplate` — console data sources appended after the default's; `tools`, `skills`, `plugins`, `outputSchema*` and unknown fields copied verbatim; a default `systemPrompt` is ignored with Worker warning `DefaultTemplateFieldIgnored`) and `Agent` `<a>` (`template.ref: <a>`, `harnessRef.name: <runtime.kagent.harness.name>` — the same for every Worker, `egressPolicyRefs: [<a>-egress]` only with Connections/GitRepositories); per Worker: ConfigMap `adc-worker-<w>` (inline text, `connections`, `git.<c>`) | ADR-007, ADR-008, `06` §3.6, §5 |
@@ -976,7 +998,7 @@ Key mapping decisions (fixed here because interfaces depend on them; details in 
   code; the adapter copies non-empty values by name into the provider block (`06` §3.2), so
   adding a field after an upstream kagent change (e.g. Anthropic thinking, GAP-01) needs no
   adapter change. OpenAI `reasoningEffort` is one such field (accepted values vary by model,
-  V-31). Model names are free-form and never parsed (`00` §16.1). *(Model effort and
+  V-31; OpenAI is post-MVP, `00` §21.8). Model names are free-form and never parsed (`00` §16.1). *(Model effort and
   `Capabilities.EffortValues`: Withdrawn 2026-12-11 r7.)*
 * **Prompt chain mapping:** one `dataSources` entry per *distinct* Prompt ConfigMap plus one for
   `adc-worker-<w>`, alias = ConfigMap name, appended after the default template's data sources;
@@ -1074,6 +1096,8 @@ object; the list in `02` §4.11 is a to-do list of Connections that admins creat
 the normal Connection / GitRepository forms. Information that the templates used to supply
 (extra origins such as GitHub `codeload`, read-only rule sets for EKS, AWS SigV4 needs — `06`
 GAP-12, GAP-19) is now the admin's responsibility when creating those Connections.
+*(2026-12-12 r9, `00` §21.9:* AWS SigV4-signed Connections are post-MVP — SP-06 deferred, `06`
+GAP-19; the MVP offers only static header / query injection (`05` §3.3 `CredentialBinding`).)*
 
 ### 3.13 C13 Prompt Renderer
 
@@ -1150,14 +1174,17 @@ which records the acting user's IdP subject (FR-160, NFR-050, `05` §8.3).
   `adc-internal`); the single kagent **Harness** `runtime.kagent.harness.name` with this
   project's image and the **default AgentTemplate** `runtime.kagent.defaultTemplate.name` in
   `<runtime-ns>` (`06` §3.6, §3.6.1); ExternalSecrets for console secrets;
-  optional `cloudflared` Deployment (dev); PodMonitors/ServiceMonitors (optional). DNS automation
-  (external-dns) is a platform prerequisite, not installed by the chart (proposed, ASM-15).
+  optional `cloudflared` Deployment (MVP profile `cloudflare-tunnel`; *was "(dev)", revised
+  2026-12-12 r9, `00` §21.1*); PodMonitors/ServiceMonitors (optional). DNS automation
+  (external-dns) is a platform prerequisite, not installed by the chart (proposed, ASM-15); so are,
+  in the MVP deployment, BIND9 + CoreDNS forwarding for the internal zone, MetalLB and
+  cert-manager (*r9, `00` §21.4, §21.5; ASM-19–ASM-22*).
 * **Validates** values via `values.schema.json` (incl.: base URLs absolute, no query/fragment; `inbound.<side>.ingress.hostname` equals the host of
   `inbound.<side>.baseUrl`; `runtime.kagent.harness.image` digest-pinned in `mvp`; *r6:*
   `inbound.proxy.instances[]` 1–2 entries, each configured side served by exactly one instance;
   `limits.promptBytes` ≤ 64 KiB; *r7 §19.6:* a field definition with `required: true` has a
   `default` (Q-52); *r7:* `models.providers` keys ∈ {`anthropic`, `bedrock`,
-  `openai`}, field definitions well-formed (`name`, `type` ∈ `string` | `integer` | `decimal` |
+  `openai`} (*r9, `00` §21.7, §21.8:* {`anthropic`} in the MVP; `bedrock`, `openai` post-MVP), field definitions well-formed (`name`, `type` ∈ `string` | `integer` | `decimal` |
   `boolean` | `enum` | `json`, `values` only and required for `enum`), field names unique per
   provider; every key under `defaults` names a console kind; withdrawn keys rejected with the
   replacement key named, accepted 2026-12-10 r6, A-08 (a)); the binaries re-validate at startup
@@ -1852,9 +1879,10 @@ type CredentialStore interface {
     Put(ctx context.Context, c CredentialRef, v Value) error
     // Display reads the value from adc-push-<id> (caller authorised displayValue).
     Display(ctx context.Context, c CredentialRef) (Value, error)
-    // Delete deletes the value (A-24): adc-push-<id>, and for a store outside Kubernetes the
-    // remote entry (mechanism unknown, V-23); the PushSecret manifest leaves git in the same
-    // commit. Idempotent.
+    // Delete deletes the value (A-24): adc-push-<id>; for a store outside Kubernetes the
+    // PushSecret manifest leaves git in the same commit and ESO deletes the remote entry
+    // (deletionPolicy: Delete; r9, 00 §21.2 — C5 never calls the provider, FR-240; edge
+    // cases V-23 / SP-24). Idempotent.
     Delete(ctx context.Context, c CredentialRef) error
     // WriteSystemValue / DeleteSystemValue: gateway tokens (C7 generation only).
     WriteSystemValue(ctx context.Context, remoteKey, property string, v []byte, labels map[string]string) error
@@ -1866,7 +1894,7 @@ type CredentialStore interface {
 |---|---|---|---|
 | Put | PolicyEngine allowed `writeValue` (or create); `v` has exactly the keys required by `c.Type` (`05` §3.1 table) | Secret `adc-push-<name>` holds `v` | `*ValidationError` (keys / type), `*UnavailableError{secretStore\|kubernetes}` |
 | Display | PolicyEngine allowed `displayValue` | value returned; nothing else happens (no audit, no copy, no time limit) | `*NotFoundError`, `*UnavailableError` |
-| Delete | Credential deletion committed (or create compensation) | value Secret and PushSecret absent; remote entry deleted if the mechanism allows it (V-23) | `*UnavailableError` |
+| Delete | Credential deletion committed (or create compensation) | value Secret absent; PushSecret manifest absent from git; the remote entry is then deleted by ESO (`deletionPolicy: Delete`, r9 `00` §21.2; edge cases V-23 / SP-24) | `*UnavailableError` |
 | WriteSystemValue / DeleteSystemValue | caller is C7 | entry written / removed under `secrets.remoteKeyPrefix` with label `console.adc.dev/type=gateway-token` | `*UnavailableError` |
 
 #### 4.2.7 PromptRenderer (C13)
@@ -1943,7 +1971,7 @@ type Manifest struct {
 type Capabilities struct {
     Name               string   // "kagent"
     MaxRuntimeAgentName int     // 63
-    Providers          []string // anthropic, bedrock, openai (r7; bedrock mapping incomplete, 06 GAP-39)
+    Providers          []string // anthropic (MVP, 00 §21.7, §21.8); post-MVP: bedrock, openai (r7; bedrock mapping incomplete, 06 GAP-39)
     SupportedInjection []string // "bearer", "header", "basic" ("query" pending 06 V-7, GAP-13)
     CallerProtocol     string   // "a2a" — documented next to Endpoint URLs (06 §7)
     // RequestForms maps each invocation mode to the A2A 1.0 request form callers use (06 §7):
@@ -2031,7 +2059,7 @@ type RuntimeAdapter interface {
 |---|---|---|---|
 | Capabilities | — | constant per process | — |
 | GenerateCredential | Credential referenced through `credentialRef` by ≥ 1 consumer | `ExternalSecret adc-cred-<name>` per consuming namespace (`<runtime-ns>` for Models, `<console-ns>` for bindings and Endpoints, `06` §3.1); nothing for `secretRef` slots | — |
-| GenerateModel | Model valid (DM-INV-41) | `ModelConfig adc-model-<m>` in `<runtime-ns>` while used by ≥ 1 Runtime Agent (`06` §3.2): provider, `model`, `baseUrl` (Anthropic / OpenAI; **Bedrock unknown**, GAP-39 / V-33), `apiKeySecret` / `apiKeySecretKey` from `cred`, every non-empty `fields.<name>` copied by name, `stream: true` | `*UnsupportedError` (Bedrock parts that depend on GAP-39, until SP result) |
+| GenerateModel | Model valid (DM-INV-41) | `ModelConfig adc-model-<m>` in `<runtime-ns>` while used by ≥ 1 Runtime Agent (`06` §3.2): provider, `model`, `baseUrl` (Anthropic / OpenAI; **Bedrock unknown**, GAP-39 / V-33; MVP: Anthropic only, OpenAI and Bedrock post-MVP, `00` §21.7, §21.8), `apiKeySecret` / `apiKeySecretKey` from `cred`, every non-empty `fields.<name>` copied by name, `stream: true` | `*UnsupportedError` (Bedrock parts that depend on GAP-39, until SP result) |
 | GeneratePrompt | — | ConfigMap `adc-prompt-<p>` while contained by ≥ 1 Worker with Runtime Agents | — |
 | GenerateConnection | — | Backend(s), HTTPRoute, Policies in `<console-ns>` (`06` §3.4–§3.5); binding credential = `adc-cred-<cred>` or the `secretRef` Secret | `*UnsupportedError` (e.g. injection method) |
 | GenerateWorker | names valid | per Runtime Agent: merged AgentTemplate + Agent (`harnessRef` = the single Harness) + worker CM; gateway token (value written via C5) + EgressPolicy if it has Connections/GitRepositories; `HTTPRoute <a>-inbound` with one rule per subscribed **enabled** Endpoint and the policies of §4.2.16 | `*UnsupportedError`, `*UnavailableError{secretStore}` (gateway token) |
@@ -2498,7 +2526,7 @@ export type EndpointWriteRequest = WriteRequest<EndpointSpecDTO>;
 export interface ModelSpecDTO {
   description?: string;
   permissions?: Flags;
-  provider: "anthropic" | "bedrock" | "openai";
+  provider: "anthropic" | "bedrock" | "openai";   // MVP: "anthropic" only; bedrock, openai post-MVP (00 §21.7, §21.8)
   modelId: string;                            // one of models.providers.<provider>.models (DM-INV-41)
   baseUrl: string;                            // required API endpoint incl. path (A-30)
   credentialRef?: { name: string };           // exactly one of credentialRef (existing Credential, FR-047)
@@ -2862,7 +2890,8 @@ r7: not requested, A-16).)*
 **E45 Providers, models and fields** (*rewritten r7*; `00` §19.4, FR-056, UI-19). Response
 `ProviderDTO[]` (§4.3.2) from `ModelCatalog.Providers` (§4.2.17), e.g. `[{name: "openai",
 models: ["gpt-5.6"], fields: [{name: "reasoningEffort", type: "enum", values: ["none",
-"minimal", "low", "medium", "high", "xhigh"]}, …]}, …]`. Post: no side effects; changes only with
+"minimal", "low", "medium", "high", "xhigh"]}, …]}, …]` (post-MVP example; in the MVP the
+response holds the `anthropic` entry only, `00` §21.7, §21.8). Post: no side effects; changes only with
 a Helm upgrade. Saving a Model re-checks server-side (422 `ModelNotAvailable` /
 `FieldNotAvailable`, DM-INV-41).
 
@@ -3005,7 +3034,7 @@ unknown (V-25, SP-32).* The console is not on this path.
 sequenceDiagram
   autonumber
   participant GH as External system (GitHub)
-  participant ING as API Gateway / tunnel + external ingress Gateway adc-edge
+  participant ING as Cloudflare tunnel (MVP, r9) + external ingress Gateway adc-edge
   participant IAP as Inbound Auth Proxy adc-inbound (external port :8081)
   participant AGWI as agentgateway adc-ingress
   participant KAG as kagent A2A (:8083)
@@ -3374,7 +3403,7 @@ checks are withdrawn.
 | kagent | normal | succeed | upstream error passed through by the proxy | — |
 | adc-console | — | — | unaffected (NFR-031) | unaffected |
 | Inbound Auth Proxy (C17) | normal | succeed | **all calls on the sides served by the failed instance fail** — with the MVP's single instance: all calls to all Endpoints (R-14) | unaffected |
-| Side ingress Gateway / tunnel / API Gateway (one side) | normal | succeed | calls on that side fail | unaffected |
+| Side ingress Gateway / tunnel (API Gateway post-MVP, r9) (one side) | normal | succeed | calls on that side fail | unaffected |
 | DNS automation | normal | succeed | a new side hostname is not resolvable | unaffected |
 | Endpoint credential Secret | normal | succeed | proxy keeps the cached value; an Endpoint whose Secret was never loaded answers 503 | unaffected |
 | agentgateway ingress `adc-ingress` | normal | succeed | 503 from proxy | unaffected |
@@ -3500,7 +3529,7 @@ where a residual risk remains it is listed without a designed mitigation (`00` �
 | T-13 | DoS: call / delivery flood, large bodies (D) | Proxy, kagent | None designed. *(1 MiB body limit: Withdrawn r7, `00` §19.6 — all payload limits removed. Rate / concurrency limits: Withdrawn r7, not requested.)* | High — no limit designed (`00` §19.1.1, §19.6) |
 | T-14 | Repudiation of changes (R) | GitOps history | Commit messages name the acting IdP subject (FR-160, `05` §8.3); calls to Endpoints attributed per Endpoint in proxy telemetry (FR-192) | Low (per Endpoint, not per caller on `open` Endpoints) |
 | T-15 | Admin role spoofing via IdP claim manipulation (S, E) | OIDC | OIDC token validation; admin group from the Helm values (A-23) | Low |
-| T-16 | Public reachability of the MVP cluster bypassing the API Gateway (S) | MVP ingress | Platform network configuration. *(Origin-verify header: Withdrawn r7, not requested; D-Q-15 stays a question.)* | Medium |
+| T-16 | Public reachability of the MVP cluster bypassing the API Gateway (S) | MVP ingress | Platform network configuration. *(Origin-verify header: Withdrawn r7, not requested; D-Q-15 stays a question.)* *Revised 2026-12-12 r9 (`00` §21.1):* applies to the post-MVP AWS profile; in the MVP the tunnel is outbound-only and the host opens no inbound ports (§9.3). | Medium (post-MVP) |
 | T-17 | Proxy bypass: in-cluster workload calls `adc-ingress` or kagent directly with a self-made identity JWT (S, E) | `adc-ingress`, kagent | NetworkPolicies (platform) | Medium (CNI-dependent, ASM-14) |
 | T-18 | Unauthenticated internal callers via the internal base URL (S) | Proxy internal port | Internal callers are authenticated by the Endpoint type like external ones; only `open` Endpoints accept anyone | Low (`open`: T-22) |
 | T-19 | Plaintext reveal copy | — | **Withdrawn (2026-12-11 r7)** — no reveal copy (A-36) | — |
@@ -3606,7 +3635,7 @@ start-up with a message naming the replacement, if any (accepted 2026-12-10 r6, 
 ```yaml
 # ---- Global -------------------------------------------------------------------
 global:
-  environment: dev                 # dev | mvp — selects ingress profile defaults
+  environment: dev                 # dev | mvp — strictness (harness digest, kagent authMode); r9 (00 §21.1): both use ingress.profile cloudflare-tunnel by default
   imageRegistry: ghcr.io/<org>
   imagePullSecrets: []
 
@@ -3749,33 +3778,36 @@ models:
       - {name: topK,          type: integer}
       - {name: promptCaching, type: boolean, default: false}
       - {name: cacheTTL,      type: enum, values: ["5m", "1h"], default: "5m"}
-    bedrock:                       # baseUrl / credential use by kagent unknown (06 GAP-39, V-33)
-      models: []
-      fields:
-      - {name: region,                       type: string}
-      - {name: additionalModelRequestFields, type: json}
-      - {name: promptCaching,                type: boolean, default: false}
-      - {name: cacheTTL,                     type: enum, values: ["5m", "1h"], default: "5m"}
-      - {name: guardrail.identifier,         type: string}
-      - {name: guardrail.version,            type: string}
-      - {name: guardrail.trace,              type: enum, values: [disabled, enabled, enabled_full], default: disabled}
-      - {name: readTimeout,                  type: integer, default: 1800}
-      - {name: connectTimeout,               type: integer}
-    openai:
-      models: []
-      fields:
-      - {name: organization,        type: string}
-      - {name: temperature,         type: decimal}
-      - {name: maxTokens,           type: integer}
-      - {name: maxCompletionTokens, type: integer}
-      - {name: topP,                type: decimal}
-      - {name: frequencyPenalty,    type: decimal}
-      - {name: presencePenalty,     type: decimal}
-      - {name: seed,                type: integer}
-      - {name: n,                   type: integer}
-      - {name: timeout,             type: integer, default: 1800}
-      - {name: reasoningEffort,     type: enum, values: [none, minimal, low, medium, high, xhigh]}
-      - {name: apiFormat,           type: enum, values: [chatCompletions, responses], default: chatCompletions}
+    # Post-MVP (2026-12-12 r9, 00 §21.7, §21.8): the MVP chart ships the anthropic provider only;
+    # the bedrock and openai blocks below are kept, commented out, for when they are added.
+    # values.schema.json rejects them in the MVP (C16).
+    # bedrock:                       # baseUrl / credential use by kagent unknown (06 GAP-39, V-33)
+    #   models: []
+    #   fields:
+    #   - {name: region,                       type: string}
+    #   - {name: additionalModelRequestFields, type: json}
+    #   - {name: promptCaching,                type: boolean, default: false}
+    #   - {name: cacheTTL,                     type: enum, values: ["5m", "1h"], default: "5m"}
+    #   - {name: guardrail.identifier,         type: string}
+    #   - {name: guardrail.version,            type: string}
+    #   - {name: guardrail.trace,              type: enum, values: [disabled, enabled, enabled_full], default: disabled}
+    #   - {name: readTimeout,                  type: integer, default: 1800}
+    #   - {name: connectTimeout,               type: integer}
+    # openai:
+    #   models: []
+    #   fields:
+    #   - {name: organization,        type: string}
+    #   - {name: temperature,         type: decimal}
+    #   - {name: maxTokens,           type: integer}
+    #   - {name: maxCompletionTokens, type: integer}
+    #   - {name: topP,                type: decimal}
+    #   - {name: frequencyPenalty,    type: decimal}
+    #   - {name: presencePenalty,     type: decimal}
+    #   - {name: seed,                type: integer}
+    #   - {name: n,                   type: integer}
+    #   - {name: timeout,             type: integer, default: 1800}
+    #   - {name: reasoningEffort,     type: enum, values: [none, minimal, low, medium, high, xhigh]}
+    #   - {name: apiFormat,           type: enum, values: [chatCompletions, responses], default: chatCompletions}
 
 # ---- Per-kind defaults (00 §18.6, ADR-011, FR-011, FR-012, FR-145; 05 §2.2.1) ----
 defaults:
@@ -3800,7 +3832,7 @@ defaults:
 
 # ---- Ingress edge (FR-143) ------------------------------------------------------------
 ingress:
-  profile: cloudflare-tunnel       # cloudflare-tunnel (dev) | aws-apigw-agentgateway (mvp) | none
+  profile: cloudflare-tunnel       # cloudflare-tunnel (MVP) | aws-apigw-agentgateway (post-MVP) | none — r9, 00 §21.1 (was: (dev) | (mvp))
   gateway:
     create: true
     name: adc-edge
@@ -3816,7 +3848,7 @@ ingress:
 secrets:
   storeRef:                        # source.remoteRef.storeRef for new Credentials; the chart's Kubernetes-backed
     kind: ClusterSecretStore       # store = values stay in Kubernetes; any other store = "outside Kubernetes"
-    name: adc-store                # (PushSecret, mechanics unknown until SP-15 / SP-24)
+    name: adc-store                # (one PushSecret per Credential, deletionPolicy Delete — r9 00 §21.2; edge cases SP-15 / SP-24)
     create: true
   remoteKeyPrefix: "adc/"          # remoteRef.key = <prefix>credentials/<name>; system values under <prefix>gateway-tokens/
 
@@ -3843,10 +3875,12 @@ console: {replicas: 1}
 
 Schema validation (chart `values.schema.json`): `namespaces.runtime` required;
 `runtime.kagent.harness.image` required and digest-pinned (error in the `mvp` profile, warning in
-dev; accepted 2026-12-10 r6, A-08 (b)); a side with `ingress` requires `gateway.name` and
+dev; accepted 2026-12-10 r6, A-08 (b); *r9:* the profile here is `global.environment`, not
+`ingress.profile`); a side with `ingress` requires `gateway.name` and
 `hostname`, and `hostname` must equal the host of the side's `baseUrl`; `inbound.proxy.instances` entries with unique names, each configured side listed by
 exactly one instance with a port for it (FR-188, `06` §6.1); `models.providers` keys ∈
-{`anthropic`, `bedrock`, `openai`}, field definitions well-formed (`type` enum, `values` exactly
+{`anthropic`, `bedrock`, `openai`} — *r9, `00` §21.7, §21.8:* {`anthropic`} in the MVP, the
+`bedrock` and `openai` keys are rejected until they are added post-MVP —, field definitions well-formed (`type` enum, `values` exactly
 for `enum`; a `required: true` field has a `default`, `00` §19.6 Q-52), field names unique per provider and
 not colliding with `models.commonFields`; `defaults` keys are console kinds, `permissions.*`
 booleans; `limits.promptBytes` ≤ 65 536; any withdrawn key present → error naming its
@@ -3918,8 +3952,8 @@ adc-ingress` (→ `adc-edge`).
 | Namespace | Contents | Written by |
 |---|---|---|
 | `<runtime-ns>` (Helm `namespaces.runtime`, chosen by the installer) | kagent Agents, generated AgentTemplates, the **default AgentTemplate** and the single **Harness** (Helm), ModelConfigs, EgressPolicies, prompt and worker ConfigMaps, ExternalSecrets (gateway tokens, Model credentials `adc-cred-<cred>`), Secrets named by a Model `secretRef` (provided by others) | ArgoCD from generated manifests in git + Helm |
-| `<console-ns>` (the one other namespace = the Helm release namespace, `00` §19.6) | `adc-console`, the Inbound Auth Proxy instance(s), edge Gateway `adc-edge` + console route, optional `adc-internal`, generated side routes `adc-ep-<e>-<side>`, `adc-ingress` + `AgentgatewayBackend adc-kagent-a2a`, generated `<a>-inbound` routes and policies, routing table `adc-inbound-routes`, the egress Gateway and Connection / GitRepository objects, ExternalSecrets for bindings, Endpoints and gateway keys `adc-gwkeys-<c>`, console-object ConfigMaps, Credential value Secrets `adc-push-<cred-id>` + PushSecrets (manifests from git), gateway tokens, Secrets named by a binding / Endpoint `secretRef`, cloudflared (dev), console ExternalSecrets | Helm; ArgoCD (console objects and generated manifests incl. PushSecrets from git); `adc-console` (C5: value Secrets, gateway tokens) |
-| `kagent`, `agentgateway-system`, `argocd`, `external-secrets`, `external-dns`, `observability` | platform | platform |
+| `<console-ns>` (the one other namespace = the Helm release namespace, `00` §19.6) | `adc-console`, the Inbound Auth Proxy instance(s), edge Gateway `adc-edge` + console route, optional `adc-internal`, generated side routes `adc-ep-<e>-<side>`, `adc-ingress` + `AgentgatewayBackend adc-kagent-a2a`, generated `<a>-inbound` routes and policies, routing table `adc-inbound-routes`, the egress Gateway and Connection / GitRepository objects, ExternalSecrets for bindings, Endpoints and gateway keys `adc-gwkeys-<c>`, console-object ConfigMaps, Credential value Secrets `adc-push-<cred-id>` + PushSecrets (manifests from git), gateway tokens, Secrets named by a binding / Endpoint `secretRef`, cloudflared (MVP profile; *was "(dev)", r9 `00` §21.1*), console ExternalSecrets | Helm; ArgoCD (console objects and generated manifests incl. PushSecrets from git); `adc-console` (C5: value Secrets, gateway tokens) |
+| `kagent`, `agentgateway-system`, `argocd`, `external-secrets`, `external-dns`, `observability`; in the MVP deployment also MetalLB, cert-manager, BIND9 and the second (internal) external-dns instance (*r9, `00` §21.4*; namespace names are the platform's) | platform | platform |
 
 *(Withdrawn r7: `adc-system`, `adc-objects`, `adc-secrets`, `adc-egress` as separate namespaces;
 `adc-status`, A-28.)* kagent must watch `<runtime-ns>` (research §8; platform configuration,
@@ -3927,42 +3961,76 @@ ASM-08). external-dns (if used) must watch Gateway API HTTPRoutes in `<console-n
 With one console namespace the proxy's Secret read access covers every Secret in it (R-27; noted,
 not an MVP concern, `00` §19.6).
 
-### 9.3 Dev topology (Cloudflare tunnel → kind on a home machine)
+### 9.3 MVP topology (Cloudflare tunnel → local kind cluster)
+
+*Rewritten 2026-12-12 r9 (`00` §21.1, §21.3–§21.6; ADR-015):* this was the "dev topology"; the dev
+profile of `00` §7 is now the MVP profile, and the AWS topology of §9.4 is post-MVP.
 
 ```mermaid
 flowchart LR
-  DEV["Developer browser"] -->|HTTPS| CFE["Cloudflare edge"]
+  DEV["Users' browsers"] -->|HTTPS| CFE["Cloudflare edge (public certificate)"]
   GH["GitHub (webhooks to /github/review-alpha, GitOps repo)"] -->|HTTPS| CFE
   CFE -->|tunnel| CFD["cloudflared Deployment (&lt;console-ns&gt;)"]
-  subgraph KIND["kind cluster (single node, home machine)"]
+  subgraph KIND["local kind cluster (single node; CNI Calico)"]
     CFD --> EDGE["agentgateway edge Gateway adc-edge (external side)"]
     EDGE -->|"console host"| API["adc-console"]
     EDGE -->|"api host: /&lt;e&gt;/… (adc-ep-&lt;e&gt;-external)"| IAP["adc-inbound-proxy :8081 (external)"]
-    INC["in-cluster callers"] -->|"internal base URL /&lt;e&gt;/…"| IAPI["adc-inbound-proxy :8080 (internal)"]
+    INC["in-cluster callers"] -->|"internal base URL /&lt;e&gt;/…"| INT["internal Gateway adc-internal<br/>(MetalLB address, wildcard certificate)"]
+    INT -->|"adc-ep-&lt;e&gt;-internal"| IAPI["adc-inbound-proxy :8080 (internal)"]
     IAP --> AGWI["agentgateway ingress adc-ingress"]
     IAPI --> AGWI
     AGWI --> KAG["kagent A2A"]
     KAG --> EGW["agentgateway egress Gateway adc-egress (http)"]
     KAG -->|"direct (ModelConfig)"| LLM["Inference endpoints"]
+    XDE["external-dns (external side,<br/>Cloudflare provider)"]
+    XDI["external-dns (internal side,<br/>RFC 2136 provider)"] -->|"TSIG dynamic update"| BIND["BIND9 (internal zone)"]
+    CDNS["CoreDNS"] -->|"forward internal zone"| BIND
+    CM["cert-manager"]
     OTC["OTel Collector (DaemonSet)"]
     ARGO["ArgoCD"]
     ESO["ESO"]
   end
+  XDE -->|"CNAME &lt;host&gt; → &lt;tunnel-id&gt;.cfargotunnel.com"| CFDNS["Cloudflare DNS zone"]
+  CM -->|"DNS-01"| CFDNS
   EGW -->|HTTPS, binding credential injected| EXT["GitHub API, ..."]
   ARGO -->|poll| GH
   OTC --> OBS["Loki / Thanos / Tempo (in-cluster or remote)"]
 ```
 
-* cloudflared runs in-cluster (outbound-only tunnel), so the home machine opens no inbound ports.
-* `endpoints.external.url` = the tunnel hostname for the console; `inbound.external.baseUrl` =
-  a second tunnel hostname routed to `adc-edge`; `inbound.internal.baseUrl` = the proxy Service
-  in `<console-ns>` (no internal ingress; one proxy instance serves both sides, `00` §18.3). The
-  tunnel hostnames are configured by the developer in Cloudflare (`06` GAP-33).
+* cloudflared runs in-cluster (outbound-only tunnel), so the host opens no inbound ports. The
+  tunnel forwards the console host and the external base-URL host to `adc-edge`; path and query
+  unchanged and SSE unbuffered are to verify (`06` V-27, SP-30). Cloudflare's edge presents the
+  public certificate for the external hostnames (`00` §21.5); the origin certificate on
+  `adc-edge` (`ingress.gateway.tls`) is the platform's choice.
+* `endpoints.external.url` = the console's tunnel hostname; `inbound.external.baseUrl` = a second
+  tunnel hostname routed to `adc-edge`. *(Superseded r9: "the tunnel hostnames are configured by
+  the developer in Cloudflare".)* **External DNS:** external-dns (Gateway API HTTPRoute source,
+  Cloudflare provider) publishes the external-side hostnames into the Cloudflare zone as a CNAME
+  to `<tunnel-id>.cfargotunnel.com`, set by the external-dns target annotation (ASM-19; `06` V-26,
+  SP-29). The tunnel's own hostname → `adc-edge` rules stay platform configuration in Cloudflare.
+* **Internal side** (*revised r9, `00` §21.4, §21.5*): `inbound.internal.baseUrl` = a hostname in
+  the internal zone served by the internal Gateway `adc-internal` (address from MetalLB); a
+  second external-dns instance (RFC 2136 provider) publishes it into BIND9 with TSIG-signed
+  updates, and CoreDNS forwards the internal zone to BIND9 so every pod resolves it
+  (ASM-20, ASM-21). `adc-internal` presents a wildcard Let's Encrypt certificate for the
+  internal zone, issued by cert-manager with a DNS-01 challenge through Cloudflare (ASM-22;
+  `06` V-35 — a spike task). The A-13 alternative (internal base URL = the proxy Service, no
+  internal ingress) stays valid for installs without internal DNS (`06` §6.2). One proxy
+  instance serves both sides (`00` §18.3).
+* **MVP deployment instance** (deployment material, `00` §21.3–§21.6): the owner's kind
+  cluster `agent-dev-console-dev` (context `kind-agent-dev-console-dev`), Cloudflare zone
+  `shareplay.com` for the external side, internal zone `int.shareplay.com` with the wildcard
+  certificate `*.int.shareplay.com`; the normative examples in this document keep `example.com`.
 * kagent `authMode: insecure` permitted in dev only (chart refuses `insecure` when
   `global.environment=mvp`).
-* kind's default CNI does not enforce NetworkPolicies (ASM-14).
+* kind's default CNI does not enforce NetworkPolicies (ASM-14); the MVP cluster uses Calico
+  (`00` §21.6).
 
-### 9.4 MVP topology (AWS API Gateway → agentgateway on EC2 kind)
+### 9.4 Post-MVP AWS topology (AWS API Gateway → agentgateway on EC2 kind)
+
+*Revised 2026-12-12 r9 (`00` §21.1; ADR-015):* this was the MVP topology; it is **post-MVP**
+(post-MVP note, A-34). Kept unchanged below as the post-MVP target; nothing in it is built or
+tested for the MVP (SP-30 no longer covers API Gateway).
 
 ```mermaid
 flowchart LR
@@ -4002,6 +4070,10 @@ flowchart LR
 1. Platform: kind, kagent (watching `<runtime-ns>`, `trusted-proxy` mode), agentgateway, ArgoCD,
    ESO, optional external-dns, OTel Collector, ClusterSecretStore(s), NetworkPolicies, secret/ESO
    entries listed in §7.3; the harness image built for the installed kagent release (`06` V-28).
+   *(r9, `00` §21.3–§21.5, MVP deployment §9.3:)* MetalLB, cert-manager (Let's Encrypt DNS-01
+   issuer through Cloudflare; private CA for test origins), BIND9 with the internal zone and a
+   TSIG key, the CoreDNS forward for that zone, two external-dns instances (Cloudflare provider
+   for the external side, RFC 2136 for the internal side) and the Cloudflare tunnel.
 2. `helm install adc` → the runtime and console namespaces, RBAC, ExternalSecrets, Gateways
    (`adc-edge`, optional `adc-internal`, `adc-ingress`, `adc-egress`), `AgentgatewayBackend
    adc-kagent-a2a`, the single Harness and the default AgentTemplate, AppProject +
@@ -4046,7 +4118,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | D-Q-12 | Browser-side tracing. | **Withdrawn (2026-12-11 r7: not requested).** |
 | D-Q-13 | Trace sampling. | **Withdrawn (2026-12-11 r7: not requested).** |
 | D-Q-14 | Gateway-token revocation API. | **Withdrawn (2026-12-11 r7: not requested — token rotation).** |
-| D-Q-15 | AWS API Gateway timeouts vs streaming / long sync agent calls on the external Endpoint host (ASM-09). | Post-MVP note (A-34). *(Origin-verify header: Withdrawn r7, not requested.)* |
+| D-Q-15 | AWS API Gateway timeouts vs streaming / long sync agent calls on the external Endpoint host (ASM-09). | Post-MVP note (A-34). *(Origin-verify header: Withdrawn r7, not requested.)* *Extended 2026-12-12 r9 (`00` §21.1):* the whole AWS API Gateway profile is post-MVP (§9.4); for the MVP the Cloudflare tunnel's response timeout applies instead (ASM-23, SP-30). |
 | D-Q-16 | Audit stream separation in Loki. | **Withdrawn (2026-12-11 r7: not requested — audit log).** |
 | D-Q-17 | Which harness for MVP? | **Resolved (2026-12-10 r2):** one kagent Harness for all Workers with this project's image (`runtime.kagent.harness`). |
 | D-Q-18 | ~~Model inference through agentgateway.~~ | **Withdrawn (2026-12-10 r2–r6):** inference goes direct via kagent ModelConfig (`06` §3.2). |
@@ -4065,7 +4137,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | D-Q-31 | ~~Extra path segments after `/<e>/<a>`.~~ | **Withdrawn (2026-12-10 r6).** |
 | D-Q-32 | Async webhook acceptance timing. | **Superseded (r7)** by §10.3 (SP-32, V-25, GAP-35): unknown until the spike. |
 | D-Q-33 | Shared principal `endpoint:<e>`. | **Resolved — accepted (r6, A-04; FR-192).** |
-| D-Q-34 | DNS per side hostname. | **Accepted (r6, A-12):** external-dns with the HTTPRoute source (`inbound.<side>.dns`); otherwise the platform creates one record per side. Mechanics unverified (`06` GAP-33, V-26). *(DNS status display: Withdrawn r7, A-28.)* |
+| D-Q-34 | DNS per side hostname. | **Accepted (r6, A-12):** external-dns with the HTTPRoute source (`inbound.<side>.dns`); otherwise the platform creates one record per side. Mechanics unverified (`06` GAP-33, V-26). *(DNS status display: Withdrawn r7, A-28.)* *MVP deployment (2026-12-12 r9, `00` §21.3, §21.4):* external side via the Cloudflare provider as a CNAME to the tunnel (ASM-19), internal side via RFC 2136 into BIND9 (ASM-20); no change to `inbound.<side>.dns`. |
 | D-Q-35 | Internal side default. | **Accepted (r6, A-13):** internal Gateway + DNS when the platform has one; else the serving proxy instance's Service URL. Dev default: proxy Service. |
 | D-Q-36 | Bearer-token rotation without downtime. | **Withdrawn (2026-12-11 r7: not requested — `previous`, rotation).** |
 | D-Q-37 | Abuse protection for `open` Endpoints (T-22). | **Revised r7:** UI warning for `open` + External only (`02` UC-2a, A-11). *(Rate and concurrency limits: Withdrawn r7, not requested.)* |
@@ -4092,14 +4164,14 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | R-05 | kagent API churn (alpha). | Generator breakage. | High | Generator isolated (C7); contract tests per kagent version; pin kagent in the platform. |
 | R-06 | Prompt injection via webhook payloads or fetched content (T-09). | Agent misuse of allowed Connections. | High | Least-privilege Connections and GitRepository bindings; repository branch protection by admins. *(Audit: Withdrawn r7.)* |
 | R-07 | ~~No invocation history.~~ | — | — | **Withdrawn (2026-12-10).** |
-| R-08 | API Gateway integration timeouts break streaming / long sync calls on the external Endpoint host (ASM-09). | External streaming calls unusable via API Gateway. | Medium | D-Q-15 (post-MVP note); internal callers use the internal base URL. |
+| R-08 | API Gateway integration timeouts break streaming / long sync calls on the external Endpoint host (ASM-09). *Revised 2026-12-12 r9 (`00` §21.1):* post-MVP (AWS profile); in the MVP the same risk comes from the Cloudflare tunnel's response timeout (ASM-23). | External long sync calls fail at the edge. | Medium | D-Q-15 (post-MVP note); SP-30; internal callers use the internal base URL. |
 | R-09 | A changed Secret value is not picked up by kagent without restart (`06` GAP-20). | Stale credentials until restart. | Medium | As `06` defines; not designed further here. |
 | R-10 | Single-replica console. | Setup downtime only; agents, agent calls and webhooks unaffected. | Low | Stateless design (git is the only store). |
 | R-11 | ~~Reasoning injection on the LLM route.~~ | — | — | **Withdrawn (r2–r6).** |
 | R-12 | Stock harness images contain no `curl`. | — | — | **Resolved (r3):** own harness image (R-23). |
 | R-13 | A malformed console object reaches git through a direct commit (no server-side validation with ConfigMap storage, `06` GAP-32). | Invalid generated manifests or none. | Medium | Console validation before commit only; direct commits are outside the console. *(VAP, webhook, controller `InvalidSpec`: Withdrawn r7.)* |
 | R-14 | The Inbound Auth Proxy is on the path of every Endpoint call. | Proxy outage = no Endpoint calls (MVP: one instance for both sides). | Medium | Stateless (routing table from ConfigMap, last good on parse error); optional separate instances per side (`inbound.proxy.instances[]`). |
-| R-15 | PushSecret write/delete semantics for a store outside Kubernetes are unverified (`06` GAP-29, V-1, V-23). | Credential values not written, or entries deleted unexpectedly. | Medium | Waits for SP-15/SP-24 (§10.3). *(Reveal copy: Withdrawn r7.)* |
+| R-15 | PushSecret write/delete semantics for a store outside Kubernetes are unverified (`06` GAP-29, V-1, V-23). | Credential values not written, or entries deleted unexpectedly. | Medium | Waits for SP-15/SP-24 (§10.3). *(Reveal copy: Withdrawn r7.)* *Revised 2026-12-12 r9 (`00` §21.2):* deletion is by PushSecret `deletionPolicy: Delete` (documented by ESO); one PushSecret and one store entry per Credential; SP-24 (run against the MVP's provider) covers the undocumented cases. |
 | R-16 | Overwriting existing entries used by other systems. | — | — | **Withdrawn (2026-12-11 r7: overwrite protection not requested; a delete deletes the value, §5.9).** |
 | R-17 | A Helm change to the default AgentTemplate changes every Worker once its manifests are regenerated. | Behaviour change across Workers. | Low | Change via Helm release only; regenerated on console start-up after the upgrade (D-Q-45). |
 | R-18 | ~~kagent task paths after `/<e>/<a>`.~~ | — | — | **Withdrawn (2026-12-10 r6).** |
@@ -4121,7 +4193,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 |---|---|---|
 | SP-32 (`06` V-25, GAP-35) | Whether kagent honours `returnImmediately` / which request form yields an immediate task id. | Webhook `202` timing and body (§5.12); whether the webhook path can answer before the task starts; docs for callers. |
 | SP-35 (`06` V-32, GAP-38) | Whether agentgateway can wrap an arbitrary POST body into an A2A SendMessage and return the task id. | Where the wrap runs (agentgateway policy vs proxy, `06` I-06-26); the `202` body; handling of non-UTF-8 / non-JSON bodies; the generated policy content (C7 InboundSync). |
-| SP-38 (`06` V-33, GAP-39; Bedrock) | How kagent ModelConfig addresses Bedrock: base URL and credential form. | Bedrock mapping in ModelSync (the Bedrock fields are shown per `00` §19.6 Q-52). |
+| SP-38 (`06` V-33, GAP-39; Bedrock) — **post-MVP** (deferred 2026-12-12 r9, `00` §21.7) | How kagent ModelConfig addresses Bedrock: base URL and credential form. | Bedrock mapping in ModelSync (the Bedrock fields are shown per `00` §19.6 Q-52); waits until Bedrock is added post-MVP. |
 | SP-15 / SP-24 (`06` V-1, V-23, GAP-29) | PushSecret write and delete behaviour for a store outside Kubernetes. | C5 delete mechanics and PushSecret field shapes (§3.5, §5.9). |
 | SP-01 / SP-02 (`06` V-3, V-4, GAP-07) | Placeholder contract and per-agent authorization on the egress gateway. | D-Q-03; EgressSync key/policy layout; how Worker isolation on egress is achieved if it fails (`09` C-05). |
 | SP-05 (`06` V-9, GAP-18) | Header and JWT format kagent expects in `trusted-proxy` mode. | `inbound.proxy.identityHeader`; JWT claims forwarded by the proxy (§3.17). |
@@ -4217,8 +4289,8 @@ renames of this revision (CRD → console-object ConfigMap, SecretWriter → Cre
 
 ## 12. Gaps and assumptions register
 
-Runtime gaps are numbered **only** in `06-runtime-mapping.md` §10 (canonical GAP-01…GAP-39) and
-its verification items §12 (V-1…V-33); spikes are `07` §6 (SP-xx). This document refers to them as
+Runtime gaps are numbered **only** in `06-runtime-mapping.md` §10 (canonical GAP-01…GAP-40) and
+its verification items §12 (V-1…V-36); spikes are `07` §6 (SP-xx). This document refers to them as
 "06 GAP-xx" / "06 V-xx". Gaps this design depends on (revised 2026-12-11 r7): GAP-06 (webhook and
 bearer tokens → proxy, authentication only), GAP-07 (per-agent egress authz, SP-01/SP-02),
 GAP-11 (push callbacks — not a console concern),
@@ -4245,7 +4317,7 @@ Former IDs of this document map as follows:
 | GAP-03 | Model `baseUrl` origin with `egressPolicyRefs` | GAP-17 (V-13) | SP-03 |
 | GAP-04 | ~~kagent push callbacks to in-cluster HTTP~~ | GAP-11 (no longer a console concern) | SP-04 |
 | GAP-05 | trusted-proxy JWT header/claims (now minted by the proxy) | GAP-18 (V-9, V-10) | SP-05 |
-| GAP-06 | AWS SigV4 per Connection Credential | GAP-19 | SP-06 |
+| GAP-06 | AWS SigV4 per Connection Credential (*post-MVP, 2026-12-12 r9, `00` §21.9*) | GAP-19 | SP-06 (deferred to post-MVP) |
 | GAP-07 | rotated Secrets picked up without restart | GAP-20 | SP-07 |
 | GAP-08 | token usage exposure | GAP-21 | SP-08 |
 | GAP-09 | ~~A2A streaming event types~~ | GAP-16 (withdrawn) | — |
@@ -4261,17 +4333,23 @@ Assumptions about external systems not covered by the research:
 | ASM-01 | *Rescoped (2026-12-10; r3; r6):* the Inbound Auth Proxy forwards every body (A2A JSON-RPC, SSE, webhook payloads) and the path/query verbatim without parsing (no A2A client SDK, no conversion in the proxy); agentgateway's `a2a` backend passes the identity header and the generated policies rewrite the path (and drop the query) and convert webhook bodies. | C17, §4.2.16 | 06 V-19, V-24, V-30, V-32, GAP-30, GAP-38. |
 | ASM-02 | ArgoCD `Application.status` fields. | — | **Withdrawn (2026-12-11 r7: A-28 rejected — the console does not read sync or cluster status).** |
 | ASM-03 | ArgoCD on-demand refresh annotation. | — | **Withdrawn (2026-12-11 r7: not requested).** |
-| ASM-04 | *Revised r7:* ESO `PushSecret` can write a console-managed value into a store outside Kubernetes and delete it. | C5, §5.9 | 06 V-1, V-23, GAP-29 (SP-15/SP-24). |
+| ASM-04 | *Revised r7:* ESO `PushSecret` can write a console-managed value into a store outside Kubernetes and delete it. *Revised 2026-12-12 r9 (`00` §21.2):* deletion through `spec.deletionPolicy: Delete` is documented by ESO; what remains assumed is that it also works when the value Secret is already gone and that the provider's delete removes the whole entry (SP-24). | C5, §5.9 | 06 V-1, V-23, GAP-29 (SP-15/SP-24). |
 | ASM-05 | ESO `force-sync` annotation. | — | **Withdrawn (2026-12-11 r7: not requested — rotation, reveal).** |
 | ASM-06 | Platform alert rules and Grafana. | — | **Withdrawn (2026-12-11 r7: not requested — prescribed alerts/dashboards).** |
 | ASM-07 | OTel Collector contrib build with `filelog`, `prometheus`, `k8sattributes`, `transform`, `routing` connector, `prometheusremotewrite`, `otlphttp`. | §8.6 | Collector distribution choice. |
 | ASM-08 | Platform's kagent installation watches `<runtime-ns>` and runs in `trusted-proxy` mode for MVP. | Runtime | Platform team. |
-| ASM-09 | AWS API Gateway HTTP API integration timeout (≈30 s) limits long-running `sync` / `sync-streaming` calls on the external Endpoint host (`inbound.external.baseUrl`). | MVP ingress | AWS docs. |
+| ASM-09 | AWS API Gateway HTTP API integration timeout (≈30 s) limits long-running `sync` / `sync-streaming` calls on the external Endpoint host (`inbound.external.baseUrl`). *Revised 2026-12-12 r9 (`00` §21.1):* post-MVP (AWS profile); MVP counterpart ASM-23. | Post-MVP ingress (was: MVP ingress) | AWS docs. |
 | ASM-10 | ArgoCD tolerates controller-added finalizers. | — | **Withdrawn (2026-12-11 r7: no controller, no finalizers).** |
 | ASM-11 | ESO reveal readiness. | — | **Withdrawn (2026-12-11 r7: not requested — reveal copies).** |
 | ASM-12 | VAP CEL accepted by Kubernetes. | — | **Withdrawn (2026-12-11 r7: not requested — admission/VAP).** |
 | ASM-13 | ~~kagent harness images contain `git`; `curl` absent unless a fallback image is configured.~~ **Resolved (2026-12-10 r3):** this project's own harness image adds `curl`/`jq` (`runtime.kagent.harness.image`). | FR-103 | 06 V-28, GAP-27 (resolved). |
 | ASM-14 | The cluster CNI enforces NetworkPolicies (kind default CNI does not). | Proxy-bypass protection (R-03, §7.2) | Platform team. |
 | ASM-15 | *(New r2; revised r7.)* The platform's DNS automation (external-dns with the Gateway API HTTPRoute source) publishes the hostnames of the generated `adc-ep-<e>-<side>` routes; otherwise the platform creates one record per side hostname. | FR-176 | 06 V-26, GAP-33. |
-| ASM-16 | *(New r2.)* Cloudflare tunnel, AWS API Gateway and the side ingress Gateways forward path and query verbatim and do not buffer SSE. | Verbatim pass-through (FR-187), `sync-streaming` | 06 V-27, GAP-33. |
+| ASM-16 | *(New r2; revised 2026-12-12 r9, `00` §21.1, §21.10: AWS API Gateway post-MVP, not verified for the MVP.)* Cloudflare tunnel and the side ingress Gateways (post-MVP also AWS API Gateway) forward path and query verbatim and do not buffer SSE. | Verbatim pass-through (FR-187), `sync-streaming` | 06 V-27, GAP-33. |
 | ASM-17 | *(New r7.)* ArgoCD (prune, selfHeal) removes objects whose generated manifests are deleted from git and repairs drift, so the console never deletes runtime objects itself. | C6/C7, §5 deletes | ArgoCD docs. |
+| ASM-18 | *(New 2026-12-12 r9, `00` §21.1, §21.5.)* The MVP runs on a local kind cluster; a Cloudflare tunnel (`cloudflared` in `<console-ns>`, outbound-only) is the only external entry and forwards the console host and the external base-URL host to `adc-edge`; Cloudflare's edge presents the public certificate for these hostnames. | MVP ingress (FR-143), §9.3 | Platform configuration; SP-30 (pass-through part, ASM-16). |
+| ASM-19 | *(New 2026-12-12 r9, `00` §21.3.)* External-side DNS: external-dns (Gateway API HTTPRoute source, Cloudflare provider) publishes each external-side hostname into the Cloudflare zone as a CNAME to `<tunnel-id>.cfargotunnel.com`, taken from the external-dns target annotation (not from the Gateway address); where the annotation sits (Gateway or route) and whether the record must be proxied is part of the spike. | FR-176 (external side) | 06 V-26 (SP-29). |
+| ASM-20 | *(New 2026-12-12 r9, `00` §21.4.)* Internal-side DNS: an in-cluster BIND9 is authoritative for the internal zone and accepts TSIG-signed dynamic updates; a second external-dns instance (HTTPRoute source, RFC 2136 provider, TSIG key from secret/ESO) publishes the internal-side hostnames into it; the cluster's CoreDNS forwards the internal zone to BIND9, so every pod resolves it. | FR-176 (internal side), A-13 | 06 V-36 (SP-29). |
+| ASM-21 | *(New 2026-12-12 r9, `00` §21.4.)* MetalLB assigns the side Gateways' `LoadBalancer` Services addresses from kind's Docker network; external-dns takes the internal-side record targets from the Gateway status addresses. | Internal side reachability; DNS targets | 06 V-36 (SP-29). |
+| ASM-22 | *(New 2026-12-12 r9, `00` §21.4, §21.5.)* cert-manager issues certificates: a wildcard Let's Encrypt certificate for the internal zone (DNS-01 challenge through Cloudflare) for the internal side Gateway listener, and certificates from a private CA for in-cluster HTTPS test origins. | NFR-004 (internal side); test origins (`08` §3.3) | 06 V-35 (spike task, `00` §21.5). |
+| ASM-23 | *(New 2026-12-12 r9, `00` §21.1; replaces ASM-09 for the MVP.)* Cloudflare answers `524` when the origin sends no response within its proxy timeout (100 s by default), which limits long `sync` calls on the external Endpoint host; whether open SSE streams are cut is unknown. | External `sync` / `sync-streaming` calls | 06 V-27 (SP-30); D-Q-15, R-08. |

@@ -14,16 +14,16 @@ model provider.
 
 | File | Description |
 |---|---|
-| [00-inputs.md](00-inputs.md) | Product-owner requirements and decisions, incl. §13–§20 (rounds 1–8); the authoritative source, never edited by design work. |
+| [00-inputs.md](00-inputs.md) | Product-owner requirements and decisions, incl. §13–§21 (rounds 1–9); the authoritative source, never edited by design work. |
 | [01-glossary.md](01-glossary.md) | Definitions only (`00` §18.11): canonical console terms and external terms. |
 | [02-spec.md](02-spec.md) | Functional specification: use cases (UC), functional / non-functional / UI requirements (FR, NFR, UI), permission matrix, spec questions (Q). |
-| [03-architecture-decisions.md](03-architecture-decisions.md) | ADR-001…ADR-011 (all Proposed, with "Revised" notes per decision round). |
+| [03-architecture-decisions.md](03-architecture-decisions.md) | ADR-001…ADR-012, ADR-014, ADR-015 (all Proposed, with "Revised" notes per decision round). |
 | [04-detailed-design.md](04-detailed-design.md) | Components, Go interfaces, REST API and error models (console API and proxy), consistency model, security, observability, Helm values schema, design questions (D-Q), risks (R), decisions waiting for spikes, assumptions (ASM). |
 | [05-data-model.md](05-data-model.md) | Console object model stored as ConfigMaps: kinds, fields, credential slots, per-kind defaults and provider fields from Helm, invariants (DM-INV), GitOps layout and commit format, storage interfaces, DM-Q questions. |
-| [06-runtime-mapping.md](06-runtime-mapping.md) | Generated kagent, agentgateway and ESO manifests: namespaces, names, egress routes, Model provider-field mapping, Endpoint ingress routes, proxy routing table, inbound rewrite and webhook policies; canonical GAP-01…GAP-39 and V-1…V-33 lists. |
-| [07-integration-tests.md](07-integration-tests.md) | Component integration test plan (IT-*), test tiers and install variants, golden fixtures, fault injection, spikes SP-01…SP-38. |
+| [06-runtime-mapping.md](06-runtime-mapping.md) | Generated kagent, agentgateway and ESO manifests: namespaces, names, egress routes, Model provider-field mapping, Endpoint ingress routes, proxy routing table, inbound rewrite and webhook policies; canonical GAP-01…GAP-40 and V-1…V-36 lists. |
+| [07-integration-tests.md](07-integration-tests.md) | Component integration test plan (IT-*), test tiers and install variants, golden fixtures, fault injection, spikes SP-01…SP-39 (SP-06, SP-37, SP-38 post-MVP since r9). |
 | [08-acceptance-criteria.md](08-acceptance-criteria.md) | Full-system MVP acceptance criteria (AC-*), test environment and stubs, exit criteria. |
-| [09-open-questions.md](09-open-questions.md) | Single register for round 7: open product-owner questions (A), spike register (B), risks (C), items closed in r7. |
+| [09-open-questions.md](09-open-questions.md) | Single register (rewritten round 7, updated r8 and r9): open product-owner questions (A), spike register (B, incl. the 25 MVP spikes and the post-MVP ones), risks (C), items closed in r7. |
 | [research/kagent.md](research/kagent.md) | Verified kagent behaviour (source of truth for kagent runtime facts, incl. the A2A 1.0 method names). |
 | [research/kagent-harness.md](research/kagent-harness.md) | Verified behaviour of the default kagent harness (image contents, thinking/effort support). |
 | [research/kagent-modelconfig.md](research/kagent-modelconfig.md) | Verified kagent ModelConfig fields per provider (source of the chart's shipped Model fields). |
@@ -31,7 +31,7 @@ model provider.
 
 ## Reading order
 
-1. `00-inputs.md` (start with §20, then §19, then §13–§18), then `01-glossary.md`
+1. `00-inputs.md` (start with §21, then §20, then §19, then §13–§18), then `01-glossary.md`
 2. `02-spec.md`
 3. `03-architecture-decisions.md`
 4. `05-data-model.md`, then `06-runtime-mapping.md` (with `research/`)
@@ -39,11 +39,11 @@ model provider.
 6. `07-integration-tests.md`, then `08-acceptance-criteria.md`
 7. `09-open-questions.md` — what still needs a decision or a spike
 
-Product owners can read `00` §20 and §19, `02` §1 and §3, and `09` group A only.
+Product owners can read `00` §21, §20 and §19, `02` §1 and §3, and `09` group A only.
 
 ## Precedence rules (when documents disagree)
 
-1. `00-inputs.md` beats everything; within it, later sections supersede earlier ones (§20 > §19, incl.
+1. `00-inputs.md` beats everything; within it, later sections supersede earlier ones (§21 > §20 > §19, incl.
    §19.5 and §19.6, > §18 > … > §13 > §1–§12). `research/` beats any other document on kagent /
    agentgateway runtime behaviour.
 2. `02-spec.md` and `01-glossary.md`.
@@ -55,6 +55,27 @@ Product owners can read `00` §20 and §19, `02` §1 and §3, and `09` group A o
 
 Where documents disagree and `00` does not settle it, the disagreement is an open question in
 `09` group A; no document decides it.
+
+## Round 9 (2026-12-12, `00` §21, MVP deployment, providers and spikes)
+
+* **MVP deployment (§21.1, §21.3–§21.6).** The MVP runs on a local kind cluster behind a
+  Cloudflare tunnel; the AWS profile (API Gateway → agentgateway on EC2) is post-MVP.
+  external-dns publishes external hostnames into the Cloudflare zone (CNAME to the tunnel);
+  BIND9, a second external-dns (RFC 2136), CoreDNS forwarding and MetalLB serve the internal
+  zone; cert-manager provides a wildcard Let's Encrypt certificate (DNS-01) and a private CA for
+  test origins; the dev cluster is `agent-dev-console-dev` (Calico, Vault with Cloudflare OIDC
+  login). All are platform prerequisites (ADR-015; `04` ASM-18–ASM-23; `06` V-35, V-36).
+* **Secrets (§21.2).** ESO is the console's only interface to the secret provider (Vault in
+  the kind cluster for the MVP); one PushSecret and one store entry per Credential with
+  `deletionPolicy: Delete` (`02` FR-240; ADR-005 amended; `07` T3 variant V).
+* **Post-MVP (§21.7–§21.9).** Bedrock and OpenAI (Codex) Models — the MVP supports Anthropic
+  only (`08` priority **Post-MVP**, AC-MODEL-19) — and AWS SigV4-signed Connections.
+* **Spikes (§21.10, §21.11).** 25 spikes for the MVP: the 28 of `09` group B minus SP-06, SP-37,
+  SP-38 (deferred); SP-24 runs against Vault, SP-29 / SP-30 on the dev cluster, SP-34 checks
+  Anthropic fields only; the wildcard certificate (V-35) is an MVP setup task without an SP
+  number. Applied to `01`–`09` on 2026-12-12 (new FR-240; ADR-015; ASM-18–ASM-23; V-35, V-36;
+  inventories recounted: `07` §0 807 IDs / 434 active / 5 post-MVP, `08` §5.0 199 active =
+  184 MVP-must + 14 MVP-should + 1 Post-MVP).
 
 ## Round 8 (2026-12-11/12, `00` §20, prototype review)
 

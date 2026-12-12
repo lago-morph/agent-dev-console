@@ -13,8 +13,8 @@ the **Endpoint** kind (§3.8), ConfigMap storage envelope,
 `StorageBackend`/`ObjectCodec` and invariants (**DM-INV-01…42**), per-kind defaults (§2.2.1) and the
 models list (§3.2.1): `05-data-model.md`. Runtime
 mapping incl. the inbound path (§6), generated object names, the canonical runtime gap list
-(**GAP-01…GAP-39**, 06 §10; GAP-02, GAP-05, GAP-08, GAP-16, GAP-22 withdrawn, GAP-27 and GAP-34
-resolved, GAP-36 closed) and verification items (**V-1…V-33**, 06 §12; V-8, V-16, V-17, V-18
+(**GAP-01…GAP-40**, 06 §10; GAP-02, GAP-05, GAP-08, GAP-16, GAP-22 withdrawn, GAP-27 and GAP-34
+resolved, GAP-36 closed) and verification items (**V-1…V-36**, 06 §12; V-8, V-16, V-17, V-18
 withdrawn, V-14 resolved, V-29 closed):
 `06-runtime-mapping.md`. System-level acceptance criteria (AC-…), stubs (08 §3.3, incl.
 `stub-dns` and `agent-recorder`) and fixtures (08 §4): `08-acceptance-criteria.md`. Harness facts:
@@ -24,6 +24,29 @@ the platform; they are exercised here only as neighbours of console components.
 
 This plan **does not repeat** system ACs. Where a component test checks a lower-level cause of a
 system behaviour it cites the AC in "Traces-to"; the AC remains the acceptance evidence.
+
+**Revision 2026-12-12 round 9 — MVP deployment, DNS and TLS (`00` §21.1, §21.3–§21.6,
+§21.10).** The MVP profile is the local kind dev cluster (`agent-dev-console-dev`) behind a
+Cloudflare tunnel; AWS API Gateway is post-MVP and in no tier. T3 keeps `stub-dns` and a
+cert-manager test CA; BIND9, MetalLB-backed internal DNS, the Cloudflare zone and the Let's
+Encrypt certificate run only on the dev cluster (§1.2, A7-11). No new IDs; SP-29 extended
+(V-36), SP-30 revised (Cloudflare timeout, `04` ASM-23). Inventory counts unchanged.
+
+**Revision 2026-12-12 round 9 — secrets via ESO only (`00` §21.2).** The MVP secret provider is
+Vault in the same kind cluster; T3 gains install variant **V** (Vault) for SP-24 and, after it
+reports, the remote-store parts of IT-SW-04, -06, -13, IT-ESO-01, -02, -08, IT-API-14,
+IT-FI-09; one PushSecret per Credential with `deletionPolicy: Delete` (`02` FR-240). No new IDs;
+rows revised: IT-SW-04, IT-SW-13, IT-ESO-02, IT-ESO-08, IT-ESO-10; SP-24. Inventory counts
+unchanged.
+
+**Revision 2026-12-12 round 9 — Anthropic only for the MVP (`00` §21.7, §21.8).** The MVP
+Models fixture is `anthropic` only (§1.5); IT-RAG-49, -50, -51, -57 and IT-UI-32 are
+**Post-MVP**; post-MVP parts in IT-RA-01, IT-RA-05, IT-RAG-54, IT-EGW-17, IT-MCAT-02,
+IT-HELM-16; rows revised also IT-MCAT-04, IT-UI-19, IT-HELM-19; SP-34 narrowed, SP-37 and SP-38
+deferred. No new IDs; inventory §0 (Post-MVP column).
+
+**Revision 2026-12-12 round 9 — SigV4 post-MVP (`00` §21.9).** The SigV4 variant of IT-EGW-09
+and IT-CC-12 are post-MVP; SP-06 deferred. No new IDs; inventory counts unchanged.
 
 **Revision 2026-12-12 round 8 — form and field rules (`00` §20.4, §20.13–§20.15, §20.20).** URL
 fields behind a fixed `https://` label (IT-UI-36) and `http://` rejected for the Model API
@@ -212,65 +235,67 @@ where older text in this document still mentions them or the D-Q-39 fallback, it
 
 ---
 
-## 0. IT inventory (after the 2026-12-11 r7 revision)
+## 0. IT inventory (after the 2026-12-11 r7 revision; recounted 2026-12-12 r9)
 
 "Total IDs" includes withdrawn IDs (kept for traceability). "Withdrawn" is cumulative; "Withdrawn
 r7", "Added r7" and "Revised r7" count only this revision. "Blocked" = active rows whose expected
 result (or part of it) waits for a spike (§6); "On hold" = active rows waiting for an open
 question of `02` (none after the r7 third set). Both are included in "Active" but are not CI gates until un-blocked.
+"Post-MVP" (*new 2026-12-12 r9*) = active rows that test only a post-MVP item (`00` §21.7–§21.9);
+they are included in "Active", kept for later and not run for the MVP.
 Counts are computed from the rows of this document (*recomputed for the r7 third set; "Revised r7" not recounted*).
 
-| Suite | Section | Component / interface | Total IDs | Withdrawn | Withdrawn r7 | Added r7 | Revised r7 | Blocked | On hold | Active |
-|---|---|---|---|---|---|---|---|---|---|---|
-| IT-AUTHN | §2.1 | Authenticator (C3) | 12 | 10 | 10 | 0 | 2 | 0 | 0 | 2 |
-| IT-PE | §2.2 | PolicyEngine (C3) | 33 | 5 | 3 | 2 | 3 | 0 | 0 | 28 |
-| IT-OS | §2.3 | ObjectStore (C4) | 25 | 14 | 14 | 1 | 5 | 0 | 0 | 11 |
-| IT-GOW | §2.4 | GitOpsWriter (C4) | 13 | 4 | 4 | 0 | 4 | 0 | 0 | 9 |
-| IT-CR | §2.5.1 | ClusterReader | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-CODEC | §2.5.2 | ObjectCodec (configmap) | 12 | 0 | 0 | 0 | 6 | 0 | 0 | 12 |
-| IT-SB | §2.5.3 | StorageBackend (selection only) | 8 | 7 | 7 | 0 | 1 | 0 | 0 | 1 |
-| IT-SS | §2.5.4 | StatusStore (configmap) — withdrawn r7 | 11 | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
-| IT-ARGO | §2.5.5 | ArgoStatusReader — withdrawn r7 | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
-| IT-SW | §2.6 | CredentialStore (C5) | 24 | 14 | 13 | 1 | 7 | 1 | 0 | 10 |
-| IT-PR | §2.7 | PromptRenderer (C13) | 7 | 2 | 2 | 0 | 1 | 0 | 0 | 5 |
-| IT-RA | §2.8 | RuntimeAdapter (C7) | 31 | 12 | 8 | 1 | 16 | 1 | 0 | 19 |
-| IT-RC | §2.9 | RuntimeClient (C10) | 16 | 16 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-CAT | §2.10 | ConnectorCatalog (C12) — withdrawn | 8 | 8 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-WV | §2.11 | WebhookVerifier (C17) | 8 | 4 | 3 | 0 | 3 | 0 | 0 | 4 |
-| IT-AUD | §2.12 | AuditLogger (C14) — withdrawn r7 | 6 | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
-| IT-INV | §2.13 | InvocationService (C9) | 14 | 14 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-RT | §2.14.1 | RouteTable (C17) | 14 | 1 | 1 | 0 | 1 | 0 | 0 | 13 |
-| IT-CAUTH | §2.14.2 | CallerAuthenticator (C17) | 6 | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-IDF | §2.14.3 | IdentityForwarder (C17) | 6 | 1 | 1 | 0 | 1 | 1 | 0 | 5 |
-| IT-EAUTH | §2.14.4 | EndpointAuthenticator (C17) | 8 | 2 | 2 | 0 | 0 | 0 | 0 | 6 |
-| IT-MODE | §2.14.5 | ModeClassifier (C17) — withdrawn | 7 | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
-| IT-WCONV | §2.14.6 | WebhookConverter (C17) — withdrawn | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
-| IT-EP | §2.15 | EndpointResolver (C18) | 12 | 2 | 1 | 0 | 3 | 0 | 0 | 10 |
-| IT-IPG | §2.16 | InboundPolicyGenerator (C18) | 8 | 0 | 0 | 0 | 5 | 5 | 0 | 8 |
-| IT-MCAT | §2.17 | ModelCatalog (models.providers) | 7 | 1 | 1 | 1 | 5 | 1 | 0 | 6 |
-| IT-PM | §3.1.1 | API ↔ PolicyEngine matrix | 16 | 1 | 0 | 0 | 6 | 0 | 0 | 15 |
-| IT-API | §3.1.2 | Mutation pipeline / REST | 57 | 17 | 15 | 11 | 19 | 1 | 0 | 40 |
-| IT-GIT | §3.2 | API ↔ GitOpsWriter ↔ git | 19 | 5 | 5 | 2 | 7 | 0 | 0 | 14 |
-| IT-ESO | §3.3 | CredentialStore ↔ ESO | 17 | 9 | 8 | 2 | 6 | 2 | 0 | 8 |
-| IT-RAG | §3.4 | Adapter goldens | 57 | 15 | 8 | 5 | 22 | 7 | 0 | 42 |
-| IT-CTRL | §3.5 | Change propagation (former C6) | 20 | 15 | 15 | 0 | 5 | 1 | 0 | 5 |
-| IT-SWAP | §3.5.1 | Storage-backend swap | 7 | 2 | 2 | 0 | 2 | 0 | 0 | 5 |
-| IT-ADM | §3.6 | Admission (C8) — withdrawn r7 | 18 | 18 | 17 | 0 | 0 | 0 | 0 | 0 |
-| IT-EGW | §3.7 | agentgateway egress traffic | 18 | 3 | 3 | 0 | 7 | 6 | 0 | 15 |
-| IT-LLM | §3.7.1 | Per-Model LLM route traffic — withdrawn | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-A2A | §3.8 | InvocationService ↔ kagent | 15 | 15 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-WR | §3.9 | Webhook Receiver (C11) | 16 | 16 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-PROXY | §3.9.1 | Inbound Auth Proxy (C17) — auth only | 60 | 26 | 13 | 0 | 13 | 3 | 0 | 34 |
-| IT-EDGE | §3.9.2 | Side ingress, DNS, edge | 8 | 1 | 1 | 0 | 6 | 3 | 0 | 7 |
-| IT-IGW | §3.9.3 | agentgateway inbound rewrite / webhook policy traffic | 12 | 1 | 1 | 0 | 10 | 8 | 0 | 11 |
-| IT-CC | §3.10 | Connector catalog — withdrawn | 13 | 13 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-PRS | §3.11 | Prompt rendering integration | 12 | 6 | 4 | 0 | 2 | 0 | 0 | 6 |
-| IT-TEL | §3.12 | Telemetry (C15) | 17 | 13 | 10 | 0 | 3 | 2 | 0 | 4 |
-| IT-UI | §3.13 | UI components (C1) | 40 | 3 | 2 | 6 | 9 | 0 | 0 | 37 |
-| IT-HELM | §3.14 | Helm values validation | 22 | 2 | 2 | 4 | 7 | 0 | 0 | 20 |
-| IT-HIMG | §3.15 | Harness image | 5 | 1 | 1 | 0 | 1 | 0 | 0 | 4 |
-| IT-FI | §5 | Fault injection | 33 | 17 | 16 | 0 | 13 | 2 | 0 | 16 |
-| **Total** | | | **805** | **373** | **227** | **36** | **201** | **44** | **0** | **432** |
+| Suite | Section | Component / interface | Total IDs | Withdrawn | Withdrawn r7 | Added r7 | Revised r7 | Blocked | On hold | Active | Post-MVP |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| IT-AUTHN | §2.1 | Authenticator (C3) | 12 | 10 | 10 | 0 | 2 | 0 | 0 | 2 | 0 |
+| IT-PE | §2.2 | PolicyEngine (C3) | 33 | 5 | 3 | 2 | 3 | 0 | 0 | 28 | 0 |
+| IT-OS | §2.3 | ObjectStore (C4) | 25 | 14 | 14 | 1 | 5 | 0 | 0 | 11 | 0 |
+| IT-GOW | §2.4 | GitOpsWriter (C4) | 13 | 4 | 4 | 0 | 4 | 0 | 0 | 9 | 0 |
+| IT-CR | §2.5.1 | ClusterReader | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-CODEC | §2.5.2 | ObjectCodec (configmap) | 12 | 0 | 0 | 0 | 6 | 0 | 0 | 12 | 0 |
+| IT-SB | §2.5.3 | StorageBackend (selection only) | 8 | 7 | 7 | 0 | 1 | 0 | 0 | 1 | 0 |
+| IT-SS | §2.5.4 | StatusStore (configmap) — withdrawn r7 | 11 | 11 | 11 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-ARGO | §2.5.5 | ArgoStatusReader — withdrawn r7 | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-SW | §2.6 | CredentialStore (C5) | 24 | 14 | 13 | 1 | 7 | 1 | 0 | 10 | 0 |
+| IT-PR | §2.7 | PromptRenderer (C13) | 7 | 2 | 2 | 0 | 1 | 0 | 0 | 5 | 0 |
+| IT-RA | §2.8 | RuntimeAdapter (C7) | 31 | 12 | 8 | 1 | 16 | 1 | 0 | 19 | 0 |
+| IT-RC | §2.9 | RuntimeClient (C10) | 16 | 16 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-CAT | §2.10 | ConnectorCatalog (C12) — withdrawn | 8 | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-WV | §2.11 | WebhookVerifier (C17) | 10 | 4 | 3 | 2 | 3 | 0 | 0 | 6 | 0 |
+| IT-AUD | §2.12 | AuditLogger (C14) — withdrawn r7 | 6 | 6 | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-INV | §2.13 | InvocationService (C9) | 14 | 14 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-RT | §2.14.1 | RouteTable (C17) | 14 | 1 | 1 | 0 | 1 | 0 | 0 | 13 | 0 |
+| IT-CAUTH | §2.14.2 | CallerAuthenticator (C17) | 6 | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-IDF | §2.14.3 | IdentityForwarder (C17) | 6 | 1 | 1 | 0 | 1 | 1 | 0 | 5 | 0 |
+| IT-EAUTH | §2.14.4 | EndpointAuthenticator (C17) | 8 | 2 | 2 | 0 | 0 | 0 | 0 | 6 | 0 |
+| IT-MODE | §2.14.5 | ModeClassifier (C17) — withdrawn | 7 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-WCONV | §2.14.6 | WebhookConverter (C17) — withdrawn | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-EP | §2.15 | EndpointResolver (C18) | 12 | 2 | 1 | 0 | 3 | 0 | 0 | 10 | 0 |
+| IT-IPG | §2.16 | InboundPolicyGenerator (C18) | 8 | 0 | 0 | 0 | 5 | 5 | 0 | 8 | 0 |
+| IT-MCAT | §2.17 | ModelCatalog (models.providers) | 7 | 1 | 1 | 1 | 5 | 1 | 0 | 6 | 0 |
+| IT-PM | §3.1.1 | API ↔ PolicyEngine matrix | 16 | 1 | 0 | 0 | 6 | 0 | 0 | 15 | 0 |
+| IT-API | §3.1.2 | Mutation pipeline / REST | 57 | 17 | 15 | 11 | 19 | 1 | 0 | 40 | 0 |
+| IT-GIT | §3.2 | API ↔ GitOpsWriter ↔ git | 19 | 5 | 5 | 2 | 7 | 0 | 0 | 14 | 0 |
+| IT-ESO | §3.3 | CredentialStore ↔ ESO | 17 | 9 | 8 | 2 | 6 | 2 | 0 | 8 | 0 |
+| IT-RAG | §3.4 | Adapter goldens | 57 | 15 | 8 | 5 | 22 | 7 | 0 | 42 | 4 |
+| IT-CTRL | §3.5 | Change propagation (former C6) | 20 | 15 | 15 | 0 | 5 | 1 | 0 | 5 | 0 |
+| IT-SWAP | §3.5.1 | Storage-backend swap | 7 | 2 | 2 | 0 | 2 | 0 | 0 | 5 | 0 |
+| IT-ADM | §3.6 | Admission (C8) — withdrawn r7 | 18 | 18 | 17 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-EGW | §3.7 | agentgateway egress traffic | 18 | 3 | 3 | 0 | 7 | 6 | 0 | 15 | 0 |
+| IT-LLM | §3.7.1 | Per-Model LLM route traffic — withdrawn | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-A2A | §3.8 | InvocationService ↔ kagent | 15 | 15 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-WR | §3.9 | Webhook Receiver (C11) | 16 | 16 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-PROXY | §3.9.1 | Inbound Auth Proxy (C17) — auth only | 60 | 26 | 13 | 0 | 13 | 3 | 0 | 34 | 0 |
+| IT-EDGE | §3.9.2 | Side ingress, DNS, edge | 8 | 1 | 1 | 0 | 6 | 3 | 0 | 7 | 0 |
+| IT-IGW | §3.9.3 | agentgateway inbound rewrite / webhook policy traffic | 12 | 1 | 1 | 0 | 10 | 8 | 0 | 11 | 0 |
+| IT-CC | §3.10 | Connector catalog — withdrawn | 13 | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-PRS | §3.11 | Prompt rendering integration | 12 | 6 | 4 | 0 | 2 | 0 | 0 | 6 | 0 |
+| IT-TEL | §3.12 | Telemetry (C15) | 17 | 13 | 10 | 0 | 3 | 2 | 0 | 4 | 0 |
+| IT-UI | §3.13 | UI components (C1) | 40 | 3 | 2 | 6 | 9 | 0 | 0 | 37 | 1 |
+| IT-HELM | §3.14 | Helm values validation | 22 | 2 | 2 | 4 | 7 | 0 | 0 | 20 | 0 |
+| IT-HIMG | §3.15 | Harness image | 5 | 1 | 1 | 0 | 1 | 0 | 0 | 4 | 0 |
+| IT-FI | §5 | Fault injection | 33 | 17 | 16 | 0 | 13 | 2 | 0 | 16 | 0 |
+| **Total** | | | **807** | **373** | **227** | **38** | **201** | **44** | **0** | **434** | **5** |
 
 Before the r7 revision the plan had 762 IDs (145 withdrawn, 602 active incl. 15 Conditional).
 *Round 8 (2026-12-12, `00` §20):* the r7 columns are not re-based; Total IDs and Active include
@@ -283,8 +308,20 @@ IT-UI-18, IT-API-45, IT-CODEC-12, IT-HELM-06 revised; SP-39 added. Admin relate 
 relationship (§20.1, §20.2, §20.17): IT-PE-19 withdrawn (−1 active; Withdrawn and Active above
 include it); IT-PE-02/03/06/07/09/11/16/18/20/21/22/24/25/28/32, IT-OS-11, IT-PM-02/06/13/14 and
 the §3.1.1 "change contained lists" row, IT-CODEC-12, IT-UI-01/04/07/24, IT-HELM-17 revised.
+*Round 9 (2026-12-12, `00` §21; recounted from the rows):* no IT ID added or withdrawn, no
+"Blocked" count changed. Post-MVP rows (§21.7, §21.8): IT-RAG-49, IT-RAG-50, IT-RAG-51,
+IT-RAG-57, IT-UI-32 (5, still counted in "Active"); post-MVP parts in IT-RA-01, IT-RA-05,
+IT-RAG-54, IT-EGW-17, IT-MCAT-02, IT-HELM-16; the MVP Models fixture is Anthropic only (§1.5).
+SigV4 (§21.9): the SigV4 variant of IT-EGW-09 and IT-CC-12 are post-MVP. Secrets (§21.2): T3
+install variant V (Vault) for SP-24 and the remote-store parts of IT-SW-04, -06, -13,
+IT-ESO-01, -02, -08, IT-API-14, IT-FI-09; IT-SW-13, IT-ESO-02, -08, -10 revised. MVP deployment
+(§21.1, §21.3–§21.6): T3 keeps `stub-dns` and a test CA; BIND9, Cloudflare and Let's Encrypt
+only on the dev cluster (§1.2, A7-11); SP-29 and SP-30 revised. Correction (r9 recount): IT-WV
+counted 8 IDs, but IT-WV-09 and IT-WV-10 (`00` §19.7, r7) exist — IT-WV is 10 IDs, 2 added r7,
+6 active, and the totals rise by 2 (was 805 / 36 / 432).
 Spikes: SP-01…SP-39 (§6; SP-38 added r7; SP-39 added r8; SP-04, SP-08, SP-09, SP-10, SP-14, SP-20, SP-22, SP-25,
-SP-28 withdrawn; SP-33 closed).
+SP-28 withdrawn; SP-33 closed; *r9:* SP-06, SP-37, SP-38 deferred to post-MVP — 25 spikes for
+the MVP, `00` §21.10).
 
 ---
 
@@ -337,9 +374,30 @@ Rules:
 | **T3 kind** | kind (Kubernetes version pinned to the platform's) with a NetworkPolicy-enforcing CNI (Calico; ASM-14) and **real**: kagent (`trusted-proxy` mode, watching the runtime namespace), agentgateway with Gateways `adc-edge`, `adc-internal`, `adc-ingress` and `adc-egress`, external-dns → `stub-dns`, ESO with **one** Kubernetes-backed ClusterSecretStore `adc-store`, **Gitea** as the GitOps repo and **ArgoCD** as the platform's sync of that repo into the cluster (the console never reads ArgoCD or cluster status, `00` §19.5), OpenTelemetry Collector with a file exporter, **Dex** (or `mock-oidc` as a Pod) as IdP with `alice` (group `adc-admins`), `bob`, `carol`; toxiproxy in front of git, the Kubernetes API (console side), `adc-ingress` (proxy side) and `stub-llm`. Stubs from 08 §3.3: `echo-origin`, `stub-llm`, `hook-sender`, `a2a-caller`, `stub-mcp`, `adc-test-skill`, `stub-dns`, `agent-recorder`. Harness image: this project's `adc-harness` (IT-HIMG). Console chart installed with `test/fixtures/helm/values-kind.yaml`. **Install variants:** standard; **R** (`agent-recorder` behind `adc-ingress`; used by spikes SP-31/SP-35/SP-36 and the rows blocked on them); **N** (internal side without ingress); **I2** (two proxy instances); **K** / **K2** (per-kind defaults, 08 §4.1); **M** (reduced `models.providers` for the upgrade test IT-HELM-19). *(Withdrawn r7: the `ext-fake` store, variant X, Gitea branch protection and push webhooks, IdP toxiproxy.)* | ~ 8 min cluster + platform; console install ~ 60 s | Real traffic: egress, the inbound path, ingress per side, ESO materialisation, harness image, fault injection, spikes |
 
 Differences from the 08 system environment: Gitea instead of GitHub; Dex/mock-oidc instead of
-the real IdP; `stub-llm` only; no AWS API Gateway or tunnel in front of the side ingress
-Gateways (SP-30); one Kubernetes-backed ESO store (a store outside Kubernetes only in SP-24);
+the real IdP; `stub-llm` only; no tunnel in front of the side ingress
+Gateways (SP-30); one Kubernetes-backed ESO store (a store outside Kubernetes only in SP-24
+and variant V (Vault));
 DNS through external-dns into `stub-dns` (mechanism: SP-29).
+*Revised 2026-12-12 r9 (`00` §21.1, §21.3–§21.6):* the 08 MVP-profile environment is the local
+kind dev cluster behind a Cloudflare tunnel (AWS API Gateway is post-MVP and in no tier). **T3
+(CI) keeps `stub-dns`** (external-dns, RFC 2136 provider) for both sides and a cert-manager test
+CA; it has no BIND9, MetalLB-backed internal DNS, Cloudflare zone or Let's Encrypt certificate.
+Those run only on the **dev cluster** (`agent-dev-console-dev`): BIND9 for `int.shareplay.com`
+behind a second external-dns instance (RFC 2136, the same provider as T3's `stub-dns`), the
+CoreDNS forward, MetalLB, the `*.int.shareplay.com` wildcard certificate, and external-dns with
+the Cloudflare provider for `shareplay.com`. SP-29 and SP-30 run their Cloudflare and BIND9
+parts there (§6).
+
+*Secret store, revised 2026-12-12 r9 (`00` §21.2):* the MVP deployment's secret provider is
+**HashiCorp Vault** (KV v2) installed in the same kind cluster, as the backend of
+ClusterSecretStore `adc-store`. T3 gains install variant **V**: Vault in the kind cluster
+(test-owned root token, never logged) and `adc-store` backed by it, so `adc-store` is a store
+outside Kubernetes and every Credential gets its own PushSecret (`06` §3.1.1). Run against
+Vault (variant V): **SP-24**, and — after SP-24 reports — the remote-store parts of IT-SW-04,
+IT-SW-06, IT-SW-13, IT-ESO-01, IT-ESO-02, IT-ESO-08, IT-API-14 and IT-FI-09. The other T3 rows
+keep the Kubernetes-backed `adc-store`; T2 has no ESO controller and never talks to Vault. The
+console never talks to Vault in any tier (`02` FR-240; IT-ESO-08, IT-ESO-10). Vault is named
+only in test and deployment material (`00` §6).
 
 ### 1.3 Tooling
 
@@ -398,7 +456,7 @@ quarantined only with a ticket and an owner; quarantine > 14 days fails S4b.
 | Prompt limit | 64 KiB = 65 536 B per Prompt text | `00` §18.8; DM-INV-20 |
 | Namespaces (*r7*) | runtime namespace from Helm `namespaces.runtime` (fixture `adc-runtime`; variant value `team-agents` in IT-HELM-08/22) and the console namespace `<console-ns>` for everything else (the Helm release namespace, `00` §19.6; fixture `adc-system`) | `00` §19.5 |
 | Proxy instances (*r6*) | standard: one `adc-inbound` (ports 8080 internal, 8081 external, 9090 ops); variant I2: `adc-inbound-internal` (8080) and `adc-inbound-external` (8081) | `00` §18.3; FR-188 |
-| Models configuration (*r7*) | 08 §4.1 `models.providers`: `anthropic` and `openai` with fixture model ids and the shipped field definitions (incl. OpenAI `reasoningEffort` enum, `topK`); `bedrock` listed but every Bedrock row blocked on SP-38; variant M removes one model id, one enum value and one field (IT-HELM-19) | `00` §19.4; FR-056 |
+| Models configuration (*r7*) | 08 §4.1 `models.providers`: `anthropic` and `openai` with fixture model ids and the shipped field definitions (incl. OpenAI `reasoningEffort` enum, `topK`); `bedrock` listed but every Bedrock row blocked on SP-38; variant M removes one model id, one enum value and one field (IT-HELM-19). *Revised 2026-12-12 r9 (`00` §21.7, §21.8):* the MVP fixture is `anthropic` only (variant M: `claude-fable-5-2`, `cacheTTL` value `1h`, field `topK`); the `openai` and `bedrock` entries are a **post-MVP** fixture used only by rows or parts marked post-MVP | `00` §19.4; FR-056 |
 | Per-kind defaults (*r6*) | shipped chart defaults; variant K (Endpoint, Credential adminEdit unset; Endpoint sides internal + external); variant K2 (Model, Connection, GitRepository unset; Worker, Prompt set) | `00` §18.6; 08 §4.1 |
 | Endpoint base URLs (T3, as 08 §2.4) | internal `https://agents.int.adc.test` (via `adc-internal`), external `https://agents.adc.test` (via `adc-edge`); variant N: internal `http://adc-inbound.<console-ns>.svc.cluster.local:8080` *(variant X withdrawn r7: unset base URL is Q-51)* | FR-141, FR-175 |
 | Base paths (T1/T2 variant `values-golden-basepath.yaml`) | internal `/int`, external `/ext/v1` (different per side) | 04 §3.18; D-Q-25 withdrawn |
@@ -666,7 +724,11 @@ are used through a `secretRef` slot, which the CredentialStore never touches.
 Setup: T2 envtest, console namespace `<console-ns>` (the only non-runtime namespace, `00` §19.5),
 Credential fixtures `test/fixtures/console/credentials/*.yaml`, chart's Kubernetes-backed store
 (Secret `adc-push-<cred>` written directly). A store outside Kubernetes (PushSecret) is only
-exercised by SP-24; rows depending on it are blocked on SP-24. All tests capture logs/spans and
+exercised by SP-24; rows depending on it are blocked on SP-24. *(Revised 2026-12-12 r9, `00`
+§21.2:)* the generated PushSecret manifest is under the console's control and is checked here
+without ESO (one per Credential, one `spec.data` entry, `deletionPolicy: Delete`; IT-SW-04,
+IT-SW-13); ESO's behaviour with it is checked against Vault in T3 variant V (§1.2) after
+SP-24. All tests capture logs/spans and
 run the canary scanner at the end (IT-SW-15).
 
 | ID | Purpose | Tier | Setup / steps | Expected | Traces-to |
@@ -674,7 +736,7 @@ run the canary scanner at the end (IT-SW-15).
 | IT-SW-01 | External-mode Credential rejects writes | — | — | **Withdrawn (2026-12-10: `*ExternallyManagedError` withdrawn — existing entries are writable, `00` §13.8; read-only behaviour now applies only to pinned versions, IT-SW-16)** | — |
 | IT-SW-02 | Value size/type validation (*Revised 2026-12-11 r7*) | T2 | 0 B; 65 537 B; `api-key` with `username` key | `*ValidationError` each; nothing written *r7:* type checks only; no size bound. *(r7 third set: `basic-auth` case withdrawn, DM-Q-24 design default.)* | Put Pre |
 | IT-SW-03 | Version preconditions | — | — | **Withdrawn (2026-12-11 r7: not requested — value version preconditions, replay idempotency and concurrent-write handling (overwrite protection, A-36))** | — |
-| IT-SW-04 | Put postconditions (*Revised 2026-12-11 r7*) | T2 | Credential, Put `CANARY-echo-a-token-…`, Kubernetes-backed store | Secret `adc-push-<cred-id>` (id of `echo-a-token`) in `<console-ns>` (key `value`), label `console.adc.dev/credential=<cred-id>`; `valueVersion` bumped in the same `write-value` commit; no value in labels, annotations or events. Store outside Kubernetes (PushSecret): **blocked on SP-24 (V-1, V-23)** | Put Post; FR-041, FR-046; `06` §3.1.1 |
+| IT-SW-04 | Put postconditions (*Revised 2026-12-11 r7*) | T2 | Credential, Put `CANARY-echo-a-token-…`, Kubernetes-backed store | Secret `adc-push-<cred-id>` (id of `echo-a-token`) in `<console-ns>` (key `value`), label `console.adc.dev/credential=<cred-id>`; `valueVersion` bumped in the same `write-value` commit; no value in labels, annotations or events. Store outside Kubernetes (PushSecret): **blocked on SP-24 (V-1, V-23)**. *(Revised 2026-12-12 r9, `00` §21.2:)* the manifest part is not blocked — with `secrets.storeRef` naming a store outside Kubernetes, the create commit holds exactly one PushSecret `adc-push-<cred-id>` for the Credential, with `spec.deletionPolicy: Delete`, `selector.secret.name: adc-push-<cred-id>` and exactly one `spec.data` entry (`secretKey: value` → `remoteKey` = `source.remoteRef.key`, `property: value`); two Credentials never share a PushSecret or a `remoteKey`; server-side dry-run against the ESO CRD passes. The entry ESO writes in Vault (one property `value`): T3 variant V after SP-24 | Put Post; FR-041, FR-046, FR-240; `06` §3.1.1 |
 | IT-SW-05 | basic-auth layout | — | — | **Withdrawn (2026-12-11 r7 third set: the `basic-auth` Credential type is withdrawn; a Secret holds the value exactly as injected, DM-Q-24 design default)** | — |
 | IT-SW-06 | PushSecret readiness (*Revised 2026-12-10*) (*Revised 2026-12-11 r7*) | T2 | variant `remote`; Put; test sets PushSecret `Ready=True` after 5 s; second case never Ready | **Blocked on SP-24 (GAP-29, V-1, V-23)** — the spike establishes PushSecret behaviour for a store outside Kubernetes; no expected result is fixed before it reports (no fallback). | Put Post; ADR-005 |
 | IT-SW-07 | Idempotent replay | — | — | **Withdrawn (2026-12-11 r7: not requested — value version preconditions, replay idempotency and concurrent-write handling (overwrite protection, A-36))** | — |
@@ -683,7 +745,7 @@ run the canary scanner at the end (IT-SW-15).
 | IT-SW-10 | Generate with overlap | — | — | **Withdrawn (2026-12-11 r7: not requested — rotation overlap (`previous`), A-15)** | — |
 | IT-SW-11 | Generate precondition (*Revised 2026-12-10 r2–r5*) | — | — | **Withdrawn (2026-12-11 r7: not requested — generation preconditions for existing entries / generation policy, `00` §19.2)** | — |
 | IT-SW-12 | Display and Meta (*Revised 2026-12-11 r7*; was "Reveal and Meta") | T2 | Display before any value; after Put; Meta | `*NotFoundError` before a value; after Put the value read from Secret `adc-push-<cred-id>` (`06` §3.1.1) — no reveal ExternalSecret or copy, no time limit, no audit; Meta reads no value and `ValueMeta` has no value-bearing field | Display, Meta; FR-016, FR-046; DM-INV-09; `00` §19.2 |
-| IT-SW-13 | Delete semantics (*Revised 2026-12-11 r7*) | T2 | Delete a Credential with a value twice; Delete a never-written one | Secret `adc-push-<cred-id>` absent; `nil` each time. Store outside Kubernetes (remote entry removal): **blocked on SP-24 (V-23)** | Delete; FR-045; DM-INV-24 |
+| IT-SW-13 | Delete semantics (*Revised 2026-12-11 r7*) | T2 | Delete a Credential with a value twice; Delete a never-written one | Secret `adc-push-<cred-id>` absent; `nil` each time. Store outside Kubernetes (remote entry removal): **blocked on SP-24 (V-23)**. *(Revised 2026-12-12 r9, `00` §21.2:)* the delete commit removes the Credential's PushSecret manifest (and no other PushSecret); removal of the Vault entry by ESO (`deletionPolicy: Delete`) is IT-ESO-08 in T3 variant V after SP-24 | Delete; FR-045, FR-240; DM-INV-24 |
 | IT-SW-14 | Kubernetes API unavailable | T2 | stop envtest API server (or toxiproxy reset) | `*UnavailableError{kubernetes}` for every method within the 5 s/3 s deadlines | errors; §6.4 |
 | IT-SW-15 | No value leakage | T2 | run IT-SW-02…22 with canaries | canary scan of captured logs, span attributes/events, error strings, Kubernetes Events, ConfigMaps: zero matches; spans `adc.credential.<op>` carry name, source type and value version only | NFR-001, FR-041 |
 | IT-SW-16 | Pinned version is read-only (new) | — | — | **Withdrawn (2026-12-11 r7: not requested — existing entries and pinned versions, `00` §19.2)** | — |
@@ -726,11 +788,11 @@ invocation modes and webhook bindings are removed from the contract; `ApplyEndpo
 
 | ID | Purpose | Tier | Setup / steps | Expected | Traces-to |
 |---|---|---|---|---|---|
-| IT-RA-01 | Capabilities constant and consumed (*Revised 2026-12-11 r7*) | T1 | call twice | identical values per process; `Providers = [anthropic, bedrock, openai]`; `CallerProtocol="a2a"`; `RequestForms` with A2A 1.0 names only; reflection: no `MaxDistinctPromptRefs`, `EffortValues`, `AgentCardRouted`, `SubPaths`, `HarnessProfiles`, `InvocationModes`, `Reasoning` fields | Capabilities; FR-186; 06 §7 |
+| IT-RA-01 | Capabilities constant and consumed (*Revised 2026-12-11 r7*) | T1 | call twice | identical values per process; `Providers = [anthropic, bedrock, openai]` (*revised 2026-12-12 r9, `00` §21.7, §21.8:* MVP `[anthropic]`; bedrock, openai post-MVP); `CallerProtocol="a2a"`; `RequestForms` with A2A 1.0 names only; reflection: no `MaxDistinctPromptRefs`, `EffortValues`, `AgentCardRouted`, `SubPaths`, `HarnessProfiles`, `InvocationModes`, `Reasoning` fields | Capabilities; FR-186; 06 §7 |
 | IT-RA-02 | ApplyCredential per consuming namespace (*Revised 2026-12-11 r7*) | T2 | Credential used via `credentialRef` by a Model, a Connection binding and a `webhook` Endpoint; a second consumer set using `secretRef` only; then remove the Model | ExternalSecrets `adc-cred-<cred>` only in the namespaces that need one: the runtime namespace (Model) and `<console-ns>` (bindings, Endpoints; `00` §19.5); keys `value` (no `previous`); `secretRef` consumers produce **no** ExternalSecret; `open` Endpoints none; after removal the runtime-namespace copy is removed from the generated manifests | ApplyCredential Post; 06 §3.1; FR-048 |
 | IT-RA-03 | Apply idempotency (all Apply*) (*Revised 2026-12-10 r2–r5*) | — | — | **Withdrawn (2026-12-11 r7: not requested — server-side-apply idempotency; the console does not apply runtime objects, `00` §19.5 (rendering determinism: IT-RA-31))** | — |
 | IT-RA-04 | RefreshCredential precondition | — | — | **Withdrawn (2026-12-11 r7: not requested — refresh action (E17), A-15)** | — |
-| IT-RA-05 | ApplyModel (*Revised 2026-12-11 r7*) | T2 | goldens G-MODEL-ANTHROPIC, G-MODEL-OPENAI, G-MODEL-SECRETREF (§4); a Model with `fields` empty; provider not mappable | `ModelConfig adc-model-<m>`: `provider`, `model` = `modelId`, provider-block `baseUrl` = `spec.baseUrl`, `apiKeySecret`/`apiKeySecretKey` (`adc-cred-<cred>`/`value` or the `secretRef` as given), `stream: true`, and **only** the provider-block fields present in `spec.fields` (`06` §3.2); empty `fields` → no provider-block field except `baseUrl`; unmappable provider → `*UnsupportedError`. Bedrock: **blocked on SP-38 (V-33, GAP-39)** | ApplyModel; 06 §3.2; FR-053, FR-054; `00` §19.4 |
+| IT-RA-05 | ApplyModel (*Revised 2026-12-11 r7*) | T2 | goldens G-MODEL-ANTHROPIC, G-MODEL-OPENAI, G-MODEL-SECRETREF (§4); a Model with `fields` empty; provider not mappable | `ModelConfig adc-model-<m>`: `provider`, `model` = `modelId`, provider-block `baseUrl` = `spec.baseUrl`, `apiKeySecret`/`apiKeySecretKey` (`adc-cred-<cred>`/`value` or the `secretRef` as given), `stream: true`, and **only** the provider-block fields present in `spec.fields` (`06` §3.2); empty `fields` → no provider-block field except `baseUrl`; unmappable provider → `*UnsupportedError`. Bedrock: **blocked on SP-38 (V-33, GAP-39)**. *Post-MVP (2026-12-12 r9, `00` §21.7, §21.8):* G-MODEL-OPENAI and the Bedrock case (SP-38, SP-37 deferred); the MVP runs G-MODEL-ANTHROPIC, G-MODEL-SECRETREF, empty `fields` and an unmappable provider | ApplyModel; 06 §3.2; FR-053, FR-054; `00` §19.4 |
 | IT-RA-06 | ApplyPrompt | T2 | G-PROMPT-* | ConfigMap matches golden (label `kagent.dev/prompt-library: "true"`, key `prompt`, trailing newline trimmed); removed when no Worker with Runtime Agents contains the Prompt | ApplyPrompt |
 | IT-RA-07 | ApplyConnection (*Revised 2026-12-11 r7*) | T0 | G-CONN-* (header injection, `credentialRef` and `secretRef` bindings) | goldens. Binding `in: query`: **blocked on SP-19 (GAP-13, V-7)** | ApplyConnection; FR-048 |
 | IT-RA-08 | ApplyConnection with unresolved Credential (*Revised 2026-12-11 r7*) | T0 | binding whose `credentialRef` names a missing Credential | rejected on save (DM-INV-06); the renderer never produces a rule without its credential policy; a `secretRef` is not checked (`00` §19.2) | ApplyConnection Pre; DM-INV-06 |
@@ -1046,13 +1108,15 @@ effort choices; `openai stub-o1` — `none`, `minimal`, `low`, `medium`, `high`,
 and the kagent adapter's `Capabilities` (`EffortValues`: `anthropic` → `default`; `openai` →
 `default`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`; `Providers`: `anthropic`,
 `openai`). The same contract suite runs against the fake catalog used by API tests.
+*Revised 2026-12-12 r9 (`00` §21.7, §21.8):* the MVP catalog configures `anthropic` only; every
+`openai` case below is **post-MVP** and the MVP replaces it as stated in the row.
 
 | ID | Purpose | Tier | Setup / steps | Expected | Traces-to |
 |---|---|---|---|---|---|
 | IT-MCAT-01 | List of models and field definitions (*Revised 2026-12-11 r7*) | T0 | fixture `models.providers` (08 §4.1) | `List()` returns per provider the configured `models` in Helm order and the `fields[]` definitions (`name`, `type`, `values`, `default`) exactly as configured; a field removed from the values is not listed | List; 05 §3.2.1; FR-056; `00` §19.4 |
-| IT-MCAT-02 | Check table (*Revised 2026-12-11 r7*) | T0 | (`anthropic`, listed model, `{maxTokens: 1024}`); (`openai`, listed model, `{reasoningEffort: high}`); (`anthropic`, unlisted model); (`openai`, listed model, `{reasoningEffort: turbo}`); (`anthropic`, listed model, `{reasoningEffort: high}`) (field of another provider); (`anthropic`, listed model, `{maxTokens: "x"}`); a field removed from the configuration | nil; nil; `ModelNotAvailable` (`spec.modelId`); `FieldNotAvailable` (`spec.fields.reasoningEffort`); `FieldNotAvailable`; `FieldNotAvailable` (type); `FieldNotAvailable` | Check; DM-INV-41 |
+| IT-MCAT-02 | Check table (*Revised 2026-12-11 r7*; *revised 2026-12-12 r9, `00` §21.8:* MVP replaces the two `openai` cases with (`anthropic`, listed model, `{cacheTTL: "1h"}`) → nil and (`anthropic`, listed model, `{cacheTTL: "2h"}`) → `FieldNotAvailable`, and adds (`openai`, `stub-o1`, `{}`) → `ModelNotAvailable` (provider not configured); the `openai` cases as written are post-MVP) | T0 | (`anthropic`, listed model, `{maxTokens: 1024}`); (`openai`, listed model, `{reasoningEffort: high}`); (`anthropic`, unlisted model); (`openai`, listed model, `{reasoningEffort: turbo}`); (`anthropic`, listed model, `{reasoningEffort: high}`) (field of another provider); (`anthropic`, listed model, `{maxTokens: "x"}`); a field removed from the configuration | nil; nil; `ModelNotAvailable` (`spec.modelId`); `FieldNotAvailable` (`spec.fields.reasoningEffort`); `FieldNotAvailable`; `FieldNotAvailable` (type); `FieldNotAvailable` | Check; DM-INV-41 |
 | IT-MCAT-03 | DefaultEffort | — | — | **Withdrawn (2026-12-11 r7: not requested — default effort; effort is no console concept, `00` §19.4)** | — |
-| IT-MCAT-04 | Start-up validation (*Revised 2026-12-11 r7*) | T0 | `models.providers` with: a provider other than the three; a field without `type`; an enum field without `values`; a `default` not matching the type | each fails naming the Helm key; the console does not start | NewModelCatalog; DM-INV-41; FR-056 |
+| IT-MCAT-04 | Start-up validation (*Revised 2026-12-11 r7*) | T0 | `models.providers` with: a provider other than the three (*r9, `00` §21.7, §21.8:* in the MVP also `bedrock` or `openai`); a field without `type`; an enum field without `values`; a `default` not matching the type | each fails naming the Helm key; the console does not start | NewModelCatalog; DM-INV-41; FR-056 |
 | IT-MCAT-05 | Purity and concurrency (*Revised 2026-12-11 r7*) | T1 (`-race`) | 64 goroutines × 10 000 `Check`/`List` | no race; `List` returns copies (mutating the result does not change later results) *r7:* the catalog lists models and field definitions. | List / Check concurrency |
 | IT-MCAT-06 | Capabilities match the kagent CRD (*Revised 2026-12-11 r7*) | T2 | read the `ModelConfig` CRD schema (envtest, pinned kagent) | **Blocked on SP-34 (re-scoped r7: chart fields vs the installed ModelConfig CRD)** — the spike establishes which provider-block fields the installed kagent CRD has; no expected result is fixed before it reports (no fallback). | 06 §3.2; FR-056; SP-34 |
 | IT-MCAT-07 | Field types and enum values (new r7) | T0 | each field type of `05` §3.2.1 (`integer`, `decimal`, `boolean`, `string`, enum, `json`) with valid and invalid values | valid values accepted; invalid → `FieldNotAvailable`; `decimal` rendered as string, `json` as object (IT-RAG-54) | Check; DM-INV-41; 06 §3.2 |
@@ -1232,20 +1296,23 @@ for `credentialRef` slots (runtime namespace for Models, `<console-ns>` for ever
 ClusterSecretStore `adc-store`). The `ext-fake` store and the per-property / never-delete store
 requirements are withdrawn with existing entries; PushSecret behaviour for a store outside
 Kubernetes is SP-24. Observations of ESO/consumer state are made by the test, never by the
-console.
+console. *(Revised 2026-12-12 r9, `00` §21.2:)* the rows listed in §1.2 also run in T3 variant V
+(`adc-store` backed by Vault in the kind cluster, the MVP's provider) once SP-24 reports; in
+that variant the test reads Vault directly (test token) to check entries, the console never
+does (FR-240).
 
 | ID | Purpose | Tier | Setup / steps | Expected | Traces-to |
 |---|---|---|---|---|---|
 | IT-ESO-01 | Console-managed value reaches consumers (*Revised 2026-12-11 r7*) | T3 | create Credential `stub-inference` (value canary) and Model `stub-a` with `credentialRef: stub-inference`; a Worker using `stub-a`; manifests synced from the GitOps repo by the platform | ExternalSecret `adc-cred-stub-inference` in the runtime namespace materialises a Secret whose value hash equals the canary hash (compared via hash only; observed by the test, not by the console) | ApplyCredential; ADR-005; FR-041, FR-053 |
-| IT-ESO-02 | PushSecret to the external store (*Revised 2026-12-10*) (*Revised 2026-12-11 r7*) | T3 | `secrets.pushToRemote=true`; Put on a managed Credential | **Blocked on SP-24 (GAP-29, V-1, V-23)** — the spike establishes PushSecret behaviour for a store outside Kubernetes; no expected result is fixed before it reports (no fallback). | Put; ADR-005 |
+| IT-ESO-02 | PushSecret to the external store (*Revised 2026-12-10*) (*Revised 2026-12-11 r7*) | T3 | `secrets.pushToRemote=true`; Put on a managed Credential. *(Revised 2026-12-12 r9, `00` §21.2:)* T3 variant V (`adc-store` backed by Vault); Put on two Credentials | **Blocked on SP-24 (GAP-29, V-1, V-23)** — the spike establishes PushSecret behaviour for a store outside Kubernetes; no expected result is fixed before it reports (no fallback). *(r9, `00` §21.2: whatever SP-24 reports, the expected result will include:)* each Credential's value is in its own Vault path `source.remoteRef.key` under the single property `value`; no path holds a property of another Credential. | Put; ADR-005; FR-240 |
 | IT-ESO-03 | Existing entry read, written and refreshed (*Revised 2026-12-10*) | — | — | **Withdrawn (2026-12-11 r7: not requested — existing entries, `00` §19.2)** | — |
 | IT-ESO-04 | Unresolvable reference | — | — | **Withdrawn (2026-12-11 r7: not requested — unresolved-reference status; A-28 rejected, `00` §19.5)** | — |
 | IT-ESO-05 | Rotation propagation (*Revised 2026-12-11 r7*) | T3 | E15 rotate `echo-a-token` | **Blocked on SP-07 (GAP-20)** — the spike establishes whether consumers pick up a changed Credential value without restart (FR-044); no expected result is fixed before it reports (no fallback). | RefreshCredential; UC-14; ASM-05 |
 | IT-ESO-06 | Endpoint Credential overlap window (*Revised 2026-12-10 r2–r5*) | — | — | **Withdrawn (2026-12-11 r7: not requested — rotation overlap, A-15)** | — |
 | IT-ESO-07 | basic encoding via ESO template | — | — | **Withdrawn (2026-12-11 r7 third set: `encoding: basic`, `basicUsername` and the `basic-auth` type removed; the Secret holds the value exactly as injected, DM-Q-24 design default)** | — |
-| IT-ESO-08 | Delete Credential (*Revised 2026-12-11 r7 third set*) | T3 (Kubernetes-backed store) | delete a Credential used by a Model via `credentialRef`; switch the Model to a `secretRef` (*revised 2026-12-12 round 8, `00` §20.3:* was "delete the Model" — the Model holds the relationship and cannot be deleted while it does), then delete the Credential | first delete 409 `inUse` (IT-API-54); then Secret `adc-push-<cred-id>` deleted at once; the generated `adc-cred-<cred>` ExternalSecrets and the `adc-push-<cred-id>` PushSecret manifest are removed from the repo in the delete commit (after sync they are gone — observed by the test). Remote entry removal: **blocked on SP-24 (V-23)** | FR-045; DM-INV-24 |
+| IT-ESO-08 | Delete Credential (*Revised 2026-12-11 r7 third set*) | T3 (Kubernetes-backed store; *r9:* remote part in variant V, Vault) | delete a Credential used by a Model via `credentialRef`; switch the Model to a `secretRef` (*revised 2026-12-12 round 8, `00` §20.3:* was "delete the Model" — the Model holds the relationship and cannot be deleted while it does), then delete the Credential | first delete 409 `inUse` (IT-API-54); then Secret `adc-push-<cred-id>` deleted at once; the generated `adc-cred-<cred>` ExternalSecrets and the `adc-push-<cred-id>` PushSecret manifest are removed from the repo in the delete commit (after sync they are gone — observed by the test). Remote entry removal: **blocked on SP-24 (V-23)**. *(Revised 2026-12-12 r9, `00` §21.2 — variant V, after SP-24:)* once the PushSecret is pruned, ESO deletes the Vault entry `source.remoteRef.key` (`deletionPolicy: Delete`; read by the test — whether only the latest version is soft-deleted or the whole entry is removed is fixed by SP-24); the entries of other Credentials are unchanged; Vault's audit log shows no request authenticated as the console (only ESO's role) | FR-045, FR-240; DM-INV-24 |
 | IT-ESO-09 | Orphan sweep (*Revised 2026-12-10*) | — | — | **Withdrawn (2026-12-11 r7: not requested — orphan sweep of cluster objects, `00` §19.5)** | — |
-| IT-ESO-10 | Least privilege (*Revised 2026-12-11 r7*) | T2 | SubjectAccessReview for the console and `adc-inbound-proxy` SAs against Helm-rendered RBAC | console: Secrets only in `<console-ns>` (`adc-push-*`); no write to the runtime namespace; proxy: read only label-selected Endpoint Credential Secrets, the identity signing key and ConfigMap `adc-inbound-routes` in `<console-ns>`; neither may read Secrets cluster-wide | NFR-006; §7.5; `00` §19.5 |
+| IT-ESO-10 | Least privilege (*Revised 2026-12-11 r7*) | T2 | SubjectAccessReview for the console and `adc-inbound-proxy` SAs against Helm-rendered RBAC | console: Secrets only in `<console-ns>` (`adc-push-*`); no write to the runtime namespace; proxy: read only label-selected Endpoint Credential Secrets, the identity signing key and ConfigMap `adc-inbound-routes` in `<console-ns>`; neither may read Secrets cluster-wide. *(Revised 2026-12-12 r9, `00` §21.2:)* the Helm values and the rendered console Deployment carry no secret-provider address or credential (no provider token, no provider auth role for the console SA) | NFR-006; FR-240; §7.5; `00` §19.5 |
 | IT-ESO-11 | Existing entries are never deleted (new) | — | — | **Withdrawn (2026-12-11 r7: not requested — existing entries, `00` §19.2)** | — |
 | IT-ESO-12 | Reveal end to end (new) | — | — | **Withdrawn (2026-12-11 r7: not requested — reveal copy, A-36 (display: IT-ESO-17))** | — |
 | IT-ESO-13 | Partial write preserves other properties (new) | — | — | **Withdrawn (2026-12-11 r7: not requested — existing entries, `00` §19.2)** | — |
@@ -1330,15 +1397,15 @@ reject.
 | IT-RAG-46 | No fan-out (property, new r2–r5) | T2 | `rapid` over random Endpoints/Workers/Models/subscriptions (100 cases, envtest) | the set of (Endpoint, Runtime Agent) pairs in table routes = set in inbound rules = subscriptions × Runtime Agents of enabled Endpoints; every path `/<e>/<a>` maps to exactly one Runtime Agent | DM-INV-38; `00` §15.1; AC-ENDPOINT-09 (cause) |
 | IT-RAG-47 | Inbound rewrite policy golden (new r6) (*Revised 2026-12-11 r7*) | T2 | G-ENDPOINT (all Runtime Agents with subscriptions) | **Blocked on SP-36 (V-30) and SP-31 (V-24)** — the spike establishes whether the rewrite policy replaces path and query and what kagent receives; no expected result is fixed before it reports (no fallback). | ApplyWorker; 04 §4.2.16; 06 §6.3; V-30 |
 | IT-RAG-48 | Webhook policy golden (new r6) (*Revised 2026-12-11 r7*) | T2 | G-ENDPOINT (`at-hook` subscribed to `ep-hook` with `payload {preamble, includeHeaders}`); then change `ep-hook`'s preamble; then change its type to `bearer-token` | **Blocked on SP-35 (GAP-38, V-32) and SP-32 (V-25)** — the spike establishes whether agentgateway can wrap the webhook body into a new A2A 1.0 message (A-41) and what is returned to the sender; no expected result is fixed before it reports (no fallback). | ApplyWorker; 04 §4.2.16; 06 §6.4; GAP-38, V-32 |
-| IT-RAG-49 | OpenAI fields golden (*Revised 2026-12-11 r7*) | T2 | G-MODEL-OPENAI: `provider: openai`, listed `modelId`, `baseUrl: https://stub-llm.test/openai`, `fields: {reasoningEffort: high, maxCompletionTokens: 1024, apiFormat: responses}`; variants with each enum value of `reasoningEffort` | `ModelConfig`: `provider: OpenAI`, `openAI.baseUrl`, `openAI.reasoningEffort` (value copied verbatim), `openAI.maxCompletionTokens: 1024`, `openAI.apiFormat: responses`; nothing else in `openAI` | ApplyModel; 06 §3.2; FR-054, FR-056; `00` §19.4 |
-| IT-RAG-50 | OpenAI unset `reasoningEffort` is absent (*Revised 2026-12-11 r7*) | T2 | G-MODEL-OPENAI without `reasoningEffort` | the `openAI` block has **no** `reasoningEffort` key (omitted, not empty) | ApplyModel; 06 §3.2; FR-050; `00` §19.4 |
-| IT-RAG-51 | OpenAI effort reaches the model endpoint (new r6) (*Revised 2026-12-11 r7*) | T3 | Workers using `oai-high` and `oai-default`; `stub-llm` in OpenAI mode records each inference request (`#script:answer ok`) | **Blocked on SP-37 (V-31)** — the spike establishes whether the `openAI.*` fields reach the provider; no expected result is fixed before it reports (no fallback). | 06 §3.2; V-31 (SP-37); `00` §18.1, §18.2; AC-MODEL (cause) |
+| IT-RAG-49 | OpenAI fields golden (*Revised 2026-12-11 r7*) — **Post-MVP** (2026-12-12 r9, `00` §21.8) | T2 | G-MODEL-OPENAI: `provider: openai`, listed `modelId`, `baseUrl: https://stub-llm.test/openai`, `fields: {reasoningEffort: high, maxCompletionTokens: 1024, apiFormat: responses}`; variants with each enum value of `reasoningEffort` | `ModelConfig`: `provider: OpenAI`, `openAI.baseUrl`, `openAI.reasoningEffort` (value copied verbatim), `openAI.maxCompletionTokens: 1024`, `openAI.apiFormat: responses`; nothing else in `openAI` | ApplyModel; 06 §3.2; FR-054, FR-056; `00` §19.4 |
+| IT-RAG-50 | OpenAI unset `reasoningEffort` is absent (*Revised 2026-12-11 r7*) — **Post-MVP** (2026-12-12 r9, `00` §21.8) | T2 | G-MODEL-OPENAI without `reasoningEffort` | the `openAI` block has **no** `reasoningEffort` key (omitted, not empty) | ApplyModel; 06 §3.2; FR-050; `00` §19.4 |
+| IT-RAG-51 | OpenAI effort reaches the model endpoint (new r6) (*Revised 2026-12-11 r7*) — **Post-MVP** (2026-12-12 r9, `00` §21.8; SP-37 deferred) | T3 | Workers using `oai-high` and `oai-default`; `stub-llm` in OpenAI mode records each inference request (`#script:answer ok`) | **Blocked on SP-37 (V-31)** — the spike establishes whether the `openAI.*` fields reach the provider; no expected result is fixed before it reports (no fallback). | 06 §3.2; V-31 (SP-37); `00` §18.1, §18.2; AC-MODEL (cause) |
 | IT-RAG-52 | Ingress routes follow the serving proxy instance (new r6) | T2 | G-ENDPOINT-SIDES with `values-golden-proxy-2inst` | `adc-ep-<e>-internal` → Service `adc-inbound-internal` port 8080; `adc-ep-<e>-external` → Service `adc-inbound-external` port 8081; routing table `sides.internal.instance: adc-inbound-internal`, `sides.external.instance: adc-inbound-external`; all other generated objects byte-identical to the one-instance goldens | EndpointSync; 04 §3.7 (r6); 06 §6.1, §6.2; FR-188 |
 | IT-RAG-53 | Model with `secretRef` (new r7) | T2 | G-MODEL-SECRETREF: `secretRef: {name: platform-anthropic, key: api_key}` | `apiKeySecret: platform-anthropic`, `apiKeySecretKey: api_key`; no ExternalSecret generated | ApplyModel; 06 §3.2; FR-048 |
-| IT-RAG-54 | Only non-empty fields in the provider block, per field type (new r7) | T2 | one Model per provider (Anthropic, OpenAI) with one field of each type set, others unset | each set field appears once at its path (`.` = nesting), `decimal` as string, `json` as object; unset fields absent | ApplyModel; 06 §3.2; FR-054; DM-INV-41 |
+| IT-RAG-54 | Only non-empty fields in the provider block, per field type (new r7) | T2 | one Model per provider (Anthropic, OpenAI; *r9, `00` §21.8:* the OpenAI Model is post-MVP, the MVP covers the types of the Anthropic and common fields) with one field of each type set, others unset | each set field appears once at its path (`.` = nesting), `decimal` as string, `json` as object; unset fields absent | ApplyModel; 06 §3.2; FR-054; DM-INV-41 |
 | IT-RAG-55 | Connection binding with `secretRef` (new r7) | T2 | Connection credential `secretRef: {name: ext-token, key: token}` (*revised 2026-12-12 round 8, `00` §20.5:* was a rule binding) | the generated `backend.auth` references `ext-token` / `token` in `<console-ns>`; no ExternalSecret; the Secret value is injected as stored (DM-Q-24 design default) | ApplyConnection; 06 §3.1; FR-048 |
 | IT-RAG-56 | Endpoint with `secretRef` (new r7) | T2 | `bearer-token` Endpoint with `secretRef: {name: ext-bearer, key: token}` | the routing table refers to `ext-bearer` / `token` in `<console-ns>`; no ExternalSecret | ApplyEndpoint; 06 §3.1, §6.5; FR-048 |
-| IT-RAG-57 | Bedrock Model (new r7) | T2 | G-MODEL-BEDROCK | **Blocked on SP-38 (V-33, GAP-39)** — how `baseUrl` and the credential map for Bedrock is unknown; no expected result before the spike reports | ApplyModel; 06 §3.2; GAP-39 |
+| IT-RAG-57 | Bedrock Model (new r7) — **Post-MVP** (2026-12-12 r9, `00` §21.7; SP-38 deferred) | T2 | G-MODEL-BEDROCK | **Blocked on SP-38 (V-33, GAP-39)** — how `baseUrl` and the credential map for Bedrock is unknown; no expected result before the spike reports | ApplyModel; 06 §3.2; GAP-39 |
 
 ### 3.5 Change propagation (former controller core C6) — IT-CTRL
 
@@ -1447,7 +1514,7 @@ absence of an `echo-origin` record (08 §2.3).
 | IT-EGW-06 | Per-agent gateway token authorisation (*Revised 2026-12-11 r7*) | T3 | token of `at-beta-stub-a` on `/c/echo-a-admin/…` (not attached to `at-beta`); no token; random token; token of a deleted Runtime Agent (after `Tc_route`) | **Blocked on SP-01 (V-4)** — the spike establishes per-agent gateway-key authentication and the Secret layout; no expected result is fixed before it reports (no fallback). | ADR-003; T-06; FR-091 |
 | IT-EGW-07 | Attach / detach without restart (*Revised 2026-12-11 r7*) | T3 | add `echo-a-admin` to `at-beta`; remove it | **Blocked on SP-01 (V-4)** — the spike establishes per-agent gateway-key authentication and the Secret layout; no expected result is fixed before it reports (no fallback). | FR-101, FR-074; 06 §4 |
 | IT-EGW-08 | Agent cannot override injected credential | T3 | probe sends its own `Authorization: Bearer attacker` and `X-Forwarded-Host` | origin receives the Connection credential only; spoofed host ignored | FR-094; NFR-003 |
-| IT-EGW-09 | Injection methods (*Revised 2026-12-11 r7*) | T3 | bindings: `Bearer {{value}}`; custom header `X-Api-Key: {{value}}`; `token {{value}}`; `Basic {{value}}` with a Credential holding the already-encoded value; `in: query` | headers as configured; the value is injected exactly as stored (*r7 third set:* basic-auth and `basicUsername` cases withdrawn, DM-Q-24 design default); query → route not generated + `NotSupported` condition until V-7 (SP-19) *r7:* query-parameter variant **blocked on SP-19 (V-7)**; SigV4 variant blocked on SP-06 (GAP-19). | FR-090; DM-INV-14; GAP-13 |
+| IT-EGW-09 | Injection methods (*Revised 2026-12-11 r7*) | T3 | bindings: `Bearer {{value}}`; custom header `X-Api-Key: {{value}}`; `token {{value}}`; `Basic {{value}}` with a Credential holding the already-encoded value; `in: query` | headers as configured; the value is injected exactly as stored (*r7 third set:* basic-auth and `basicUsername` cases withdrawn, DM-Q-24 design default); query → route not generated + `NotSupported` condition until V-7 (SP-19) *r7:* query-parameter variant **blocked on SP-19 (V-7)**; SigV4 variant blocked on SP-06 (GAP-19) — *post-MVP (2026-12-12 r9, `00` §21.9: SigV4-signed Connections and SP-06 deferred); not run for the MVP*. | FR-090; DM-INV-14; GAP-13 |
 | IT-EGW-10 | Credential rotation picked up (*Revised 2026-12-11 r7*) | T3 | rotate `echo-a-token` | **Blocked on SP-07 (GAP-20)** — the spike establishes whether consumers pick up a changed Credential value without restart (FR-044); no expected result is fixed before it reports (no fallback). | UC-14; GAP-20 (SP-07) |
 | IT-EGW-11 | Gateway token rotation with grace | — | — | **Withdrawn (2026-12-11 r7: not requested — gateway-token rotation)** | — |
 | IT-EGW-12 | TLS origination | — | — | **Withdrawn (2026-12-11 r7: not requested — TLS origination options (`tls.caBundleRef`))** | — |
@@ -1455,7 +1522,7 @@ absence of an `echo-origin` record (08 §2.3).
 | IT-EGW-14 | No cross-host redirect following | T3 | origin returns `302 Location: https://echo-b.test/x` | 302 relayed to agent; gateway does not follow; no record on `echo-b.test` | GAP-12 |
 | IT-EGW-15 | kagent EgressPolicy blocks bypass (agent probe) (*Revised 2026-12-11 r7*) | T3 | `stub-llm` script: agent calls `https://echo-b.test/` directly and `http://adc-egress…` with the placeholder header | **Blocked on SP-02 (V-3)** — the spike establishes kagent EgressPolicy header injection and bypass behaviour; no expected result is fixed before it reports (no fallback). | ADR-003; FR-091; GAP-07 (SP-02) |
 | IT-EGW-16 | Access log for denials | — | — | **Withdrawn (2026-12-11 r7: not requested — egress access-log metrics, FR-153)** | — |
-| IT-EGW-17 | Inference path independent of Connections and of agentgateway (*Revised 2026-12-10 r6*) (*Revised 2026-12-11 r7*) | T3 | Worker with zero Connections calls `stub-llm` (Model endpoint = `stub-llm`, Anthropic and OpenAI mode) | **Blocked on SP-03 (GAP-17, V-13)** — the spike establishes whether a Runtime Agent with `egressPolicyRefs` still reaches its Model `baseUrl`; no expected result is fixed before it reports (no fallback). | FR-053; `00` §14.2, §18.2; GAP-17 (SP-03) |
+| IT-EGW-17 | Inference path independent of Connections and of agentgateway (*Revised 2026-12-10 r6*) (*Revised 2026-12-11 r7*) | T3 | Worker with zero Connections calls `stub-llm` (Model endpoint = `stub-llm`, Anthropic and OpenAI mode; OpenAI mode post-MVP, `00` §21.8) | **Blocked on SP-03 (GAP-17, V-13)** — the spike establishes whether a Runtime Agent with `egressPolicyRefs` still reaches its Model `baseUrl`; no expected result is fixed before it reports (no fallback). | FR-053; `00` §14.2, §18.2; GAP-17 (SP-03) |
 | IT-EGW-18 | GitRepository derived route and credential schemes (new 2026-12-12 r8, `00` §20.6, §20.7, §20.11, §20.12) | T3 (Gitea over HTTPS) | GitRepository `gt-repo` with `url: https://gitea.test/org/repo` (no `.git`) attached to `at-beta`; Gitea tokens: read-only and read-write. As `at-beta-stub-a`: `git ls-remote`, `git clone`, `git push` through `$GW/c/gt-repo/git/org/repo`; `GET …/git/org/other/info/refs`; `PUT …/org/repo/x`; schemes (a) `bearer`, (b) `header` with a custom header accepted by Gitea, (c) `basic` + username | (a)/(b): ls-remote and clone succeed with either token; push succeeds with the read-write token and is refused **by Gitea** (not by the gateway) with the read-only token; `org/other` and `PUT` → 404 at the gateway with no Gitea record; the injected header seen by Gitea matches the scheme. (c) **Blocked on SP-39 (V-34)** — no expected result until the spike reports. | FR-213, FR-214, FR-217; 06 §3.5; AC-GITREPO-11 (cause) |
 
 #### 3.7.1 Per-Model LLM route with real traffic — IT-LLM — Withdrawn
@@ -1698,7 +1765,7 @@ behaviour of concrete origins is covered generically by IT-EGW and IT-RAG-09…1
 | IT-CC-09 | SonarQube | — |
 | IT-CC-10 | Nexus | IT-EGW-09 (`Basic {{value}}` injection) |
 | IT-CC-11 | GHCR read-only | — |
-| IT-CC-12 | AWS SigV4 | — (SP-06 / GAP-19 still apply to any SigV4 Connection) |
+| IT-CC-12 | AWS SigV4 | — (SP-06 / GAP-19 still apply to any SigV4 Connection; *post-MVP, 2026-12-12 r9, `00` §21.9*) |
 | IT-CC-13 | Template upgrade | — |
 ### 3.11 PromptRenderer (C13) integration — IT-PRS
 
@@ -1776,7 +1843,7 @@ produced by running the real PolicyEngine over 08 fixtures at build time
 | IT-UI-16 | Endpoint URLs panel on the Worker (*Revised 2026-12-10 r6*) (*Revised 2026-12-11 r7*) | Worker detail with E37 fixture: 2 agents subscribed to `ep-bearer` (both sides), `ep-hook`, `ep-off`; external base unset variant; one rule not routed | per Runtime Agent and subscribed Endpoint: type, internal URL, external URL or "not exposed", served modes with the A2A 1.0 request form per mode, copy buttons, state badge; `webhook`: "input only — no result retrieval" (`00` §18.4); no card link (card not routed in the MVP, D-Q-42); `ep-off` "disabled"; not-routed shown as warning; note that async results are fetched with `GetTask` on the bare URL (extra path and query are not passed to the agent, `00` §18.3) *r7:* no readiness indicators (`00` §19.5). | UI-17; FR-078, FR-175, FR-186; AC-INVOKE-13/14 (cause) |
 | IT-UI-17 | Platform harness and default template read-only (*Revised 2026-12-10 r2–r5*) | Worker form as `bob` and `alice`; E38 fixture | no harness selector for either role; harness name/image and default-template MCP tools/Skills shown read-only for both | FR-077, FR-079; UI-7; AC-WORKER-18 (cause) |
 | IT-UI-18 | Write-capable GitRepository reminder (*Revised 2026-12-10 r2–r5*) (*Revised 2026-12-12 r8, `00` §20.6–§20.12*) | GitRepository form (admin) | non-blocking reminder that what agents may do is decided by the Credential's token permissions and provider branch rules (not by the console); no access-mode selector, no branch template. *r8:* the reminder is always shown; one remote URL field and no origins / rules / methods / clone-directory inputs; the scheme selector offers Bearer, Basic, Custom header; choosing Basic shows Username, Custom header shows header name and format, Bearer shows neither; the GitHub / GitLab / Bitbucket Cloud hint is shown next to the selector; entering a `github.com` URL auto-fills nothing | FR-113, FR-213, FR-214, FR-215, FR-217, UI-18; `00` §14.3; AC-GITREPO-11 (cause) |
-| IT-UI-19 | Model form: provider, model and fields (*Revised 2026-12-11 r7*) | Model form with MSW E45 fixture | provider selector (Anthropic, Bedrock, OpenAI); model selector lists only that provider's models; API endpoint and credential required (save disabled / 422 rendered otherwise); one input per field definition of the provider (type-appropriate control, enum → select with `values`); empty inputs are not sent in the request body; no effort selector except OpenAI `reasoningEffort` as one of the fields; *(Revised 2026-12-12 r8, `00` §20.19)* with the shipped chart values the Anthropic `maxTokens` input starts blank (no placeholder default) and saving it blank sends no `maxTokens` | UI-19; FR-050, FR-056; DM-INV-41; `00` §20.19 |
+| IT-UI-19 | Model form: provider, model and fields (*Revised 2026-12-11 r7*) | Model form with MSW E45 fixture | provider selector (Anthropic, Bedrock, OpenAI; *revised 2026-12-12 r9, `00` §21.7, §21.8:* the MVP E45 fixture returns `anthropic` only and the selector offers exactly Anthropic; the three-provider fixture and the OpenAI `reasoningEffort` check are post-MVP); model selector lists only that provider's models; API endpoint and credential required (save disabled / 422 rendered otherwise); one input per field definition of the provider (type-appropriate control, enum → select with `values`); empty inputs are not sent in the request body; no effort selector except OpenAI `reasoningEffort` as one of the fields; *(Revised 2026-12-12 r8, `00` §20.19)* with the shipped chart values the Anthropic `maxTokens` input starts blank (no placeholder default) and saving it blank sends no `maxTokens` | UI-19; FR-050, FR-056; DM-INV-41; `00` §20.19 |
 | IT-UI-20 | Credential source and overwrite guard (new) | — | **Withdrawn (2026-12-11 r7: not requested — Credential source and overwrite guard, UI-20)** | — |
 | IT-UI-21 | No invocation UI (new) | crawl every route and menu as admin and user | no invocation panel, chat box, run button or invocation history; no request to withdrawn endpoints (MSW unhandled-request assertion) | `00` §13.6; AC-INVOKE-12 (cause) |
 | IT-UI-22 | Endpoint form (*Revised 2026-12-11 r7*) | Endpoint form | type selector; credential field shown only for `webhook` / `bearer-token` and offers the IT-UI-30 choice (Credential or Secret name + key); `open` sends neither; Internal/External pre-set from the configured defaults; no inline Credential creation, no signature, limit or rate settings; *(r7 third set)* a side's checkbox is greyed out with a reason when E2 reports that side's base URL as not configured (Q-51); *(Revised 2026-12-12 r8, `00` §20.18)* for `webhook` the preamble field shows the helper text "Text placed before the webhook payload in the message the agent receives." | UI-21; FR-048, FR-170…FR-174, FR-226; DM-INV-33 |
@@ -1789,7 +1856,7 @@ produced by running the real PolicyEngine over 08 fixtures at build time
 | IT-UI-29 | No inline Credential creation (*Revised 2026-12-11 r7*) | crawl the Endpoint, Model, Connection and GitRepository forms as `alice` | no "Generate", "New Credential" or value input inside these forms — only the IT-UI-30 choice (existing Credential or Secret name + key) | FR-047, FR-048; `00` §18.7 |
 | IT-UI-30 | Credential choice in every credential slot (new r7) | Model form, Connection credential (*r8, `00` §20.5:* one per Connection, was per rule), GitRepository binding, Endpoint form | a two-way choice: pick a console Credential (picker as UI-5) **or** enter Secret name + key; exactly one can be submitted; switching clears the other; no "create Credential" action | UI-5, UI-19, UI-21; FR-047, FR-048 |
 | IT-UI-31 | Generate button (new r7) | Credential create and edit form | Generate fills the text field with `whsec_` + base64 of 32 random bytes generated in the browser — no request is sent (MSW unhandled-request assertion; D-Q-43, Q-50); the user can edit the generated text before save; typed values are allowed | UI-12; FR-043; `00` §19.2 |
-| IT-UI-32 | Provider change confirmation (new r7) | Model edit form with entered field values; change provider; cancel; change again and confirm; change provider with no entered values | confirmation shown only when entered values would be erased; cancel keeps provider and values; confirm switches and clears the erased values; no confirmation when nothing would be erased | UI-19; FR-057; `00` §19.4 |
+| IT-UI-32 | Provider change confirmation (new r7) — **Post-MVP** (2026-12-12 r9, `00` §21.7, §21.8: no second provider in the MVP; FR-057) | Model edit form with entered field values; change provider; cancel; change again and confirm; change provider with no entered values | confirmation shown only when entered values would be erased; cancel keeps provider and values; confirm switches and clears the erased values; no confirmation when nothing would be erased | UI-19; FR-057; `00` §19.4 |
 | IT-UI-33 | Model API note on the Worker (new r7) | Worker page with two Models (MSW) | for each Model shown, an informational message with that Model's API URL and path (`baseUrl`) and a general note that these APIs are permitted for the Worker's agents | UI-7; FR-058; `00` §19.3 A-30 |
 | IT-UI-34 | Credential delete confirmation (new r7); blocked Delete (*revised 2026-12-12 round 8, `00` §20.3*) | delete a Credential; *r8:* as `bob` and as `alice`, open (a) a Credential used by a Model, (b) a Worker holding a Model and a Prompt, (c) an unrelated Prompt; then MSW answers a Delete of (c) with 409 `{code: inUse, contains: ["Model 'alpha'"], referrers: ["Worker 'review'"]}` | the confirmation states that the value is deleted and lists nothing else to be removed; *r8:* (a), (b) for both roles: Delete disabled with the tooltip "Remove this object's relationships before deleting it." and the page lists the objects it holds and the objects that use it, by kind and name; (c) Delete enabled; on the 409 the error box shows "It holds:" `Model 'alpha'` and "It is used by:" `Worker 'review'` | UI-15, UI-40; FR-037, FR-045, FR-200 |
 | IT-UI-35 | Edit conflict message (new r7, A-31) | MSW returns the IT-API-53 error on save | message shows the conflict, the change commit and the commit merged into; no automatic reload, no merge UI | UI-14; `00` §19.5 A-31; FR-034 |
@@ -1824,10 +1891,10 @@ console start-up checks (FR-144) with rendered values. Values files under
 | IT-HELM-13 | Instance validation (new r6) | T0 + T1 | `instances: []`; three entries; a configured side served by two instances; a configured side served by none; an instance without the port of a side it serves; duplicate or non-DNS-label names; `sides: []` | schema error (1–2 entries, unique DNS-label names, non-empty `sides`) or start-up error naming `inbound.proxy.instances[<i>]` for each | 04 §9.1 schema; 06 §6.1 |
 | IT-HELM-14 | r6 withdrawn keys (*Revised 2026-12-11 r7*) | T0 | one values file each: `inbound.proxy.service`, `inbound.proxy.ports`, `inbound.proxy.replicas`, `inbound.proxy.trustForwardedHeaders`, `runtime.kagent.reasoning.enabled`, `runtime.egressGateway.llmBaseUrl`, `runtime.egressGateway.llmListenerPort` | each rejected naming the key | 04 §9.1 withdrawn keys |
 | IT-HELM-15 | Limits (new r6) | — | — | **Withdrawn (2026-12-11 r7: not requested — configurable limits; only the decided 64 KiB Prompt limit applies (IT-API-43); the 1 MiB payload limit is withdrawn too, `00` §19.6)** | — |
-| IT-HELM-16 | `models.providers` schema (*Revised 2026-12-11 r7*) | T0 | shipped values; 08 fixture; invalid: unknown provider key, field without `type`, enum without `values`, duplicate model id | shipped and fixture values pass; *(r7 third set)* the common ModelConfig fields are listed once under `models.commonFields`, provider-required fields carry `required` with a default (Bedrock region `us-east-1`; `00` §19.6 Q-52, Q-53); the shipped field set per provider equals `02` FR-056 / `06` §3.2 (names, types, enum values, defaults from research `kagent-modelconfig.md`); *(Revised 2026-12-12 r8, `00` §20.19)* Anthropic `maxTokens` has no `default`; invalid cases fail naming the key | 04 §9.1; 05 §3.2.1; FR-056; `00` §19.4, §20.19 |
+| IT-HELM-16 | `models.providers` schema (*Revised 2026-12-11 r7*) | T0 | shipped values; 08 fixture; invalid: unknown provider key, field without `type`, enum without `values`, duplicate model id | shipped and fixture values pass; *(r7 third set)* the common ModelConfig fields are listed once under `models.commonFields`, provider-required fields carry `required` with a default (Bedrock region `us-east-1`; `00` §19.6 Q-52, Q-53; post-MVP, `00` §21.7); the shipped field set per provider equals `02` FR-056 / `06` §3.2 (names, types, enum values, defaults from research `kagent-modelconfig.md`); *(Revised 2026-12-12 r8, `00` §20.19)* Anthropic `maxTokens` has no `default`; invalid cases fail naming the key | 04 §9.1; 05 §3.2.1; FR-056; `00` §19.4, §20.19 |
 | IT-HELM-17 | Per-kind defaults (*Revised 2026-12-11 r7*) | T0 + T1 | shipped values; `defaults.widget`; `defaults.model.permissions.adminEdit: "yes"`; `defaults.endpoint` omitted; variants K and K2 | shipped: `adminEdit` true for Model, Connection, GitRepository, Credential, Endpoint, false for Worker, Prompt; adminConnect false; Endpoint `internal: true`, `external: false`; unknown kind and non-boolean flag → errors naming the key; *(r8, `00` §20.1)* a `defaults.<kind>.permissions.adminRelate` key → error naming the key (withdrawn); omitted kind → chart default; K/K2 as 08 §4.1 | 04 §9.1; 05 §2.2.1; ADR-011; FR-145 |
 | IT-HELM-18 | Configuration delivery (*Revised 2026-12-11 r7*) | T0 | default values; change `models.providers` or `defaults` | `adc-config` ConfigMap contains both (mounted in the console); the pod template carries a checksum annotation that changes with either (IT-CTRL-20) | 04 D-Q-41 |
-| IT-HELM-19 | Upgrade fails when it would invalidate a Model (new r7) | T3 (variant M) | install with the fixture `models.providers`; create Models using model `stub-o1`, field `reasoningEffort: high`, field `topK`; `helm upgrade` with values that (a) remove `stub-o1`, (b) remove `high` from `reasoningEffort.values`, (c) remove field `topK`, (d) remove an unused model / field; *(r7 third set)* (e) unset the external base URL while an Endpoint has `external: true` | (a)–(c), (e): the upgrade fails (pre-upgrade hook `adc-models-check`, which reads the console-object ConfigMaps from the cluster), the error names the blocking Model / Endpoint and the model id / value / field / base URL; the release stays on the previous revision; (d) succeeds | 05 §3.2.1; FR-056, FR-174; DM-INV-41; `00` §19.3 A-42, §19.4 |
+| IT-HELM-19 | Upgrade fails when it would invalidate a Model (new r7; *revised 2026-12-12 r9, `00` §21.8:* the MVP uses model `claude-fable-5-2` for `stub-o1` and field `cacheTTL: 1h` / value `1h` for `reasoningEffort: high` / `high`; the OpenAI variant is post-MVP) | T3 (variant M) | install with the fixture `models.providers`; create Models using model `stub-o1`, field `reasoningEffort: high`, field `topK`; `helm upgrade` with values that (a) remove `stub-o1`, (b) remove `high` from `reasoningEffort.values`, (c) remove field `topK`, (d) remove an unused model / field; *(r7 third set)* (e) unset the external base URL while an Endpoint has `external: true` | (a)–(c), (e): the upgrade fails (pre-upgrade hook `adc-models-check`, which reads the console-object ConfigMaps from the cluster), the error names the blocking Model / Endpoint and the model id / value / field / base URL; the release stays on the previous revision; (d) succeeds | 05 §3.2.1; FR-056, FR-174; DM-INV-41; `00` §19.3 A-42, §19.4 |
 | IT-HELM-20 | r7 withdrawn keys rejected (new r7) | T0 | values setting any of: rate-limit, dedupe, accept-timeout, reveal, idle-timeout, `tls.caBundleRef`, gateway-token rotation, audit, `limits.*`, `models.available`, effort defaults, a second console namespace; *(r7 third set)* `inbound.proxy.maxBodyBytes`, `defaults.endpoint.webhook.*`, a console namespace other than the release namespace | schema error naming the key | 04 §9.1; `00` §19.1, §19.5 |
 | IT-HELM-21 | OIDC and admin group (new r7) | T0 | values without the OIDC issuer / client; without the admin group; with both | the first two fail naming the key; the admin group value is rendered into the console configuration | 04 §9.1; FR-002, FR-003; `00` §19.3 A-23 |
 | IT-HELM-22 | Runtime namespace from values (new r7) | T0 | `namespaces.runtime` unset; set to `team-agents` | unset fails naming the key (or uses the documented chart default, `04` §9.1); set → see IT-HELM-08 | 04 §9.1; `00` §19.5 |
@@ -1867,7 +1934,7 @@ fixtures withdrawn (recordings now only feed `fake-a2a` as the `adc-ingress` ups
 | `test/fixtures/status/<kind>-<case>.yaml` | **Withdrawn (2026-12-11 r7: not requested — status ConfigMaps, `00` §19.5)** | — |
 | `test/fixtures/policy/matrix.yaml` | Machine-readable spec §5 (57 rows; invoke and harness-override rows marked withdrawn; Endpoint and subscription rows) + composite cases; schema-checked against the spec table by a doc-lint job | IT-PM-01, IT-PE |
 | `test/fixtures/policy/kinddefaults/{shipped,k,k2,flipped}.yaml` | `KindDefaults` inputs (new r6): chart-shipped defaults, 08 variants K and K2, and the all-`adminEdit`-flipped variant of the 04 §4.2.2 test obligation; the same data renders `values-t1{,-k,-k2}.yaml` | IT-PE-27…31, IT-PM-01/15/16, IT-UI-02/27, IT-HELM-17 |
-| `test/fixtures/models/providers-{fixture,m,invalid-*}.yaml` | `models.providers` (*Revised 2026-12-11 r7*): the 08 §4.1 fixture providers with models and field definitions (`reasoningEffort` enum, `topK`, …), variant M (a model id, an enum value and a field removed — for IT-HELM-19) and invalid definitions | IT-MCAT, IT-API-40/41, IT-UI-19/32, IT-HELM-16/19 |
+| `test/fixtures/models/providers-{fixture,m,invalid-*}.yaml` | `models.providers` (*Revised 2026-12-11 r7*; *r9, `00` §21.7, §21.8:* MVP fixture `anthropic` only, `openai`/`bedrock` in a separate post-MVP fixture): the 08 §4.1 fixture providers with models and field definitions (`reasoningEffort` enum, `topK`, …), variant M (a model id, an enum value and a field removed — for IT-HELM-19) and invalid definitions | IT-MCAT, IT-API-40/41, IT-UI-19/32, IT-HELM-16/19 |
 | `test/fixtures/policy/scenarios/*.yaml` | Hand-written before/after pairs for chain diff, attribute changes, contains rules, subscriptions, Endpoint updates/enable/disable, Endpoint `credentialRef`, delete of containers (*harness override: Withdrawn r2–r5*) | IT-PE-07…11/16…26 |
 | `test/fixtures/lifecycle/*.yaml` | **Withdrawn (2026-12-11 r7: not requested — lifecycle states from ArgoCD/status, `00` §19.5)** | — |
 | `test/fixtures/argocd/app-{synced,outofsync,running,failed,degraded,unknown}.yaml` | **Withdrawn (2026-12-11 r7: not requested — ArgoCD sync monitoring, `00` §19.5)** | — |
@@ -1899,8 +1966,8 @@ fixtures withdrawn (recordings now only feed `fake-a2a` as the `adc-ingress` ups
 | `test/fixtures/ui/resources/*.json` | API resources incl. `allowedActions` (with `changeContainedLists`, `enableDisable`) computed by the real PolicyEngine at build time; E37/E38/E40/E41/E44 fixtures | IT-UI |
 | `test/fixtures/ui/msw/*.ts` | MSW handlers (problem responses) generated from OpenAPI examples; unhandled-request assertion | IT-UI |
 | `test/fixtures/fuzz/<target>/*` | Seed corpora for fuzz targets (`FuzzAuthorizeChange`, `FuzzVerify`, `FuzzDecodeEnvelope`, `FuzzRouteTable`, `FuzzSplitPath`, `FuzzBearerAuth`, `FuzzGeneratePolicy` (new r6); `FuzzClassify`, `FuzzConvert` Conditional (D-Q-39); `FuzzCallerHeader` withdrawn) *r7:* `FuzzClassify`, `FuzzConvert` withdrawn (A-40). | IT-PE-14, IT-WV-07, IT-CODEC-11, IT-RT-08, IT-EAUTH-08, IT-IPG-04, IT-MODE-07, IT-WCONV-05 |
-| `test/kind/{cluster.yaml,platform/*.yaml}` | kind config (Calico CNI) and platform manifests (kagent, agentgateway with `adc-egress`/`adc-ingress`, side Gateways `adc-internal`/`adc-edge`, external-dns → `stub-dns`, cert-manager test CA, ESO stores incl. PushSecret-capable `ext-fake`, ArgoCD, Gitea, Dex, collector, toxiproxy, stubs) pinned by version *r7:* no `ext-fake` store; ArgoCD only as the platform's sync of the GitOps repo (never read by the console). | T3 |
-| `test/stubs/{echo-origin,stub-llm,hook-sender,a2a-caller,agent-recorder,stub-dns,stub-mcp,adc-test-skill}/` | Stub images of 08 §3.3 (shared with system tests); `stub-llm` with **Anthropic and OpenAI modes** (records `reasoning_effort` / `reasoning.effort` and `max_completion_tokens`, *r6*); `agent-recorder` as the A2A backend behind `adc-ingress` (variant R) recording the request **after** agentgateway's rewrite and policies (expected `POST /agents/adc-runtime/<a>`, no remainder, no query, *r6*) and formerly as harness image (08 variant P, withdrawn in the final pass); *`stub-llm #mode:thinking-strict`: Withdrawn r2–r5* | T3 |
+| `test/kind/{cluster.yaml,platform/*.yaml}` | kind config (Calico CNI) and platform manifests (kagent, agentgateway with `adc-egress`/`adc-ingress`, side Gateways `adc-internal`/`adc-edge`, external-dns → `stub-dns`, cert-manager test CA, ESO stores incl. PushSecret-capable `ext-fake`, ArgoCD, Gitea, Dex, collector, toxiproxy, stubs) pinned by version *r7:* no `ext-fake` store; ArgoCD only as the platform's sync of the GitOps repo (never read by the console). *r9 (`00` §21.2, §21.4):* Vault (KV v2) manifests backing `adc-store` for install variant V (§1.2); BIND9, MetalLB and the Cloudflare external-dns instance are dev-cluster only, not in these manifests (§1.2). | T3 |
+| `test/stubs/{echo-origin,stub-llm,hook-sender,a2a-caller,agent-recorder,stub-dns,stub-mcp,adc-test-skill}/` | Stub images of 08 §3.3 (shared with system tests); `stub-llm` with **Anthropic and OpenAI modes** (OpenAI mode post-MVP, `00` §21.8; records `reasoning_effort` / `reasoning.effort` and `max_completion_tokens`, *r6*); `agent-recorder` as the A2A backend behind `adc-ingress` (variant R) recording the request **after** agentgateway's rewrite and policies (expected `POST /agents/adc-runtime/<a>`, no remainder, no query, *r6*) and formerly as harness image (08 variant P, withdrawn in the final pass); *`stub-llm #mode:thinking-strict`: Withdrawn r2–r5* | T3 |
 | `test/stubs/{fake-a2a,fake-proxy-status,fake-dns-check,git-http,mock-oidc}/`, `test/storage/{memstore,crdfake}/`, `test/argo/fake/` | T1 fakes (Go packages, also runnable as Pods where applicable); storage fakes pass the shared contract suites *r7:* `fake-proxy-status`, `fake-dns-check`, the `memstore` status part and `test/argo/fake/` withdrawn (`00` §19.5). | T1, T2, T3 |
 | `build/harness/{Dockerfile,structure-test.yaml}` | Harness image definition and container-structure-test (new r2–r5) | IT-HIMG-01…05 |
 | `test/static/a2a-names.yaml` | Allow-list of A2A 1.0 method/field names and deny-list of v0.3 names for the sweep (new r6) | IT-IGW-12, IT-IPG-07 |
@@ -1969,7 +2036,7 @@ Every test that depends on a spike is marked **Blocked on SP-nn** in its row and
 result until the spike reports; the spike result is then taken to the product owner / 04 / 06
 and the blocked rows are written. Withdrawn r7: SP-08 (token usage, FR-153), SP-14 (ArgoCD
 status, `00` §19.5), SP-20 (accept timeout via the API Gateway, A-40), SP-25 (post-MVP composing
-backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), SP-26 (V-20, V-21 withdrawn); SP-34 re-scoped; **SP-38 added** for V-33 / GAP-39 (Bedrock). **SP-39 added 2026-12-12 r8** for V-34 / GAP-40 (GitRepository Basic scheme, `00` §20.12).
+backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), SP-26 (V-20, V-21 withdrawn); SP-34 re-scoped; **SP-38 added** for V-33 / GAP-39 (Bedrock). **SP-39 added 2026-12-12 r8** for V-34 / GAP-40 (GitRepository Basic scheme, `00` §20.12). **SP-06 deferred to post-MVP 2026-12-12 r9 (`00` §21.9)**, and SP-37, SP-38 likewise (`00` §21.8, §21.7): not run for the MVP, which runs the other 25 spikes (`00` §21.10); SP-24, SP-29, SP-30 and SP-34 revised r9.
 
 | Spike | Source item | Must prove (as test cases) | Blocked tests | Open questions / decisions waiting on the result |
 |---|---|---|---|---|
@@ -1978,7 +2045,7 @@ backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), 
 | **SP-03** | 06 GAP-17; V-13 | a Runtime Agent with `egressPolicyRefs` (gateway origin only) still reaches its Model `baseUrl` with the key from `apiKeySecret`; an arbitrary origin is denied | IT-EGW-17 | FR-053 / FR-058 ("these APIs are permitted"): whether the console must add anything for the Model URL (06 GAP-17) |
 | SP-04 | 06 GAP-11 | — | — | **Withdrawn (2026-12-10)** |
 | **SP-05** | 06 GAP-18; V-9, V-10 | header and JWT claims kagent `trusted-proxy` mode accepts through agentgateway's `a2a` backend (`sub = endpoint:<e>`, `exp`, `iss`, `aud`, `kid`); kagent A2A Service name/port | IT-IDF-02, IT-PROXY-23, IT-IGW-11 (identity part) | 06 V-9 (`inbound.proxy.identityHeader` default), V-10 |
-| SP-06 | 06 GAP-19 | agentgateway `backend.auth.aws` signs with a per-Connection credential for one read-only API | IT-EGW-09 (SigV4 variant) | whether SigV4 Connections are offered (06 GAP-19) |
+| SP-06 | 06 GAP-19 | agentgateway `backend.auth.aws` signs with a per-Connection credential for one read-only API | IT-EGW-09 (SigV4 variant) | whether SigV4 Connections are offered (06 GAP-19). **Deferred to post-MVP (2026-12-12 r9, `00` §21.9)** — not run for the MVP |
 | **SP-07** | 06 GAP-20 | after a changed Credential value (new `valueVersion`): whether kagent (ModelConfig key, EgressPolicy-injected token), agentgateway (`backend.auth`, `apiKeyAuthentication`) and the proxy use the new value without restart; observed delay | IT-EGW-10, IT-ESO-05, IT-PROXY-41, IT-CTRL-17, IT-PROXY-11 (value part) | FR-044 ("whether dependants pick up a changed value without restart"); 06 GAP-20 |
 | SP-08 | 06 GAP-21 | — | — | **Withdrawn (2026-12-11 r7: not requested — token-usage metric, FR-153)** |
 | SP-09, SP-10 | 06 GAP-16, GAP-22 | — | — | **Withdrawn (2026-12-10)** |
@@ -1995,21 +2062,21 @@ backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), 
 | SP-21 | 06 GAP-27; V-28 | this project's harness image runs as UID 65532; a `stub-llm`-driven agent can use `curl` with the placeholder header and `git` with `http.extraHeader` | IT-HIMG-01…04 | 06 V-28 |
 | SP-22 | — | — | — | **Withdrawn (2026-12-10 r2–r5)** |
 | **SP-23** | 06 GAP-30; V-19 | inbound A2A 1.0 via side ingress → proxy → `adc-ingress` → kagent: SSE not buffered; identity header passes (card part withdrawn r7, A-39) | IT-PROXY-18 (T3) | 06 V-19 |
-| **SP-24** | 06 GAP-29; V-1, V-23 | PushSecret for a console-managed value in a store outside Kubernetes: create/update of the entry; status; whether deleting the PushSecret (or another mechanism) deletes the entry | IT-SW-04 (remote), IT-SW-06, IT-SW-13 (remote), IT-ESO-02, IT-ESO-08 (remote), IT-API-14, IT-FI-09 | FR-045 / DM-INV-24 for remote stores (06 V-23) |
+| **SP-24** | 06 GAP-29; V-1, V-23 | PushSecret for a console-managed value in a store outside Kubernetes: create/update of the entry; status; whether deleting the PushSecret (or another mechanism) deletes the entry. *Revised 2026-12-12 r9 (`00` §21.2, §21.10):* run against Vault (KV v2) in the kind cluster (T3 variant V) with the generated shape (one PushSecret and one Vault path per Credential, property `value`, `deletionPolicy: Delete`): create/update writes the path; a value change updates it; deleting the PushSecret deletes the path — also when the value Secret was deleted first; finalizer behaviour (PushSecret stuck or not when Vault is unreachable); removing one `spec.data` entry (documented as observed only; the design avoids it); KV v2 soft delete of the latest version vs. metadata delete (which versions remain readable); status conditions on success and failure | IT-SW-04 (remote), IT-SW-06, IT-SW-13 (remote), IT-ESO-01 (variant V), IT-ESO-02, IT-ESO-08 (remote), IT-API-14, IT-FI-09 | FR-045 / DM-INV-24 for remote stores (06 V-23) |
 | SP-25 | 06 GAP-31 | — | — | **Withdrawn (2026-12-11 r7: post-MVP composing backends)** |
 | SP-26 | 06 GAP-32; V-20, V-21 | — | — | **Withdrawn (2026-12-11 r7: VAP withdrawn with C8 (V-20); no controller finalizers (V-21 withdrawn, A-28))** |
 | SP-27 | 06 GAP-28 | default-template Skills/MCP tools that need egress reach their targets only through Connections or explicit Helm-provided egress | IT-RAG-34 (T3 part) | 06 GAP-28 |
 | SP-28 | 06 V-22 | — | — | **Withdrawn (2026-12-11 r7: not requested — concurrency limit, A-18)** |
-| **SP-29** | 06 GAP-33; V-26 | external-dns with the Gateway API HTTPRoute source publishes one record per side hostname from `adc-ep-*` routes; required annotations; behaviour when the last route of a hostname disappears | IT-RA-25, IT-RAG-42, IT-EDGE-02, IT-EDGE-03, IT-FI-28 | FR-176 DNS mechanism (06 GAP-33, V-26) |
-| SP-30 | 06 V-27 | the side ingress layers (side Gateways; dev tunnel; MVP API Gateway, manual) preserve path and query and do not buffer SSE | IT-EDGE-06, IT-PROXY-18 (T3) | 06 V-27 |
+| **SP-29** | 06 GAP-33; V-26; *V-36 (r9)* | external-dns with the Gateway API HTTPRoute source publishes one record per side hostname from `adc-ep-*` routes; required annotations; behaviour when the last route of a hostname disappears. *Extended 2026-12-12 r9 (`00` §21.3, §21.4):* on T3 against `stub-dns`; on the dev cluster (a) the external side's record in the Cloudflare zone is a CNAME to `<tunnel-id>.cfargotunnel.com` set by the target annotation (where it sits; proxied or not), (b) the internal side's record reaches BIND9 by TSIG-signed RFC 2136 update with the MetalLB address as target and resolves from a pod through the CoreDNS forward | IT-RA-25, IT-RAG-42, IT-EDGE-02, IT-EDGE-03, IT-FI-28 | FR-176 DNS mechanism (06 GAP-33, V-26) |
+| SP-30 | 06 V-27 | the side ingress layers (side Gateways on T3; the Cloudflare tunnel on the dev cluster, manual) preserve path and query and do not buffer SSE; *(r9)* whether a long `sync` call or an idle SSE stream is cut by the Cloudflare response timeout (`04` ASM-23). *Revised 2026-12-12 r9 (`00` §21.1, §21.10): the AWS API Gateway part is dropped (post-MVP); was "side Gateways; dev tunnel; MVP API Gateway, manual".* | IT-EDGE-06, IT-PROXY-18 (T3) | 06 V-27; `04` D-Q-15, R-08 |
 | **SP-31** | 06 V-24 | `/<e>/<a>/x/%2F?b=2&a=1` passes side ingress and proxy and reaches agentgateway byte for byte; what the A2A backend (`agent-recorder`, variant R) receives | IT-PROXY-17 (T3), IT-PROXY-46 (T3), IT-IGW-01, IT-EDGE-01 (kagent part) | FR-187; 06 V-24 |
 | **SP-32** | 06 V-25; GAP-35 | whether kagent returns immediately for `SendMessage` + `configuration.returnImmediately: true`; plain `SendMessage` returns the final result; `SendStreamingMessage` streams; what a webhook sender receives | IT-PROXY-19, IT-IGW-02, IT-IGW-03…06/08/09 (with SP-35) | A-40 (whether kagent returns immediately; all webhook response decisions wait); the webhook response status is design-owned (`00` §19.6 Q-55) |
 | SP-33 | 06 V-29 | — | — | **Closed r6 (documentation only); not run** |
-| SP-34 | 06 §3.2; V-31 (CRD side) | *(Re-scoped r7.)* every field of the shipped `models.providers.<p>.fields[]` exists in the installed kagent `ModelConfig` CRD with the same type and enum values | IT-MCAT-06 | FR-056 shipped field set incl. `models.commonFields` (`00` §19.6 Q-53) |
+| SP-34 | 06 §3.2; V-31 (CRD side) | *(Re-scoped r7.)* *(Narrowed 2026-12-12 r9, `00` §21.10: Anthropic fields and `models.commonFields` only.)* every field of the shipped `models.providers.<p>.fields[]` exists in the installed kagent `ModelConfig` CRD with the same type and enum values | IT-MCAT-06 | FR-056 shipped field set incl. `models.commonFields` (`00` §19.6 Q-53) |
 | **SP-35** | 06 GAP-38; V-32 | whether an agentgateway policy can wrap **any** webhook body (incl. an A2A JSON-RPC body, A-41) as the message body of a new A2A 1.0 `SendMessage` with the correct fields; how non-POST requests are answered; what is returned to the sender | IT-IPG-02…04, IT-IPG-08, IT-IGW-03…06/08/09, IT-RAG-48, IT-RA-30 (webhook part), IT-FI-32 | A-41 implementation location (Q-43 resolved r6: agentgateway; feasibility open); Q-55 |
 | **SP-36** | 06 V-30 | whether `AgentgatewayPolicy <a>-inbound-rewrite` (`:path` set by `sectionName`) replaces path **and** query; order relative to `URLRewrite`; one policy with several `targetRefs` | IT-IPG-01, IT-IGW-01, IT-RAG-47, IT-RA-30 (rewrite part), IT-PROXY-17/46 (T3) | FR-187; 06 V-30 |
-| SP-37 | 06 V-31 | which `openAI.*` fields (incl. `reasoningEffort`, `apiFormat`) reach the provider and under which name (`reasoning_effort` / `reasoning.effort`) | IT-RAG-51 | FR-054 for OpenAI; 06 V-31 |
-| **SP-38** (new r7) | 06 V-33; GAP-39 | how kagent authenticates to Bedrock (`apiKeySecret` vs AWS credentials) and whether / how a custom endpoint URL can be set for `BedrockConfig` | IT-RA-05 (Bedrock), IT-RAG-57 | Bedrock field mapping (fields shown, provider-required defaults in the values file, `00` §19.6 Q-52); 06 GAP-39 |
+| SP-37 — **post-MVP** (deferred 2026-12-12 r9, `00` §21.8) | 06 V-31 | which `openAI.*` fields (incl. `reasoningEffort`, `apiFormat`) reach the provider and under which name (`reasoning_effort` / `reasoning.effort`) | IT-RAG-51 | FR-054 for OpenAI; 06 V-31 |
+| **SP-38** (new r7) — **post-MVP** (deferred 2026-12-12 r9, `00` §21.7) | 06 V-33; GAP-39 | how kagent authenticates to Bedrock (`apiKeySecret` vs AWS credentials) and whether / how a custom endpoint URL can be set for `BedrockConfig` | IT-RA-05 (Bedrock), IT-RAG-57 | Bedrock field mapping (fields shown, provider-required defaults in the values file, `00` §19.6 Q-52); 06 GAP-39 |
 | **SP-39** (new 2026-12-12 r8) | 06 V-34; GAP-40 | whether agentgateway can send `Authorization: Basic base64(<username>:<token>)` built from a stored token (Secret value) and a configured username — e.g. a request transformation with base64 over the Secret value, or a native basic-auth backend option — verified with `git ls-remote` / `git push` against Gitea over the egress route | IT-EGW-18 (Basic part), IT-RAG-12 (Basic credential policy) | GitRepository `auth.scheme: basic` mapping (06 §3.5); 02 Q-59; `00` §20.12 |
 
 **GAP / V coverage** (*rebuilt 2026-12-11 r7*). Every open 06 item maps to a spike or a test:
@@ -2028,7 +2095,7 @@ backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), 
 | GAP-15 | withdrawn r7 (A-28) |
 | GAP-17 | SP-03 |
 | GAP-18 | SP-05 |
-| GAP-19 | SP-06 |
+| GAP-19 | SP-06 (deferred to post-MVP, `00` §21.9) |
 | GAP-20 | SP-07 |
 | GAP-21 | SP-08 withdrawn (FR-153 withdrawn; I-68) |
 | GAP-23, GAP-24, GAP-25 | SP-11, SP-12, SP-13 |
@@ -2096,7 +2163,7 @@ backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), 
 | PromptRenderer.Render | IT-PR-01…05; IT-PRS-01/03/04/07/10/12 |
 | RuntimeAdapter.Capabilities | IT-RA-01 |
 | RuntimeAdapter.ApplyCredential (`credentialRef` → ExternalSecret; `secretRef` → nothing) | IT-RA-02; IT-ESO-01/15/16; IT-RAG-41/53/55/56 |
-| RuntimeAdapter.ApplyModel (provider, `modelId`, `baseUrl`, slot, non-empty fields) | IT-RA-05; IT-RAG-01/02/49/50/53/54; IT-RAG-51 (blocked SP-37); IT-RAG-57 (blocked SP-38); IT-EGW-17 (blocked SP-03) |
+| RuntimeAdapter.ApplyModel (provider, `modelId`, `baseUrl`, slot, non-empty fields) | IT-RA-05; IT-RAG-01/02/49/50/53/54; IT-RAG-51 (blocked SP-37); IT-RAG-57 (blocked SP-38); IT-EGW-17 (blocked SP-03); post-MVP (`00` §21.7, §21.8): IT-RAG-49/50/51/57 |
 | RuntimeAdapter.ApplyPrompt | IT-RA-06; IT-RAG-04; IT-RAG-26 (blocked SP-18) |
 | RuntimeAdapter.ApplyConnection | IT-RA-07/08; IT-RAG-09…12/55; IT-EGW-01…03/05/08/09/13/14 |
 | RuntimeAdapter.ApplyWorker | IT-RA-09/10/26/30/31; IT-RAG-05…08/15/19/32/34/38/43/45; IT-RAG-35; IT-RAG-47/48 (blocked) |
@@ -2236,6 +2303,7 @@ withdrawn in r7 carry their withdrawal marker in §2–§5. Current coverage of 
 | §19.4 provider fields from Helm; unset fields not stored / not sent | IT-MCAT-01/02/04/07; IT-HELM-16; IT-API-40/41/49; IT-RAG-02/49/50/54; IT-UI-19 |
 | §19.4 provider change confirmation | IT-UI-32 |
 | §19.4 Bedrock | IT-RAG-57, IT-RA-05 (blocked SP-38) |
+| §21.7, §21.8 Anthropic only for the MVP; Bedrock, OpenAI post-MVP | IT-RA-01, IT-RA-05, IT-MCAT-02/04, IT-UI-19, IT-HELM-16/19 (MVP: Anthropic); post-MVP: IT-RAG-49/50/51/57, IT-UI-32, OpenAI/Bedrock parts of IT-RA-05, IT-RAG-54, IT-EGW-17 |
 | §19.5 A-28 rejected: no status, no sync monitoring | IT-SS, IT-ARGO, status rows of IT-OS/IT-RA/IT-RAG/IT-CTRL/IT-FI withdrawn; IT-GIT-16/19 |
 | §19.5 A-31 edit conflicts via git merge only | IT-OS-25; IT-GOW-02/03; IT-GIT-09/10/18; IT-API-53; IT-PM-06; IT-UI-08/35 |
 | §19.5 one runtime namespace (Helm) + one other namespace | IT-HELM-08/22; IT-RA-02; IT-ESO-10; §1.2 |
@@ -2366,7 +2434,7 @@ product-owner decisions are in `09-open-questions.md`.
 |---|---|
 | A7-1 | kind can run the platform's pinned kagent, agentgateway (Gateways `adc-egress`, `adc-ingress` and the side Gateways `adc-internal`/`adc-edge`), external-dns, ESO and ArgoCD versions on a CI runner (8 vCPU, 16 GiB); otherwise S4/S5 move to a long-lived test cluster with per-run namespaces. |
 | A7-2 | **Withdrawn (2026-12-11 r7: existing entries and `ext-fake` withdrawn, `00` §19.2.)** |
-| A7-3 | `stub-llm` (08 §3.3) serves as the Model endpoint directly in Anthropic mode (ModelConfig `anthropic.baseUrl`) and in OpenAI mode (`openAI.baseUrl`, *r6*); inference never passes agentgateway (`00` §18.2); the real Anthropic API is not used at component level (*revised r2–r5:* SP-22 withdrawn). |
+| A7-3 | `stub-llm` (08 §3.3) serves as the Model endpoint directly in Anthropic mode (ModelConfig `anthropic.baseUrl`) and in OpenAI mode (`openAI.baseUrl`, *r6*; post-MVP, `00` §21.8); inference never passes agentgateway (`00` §18.2); the real Anthropic API is not used at component level (*revised r2–r5:* SP-22 withdrawn). |
 | A7-4 | Test-only RBAC may let the `probe` Pod read gateway-token Secrets in T3 (never shipped in the chart). |
 | A7-5 | kagent and agentgateway CRD manifests for envtest are vendored from the pinned platform versions (`test/crds/<component>/<version>/`); a version bump re-runs S2 and S6. |
 | A7-6 | *Revised 2026-12-11 r7:* Gitea branch-and-merge semantics (merge conflicts, A-31) are close enough to GitHub for component tests; branch protection is not tested (A-33). |
@@ -2374,7 +2442,7 @@ product-owner decisions are in `09-open-questions.md`.
 | A7-8 | The test-only `crdfake` storage backend is never shipped and exists only to prove modularity (IT-SWAP); a production `crd` backend will reuse the same contract suites. |
 | A7-9 | The Inbound Auth Proxy is built by this project (`00` §14.4) as a separate binary `adc-inbound-proxy`; when it is replaced by another gateway after the MVP (FR-185), IT-RT/IT-EAUTH/IT-IDF become configuration tests and IT-PROXY keeps its black-box rows (*r6:* IT-MODE/IT-WCONV are Conditional fallback tests only; IT-IPG/IT-IGW are unaffected by the replacement). |
 | A7-10 | **Withdrawn (2026-12-11 r7: C8 admission withdrawn.)** |
-| A7-11 | external-dns with the RFC2136 provider against `stub-dns` is a faithful stand-in for the platform DNS automation for component tests; provider-specific behaviour (AWS API Gateway custom domains, Cloudflare tunnel hostnames) is checked by SP-29/SP-30 and 08. |
+| A7-11 | external-dns with the RFC2136 provider against `stub-dns` is a faithful stand-in for the platform DNS automation for component tests; provider-specific behaviour (AWS API Gateway custom domains, Cloudflare tunnel hostnames) is checked by SP-29/SP-30 and 08. *Revised 2026-12-12 r9 (`00` §21.1, §21.3, §21.4):* AWS API Gateway is post-MVP and not checked; the MVP deployment's internal side uses the same RFC 2136 provider against BIND9, and its external side (Cloudflare provider, CNAME to the tunnel) is checked on the dev cluster by SP-29 and 08 AC-INST-10. |
 | A7-12 | The harness image can be built in CI (S0b) from the pinned `golang-adk` base for each supported kagent version without network access beyond the registry mirror. |
 | A7-13 | `cel-go` with declared stand-ins for agentgateway's CEL functions (`json`, `toJson`, `default`, `uuid`, `string`) is precise enough to check that Endpoint data appears only as string literals (IT-IPG-04); the real evaluation is covered by IT-IGW on the pinned agentgateway (new r6). |
 | A7-14 | *Revised 2026-12-11 r7:* whether `agent-recorder` must mimic kagent's answer to the wrapped webhook message is decided after SP-35 / SP-32; until then no row depends on it. |
