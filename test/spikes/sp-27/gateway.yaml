@@ -1,0 +1,73 @@
+# SP-27: own egress Gateway in spike-sp27 shaped like 06 §2.2-§2.4 / §3.4 (adc-egress), one
+# Connection "sp27-conn" -> echo-origin (HTTPS, private CA). Secrets sp27-gwkeys (gateway key per
+# Runtime Agent), sp27-cred (Connection credential canary) and ConfigMap adc-private-ca (copy of
+# adc-system's) are created by run.sh.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata: {name: sp27-clusterip, namespace: spike-sp27}
+spec:
+  service:
+    spec: {type: ClusterIP}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: sp27-egress, namespace: spike-sp27}
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef: {group: agentgateway.dev, kind: AgentgatewayParameters, name: sp27-clusterip}
+  listeners:
+  - {name: http, protocol: HTTP, port: 8080, allowedRoutes: {namespaces: {from: Same}}}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp27-echo, namespace: spike-sp27}
+spec:
+  static: {host: echo-origin.adc-stubs.svc.cluster.local, port: 443}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp27-echo-tls, namespace: spike-sp27}
+spec:
+  targetRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp27-echo}]
+  backend:
+    tls:
+      caCertificateRefs: [{name: adc-private-ca}]
+      sni: echo-origin.adc-stubs.svc.cluster.local
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp27-conn-echo, namespace: spike-sp27}
+spec:
+  parentRefs: [{name: sp27-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/sp27-conn/echo}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        hostname: echo-origin.adc-stubs.svc.cluster.local
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /sp27-conn}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp27-echo}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp27-conn-echo-access, namespace: spike-sp27}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp27-conn-echo}]
+  traffic:
+    apiKeyAuthentication:
+      mode: Strict
+      secretRef: {name: sp27-gwkeys}
+      location: {header: {name: X-ADC-Gateway-Token}}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp27-conn-echo-cred, namespace: spike-sp27}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp27-conn-echo}]
+  backend:
+    auth:
+      secretRef: {name: sp27-cred, key: value}

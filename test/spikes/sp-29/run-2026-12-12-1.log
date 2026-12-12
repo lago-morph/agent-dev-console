@@ -1,0 +1,46 @@
+error: the path "/home/claude/src/agent-dev-console/.claude/worktrees/spike-sp29/deploy/dev-cluster/namespace.yaml" does not exist
+SP-29 run r=0be7d3  start=2026-12-12T04:32:12Z
+images: external-dns-external=registry.k8s.io/external-dns/external-dns:v0.24.0 external-dns-internal=registry.k8s.io/external-dns/external-dns:v0.24.0 
+        bind=internetsystemsconsortium/bind9:9.20@sha…
+          adc-internal status address: 172.18.250.1; tunnel target: <tunnel-id>.cfargotunnel.com
+OBSERVED  F1 route sp29-0be7d3f.shareplay.com on adc-edge without target annotation: first CREATE attempt after 2.6s; log: Target 172.18.250.2 is not allowed for a proxied record
+OBSERVED  F1 Cloudflare after the failed create: [] TXT extdns-a-sp29-0be7d3f.shareplay.com: [TXT proxied=false ttl=1;]
+OBSERVED  F1 metric: external_dns_controller_consecutive_soft_errors 1
+OBSERVED  F1 orphan-candidate ownership TXT extdns-a-sp29-0be7d3f.shareplay.com WAS written although its A record was refused (reproduced)
+PASS      F2 annotation set on adc-edge -> CNAME sp29-0be7d3f.shareplay.com created after 8.5s (recovers without touching the route)
+OBSERVED  F2 records now: [CNAME <tunnel-id>.cfargotunnel.com proxied=true ttl=1;] extdns-a TXT: [TXT ] extdns-cname TXT: [TXT ]
+OBSERVED  F3 route deleted -> CNAME + extdns-cname TXT removed after 8.6s
+OBSERVED  F3 ORPHAN: TXT extdns-a-sp29-0be7d3f.shareplay.com still present 75s after the route was deleted (external-dns never removes it) -> deleted by hand
+PASS      Gateway adc-system/adc-edge carries external-dns.kubernetes.io/target=<tunnel-id>.cfargotunnel.com
+PASS      M1-int route sp29-ep-a -> A sp29-0be7d3.int.shareplay.com 172.18.250.1 in BIND after 6.5s
+PASS      M1-int sp29-0be7d3.int.shareplay.com resolves from a pod in spike-sp29 through CoreDNS after 6.7s (V-36)
+          txt: "heritage=external-dns,external-dns/owner=adc-dev-internal,external-dns/resource=httproute/adc-system/sp29-ep-a-int-0be7d3"
+PASS      M2-int two routes, one hostname -> exactly 1 A + 1 TXT
+PASS      M3-int first route deleted, 75s later A still present
+OBSERVED  M3-int ownership TXT now: external-dns/resource=httproute/adc-system/sp29-ep-a-int-0be7d3
+PASS      M4-int last route deleted -> A + TXT removed from BIND after 6.3s
+PASS      M4-int NXDOMAIN from a pod through CoreDNS after 6.5s (since route deletion)
+PASS      M1-ext route sp29-ep-a -> CNAME sp29-0be7d3.shareplay.com -> <tunnel-id>.cfargotunnel.com after 8.7s
+          record: CNAME <tunnel-id>.cfargotunnel.com proxied=true ttl=1
+          txt:    extdns-cname-sp29-0be7d3.shareplay.com external-dns/resource=httproute/adc-system/sp29-ep-a-ext-0be7d3, owner: owner=adc-dev-external
+OBSERVED  M1-ext public resolution of sp29-0be7d3.shareplay.com via 1.1.1.1 (Cloudflare anycast A) after 11.8s
+PASS      M2-ext two routes, one hostname -> exactly 1 CNAME + 1 TXT (external-dns/resource=httproute/adc-system/sp29-ep-a-ext-0be7d3)
+PASS      M3-ext first route deleted, 75s later CNAME still present
+OBSERVED  M3-ext ownership TXT now: external-dns/resource=httproute/adc-system/sp29-ep-a-ext-0be7d3
+PASS      M4-ext last route deleted -> CNAME + TXT removed after 9.2s
+OBSERVED  A1 route with annotations target=example.com, ttl=300, cloudflare-proxied=false -> after 8.3s: CNAME <tunnel-id>.cfargotunnel.com proxied=false ttl=300
+PASS      A1 route deleted -> records removed after 9.0s
+PASS      H1 route hostname changed sp29-0be7d3h1.int.shareplay.com -> sp29-0be7d3h2.int.shareplay.com: new A after 6.1s, old A+TXT removed by 7.0s
+PASS      X1 route in spike-sp29 -> adc-system/adc-internal (Accepted=False/NotAllowedByListeners) -> no record
+PASS      X2 shareplay.com hostname on adc-internal -> no record in BIND nor Cloudflare (sides isolated)
+OBSERVED  U1 route on a hostname held by an unowned A record, 75s later: [A 192.0.2.1 proxied=false ttl=60;] TXT: [] log: 
+PASS      U1 unowned record untouched after the route is deleted
+OBSERVED  S1 HTTPRoute status: only the Gateway controller writes .status.parents; external-dns writes nothing to routes
+OBSERVED  S2 Kubernetes events from external-dns (both instances, since 2026-12-12T04:32:12Z): 15
+OBSERVED  S3 metrics external (aggregate only): external_dns_controller_consecutive_soft_errors 0 # HELP external_dns_controller_last_sync_timestamp_seconds Timestamp of last successful sync with the DNS provider # TYPE external_dns_controller_last_sync_timestamp_seconds gauge external_dns_controller_last_sync_timestamp_seconds 1.7970504575485728e+09 # HELP external_dns_registry_errors_total Number of Registry errors. # TYPE external_dns_registry_errors_total counter external_dns_registry_errors_total 6 # HELP external_dns_source_endpoints_total Number of Endpoints in all sources # TYPE external_dns_source_endpoints_total gauge external_dns_source_endpoints_total 0 
+OBSERVED  S3 metrics internal (aggregate only): external_dns_controller_consecutive_soft_errors 0 # HELP external_dns_controller_last_sync_timestamp_seconds Timestamp of last successful sync with the DNS provider # TYPE external_dns_controller_last_sync_timestamp_seconds gauge external_dns_controller_last_sync_timestamp_seconds 1.7970504571679623e+09 # HELP external_dns_registry_errors_total Number of Registry errors. # TYPE external_dns_registry_errors_total counter external_dns_registry_errors_total 0 # HELP external_dns_source_endpoints_total Number of Endpoints in all sources # TYPE external_dns_source_endpoints_total gauge external_dns_source_endpoints_total 0 
+PASS      Z1 Cloudflare zone holds no sp29 record or TXT
+PASS      Z2 BIND holds none of this run's sp29 names
+PASS      Z3 vault.shareplay.com and dev-console.shareplay.com untouched
+
+sp-29: no FAIL

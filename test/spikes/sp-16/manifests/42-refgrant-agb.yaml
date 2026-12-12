@@ -1,0 +1,7 @@
+# X4: grant HTTPRoutes in spike-sp16 access to AgentgatewayBackends in spike-sp16-b.
+apiVersion: gateway.networking.k8s.io/v1
+kind: ReferenceGrant
+metadata: {name: sp16-from-spike-sp16-agb, namespace: spike-sp16-b}
+spec:
+  from: [{group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: spike-sp16}]
+  to: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp16-echo-static}]

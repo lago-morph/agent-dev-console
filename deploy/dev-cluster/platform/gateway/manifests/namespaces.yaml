@@ -1,0 +1,20 @@
+# Namespaces of area gateway (brief: shared names). adc-system is the console namespace
+# fixture (07 §1.5), adc-runtime the runtime namespace fixture. kagent and agentgateway-system
+# are created by their installers.
+# ate.dev/api-access: Substrate's API ingress policy admits clients only from opted-in
+# namespaces (kagent v1.1.0-beta1 go/core/pkg/install/substrate_init.go:87-91; `kagent install`
+# sets it on the kagent namespace). Set on adc-runtime too, because the WorkerPool for its
+# Agents runs there.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: adc-system
+  labels: {app.kubernetes.io/part-of: agent-dev-console}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: adc-runtime
+  labels:
+    app.kubernetes.io/part-of: agent-dev-console
+    ate.dev/api-access: "true"

@@ -1,5 +1,10 @@
 # 07 — Component Integration Test Plan
 
+**MVP test scope (2026-12-12, `00` §22 item 4):** this document is now a catalogue to pick tests
+from, not the MVP test plan. The MVP test plan is [`10-mvp-test-plan.md`](10-mvp-test-plan.md);
+tests not listed there are out of the MVP (no fault injection, fuzz or property tests, install
+variants, nightly stages).
+
 Status: draft for review; revised 2026-12-10 for the product-owner decisions of `00-inputs.md`
 §13 (round 1), §14–§17 (rounds 2–5) and §18 (round 6), and **revised 2026-12-11 for §19 (round 7,
 incl. §19.5)**, which supersedes anything that conflicts. Authoritative

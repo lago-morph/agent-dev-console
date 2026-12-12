@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-recorder
+  namespace: adc-stubs
+  labels: {app.kubernetes.io/name: agent-recorder, app.kubernetes.io/part-of: adc-test-stubs}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: agent-recorder}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: agent-recorder, app.kubernetes.io/part-of: adc-test-stubs}
+      annotations:
+        adc.dev/image-id: "__IMAGE_ID__"
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: agent-recorder
+          image: adc-stub-agent-recorder:dev
+          imagePullPolicy: IfNotPresent
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          ports:
+            - {name: http, containerPort: 8083}
+            - {name: admin, containerPort: 9090}
+          readinessProbe:
+            httpGet: {path: /healthz, port: admin}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent-recorder
+  namespace: adc-stubs
+  labels: {app.kubernetes.io/name: agent-recorder, app.kubernetes.io/part-of: adc-test-stubs}
+spec:
+  selector: {app.kubernetes.io/name: agent-recorder}
+  ports:
+    - {name: http, port: 8083, targetPort: http}
+    - {name: admin, port: 9090, targetPort: admin}

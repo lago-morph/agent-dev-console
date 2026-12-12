@@ -1,5 +1,10 @@
 # 08 — Acceptance Criteria (full system, MVP)
 
+**MVP test scope (2026-12-12, `00` §22 item 4):** this document is now a catalogue to pick
+acceptance criteria from, not the MVP test plan. The MVP test plan is
+[`10-mvp-test-plan.md`](10-mvp-test-plan.md); ACs not listed there are not run for the MVP, and
+`10` §7 replaces §10 (exit criteria) below for the MVP.
+
 Status: draft for review; revised 2026-12-11 for the round-7 decisions of `00-inputs.md` §19
 (later rounds supersede earlier ones). Authoritative inputs: `00-inputs.md`. Requirements:
 `02-spec.md` (requirement IDs UC-n, FR-nnn, NFR-nnn, UI-n, Q-n). Terminology: `01-glossary.md`

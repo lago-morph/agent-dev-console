@@ -1,0 +1,17 @@
+# SP-27 Runtime Agents (adc-runtime). sp27-a = Worker WITH Connections (egressPolicyRefs set, 06 §4);
+# sp27-b = Worker without Connections (no egressPolicyRefs). Templates sp27-a / sp27-b are generated
+# by run.sh from sp27-default (06 §3.6.1 merge).
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: sp27-a, namespace: adc-runtime, labels: {adc.dev/spike: sp-27}}
+spec:
+  harnessRef: {name: adc-kagent}
+  egressPolicyRefs: [{name: sp27-egress}]
+  template: {ref: {name: sp27-a}}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: sp27-b, namespace: adc-runtime, labels: {adc.dev/spike: sp-27}}
+spec:
+  harnessRef: {name: adc-kagent}
+  template: {ref: {name: sp27-b}}

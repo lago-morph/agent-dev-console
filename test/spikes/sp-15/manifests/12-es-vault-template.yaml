@@ -1,0 +1,33 @@
+# target.template.data with b64enc (the withdrawn 'basic' template shape, 06 §3.1 history /
+# 07 IT-ESO-07): is the value encoded once or twice in the materialised Secret, and do
+# non-template keys survive (mergePolicy default)?
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: sp15-tmpl, namespace: spike-sp15}
+spec:
+  secretStoreRef: {kind: ClusterSecretStore, name: adc-store}
+  target:
+    name: sp15-tmpl
+    template:
+      data:
+        basic: '{{ printf "x-access-token:%s" .value | b64enc }}'
+        b64: '{{ .value | b64enc }}'
+        raw: '{{ .value }}'
+  data:
+  - secretKey: value
+    remoteRef: {key: adc/spikes/sp15/credentials/c-sp15a, property: value}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: sp15-tmpl-merge, namespace: spike-sp15}
+spec:
+  secretStoreRef: {kind: ClusterSecretStore, name: adc-store}
+  target:
+    name: sp15-tmpl-merge
+    template:
+      mergePolicy: Merge
+      data:
+        b64: '{{ .value | b64enc }}'
+  data:
+  - secretKey: value
+    remoteRef: {key: adc/spikes/sp15/credentials/c-sp15a, property: value}
