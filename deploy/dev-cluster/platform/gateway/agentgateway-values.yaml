@@ -1,0 +1,5 @@
+# agentgateway v1.8.1 chart values. Chart defaults: one controller replica, GatewayClass
+# "agentgateway" (controllerName agentgateway.dev/agentgateway). Gateway data planes are one
+# Deployment + Service per Gateway, named after the Gateway (one replica each by default).
+controller:
+  replicaCount: 1

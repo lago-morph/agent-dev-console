@@ -1,0 +1,51 @@
+# The four Gateways of 06 §2.2 / §6.1 and 04 §9.2-§9.3, all in the console namespace
+# (fixture adc-system), GatewayClass agentgateway (agentgateway v1.8.1). agentgateway creates a
+# Deployment and a Service named after each Gateway (V-2, as kagent-collab observed with v1.7.0):
+#   adc-edge.adc-system.svc      :80 (http)   external side ingress; Cloudflare tunnel origin
+#   adc-internal.adc-system.svc  :80 (http)   internal side ingress; MetalLB address
+#   adc-ingress.adc-system.svc   :8080 (http) inbound A2A gateway in front of kagent (ClusterIP)
+#   adc-egress.adc-system.svc    :8080 (http) egress gateway for Connections (ClusterIP)
+# The https listeners (sectionName https, 06 §6.1 Helm example) of adc-edge and adc-internal
+# are added by install.sh once their certificate Secrets exist (gateways-https.yaml).
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata: {name: adc-clusterip, namespace: adc-system}
+spec:
+  service:
+    spec: {type: ClusterIP}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: adc-edge, namespace: adc-system}
+spec:
+  gatewayClassName: agentgateway
+  listeners:
+  - {name: http, protocol: HTTP, port: 80, allowedRoutes: {namespaces: {from: Same}}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: adc-internal, namespace: adc-system}
+spec:
+  gatewayClassName: agentgateway
+  listeners:
+  - {name: http, protocol: HTTP, port: 80, allowedRoutes: {namespaces: {from: Same}}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: adc-ingress, namespace: adc-system}
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef: {group: agentgateway.dev, kind: AgentgatewayParameters, name: adc-clusterip}
+  listeners:
+  - {name: http, protocol: HTTP, port: 8080, allowedRoutes: {namespaces: {from: Same}}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: adc-egress, namespace: adc-system}
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef: {group: agentgateway.dev, kind: AgentgatewayParameters, name: adc-clusterip}
+  listeners:
+  - {name: http, protocol: HTTP, port: 8080, allowedRoutes: {namespaces: {from: Same}}}

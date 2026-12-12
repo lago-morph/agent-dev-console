@@ -1,0 +1,27 @@
+# adc-edge and adc-internal with their https listeners (sectionName https, port 443), applied by
+# install.sh step https once the certificates exist; same Gateways as gateways.yaml plus https.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: adc-edge, namespace: adc-system}
+spec:
+  gatewayClassName: agentgateway
+  listeners:
+  - {name: http, protocol: HTTP, port: 80, allowedRoutes: {namespaces: {from: Same}}}
+  - name: https
+    protocol: HTTPS
+    port: 443
+    tls: {mode: Terminate, certificateRefs: [{kind: Secret, name: adc-edge-tls}]}
+    allowedRoutes: {namespaces: {from: Same}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: adc-internal, namespace: adc-system}
+spec:
+  gatewayClassName: agentgateway
+  listeners:
+  - {name: http, protocol: HTTP, port: 80, allowedRoutes: {namespaces: {from: Same}}}
+  - name: https
+    protocol: HTTPS
+    port: 443
+    tls: {mode: Terminate, certificateRefs: [{kind: Secret, name: adc-internal-tls}]}
+    allowedRoutes: {namespaces: {from: Same}}
