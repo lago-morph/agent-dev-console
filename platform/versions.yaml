@@ -167,3 +167,15 @@ thanos:
   chart: {name: thanos, repo: oci://ghcr.io/stevehipwell/helm-charts/thanos, version: 1.24.3}
   images:
     thanos: quay.io/thanos/thanos:v0.42.5@sha256:0a546b98a8dd47735456ab389983675ee363d68127e334937a9fceeea10da5e7
+
+# ArgoCD (bead adc-njl.8; 00 §6, 04 §9.5 step 1), chosen 2026-12-12 as the latest stable release
+# (v3.6.6; no newer tag, release candidate or not, at github.com/argoproj/argo-cd) and the
+# argo-helm chart that ships it (10.20.9, the newest in the repo). The spike cluster had no
+# ArgoCD, so there was no version to carry over. Redis is the chart's default image, pinned by
+# the digest its registry gave for that tag.
+argocd:
+  version: v3.6.6
+  chart: {name: argo-cd, repo: https://argoproj.github.io/argo-helm, version: 10.20.9}
+  images:
+    argocd: quay.io/argoproj/argocd:v3.6.6@sha256:f9e5538c04b2939ba54b4b880af4eeefd5cd8a87b4c64c8eb7bafb2e7fa057dc
+    redis: ecr-public.aws.com/docker/library/redis:8.6.4-alpine@sha256:2cc044fc5a07c9b701f8f1255a309ae9ad7856e694ac03513bf3648c01e40763

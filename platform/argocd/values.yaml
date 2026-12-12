@@ -1,0 +1,30 @@
+# Values for the argo-cd chart (install.sh pins chart and images from ../versions.yaml), bead
+# adc-njl.8. Only what the MVP uses (00 §19.1): the application controller, the repo server, the
+# API server and Redis, one replica each. The API server stays a ClusterIP Service (no Ingress,
+# no UI exposure); no SSO (no Dex); no notifications controller; the ApplicationSet controller is
+# scaled to 0 (the console chart renders one Application, 04 §9.1). Defaults otherwise.
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  replicas: 0
+controller:
+  replicas: 1
+  resources:
+    requests: {cpu: 50m, memory: 192Mi}
+    limits: {memory: 768Mi}
+repoServer:
+  replicas: 1
+  resources:
+    requests: {cpu: 20m, memory: 96Mi}
+    limits: {memory: 512Mi}
+server:
+  replicas: 1
+  resources:
+    requests: {cpu: 20m, memory: 96Mi}
+    limits: {memory: 256Mi}
+redis:
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 128Mi}
