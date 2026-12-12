@@ -625,8 +625,9 @@ docs update (PR #13). Not yet applied to `01`–`09`.
    host the kind rules require the repo prefix, so the cluster is `agent-dev-console-dev`,
    context `kind-agent-dev-console-dev`). Vault is installed in it and exposed at
    **`vault.shareplay.com`** through the Cloudflare tunnel. The owner logs in to Vault through
-   Vault's **OIDC auth method with Cloudflare as the OIDC provider** (not with a Vault
-   token); only the owner is allowed. Vault's master secrets (unseal keys, initial root token)
+   Vault's **OIDC auth method with Cloudflare as the OIDC provider** — "Sign in with
+   Cloudflare" (issuer `https://dash.cloudflare.com`), as the prototype's production stages do,
+   not Cloudflare Zero Trust / Access — instead of a Vault token; only the owner is allowed. Vault's master secrets (unseal keys, initial root token)
    are kept in `~/.secrets/agent-dev-console/vault` on the host. The CNI is **Calico**
    (any NetworkPolicy-enforcing CNI meets ASM-14; Calico confirmed by the owner).
 
