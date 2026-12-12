@@ -14,7 +14,7 @@ model provider.
 
 | File | Description |
 |---|---|
-| [00-inputs.md](00-inputs.md) | Product-owner requirements and decisions, incl. §13–§21 (rounds 1–9); the authoritative source, never edited by design work. |
+| [00-inputs.md](00-inputs.md) | Product-owner requirements and decisions, incl. §13–§22 (rounds 1–10); the authoritative source, never edited by design work. |
 | [01-glossary.md](01-glossary.md) | Definitions only (`00` §18.11): canonical console terms and external terms. |
 | [02-spec.md](02-spec.md) | Functional specification: use cases (UC), functional / non-functional / UI requirements (FR, NFR, UI), permission matrix, spec questions (Q). |
 | [03-architecture-decisions.md](03-architecture-decisions.md) | ADR-001…ADR-012, ADR-014, ADR-015 (all Proposed, with "Revised" notes per decision round). |
@@ -43,7 +43,7 @@ Product owners can read `00` §21, §20 and §19, `02` §1 and §3, and `09` gro
 
 ## Precedence rules (when documents disagree)
 
-1. `00-inputs.md` beats everything; within it, later sections supersede earlier ones (§21 > §20 > §19, incl.
+1. `00-inputs.md` beats everything; within it, later sections supersede earlier ones (§22 > §21 > §20 > §19, incl.
    §19.5 and §19.6, > §18 > … > §13 > §1–§12). `research/` beats any other document on kagent /
    agentgateway runtime behaviour.
 2. `02-spec.md` and `01-glossary.md`.
