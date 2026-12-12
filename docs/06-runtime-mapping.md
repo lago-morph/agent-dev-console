@@ -282,6 +282,8 @@ kind: Gateway
 metadata: {name: adc-egress, namespace: <console-ns>}
 spec:
   gatewayClassName: agentgateway          # default GatewayClass [A] §1
+  infrastructure:                         # 2026-12-12 G1, SP-16: without it the Service is type LoadBalancer
+    parametersRef: {group: agentgateway.dev, kind: AgentgatewayParameters, name: adc-clusterip}
   listeners:
   - name: http                            # Connection / GitRepository routes (sectionName: http)
     protocol: HTTP
@@ -296,8 +298,13 @@ Generated routes attach with `parentRefs: [{name: adc-egress, sectionName: http}
 
 The agent-facing base URL is the Service that agentgateway creates for this Gateway; its DNS
 name is configured as Helm value `runtime.egressGateway.baseUrl`, default
-`http://adc-egress.<console-ns>.svc.cluster.local:8080` (VERIFY V-2: Service name agentgateway
-derives from the Gateway).
+`http://adc-egress.<console-ns>.svc.cluster.local:8080`. *(2026-12-12 G1, SP-16: V-2 resolved.)*
+agentgateway v1.8.1 creates a Deployment and a Service named after the Gateway in the Gateway's
+namespace, one Service port per listener (`listener-<port>`, port = targetPort = listener port);
+`Gateway.status.addresses` holds only IPs, so the URL follows the name convention. The default
+Service type is **LoadBalancer**; the chart therefore renders an `AgentgatewayParameters`
+(`spec.service.spec.type: ClusterIP`; the name `adc-clusterip` is illustrative) in `<console-ns>`
+and references it from `adc-egress` and `adc-ingress` (`spec.infrastructure.parametersRef`).
 
 ### 2.3 Decision: path-prefix scheme per Connection origin
 
@@ -886,13 +893,21 @@ flowchart LR
 |---|---|---|---|
 | Inbound Auth Proxy instance(s): per entry of `inbound.proxy.instances[]` a `Deployment` + `Service <name>` (shared `ServiceAccount`) | <console-ns> | built by this project, separate deployable (`00` §14.4, FR-185); **one instance in the MVP** (`adc-inbound`, serving both sides); the values may configure **two instances, internal and external** (`00` §18.3), each serving exactly one side. Service ports: one listener per side it serves (`internal` 8080, `external` 8081, so the proxy knows the side) and `ops` 9090 (`/healthz`, `/readyz`, `/metrics`; *`/status`: Withdrawn (2026-12-11 r7: A-28)*); RBAC: get/watch ConfigMap `adc-inbound-routes` and the credential Secrets of Endpoints in `<console-ns>` (`adc-cred-*` and Secrets named by `secretRef`) only | — |
 | Ingress Gateways per side | per Helm | the platform's or chart-rendered Gateway API `Gateway`s named in `inbound.<side>.ingress.gateway` (e.g. external `adc-edge`; internal e.g. `adc-internal`); must allow routes from the console namespace | [GW]; mechanics GAP-33 |
-| `Gateway adc-ingress` | <console-ns> | `gatewayClassName: agentgateway`, listener `http` port 8080, routes from Same namespace; reachable only from the proxy instances (NetworkPolicy, platform). **No** `AgentgatewayPolicy` with `frontend.http.normalize` on it (normalisation is opt-in; the full received path and query must stay available to agentgateway policies, `00` §18.3) | [A] §1; [A:controller/api/v1alpha1/agentgateway/agentgateway_policy_types.go:681, 785, 857-878] |
-| `AgentgatewayBackend adc-kagent-a2a` | <console-ns> | `spec.a2a: {host: <runtime.kagent.a2aHost>, port: 8083}` — A2A backend type (A2A-aware handling) | [A] §5; [A:controller/api/v1alpha1/agentgateway/agentgateway_backend_types.go:136-146]; kagent listener [K] §6 |
+| `Gateway adc-ingress` | <console-ns> | `gatewayClassName: agentgateway`, listener `http` port 8080, routes from Same namespace; reachable only from the proxy instances (NetworkPolicy, platform). **No** `AgentgatewayPolicy` with `frontend.http.normalize` on it (normalisation is opt-in; the full received path and query must stay available to agentgateway policies, `00` §18.3). *(2026-12-12 G1, SP-16:)* Service `adc-ingress` port 8080 (`listener-8080`); `infrastructure.parametersRef` to the chart's ClusterIP `AgentgatewayParameters` as for `adc-egress` (§2.2) | [A] §1; [A:controller/api/v1alpha1/agentgateway/agentgateway_policy_types.go:681, 785, 857-878] |
+| `AgentgatewayBackend adc-kagent-a2a` | <console-ns> | `spec.a2a: {host: <runtime.kagent.a2aHost>, port: 8083}` — A2A backend type (A2A-aware handling). *(2026-12-12 G1, SP-16:* V-10 resolved — kagent's Service is `kagent-controller` in `kagent`, ClusterIP, port `controller` 8083, no `appProtocol`; default `a2aHost: kagent-controller.kagent.svc.cluster.local`, i.e. `<release>-controller.<kagent-ns>`.) | [A] §5; [A:controller/api/v1alpha1/agentgateway/agentgateway_backend_types.go:136-146]; kagent listener [K] §6 |
 | `HTTPRoute adc-webhooks` (static webhook route) | — | **Withdrawn (2026-12-10 r2: replaced by per-Endpoint ingress routes, §6.2)** | — |
 
 The kagent controller Service sets no `appProtocol` ([K:helm/kagent/templates/controller-service.yaml:21-25]),
 so the A2A behaviour is selected with the explicit `a2a` backend. kagent `config.gateway.publicUrl`
 stays the platform's choice ([K] §6).
+
+*(2026-12-12 G1, SP-16, B-20:)* **No ReferenceGrant** is needed for the inbound path: the
+`<a>-inbound` routes and `AgentgatewayBackend adc-kagent-a2a` share `<console-ns>`, and the `a2a`
+backend addresses kagent by hostname, which is not a Gateway API object reference. agentgateway
+v1.8.1 does enforce kind-specific ReferenceGrants for cross-namespace `backendRefs` (a core
+`Service` or an `AgentgatewayBackend` in another namespace → `ResolvedRefs=False RefNotPermitted`,
+`500`); the design has none. Routes attach to the side Gateways through their listeners'
+`allowedRoutes` (not a ReferenceGrant matter; see §6.2).
 
 Helm keys used by this section (**proposed**; `04` §9.1 owns the schema and adopts them in the
 later pass, I-06-20; they replace `endpoints.agents.*`, `endpoints.webhookExternalURL` and
@@ -914,7 +929,7 @@ inbound:
     dns: {provider: external-dns, zone: example.com}
   proxy:                                      # settings shared by all proxy instances
     # maxBodyBytes — Withdrawn (2026-12-11 r7: all Endpoint payload limits removed, 00 §19.6)
-    identityHeader: <VERIFY V-9>              # header carrying the trusted-proxy JWT to kagent
+    identityHeader: Authorization             # 2026-12-12 G1, SP-05 (V-9): kagent reads only "Authorization: Bearer <JWT>"; fixed, not configurable in effect
     # webhook.acceptTimeout, webhook.dedupeWindow: Withdrawn (2026-12-11 r7: not requested) — A-40
     instances:                                # new r6 (00 §18.3): one or two; every enabled side served by exactly one
     - name: adc-inbound                       # MVP default: one instance serving both sides
@@ -962,13 +977,13 @@ spec:
     backendRefs: [{name: <instance serving <side>>, port: <its ports.<side>>}]   # no rewrite: path and query reach the proxy as received
 ```
 
-* **DNS (A-12, accepted 2026-12-10 r6; mechanics still to verify, GAP-33):** the hostname is per side, not per Endpoint (all Endpoints share
+* **DNS (A-12, accepted 2026-12-10 r6; mechanics verified 2026-12-12 G1, SP-29 — below):** the hostname is per side, not per Endpoint (all Endpoints share
   `<base-url>`), so one DNS record per side hostname serves every Endpoint. With
   `dns.provider: external-dns`, external-dns (Gateway API HTTPRoute source) publishes
   `spec.hostnames` of the generated routes into `dns.zone`; the record exists while ≥ 1
   enabled Endpoint has the side and is removed with the last route (external-dns `sync`
-  policy). Not covered by the research files: external-dns source/annotations and how a record
-  is created for a Cloudflare tunnel hostname are to be verified (V-26). *(AWS API Gateway
+  policy). *(Was: external-dns source/annotations and the Cloudflare tunnel record to be
+  verified (V-26) — resolved 2026-12-12 G1, SP-29.)* *(AWS API Gateway
   custom domain: post-MVP, 2026-12-12 r9, `00` §21.1.)* *(DNS state `NotManaged` etc.:
   Withdrawn (2026-12-11 r7: A-28).)*
   *MVP deployment (2026-12-12 r9, `00` §21.3, §21.4; `04` ASM-19–ASM-21):* the platform runs one
@@ -979,11 +994,38 @@ spec:
   in-cluster BIND9 zone (TSIG-signed updates) that CoreDNS forwards to; MetalLB gives the
   internal Gateway its address, which external-dns takes from the Gateway status (V-36). The
   console's output (`inbound.<side>.dns`, the generated routes) is the same for both.
+  *Verified 2026-12-12 G1, SP-29 (external-dns v0.24, dev cluster; V-26, V-36 resolved):* one
+  record (+ one ownership TXT) per side hostname, created ~7 s (BIND) / ~9 s (Cloudflare) after
+  the first route, kept while any route with that hostname remains, removed ~7 s / ~9.5 s after
+  the last one; a hostname change creates the new record in ~6 s and removes the old in ~7 s.
+  The generated route needs **only `spec.hostnames`, no annotation**: the external CNAME target is
+  read **only from the Gateway annotation** `external-dns.kubernetes.io/target` (a platform
+  prerequisite, `04` ASM-19; a target on the route is ignored); the route annotations
+  `external-dns.kubernetes.io/ttl` and `…/cloudflare-proxied` are honoured if ever wanted. Only
+  routes **Accepted** by the side Gateway are published: the dev cluster's `adc-*` listeners
+  admit `allowedRoutes: Same` only, so the console namespace must be the Gateways' namespace or
+  the listeners must admit it (owner decision, `09` Q-63). The console gets **no DNS status**
+  (no route status or events with the shared instances' configuration; events only with
+  external-dns `--events-emit`, a platform setting) — consistent with A-28. Failure mode: a
+  provider refusal can leave an orphan ownership TXT that external-dns never removes (`09` Q-64).
 * **In front of the external ingress** (`00` §7; *revised 2026-12-12 r9, `00` §21.1*): in the
   MVP a Cloudflare tunnel, configured by the platform to forward `https://api.example.com/*` to
   the external ingress Gateway; Cloudflare's edge presents the public certificate (`00` §21.5).
   It must forward path and query unchanged and must not buffer SSE (V-27). *(AWS API Gateway:
-  post-MVP; was "Cloudflare tunnel (dev) or AWS API Gateway (MVP)".)*
+  post-MVP; was "Cloudflare tunnel (dev) or AWS API Gateway (MVP)".)* *Verified 2026-12-12 G1,
+  SP-30 (V-27; agentgateway v1.8.1, cloudflared 2026.12.0):* `adc-edge`, `adc-internal` and the
+  tunnel forward path and query byte for byte for any RFC 3986-valid target (`%2F`, `//`, `;`,
+  dot segments, encoded UTF-8, query order/duplicates/empty values) and pass SSE unbuffered
+  (Cloudflare adds a fixed ~150–220 ms, no gzip of `text/event-stream`). Limits: Cloudflare
+  answers `400` to raw non-ASCII bytes in the URL; agentgateway's HTTP/2 listeners answer `431`
+  above ~16 KiB of path + headers. Cloudflare's response timeout measured **~125 s** on the dev
+  zone: a sync call with no response by then gets `524`; an SSE stream silent that long is reset
+  (HTTP/2 stream reset, no clean end); `adc-edge` alone cuts neither (`04` ASM-23, R-08). Header
+  facts (input for the proxy, `09` Q-62): the side Gateways add only `traceparent` and append
+  no `X-Forwarded-For`; Cloudflare sets `CF-Connecting-IP`, appends the real client IP to
+  `X-Forwarded-For`, overwrites `X-Forwarded-Proto: https`, drops `X-Real-IP`, passes
+  `True-Client-IP` / `Forwarded` / `X-Forwarded-Host` unchanged (spoofable) and sets `Host` to
+  the public hostname.
 * **Internal-side TLS** (*new 2026-12-12 r9, `00` §21.5*): in the MVP deployment the internal
   Gateway presents a wildcard Let's Encrypt certificate for the internal zone, issued by
   cert-manager with a DNS-01 challenge through Cloudflare (V-35); not generated by the console.
@@ -1030,13 +1072,13 @@ metadata:
   namespace: <console-ns>
   labels: {<same owner labels as the route>}
 spec:
-  targetRefs:                                     # one entry per rule (sectionName) of <a>-inbound
-  - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: <a>-inbound, sectionName: ep-<e>}
+  targetRefs:                                     # one entry per open / bearer-token rule (sectionName) of <a>-inbound;
+  - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: <a>-inbound, sectionName: ep-<e>}   # NOT webhook rules (2026-12-12 G1, SP-35; §6.4)
   traffic:
     transformation:
       request:
         set:
-        - {name: ":path", value: "'/agents/<runtime-ns>/<a>'"}   # CEL string literal: path AND query replaced → query dropped
+        - {name: ":path", value: "'/agents/<runtime-ns>/<a>'"}   # CEL string literal: path AND query replaced → query dropped (verified SP-36)
 ```
 
 * Created only for Runtime Agents whose kagent `Agent` exists and whose Worker subscribes to
@@ -1047,14 +1089,28 @@ spec:
   the configured value, so `<rest>` is not forwarded; it **keeps the query string**
   ([A:crates/agentgateway/src/http/filters.rs:482-498] `rewrite_path`, `PathRedirect::Full`
   "Preserve query parameters from the original URI").
-* **Dropping the query (code-verified, e2e VERIFY V-30):** a request transformation that sets
+* **Dropping the query (code-verified; e2e verified 2026-12-12 G1, SP-36, V-30):** a request transformation that sets
   the `:path` pseudo-header replaces the request's whole `path_and_query`
   ([A:crates/agentgateway/src/http/mod.rs:220-226, 365-369]; `:path` is an allowed pseudo-header
   in `traffic.transformation`, [A:controller/api/v1alpha1/agentgateway/agentgateway_policy_types.go:2940-2965, 2989]).
   Setting it to the literal kagent path therefore removes the query as well; on its own it
   would also drop `<rest>`, the `URLRewrite` is kept as the standard Gateway API expression.
-  Order of route filter vs. policy and the behaviour with the `a2a` backend are unknown until
-  V-30.
+  *(2026-12-12 G1, SP-36, agentgateway v1.8.1; replaces "order … unknown until V-30":)* the
+  policy's `:path` set (by `sectionName`) replaces path **and** query and runs **before** the
+  route's `URLRewrite` (its CEL sees the original request); `ReplaceFullPath` then sets the path
+  and keeps the (now empty) query. Result for every tested input (`/tasks/42?x=1&y=2`,
+  `/a%2Fb/x;y?q=a%20b&q=c`, trailing `/`, bare URL, lone `?`): exactly
+  `POST /agents/<runtime-ns>/<a>`, no `<rest>`, no query — with the `a2a` backend as with a
+  `static` one, also for `SendStreamingMessage`. If the two values differed the `URLRewrite`
+  path would win, so the generator keeps them **equal**. One policy with one `targetRefs` entry
+  per rule is `Accepted`/`Attached` ("Attached to all targets"); removing an entry takes effect
+  for that rule within ~1 s. The order is implementation behaviour of v1.8.1, not a documented
+  contract (`07` IT-IGW-01 is its regression guard). R-26 does not occur.
+* **One transformation per rule (generator invariant, 2026-12-12 G1, SP-35):** transformations
+  of two policies on the same rule do **not** merge — only the **older** policy's applies
+  (equal timestamps: name order); other fields (`directResponse`, `buffer`) do merge. A
+  `webhook` rule is therefore **not** a target of `<a>-inbound-rewrite`; its webhook policy
+  (§6.4) sets `:path` itself.
 * Example: `POST /github/review-alpha/tasks/42?x=1&y=2` → kagent `POST /agents/<runtime-ns>/review-alpha`
   (no `/tasks/42`, no query). In the MVP callers send neither (`00` §18.3); the proxy still
   forwards them so that later agentgateway policies can use them (e.g. as CEL input).
@@ -1078,9 +1134,9 @@ spec:
 The proxy does **authentication only** (plus the transport checks it must apply before
 authenticating: routing to an enabled Endpoint, body size). The **webhook → A2A 1.0
 `SendMessage` conversion**, the `202` answer for webhooks and the rewrite to the kagent path are
-done by **agentgateway** policies on the per-Runtime-Agent route (§6.3). Whether agentgateway
-can do the conversion is unknown until V-32 (GAP-38); if it cannot, **where the conversion
-happens is an open decision** (I-06-26). *(The r5/r6 proxy-side conversion, dedupe and
+done by **agentgateway** policies on the per-Runtime-Agent route (§6.3). *(2026-12-12 G1, SP-35:
+V-32 holds with the corrected policy shape below; the conversion runs in agentgateway, I-06-26
+resolved, GAP-38 closed.)* *(The r5/r6 proxy-side conversion, dedupe and
 accept-timeout fallback design: Withdrawn (2026-12-11 r7: not requested) — A-40.)*
 
 **Proxy steps** per request on side listener `<side>` (order chosen so that unauthenticated
@@ -1093,7 +1149,7 @@ callers cannot probe subscriptions, FR-179; accepted 2026-12-10 r6 with A-10 (b)
 | 3 | **Withdrawn (2026-12-11 r7: all Endpoint payload limits removed, `00` §19.6)** — no size check, no `413`. A `webhook` body is read in full for the signature. | — |
 | 4a | Authenticate per type: `open` — nothing; `bearer-token` — `Authorization: Bearer <t>` equals the value of the Endpoint's credential (§3.7); `webhook` — **Standard Webhooks v1** (`00` §19.6 Q-50): key = base64-decode of the credential value after `whsec_`; expected = base64(HMAC-SHA256(key, `<webhook-id>.<webhook-timestamp>.<raw body>`)) from headers `webhook-id`, `webhook-timestamp`; `webhook-signature` holds space-separated `v1,<base64>` entries and authenticates if one equals the expected value (A-21: HMAC verification stays). The timestamp-tolerance check and `webhook-id` dedupe of that spec are not performed (A-21, A-40). **Or GitHub format** (`00` §19.7 Q-58): `X-Hub-Signature-256: sha256=<hex>` equals hex(HMAC-SHA256(credential value exactly as stored, `<raw body>`)). A valid signature in either format authenticates; constant-time comparison; no per-Endpoint format setting. | 401 |
 | 4b | `(<e>, <a>)` is in `routes` (unknown Runtime Agent and unsubscribed Worker look the same) | 404 |
-| 5 | Forward to the agentgateway inbound Service (`http://adc-ingress.<console-ns>.svc.cluster.local:8080`, VERIFY V-2) with path `/<e>/<a><rest>?<query>` **verbatim** (`00` §18.3) and the body unchanged. Remove `Authorization` (bearer), the webhook signature headers `webhook-signature` and `X-Hub-Signature-256`, `Cookie`, `Proxy-Authorization`, `X-User-Id` and any client-supplied identity header **on every Endpoint type** (A-05, accepted 2026-12-10 r6); add the identity JWT (below); keep `traceparent`, `A2A-Version`, `Content-Type`, `Accept` and the headers listed in `webhook.payload.includeHeaders`; stream the response without buffering (SSE) | upstream errors passed on; proxy cannot reach agentgateway → 503 |
+| 5 | Forward to the agentgateway inbound Service (`http://adc-ingress.<console-ns>.svc.cluster.local:8080`; V-2 resolved 2026-12-12 G1, SP-16) with path `/<e>/<a><rest>?<query>` **verbatim** (`00` §18.3) and the body unchanged. Remove **every** incoming `Authorization` (all occurrences), the webhook signature headers `webhook-signature` and `X-Hub-Signature-256`, `Cookie`, `Proxy-Authorization`, `X-User-Id`, `X-Share-Token` and any client-supplied identity header **on every Endpoint type** (A-05, accepted 2026-12-10 r6; `X-Share-Token` and "all occurrences" added 2026-12-12 G1, SP-05: agentgateway's `a2a` backend strips nothing, kagent answers `401` to a second `Authorization` and honours `X-Share-Token` for session sharing; owner confirmation `09` A-50); add exactly one identity JWT header (below); keep `traceparent`, `A2A-Version`, `Content-Type`, `Accept` and the headers listed in `webhook.payload.includeHeaders`; stream the response without buffering (SSE) | upstream errors passed on; proxy cannot reach agentgateway → 503 |
 
 The proxy parses no JSON and makes no A2A decision. *(Withdrawn (2026-12-11 r7: not requested):
 the `previous` value during rotation overlap (A-15), failure counting / rate limits and replay
@@ -1105,7 +1161,7 @@ adapter from the Endpoint type, all attached by `sectionName`):
 | Endpoint type | Policy on rule `ep-<e>` | Effect |
 |---|---|---|
 | `open`, `bearer-token` | `<a>-inbound-rewrite` only (§6.3) | Body forwarded unchanged; the caller picks async / sync / sync-streaming through the A2A 1.0 request form; kagent answers. |
-| `webhook` | `<a>-inbound-rewrite` **plus** `<a>-ep-<e>-webhook` (below) | `405` for non-POST; **every** POST body — including a JSON-RPC A2A request (A-41) — is wrapped as the text of a new async A2A 1.0 `SendMessage`; response shaped to `202 {"taskId": …}`. |
+| `webhook` | `<a>-ep-<e>-webhook` **only** (below; it sets `:path` itself — *2026-12-12 G1, SP-35:* two transformations on one rule do not merge, §6.3) | `405` for non-POST; **every** POST body — including a JSON-RPC A2A request (A-41) — is wrapped as the text of a new async A2A 1.0 `SendMessage`; response shaped to `202 {"taskId": …}`. |
 
 **Request forms** (caller picks the mode per request; the Worker has no mode setting, `00`
 §16.3, §17):
@@ -1122,14 +1178,28 @@ adapter from the Endpoint type, all attached by `sectionName`):
 *(Revised 2026-12-11 r7, A-41: the r6 `400 modeNotAllowedForEndpointType` refusal of A2A bodies
 on webhook Endpoints is withdrawn; such bodies are wrapped like any other delivery. With
 `open` / `bearer-token` serving all three modes and webhooks wrapping everything, no request is
-refused for its mode.)* Whether kagent honours the request form for `open` / `bearer-token`, and
-whether it returns immediately for the webhook's `returnImmediately: true`, is **unknown until
-V-25** (GAP-35): kagent returns immediately only when it has an accepted task
-([K573:go/core/internal/a2agateway/interactions.go:75-79]); on other paths it may run to
-completion before answering.
+refused for its mode.)* *Verified 2026-12-12 G1, SP-32 (kagent v1.1.0-beta1; V-25, GAP-35
+resolved; replaces "unknown until V-25"):* `SendMessage` + `returnImmediately: true` → HTTP 200
+`result.task` in `TASK_STATE_SUBMITTED` (task id `result.task.id`) **after the runtime accepted
+the message**, before the model runs — ≈0.7–1.6 s (median ~1 s) on a quiet node, 2–3 s under
+heavy host load; `GetTask` then shows `WORKING` → `COMPLETED`. Plain `SendMessage` blocks until the
+terminal task with artifacts (model failure = HTTP 200 `FAILED` task). `SendStreamingMessage` →
+`text/event-stream`, unbuffered per model delta (`SUBMITTED`, `WORKING`, artifact updates, final
+task `COMPLETED`; no `final: true` status update; `returnImmediately` ignored). kagent answers
+every JSON-RPC outcome with HTTP 200 (errors `-32600`, `-32700`, `-32004 KAGENT_TURN_ACTIVE` for a
+send on an active turn, `-32602`); only auth (`401`) and method (`405`) are HTTP errors; it never
+answers `202` and ignores `webhook-*` headers. The same `messageId` returns the same task without
+a second run.
 
-**Webhook policy `<a>-ep-<e>-webhook`** (design intent; building blocks code-verified; whether
-the combination works is unknown until V-32):
+**Webhook policy `<a>-ep-<e>-webhook`** (*verified 2026-12-12 G1, SP-35, agentgateway v1.8.1
+against `agent-recorder` and real kagent; V-32 holds with four corrections to the r7 shape:*
+(1) it is the **only** policy with a transformation on rule `ep-<e>` and carries the `:path`
+rewrite itself (§6.3); (2) the transformation sits under a `conditional` on
+`request.method == 'POST'`, because the response transformation also runs on the `405`
+`directResponse` and turned every non-POST into `503`; (3) `directResponse` header values are CEL
+expressions — a bare `POST` is silently dropped, so they are CEL string literals; (4) an included
+header sent twice becomes a list in `request.headers[...]` (CEL error → `503`), so header values
+are read with `request.headers.join()[...]`, which joins repeats as `a,b`.)
 
 ```yaml
 apiVersion: agentgateway.dev/v1alpha1
@@ -1138,27 +1208,32 @@ metadata: {name: <a>-ep-<e>-webhook, namespace: <console-ns>, labels: <owner lab
 spec:
   targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: <a>-inbound, sectionName: ep-<e>}]
   traffic:
-    directResponse:                       # 02 FR-179: 405 for non-POST on webhook Endpoints (I-06-29)
+    buffer: {request: {maxBytes: <limit>}}   # 2026-12-12 G1, SP-35: the wrap buffers the whole body; value open (09 A-51)
+    directResponse:                       # 02 FR-179: 405 for non-POST on webhook Endpoints (I-06-29); evaluated before the transformation
       conditional:
       - condition: "request.method != 'POST'"
         policy:
           status: 405
-          headers: [{name: Allow, value: POST}, {name: Content-Type, value: application/json}]
+          headers: [{name: Allow, value: "'POST'"}, {name: Content-Type, value: "'application/json'"}]   # CEL literals
           body: '{"error":"methodNotAllowed"}'
     transformation:
-      request:                            # every POST body (A2A or not, A-41) → A2A 1.0 SendMessage, async
-        set:
-        - {name: Content-Type, value: "'application/json'"}
-        - {name: A2A-Version, value: "'1.0'"}
-        body: >-
-          toJson({"jsonrpc": "2.0", "id": uuid(), "method": "SendMessage",
-            "params": {"configuration": {"returnImmediately": true},
-              "message": {"messageId": uuid(), "role": "ROLE_USER",
-                "parts": [{"text": "<preamble>\n\n" + "<Header-1>: " + default(request.headers["<header-1>"], "") + "\n" + … + "\n\n" + string(request.body)}]}}})
-      response:                           # kagent's JSON-RPC Task result → 202 {"taskId"}
-        set:
-        - {name: ":status", value: "202"}
-        body: 'toJson({"taskId": json(response.body).result.task.id})'
+      conditional:
+      - condition: "request.method == 'POST'"   # keeps the response transformation off the 405
+        policy:
+          request:                        # every POST body (A2A or not, A-41) → A2A 1.0 SendMessage, async
+            set:
+            - {name: ":path", value: "'/agents/<runtime-ns>/<a>'"}   # as <a>-inbound-rewrite (not a target here)
+            - {name: Content-Type, value: "'application/json'"}
+            - {name: A2A-Version, value: "'1.0'"}
+            body: >-
+              toJson({"jsonrpc": "2.0", "id": uuid(), "method": "SendMessage",
+                "params": {"configuration": {"returnImmediately": true},
+                  "message": {"messageId": uuid(), "role": "ROLE_USER",
+                    "parts": [{"text": "<preamble>\n\n" + "<Header-1>: " + default(request.headers.join()["<header-1>"], "") + "\n" + … + "\n\n" + string(request.body)}]}}})
+          response:                       # kagent's Task result → 202 {"taskId"}; anything else passes through (09 A-53)
+            set:
+            - {name: ":status", value: "coalesce(json(response.body).result.task.id, '') != '' ? 202 : response.code"}
+            body: "coalesce(json(response.body).result.task.id, '') != '' ? toJson({'taskId': json(response.body).result.task.id}) : string(response.body)"
 ```
 
 * The `<preamble>` and the `includeHeaders` list are rendered into the CEL expression by the
@@ -1170,27 +1245,58 @@ spec:
   `Transform.body` [A:controller/api/v1alpha1/agentgateway/agentgateway_policy_types.go:2970-2972],
   runtime [A:crates/agentgateway/src/http/transformation_cel.rs:66-69, 89-101, 263-268];
   `request.body` / `request.headers` / `response.body` variables [A:schema/cel.md:13-15],
-  body buffering (default limit 2 MiB) [A:schema/cel-functions.md:6-14] — with no Endpoint
-  payload limit (`00` §19.6), what agentgateway does with larger webhook bodies is unknown (V-32);
+  body buffering (default limit 2 MiB) [A:schema/cel-functions.md:6-14] — *(2026-12-12 G1,
+  SP-35:)* a webhook body is always fully buffered (no streaming of a wrapped body); without
+  `buffer.request.maxBytes` the effective limit is just under 2 MiB (2 096 695 B) and a larger
+  body gets **`503`** (the CEL fails); with `maxBytes: 16Mi`, 10 MiB passed and 17 MiB got
+  **`413`**. There is no Endpoint payload limit (`00` §19.6), but agentgateway needs one; its value
+  and whether `413` / `503` are acceptable are open (`09` A-51);
   `json`, `toJson`, `default`, `uuid` [A:schema/cel-functions.md:20-21, 41, 46]; `:status` as a
   settable pseudo-header [A:controller/api/v1alpha1/agentgateway/agentgateway_policy_types.go:2989],
   [A:crates/agentgateway/src/http/mod.rs:344-349]; conditional direct responses with status
   and body [A:controller/api/v1alpha1/agentgateway/agentgateway_policy_types.go:1088-1165].
-* **Unknown until V-32 (GAP-38):** that `directResponse` is evaluated before the request
-  transformation on the same rule, that the response transformation runs for the `a2a`
-  backend, the JSON path of the task id in kagent's A2A 1.0 `SendMessage` response
-  (`result.task.id` assumed), behaviour for non-UTF-8 bodies (`string(request.body)`), and what
-  the response transformation does with a JSON-RPC error response. Decisions waiting for V-32:
-  where the conversion happens (I-06-26), the exact `202` body, the treatment of non-UTF-8
-  bodies and of kagent errors.
+* **Verified 2026-12-12 G1, SP-35 (V-32, GAP-38; replaces "Unknown until V-32"):** the
+  `directResponse` is evaluated before the request transformation (non-POST → `405`,
+  `Allow: POST`, `Content-Type: application/json`, body `{"error":"methodNotAllowed"}`, empty for
+  `HEAD`; the backend is not reached); any body — JSON, text (byte-identical, incl. quotes,
+  backslashes, newlines, `"}]}`, `${x}`, non-ASCII, U+2028), A2A JSON-RPC bodies (kept verbatim
+  as text, A-41), empty — is wrapped into an A2A 1.0 `SendMessage` with `returnImmediately`,
+  string `id` / `messageId` (UUIDv4) and a recomputed `Content-Length`; CEL-literal preamble and
+  header names render correctly; a missing included header gives an empty value. The response
+  transformation runs for the `a2a` backend; the task id is at **`result.task.id`** of kagent's
+  answer, so the sender gets `202 {"taskId": "<kagent task id>"}` (kagent's `GetTask` on that id
+  shows the wrapped text as `history[0]` and reaches `COMPLETED`). **Non-UTF-8 bodies** are
+  converted **lossily** by `string(request.body)` (each invalid sequence → U+FFFD; NUL kept) and
+  accepted by kagent; the original bytes cannot be recovered (lossless alternative, e.g. base64:
+  owner decision `09` A-52). **Answers that carry no task** pass through with the shape above:
+  a kagent JSON-RPC error → kagent's `200` + error body; backend unreachable → agentgateway's
+  `503`; missing identity JWT → kagent's `401` (the r7 expression turned all of them into
+  `503 internal error`); whether a JSON-RPC error should reach the sender as `200` is open
+  (`09` A-53). Signature headers are forwarded by agentgateway — stripping them is proxy step 5.
 * **No dedupe, no accept timeout** (A-40, `00` §19.3): a redelivered webhook creates a new task.
-  Whether the `202` arrives promptly depends on kagent returning immediately (V-25); what, if
-  anything, is needed if it does not is decided after V-25 (`09` A-40).
+  *(2026-12-12 G1, SP-32/SP-35:)* the `202` arrives after kagent's accept (≈1 s quiet, 2–3 s
+  under heavy load; 2–3.7 s through `adc-ingress` on a warm runtime in SP-35); no latency bound
+  applies (`02` NFR-044 withdrawn r7, A-20). kagent returns the existing task for a repeated
+  `messageId`; deriving `messageId` from `webhook-id` would give retry dedupe — an option only,
+  owner decision (`09` Q-60; A-21 / A-40 stand until then).
 
 **Identity** (ADR-004, GAP-18): kagent runs with `config.server.auth.mode: trusted-proxy`
 ([K] §6): it ignores `X-User-Id` and takes the principal from a forwarded JWT whose signature it
 does **not** verify (`userIdClaim`, default `sub`). The proxy forwards a JWT with
-`sub: endpoint:<e>` (header and format unknown until V-9); `adc-ingress` is reachable only from
+`sub: endpoint:<e>`. *(2026-12-12 G1, SP-05, kagent v1.1.0-beta1 through the `a2a` backend; V-9
+resolved, replaces "header and format unknown until V-9":)* kagent reads **only one
+`Authorization: Bearer <JWT>`** header (lower-case `bearer`, duplicates, `Basic` → `401`;
+`X-User-Id`, `?user_id` ignored); the signature is not verified (`alg: none` accepted; the
+signature segment must be valid base64url); `sub` must be a non-empty string; `exp` is optional
+but enforced (future number); `aud`, `nbf`, `iat`, `kid`, `jti`, `groups` are ignored; `iss`
+must not be `https://idp.ate-system.svc` and the JWT must not carry an `actor.ate.dev` claim (both
+route to the Substrate verifier → `401`). Principal = `b64url("trusted-proxy:"+iss) "."
+b64url(sub)`; tasks and sessions are visible only to that principal (others get `-32001`, an
+empty `ListTasks`), so the proxy's `iss` must stay constant (changing it orphans existing
+sessions and tasks) and the JWT carries `exp`. The Endpoint path is not part of the principal.
+The `a2a` backend passes `Authorization` byte for byte and strips no header; `traceparent`'s
+trace id is kept. Auth failures are HTTP `401 Unauthorized` (plain text). Whether the proxy keeps
+signing the JWT (no effect on kagent) and whether `iss` is a Helm value: `09` A-49. `adc-ingress` is reachable only from
 the proxy instances and the kagent listener only from `adc-ingress` (NetworkPolicy, platform).
 All callers of one Endpoint share this principal (one token/secret per Endpoint, FR-173); for
 `open` Endpoints everyone shares it. **Accepted** (`00` §18.5; A-04 accepted 2026-12-10 r6): to
@@ -1228,7 +1334,7 @@ data:
       internal: {basePath: "", port: 8080, instance: adc-inbound}
       external: {basePath: "", port: 8081, instance: adc-inbound}
     upstream: http://adc-ingress.<console-ns>.svc.cluster.local:8080
-    identity: {subjectPrefix: "endpoint:"}             # header from inbound.proxy.identityHeader (V-9)
+    identity: {subjectPrefix: "endpoint:"}             # header from inbound.proxy.identityHeader = Authorization (V-9, SP-05)
     endpoints:                                         # enabled Endpoints only; disabled ones are omitted (→ 404)
     - name: <e>
       type: open|webhook|bearer-token
@@ -1295,7 +1401,11 @@ The console shows this next to each Endpoint URL (UI-17, UI-22):
   may report results through its own logic (e.g. an outbound Connection), which is
   Worker-specific. Callers that need results use an `open` or `bearer-token` Endpoint.
 * Streaming: the ingress, the proxy and agentgateway must not buffer SSE ([K] §6 "Forward
-  streaming responses without buffering"); whether they do is unknown until V-19, V-27.
+  streaming responses without buffering"); the side ingress and the Cloudflare tunnel do not
+  (V-27 verified 2026-12-12 G1, SP-30); the proxy leg is unknown until V-19. On the external
+  side a sync call without response for ~125 s gets `524` and an SSE stream silent that long
+  is reset (Cloudflare, `04` ASM-23): long calls use `returnImmediately` + `GetTask` / push, or
+  streaming with events or comments more often (proxy keep-alive: `09` Q-61).
 * Push to in-cluster or HTTP URLs needs kagent `config.push.allowHttp` / `allowPrivateNetworks`
   (GAP-11).
 * Sessions: `contextId` = kagent Session; one active execution per Session ([K] §6) — caller
@@ -1362,7 +1472,7 @@ runtime:
   adapter: kagent
   kagent:
     namespace: kagent
-    a2aHost: kagent-controller.kagent.svc.cluster.local      # VERIFY V-10
+    a2aHost: kagent-controller.kagent.svc.cluster.local      # V-10 resolved 2026-12-12 G1 (SP-16)
     a2aPort: 8083
     harness:                                                 # single harness (00 §14.5, §15.5)
       name: adc-kagent
@@ -1605,8 +1715,8 @@ metadata: {name: review-alpha-inbound, namespace: <console-ns>, labels: <owner l
 spec:
   parentRefs: [{name: adc-ingress}]
   rules:
-  - name: ep-github
-    matches: [{path: {type: PathPrefix, value: /github/review-alpha}, method: POST}]
+  - name: ep-github                                # webhook rule: no method match (§6.3; 405 from the webhook policy)
+    matches: [{path: {type: PathPrefix, value: /github/review-alpha}}]
     filters:
     - {type: URLRewrite, urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /agents/<runtime-ns>/review-alpha}}}
     backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: adc-kagent-a2a}]
@@ -1620,15 +1730,14 @@ apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayPolicy
 metadata: {name: review-alpha-inbound-rewrite, namespace: <console-ns>, labels: <owner labels: Worker review, runtime-agent review-alpha>}
 spec:
-  targetRefs:
-  - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: review-alpha-inbound, sectionName: ep-github}
+  targetRefs:                                      # ep-api only: the webhook rule ep-github is not a target (2026-12-12 G1, SP-35)
   - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: review-alpha-inbound, sectionName: ep-api}
   traffic:
     transformation:
       request:
         set: [{name: ":path", value: "'/agents/<runtime-ns>/review-alpha'"}]   # drops <rest> and query (§6.3)
 ---
-# AgentgatewayPolicy review-alpha-ep-github-webhook: as in §6.4 with sectionName ep-github,
+# AgentgatewayPolicy review-alpha-ep-github-webhook: as in §6.4 (incl. its own :path set) with sectionName ep-github,
 # preamble "A GitHub webhook event was received. Review it according to your instructions."
 # and header lines for X-GitHub-Event, X-GitHub-Delivery.
 # review-beta-inbound, review-beta-inbound-rewrite, review-beta-ep-github-webhook: identical except names/paths (review-beta)
@@ -1683,8 +1792,8 @@ Request walk-through (proxy steps and agentgateway processing §6.4; *revised r6
 | `POST https://api.example.com/api/review-alpha`, `SendMessage` with `returnImmediately: true`, then `GetTask` on the same URL | Task id, then task state/result |
 | `POST https://api.example.com/api/review-alpha/tasks/42?x=1` (with token) | proxy forwards `/api/review-alpha/tasks/42?x=1` verbatim to agentgateway; agentgateway sends kagent `POST /agents/<runtime-ns>/review-alpha` (no `/tasks/42`, no query); kagent answers per the JSON-RPC body |
 | `GET https://api.example.com/api/review-alpha/.well-known/agent-card.json` (with token) | 404 from agentgateway (card not routed, A-39) |
-| `GET https://api.example.com/github/review-alpha` (valid signature over the empty body) | 405 from agentgateway (webhook policy, I-06-29; V-32) |
-| Body of 2 MiB | no proxy limit (`00` §19.6); agentgateway buffering behaviour unknown (V-32) |
+| `GET https://api.example.com/github/review-alpha` (valid signature over the empty body) | 405 from agentgateway (webhook policy, I-06-29; verified SP-35) |
+| Body of 2 MiB | no proxy limit (`00` §19.6); agentgateway buffers the whole body up to `buffer.request.maxBytes` (`413` above it; without the key ~2 MiB and `503`; value open, `09` A-51; SP-35) |
 | Endpoint `api` set to `internal: false, external: false` | all `…/api/…` URLs → 404; `adc-ep-api-*`, the `ep-api` rules and the `api` entries/routes are removed; `adc-cred-api-bearer-token` kept (A-07); the console shows the Endpoint as disabled |
 
 ### 9.4 Object count for this example
@@ -1732,7 +1841,7 @@ which decisions wait for the result. Known limitations that need no spike say so
 | GAP-15 | Status of agentgateway policies/backends | **Withdrawn (2026-12-11 r7: A-28)** — the console maps no runtime status. | — |
 | GAP-16 | ~~Streamed "thinking" in sync-streaming~~ | — | **Withdrawn (2026-12-10, `00` §13.6).** |
 | GAP-17 | Inference egress while an EgressPolicy is attached | kagent adds the model base-URL origin to the agent's egress destinations itself ([K:go/core/internal/translator/adkconfig/builder.go:295-316]). **Unknown:** whether this still holds with `egressPolicyRefs` (V-13). | Waits for SP-03 (V-13): whether Workers with Connections can reach their Model's `baseUrl`; if not, how inference egress is allowed is an open decision (A-30 says these APIs are permitted for the Worker's agents). **Resolved 2026-12-12 G1 (SP-03, `test/spikes/sp-03/RESULTS.md`):** yes — the Model origin is part of the base set kagent compiles per Agent revision; EgressPolicy grants are added on top (§3.6 `connectionRefs` row); nothing to add in the console. Side facts open for the owner (`09` A-55): `https://api.anthropic.com:443` is always reachable for Anthropic Models, and tool code can call the Model origin with the key injected. |
-| GAP-18 | Caller identity on calls into Runtime Agents | `trusted-proxy` ignores `X-User-Id`, trusts an unverified JWT ([K] §6). **Unknown:** header and claims kagent expects (V-9). | Design: the proxy forwards a JWT `sub: endpoint:<e>` (§6.4). Waits for SP-05 (V-9): header name and JWT format (`inbound.proxy.identityHeader`). |
+| GAP-18 | Caller identity on calls into Runtime Agents | `trusted-proxy` ignores `X-User-Id`, trusts an unverified JWT ([K] §6). **Unknown:** header and claims kagent expects (V-9). | Design: the proxy forwards a JWT `sub: endpoint:<e>` (§6.4). **Resolved 2026-12-12 G1, SP-05 (V-9):** header `Authorization: Bearer <JWT>` (exactly one), claims `sub`, constant `iss`, `exp` (§6.4 Identity); R-03 confirmed by test. Open owner decisions: `09` A-49 (signing, `iss` value), A-50 (`X-Share-Token`). |
 | GAP-19 | AWS Connections: SigV4 request signing per Connection credential | Not a static header injection; agentgateway `backend.auth.aws` exists ([A] §2). **Unknown:** its use with a per-Connection credential from a materialised Secret. | **Post-MVP** (*2026-12-12 r9, `00` §21.9:* SigV4-signed Connections are not offered in the MVP; SP-06 deferred). After the MVP: waits for SP-06 — whether SigV4 Connections can be offered and with which binding fields. *(Pre-made fallback "SigV4 unsupported, `NotSupported`": Withdrawn (2026-12-11 r7: not requested).)* |
 | GAP-20 | Changed credential values reach consumers without restart (UC-14) | **Unknown:** whether kagent (ModelConfig key, EgressPolicy-injected gateway token), agentgateway (`backend.auth`, `apiKeyAuthentication`) and the proxy pick up changed Secret data without restart ([K] §3 `secretHash` suggests yes for models; [K] §4 "live updates" refers to policy changes). | Waits for SP-07: whether anything must be done after a value write besides `force-sync`. *(Pre-made fallback "bump an Agent annotation": Withdrawn (2026-12-11 r7: not requested).)* **RESOLVED for kagent and agentgateway (2026-12-12 G1, SP-07, `test/spikes/sp-07/RESULTS.md`):** nothing besides the `force-sync` bump — no restart, no Agent change (kagent only updates `ModelConfig.status.secretHash`). No Secret is mounted into the agent: the Substrate egress gateway injects the Model key and the gateway token. Delays: ESO Secret under 1 s after the bump; agentgateway about 1 s; kagent new A2A contexts about 4–10 s; running contexts up to about 5 min (per-session credential cache; whether configurable is unknown) — owner decision `09` A-61. With one gateway key per agent (§2.4), changing `adc-gwkeys-<c>` and `<a>-gw-token` at once gave 401 for about 5–8 s on new contexts and up to about 5 min on running ones (gateway-token rotation is withdrawn, item 5). Still open: the Inbound Auth Proxy (SP-07 proxy part, bead adc-6qj.29). |
 | GAP-21 | Token usage per Model/Runtime Agent | **Withdrawn (2026-12-11 r7: not requested — token-usage metric FR-153 withdrawn; SP-08 withdrawn).** | — |
@@ -1744,15 +1853,15 @@ which decisions wait for the result. Known limitations that need no spike say so
 | GAP-27 | Agent tools for API calls and git (FR-103) | Stock `golang-adk` image lacks `curl`, `jq` ([KH] Q1, Q3, Q4) | **Resolved 2026-12-10 r3** (`00` §15.5): own harness image (§5.2.1, V-28). |
 | GAP-28 | Default AgentTemplate with platform MCP tools / Skills (`00` §13.2) | kagent has no template inheritance ([K] §2). **Unknown:** egress for skill/plugin sources with `egressPolicyRefs` set (MCP tool URLs are added automatically, [K:go/core/internal/translator/adkconfig/builder.go:295-302]). | Adapter-side merge (§3.6.1). Waits for SP-27: whether default-template skills/plugins work for Workers with Connections. **Resolved 2026-12-12 G1 (SP-27, `test/spikes/sp-27/RESULTS.md`):** MCP tools (`RemoteMCPServer`) and OCI skills work with and without Connections; git/S3 skill and plugin sources never work (golden-runtime egress), plugin `mcp.json` servers are not allow-listed (§3.6.1). Open: MCP origins bypass `adc-egress` and are open to any agent code (`09` A-55); chart rejects or documents git/S3 sources (`09` A-57). |
 | GAP-29 | Console-managed Credential values in a store outside Kubernetes (`00` §19.2) | ESO PushSecret is not covered by research. **Unknown:** PushSecret fields, status, and whether deleting the PushSecret (deletion policy) deletes the remote entry (V-1, V-23). *Revised 2026-12-12 r9 (`00` §21.2):* the ESO docs settle the main deletion question — `spec.deletionPolicy: Delete` deletes the provider entry when the PushSecret is deleted (default `None` keeps it); the design uses it with one PushSecret and one entry per Credential (§3.1.1). Still unknown: field shapes / API version, status, removing a `spec.data` entry, finalizers, the value Secret deleted first, the provider's delete semantics (soft delete of the latest version vs. the whole entry). | Waits for SP-24 / SP-15 (V-1, V-23); SP-24 runs against the MVP's provider (`07` §1). *(Revised r7: updating properties of pre-existing entries and the reveal copy are withdrawn, `00` §19.2.)* **Partly RESOLVED (2026-12-12 G1, SP-15, SP-24):** shapes, status, create and delete (all cases) as in §3.1.1. **Open (owner):** a value update is not pushed until the PushSecret changes or refreshes (`09` A-59, A-60); deleting the value Secret alone deletes the entry (`09` A-62). |
-| GAP-30 | Inbound A2A through ingress + proxy + agentgateway | **Unknown:** SSE pass-through without buffering through the ingress/tunnel (API Gateway post-MVP, r9), the proxy and the `a2a` backend; JWT forwarding (V-19, V-27). | Waits for SP-23 / SP-30: whether sync-streaming works end to end on each side. |
+| GAP-30 | Inbound A2A through ingress + proxy + agentgateway | **Unknown:** SSE pass-through without buffering through the ingress/tunnel (API Gateway post-MVP, r9), the proxy and the `a2a` backend; JWT forwarding (V-19, V-27). | Waits for SP-23 / SP-30: whether sync-streaming works end to end on each side. *(2026-12-12 G1, SP-30:* ingress part done — side Gateways and tunnel pass SSE unbuffered (V-27, §6.2); the proxy → `adc-ingress` → kagent leg stays with SP-23 / V-19.) |
 | GAP-31 | kro / Crossplane storage backends (ADR-001) | Neither project is in `research/`. **Unknown:** RGD/XRD field names, per-item fan-out (Worker × Model), adoption of existing kagent Agents. | Post-MVP (SP-25). Waits: whether and how either backend is used. |
 | GAP-32 | No server-side schema validation / status subresource for ConfigMap storage (ADR-001) | ConfigMaps have neither; Kubernetes CEL cannot parse YAML in `spec.yaml` | Known limitation: JSON Schema validation in the console API. *(Status ConfigMaps: Withdrawn (2026-12-11 r7: A-28).)* *(VAP and optional validating webhook: Withdrawn (2026-12-11 r7: not requested), `05` §2.5.)* |
-| GAP-33 | Ingress and DNS per Endpoint side (FR-176) | Ingress controllers/Gateways in front of the proxy, external-dns, Cloudflare tunnel and AWS API Gateway (post-MVP, r9) are **not covered by the research files**. **Unknown:** V-26, V-27; *r9 (`00` §21.4, §21.5):* V-35, V-36 for the MVP deployment's internal DNS and TLS. | Proposed design §6.2 (A-12, A-13 accepted). Waits for SP-29 / SP-30: DNS mechanics per side and edge behaviour. |
+| GAP-33 | Ingress and DNS per Endpoint side (FR-176) | Ingress controllers/Gateways in front of the proxy, external-dns, Cloudflare tunnel and AWS API Gateway (post-MVP, r9) are **not covered by the research files**. **Unknown:** V-26, V-27; *r9 (`00` §21.4, §21.5):* V-35, V-36 for the MVP deployment's internal DNS and TLS. | Proposed design §6.2 (A-12, A-13 accepted). *(2026-12-12 G1:* DNS part resolved by SP-29 (V-26, V-36) and edge part by SP-30 (V-27), §6.2; V-35 (TLS) remains an MVP setup task. Open owner decisions: `09` Q-62 (proxy forwarding headers), Q-63 (console namespace vs side listeners), Q-64 (orphan TXT, DNS state).) |
 | GAP-34 | ~~Verbatim pass-through of path segments to kagent~~ | — | **Resolved (2026-12-10 r6, `00` §18.3).** |
-| GAP-35 | Per-request mode selection via the A2A request form (`00` §17); immediate return for webhook deliveries | **Unknown:** kagent returns immediately for `returnImmediately: true` only when it holds an accepted task ([K573:go/core/internal/a2agateway/interactions.go:75-79]); behaviour for `SendMessage` vs `SendStreamingMessage` on all paths not tested (V-25). | Waits for SP-32 (V-25): whether the three modes behave as documented (§7) and whether the webhook `202` arrives promptly; what, if anything, is needed otherwise is decided then (`09` A-40). *(Accept timeout and proxy fallback: Withdrawn (2026-12-11 r7: not requested) — A-40.)* |
+| GAP-35 | Per-request mode selection via the A2A request form (`00` §17); immediate return for webhook deliveries | **Unknown:** kagent returns immediately for `returnImmediately: true` only when it holds an accepted task ([K573:go/core/internal/a2agateway/interactions.go:75-79]); behaviour for `SendMessage` vs `SendStreamingMessage` on all paths not tested (V-25). | **Resolved 2026-12-12 G1, SP-32 (V-25):** the three modes behave as documented (§6.4, §7); the webhook `202` follows kagent's accept (≈1 s quiet, 2–3 s loaded). Open owner decision: `09` Q-60 (`messageId` dedupe). *(Was: waits for SP-32.)* *(Accept timeout and proxy fallback: Withdrawn (2026-12-11 r7: not requested) — A-40.)* |
 | GAP-36 | ~~Per-caller isolation within one Endpoint~~ | — | **Closed — accepted (2026-12-10 r6, `00` §18.5).** |
 | GAP-37 | ~~Effort for providers without a typed kagent effort field~~ | — | **Withdrawn (2026-12-11 r7: superseded by `00` §19.4)** — effort is no separate console concept; each provider exposes the fields kagent has (§3.2). Anthropic: GAP-01. |
-| GAP-38 | Webhook → A2A conversion in agentgateway (`00` §18.3) | Building blocks exist (CEL body transformation, `toJson`/`uuid`/`json`, `:status` response transformation, conditional `directResponse`; evidence §6.4). **Unknown:** whether the combination works end to end (V-32). | Waits for SP-35 (V-32): **where the conversion happens** (agentgateway or elsewhere) is an open decision if V-32 fails (I-06-26); the `202` body; non-UTF-8 bodies; `405` for non-POST (I-06-29). *(Dedupe, accept timeout and the proxy fallback design: Withdrawn (2026-12-11 r7: not requested) — A-40.)* |
+| GAP-38 | Webhook → A2A conversion in agentgateway (`00` §18.3) | Building blocks exist (CEL body transformation, `toJson`/`uuid`/`json`, `:status` response transformation, conditional `directResponse`; evidence §6.4). **Unknown:** whether the combination works end to end (V-32). | **Closed 2026-12-12 G1, SP-35 (V-32 holds with the corrected shape, §6.4):** the conversion runs in agentgateway (I-06-26), `202 {"taskId": result.task.id}`, `405` produced (I-06-29), non-UTF-8 lossy. Open owner decisions: `09` A-51 (body limit), A-52 (non-UTF-8), A-53 (JSON-RPC error status). *(Was: waits for SP-35.)* *(Dedupe, accept timeout and the proxy fallback design: Withdrawn (2026-12-11 r7: not requested) — A-40.)* |
 | GAP-39 | Bedrock Models (*new r7*, `00` §19.4; **post-MVP**, 2026-12-12 r9, `00` §21.7): `baseUrl` and credential | `BedrockConfig` has `region` but no base-URL field; the research does not say how kagent authenticates to Bedrock (whether `apiKeySecret` is used, or AWS credentials) ([KM] Bedrock table; `actorJwt` "not for Bedrock"). **Unknown:** V-33. | Waits for SP-38 (V-33): how the Model's `baseUrl` and credential reach a Bedrock ModelConfig (mapping rows in §3.2); whether a Bedrock Model needs a different credential shape (`02`/`05` open). |
 | GAP-40 | GitRepository Basic scheme (*new 2026-12-12 r8*, `00` §20.12) | agentgateway `backend.auth` injects a Secret value with a header name and prefix ([A] §2); the research does not show a way to inject `base64(<username>:<stored token>)`. **Unknown:** V-34. | Waits for the spike (`09` group B, `02` Q-59): the `auth.scheme: basic` row of §3.5. No fallback is designed (the console computes no encodings, `05` DM-Q-24). **Resolved 2026-12-12 G1 (SP-39, `test/spikes/sp-39/RESULTS.md`):** yes — `backend.auth` into a temporary header plus a backend-phase `transformation` that sets `Authorization: Basic base64(<username>:<token>)` (§3.5, §9.2). Open: how the username enters the policy (design choice, §3.5); missing Secret → empty password (`09` A-54); real git end to end (V-40). |
 
@@ -1814,15 +1923,15 @@ and which decisions wait for the result. Fallbacks designed ahead of the result 
 | ID | What is unknown | Where to verify | Decisions waiting for the result |
 |---|---|---|---|
 | V-1 | ESO API version and fields (`external-secrets.io/v1`, `target.template.data`, `b64enc`, `force-sync` annotation, PushSecret fields) and the key mapping for a Kubernetes-backed store (I-06-8). | Installed ESO version docs/CRDs (SP-15). | Exact ExternalSecret / PushSecret shapes (§3.1, §3.1.1); store key naming (I-06-8). **RESOLVED (2026-12-12 G1, SP-15, SP-24):** ESO 2.15.0 serves ExternalSecret / (Cluster)SecretStore at `v1` only and PushSecret at `v1alpha1` only; every generated field passes strict server-side validation; defaults `refreshInterval` 1h, `creationPolicy: Owner`, `target.deletionPolicy: Retain`, PushSecret `updatePolicy: Replace`; Secret key `value` byte-exact, `Opaque`; `remoteRef.property` required; `force-sync` re-reads in under 1 s; `b64enc` in a template encodes once (no template is generated); key mapping I-06-8. |
-| V-2 | Service names/ports agentgateway creates for Gateways `adc-egress` and `adc-ingress`. | agentgateway controller behaviour (SP-16). | Default `runtime.egressGateway.baseUrl` and proxy upstream URL. |
+| V-2 | Service names/ports agentgateway creates for Gateways `adc-egress` and `adc-ingress`. | agentgateway controller behaviour (SP-16). | **Resolved 2026-12-12 G1, SP-16:** Service = Gateway name in its namespace, port = listener port (`listener-8080`); default type LoadBalancer → chart renders a ClusterIP `AgentgatewayParameters` (§2.2); `runtime.egressGateway.baseUrl` default and proxy upstream `http://adc-ingress.<console-ns>.svc.cluster.local:8080` stand. |
 | V-3 | kagent placeholder contract for a custom header with empty prefix (`X-ADC-Gateway-Token: kagent-credential-injected`). | kagent `docs/architecture/egress-policies.md:115-127` (SP-02). | Whether per-agent gateway tokens work as designed (GAP-07). **Answered 2026-12-12 G1 (SP-02):** any value of the header is replaced by the token (case-insensitive, one header results); a missing header is not added (§2.4 item 2). |
 | V-4 | `apiKeyAuthentication.secretRef` Secret layout (one key per API key) and `location` shape. | agentgateway AGP lines 1606–1634 (SP-01). | Shape of `adc-gwkeys-<c>` and the access policy (GAP-07). **Answered 2026-12-12 G1 (SP-01):** one Secret per Connection, one entry per Runtime Agent (name = label only, value = token); `location: {header: {name: X-ADC-Gateway-Token}}`, no prefix (§2.4 item 3). |
 | V-5 | ~~`sha256:` hashed key format~~ | — | **Withdrawn (2026-12-11 r7: not requested)** — the hashed-key hardening option is removed (§2.4). |
 | V-6 | ~~Kind referenced by `policies.tls.caCertificateRefs`~~ | — | **Withdrawn (2026-12-11 r7: not requested)** — `tls.caBundleRef` removed (`05` DM-Q-25). |
 | V-7 | Query-parameter `location` field name in `BackendAuth`. | AGP lines 1739–1830 (SP-19). | Mapping of `in: query`; whether `in: query` is offered (GAP-13). **Answered 2026-12-12 G1 (SP-19):** `backend.auth.location.queryParameter.name` (one of `header {name, prefix}` / `queryParameter {name}` / `cookie {name}`; §3.4). Offering it: `09` A-56. |
 | V-8 | ~~A2A streaming event types~~ | — | **Withdrawn (2026-12-10).** |
-| V-9 | Header and JWT format expected in kagent `trusted-proxy` mode, passed through agentgateway's `a2a` backend. | kagent `oidc-proxy-authentication.md:85-104` (SP-05). | `inbound.proxy.identityHeader` and JWT claims (GAP-18). |
-| V-10 | kagent controller Service name for the A2A listener (`:8083`). | kagent Helm chart ([K:helm/kagent/values.yaml:353-355]) (SP-05). | Default `runtime.kagent.a2aHost`. |
+| V-9 | Header and JWT format expected in kagent `trusted-proxy` mode, passed through agentgateway's `a2a` backend. | kagent `oidc-proxy-authentication.md:85-104` (SP-05). | **Resolved 2026-12-12 G1, SP-05:** `identityHeader: Authorization` (one `Bearer` header); claims `sub` (non-empty string), constant `iss`, `exp`; signature, `aud`, `nbf`, `iat`, `kid` not checked (§6.4 Identity). Open: `09` A-49, A-50. |
+| V-10 | kagent controller Service name for the A2A listener (`:8083`). | kagent Helm chart ([K:helm/kagent/values.yaml:353-355]) (SP-05). | **Resolved 2026-12-12 G1, SP-16 / SP-05:** `kagent-controller.kagent.svc.cluster.local`, port `controller` 8083, no `appProtocol` (§6.1). |
 | V-11 | Effect of Agent delete/recreate on existing Sessions. | kagent `a2a-gateway.md` (SP-17). | Text of the delete confirmation. |
 | V-12 | Status fields of `AgentgatewayPolicy` / `AgentgatewayBackend`. **Withdrawn (2026-12-11 r7: A-28).** | — | — |
 | V-13 | Whether the model destinations kagent derives itself ([K:go/core/internal/translator/adkconfig/builder.go:295-316]) are still allowed when an Agent has `egressPolicyRefs`. | kagent compiler / `egress.CanonicalAccess` (SP-03). | How inference egress to the Model `baseUrl` is allowed for Workers with Connections (GAP-17, A-30). **Answered 2026-12-12 G1 (SP-03):** still allowed — base set ∪ EgressPolicy grants (§3.6). |
@@ -1837,25 +1946,29 @@ and which decisions wait for the result. Fallbacks designed ahead of the result 
 | V-22 | ~~`traffic.rateLimit.concurrency` field shape~~ | — | **Withdrawn (2026-12-11 r7: not requested)** — A-18. |
 | V-23 | ESO PushSecret for a console-managed value in a store outside Kubernetes: create/update of the entry and whether deletion removes it (GAP-29). *(Revised r7: pre-existing entries and the reveal ExternalSecret withdrawn.)* *Revised 2026-12-12 r9 (`00` §21.2):* with `spec.deletionPolicy: Delete` (documented) on a one-entry PushSecret per Credential, verify: the entry is created/updated with property `value`; deleting the PushSecret removes the whole entry, also when the value Secret was deleted first; finalizer behaviour; removing a `spec.data` entry (undocumented; the design avoids it); whether the provider delete is a soft delete of the latest version or removes all versions and metadata. | installed ESO version (SP-24). | How the console writes and deletes values in a remote store (§3.1.1). **RESOLVED (2026-12-12 G1, SP-24, on the MVP's provider):** create writes the single property `value` (version 1); a changed push is a new version; deleting the PushSecret removes the whole entry (all versions, metadata) also when the value Secret was deleted first, with finalizer `pushsecret.externalsecrets.io/finalizer` and retry while the store is unreachable; removing a `spec.data` entry deletes that entry. The update trigger and the lone-Secret delete are owner decisions (`09` A-59, A-60, A-62; §3.1.1). |
 | V-24 | Path handling end to end: `/<e>/<a>/x/%2F?b=2&a=1` reaches **agentgateway** byte for byte (proxy and side ingress: no decoding, re-encoding, reordering), and **kagent** receives exactly `POST /agents/<runtime-ns>/<a>` with no extra path and no query. | e2e test (`07`, SP-31). | None in the console model; confirms FR-187 / `00` §18.3 as designed. |
-| V-25 | kagent honours the A2A request form for the three modes: `SendMessage` + `returnImmediately: true` returns a Task without waiting; `SendMessage` returns the final result; `SendStreamingMessage` streams (GAP-35). | [K573:go/core/internal/a2agateway/interactions.go:75-79]; spike (SP-32). | Caller documentation of modes (§7); whether anything is needed if webhook `202`s are slow (`09` A-40). |
-| V-26 | DNS automation per side: external-dns (Gateway API HTTPRoute source) for the side hostnames; records for an AWS API Gateway custom domain (MVP) and a Cloudflare tunnel hostname (dev) (GAP-33). *Revised 2026-12-12 r9 (`00` §21.1, §21.3):* MVP: the external-side record in the Cloudflare zone is a CNAME to the tunnel (`<tunnel-id>.cfargotunnel.com`) set through the external-dns target annotation, not a Gateway address — where the annotation sits (Gateway or route) and whether the record is proxied; the AWS API Gateway custom domain is post-MVP; the internal side: V-36. | external-dns / platform docs; spike (SP-29, run on the dev cluster for the Cloudflare part). | `inbound.<side>.dns` shape; `DNSReady` mapping. |
-| V-27 | Ingress in front of the proxy (Cloudflare tunnel, side Gateways; *AWS API Gateway post-MVP, dropped from the MVP check 2026-12-12 r9, `00` §21.1, §21.10*) preserves path and query verbatim and does not buffer SSE; *(r9)* the Cloudflare response timeout on long sync calls (`04` ASM-23) (GAP-30, GAP-33). | platform test (SP-30). | Whether external sync-streaming is usable through the chosen edge (`09` A-34). |
+| V-25 | kagent honours the A2A request form for the three modes: `SendMessage` + `returnImmediately: true` returns a Task without waiting; `SendMessage` returns the final result; `SendStreamingMessage` streams (GAP-35). | [K573:go/core/internal/a2agateway/interactions.go:75-79]; spike (SP-32). | **Verified 2026-12-12 G1, SP-32** (all three modes; immediate return after the runtime's accept, ≈1 s quiet / 2–3 s loaded; §6.4). Open: `09` Q-60 (dedupe option). |
+| V-26 | DNS automation per side: external-dns (Gateway API HTTPRoute source) for the side hostnames; records for an AWS API Gateway custom domain (MVP) and a Cloudflare tunnel hostname (dev) (GAP-33). *Revised 2026-12-12 r9 (`00` §21.1, §21.3):* MVP: the external-side record in the Cloudflare zone is a CNAME to the tunnel (`<tunnel-id>.cfargotunnel.com`) set through the external-dns target annotation, not a Gateway address — where the annotation sits (Gateway or route) and whether the record is proxied; the AWS API Gateway custom domain is post-MVP; the internal side: V-36. | external-dns / platform docs; spike (SP-29, run on the dev cluster for the Cloudflare part). | **Resolved 2026-12-12 G1, SP-29:** proxied CNAME to the tunnel, target **only** from the Gateway annotation (platform, ASM-19); routes carry only `spec.hostnames` (`ttl` / `cloudflare-proxied` route annotations honoured, optional); no DNS status for the console (§6.2). Open: `09` Q-63, Q-64. |
+| V-27 | Ingress in front of the proxy (Cloudflare tunnel, side Gateways; *AWS API Gateway post-MVP, dropped from the MVP check 2026-12-12 r9, `00` §21.1, §21.10*) preserves path and query verbatim and does not buffer SSE; *(r9)* the Cloudflare response timeout on long sync calls (`04` ASM-23) (GAP-30, GAP-33). | platform test (SP-30). | **Verified 2026-12-12 G1, SP-30:** path/query byte for byte, SSE unbuffered; limits: Cloudflare `400` on raw non-ASCII URL bytes, agentgateway HTTP/2 `431` above ~16 KiB; Cloudflare timeout ~125 s (`524` sync, silent SSE reset) (§6.2, `04` ASM-23). Open: `09` Q-61 (SSE keep-alive), Q-62. |
 | V-28 | Own harness image: `FROM golang-adk@sha256:…` + `curl`, `jq`, digest-pinned `Harness.spec.workload.image`, works with the kagent controller of the same release ([KH] Q4). | CI build + smoke test (SP-21). | None (decided `00` §15.5); confirms the image. |
 | V-29 | ~~Task/session visibility with a shared principal~~ | — | **Closed (2026-12-10 r6, `00` §18.5).** |
-| V-30 | An `AgentgatewayPolicy` `traffic.transformation.request.set` of `:path` to a CEL string literal, targeted by `sectionName`, replaces path **and** query of the upstream request; its order relative to the route's `URLRewrite`; works with the `a2a` backend. | e2e test (SP-36). | How the query is kept from kagent (`00` §18.3) if the transformation does not do it — open decision. *(Pre-made fallback "URLRewrite only, documented deviation": Withdrawn (2026-12-11 r7: not requested).)* |
+| V-30 | An `AgentgatewayPolicy` `traffic.transformation.request.set` of `:path` to a CEL string literal, targeted by `sectionName`, replaces path **and** query of the upstream request; its order relative to the route's `URLRewrite`; works with the `a2a` backend. | e2e test (SP-36). | **Verified 2026-12-12 G1, SP-36** (agentgateway v1.8.1): replaces path and query, runs before the `URLRewrite`, works with the `a2a` backend; the decision "how the query is kept from kagent" is moot (§6.3). *(Pre-made fallback "URLRewrite only, documented deviation": Withdrawn (2026-12-11 r7: not requested).)* |
 | V-31 | *(Post-MVP, 2026-12-12 r9, `00` §21.8: SP-37 deferred; SP-34 checks Anthropic fields only.)* OpenAI: `openAI.reasoningEffort` and the other `openAI.*` fields reach the provider (`reasoning_effort` / `reasoning.effort`) ([K573:go/adk/pkg/models/openai_adk.go:236-237], [K573:go/adk/pkg/models/openai_responses.go:87-89]); which values a given model accepts is model-specific. | smoke test (SP-34/SP-37). | None in the console (the field list comes from Helm; installers adjust `values`). |
-| V-32 | agentgateway webhook policy (§6.4): `directResponse` `405` evaluated before the request transformation; request body replaced by the CEL `toJson(...)` A2A 1.0 `SendMessage` (literal escaping of preamble/headers, non-UTF-8 bodies, A2A bodies wrapped like others, A-41); `A2A-Version` / `Content-Type` set; response transformation `:status: 202` + `{"taskId"}` (JSON path `result.task.id` assumed); body buffering limit (default 2 MiB) versus no Endpoint payload limit (`00` §19.6) (GAP-38). | [A:crates/agentgateway/src/http/transformation_cel.rs:263-268]; e2e test (SP-35). | **Where the webhook conversion happens** if agentgateway cannot do it (I-06-26); the `202` body; non-UTF-8 handling; whether `405` is produced (I-06-29). |
+| V-32 | agentgateway webhook policy (§6.4): `directResponse` `405` evaluated before the request transformation; request body replaced by the CEL `toJson(...)` A2A 1.0 `SendMessage` (literal escaping of preamble/headers, non-UTF-8 bodies, A2A bodies wrapped like others, A-41); `A2A-Version` / `Content-Type` set; response transformation `:status: 202` + `{"taskId"}` (JSON path `result.task.id` assumed); body buffering limit (default 2 MiB) versus no Endpoint payload limit (`00` §19.6) (GAP-38). | [A:crates/agentgateway/src/http/transformation_cel.rs:263-268]; e2e test (SP-35). | **Holds 2026-12-12 G1, SP-35** with four corrections to the shape (§6.4): conversion in agentgateway (I-06-26), `202 {"taskId"}`, `405` (I-06-29), non-UTF-8 lossy, whole body buffered (`maxBytes`). Open: `09` A-51, A-52, A-53. |
 | V-33 | *(New 2026-12-11 r7; post-MVP, 2026-12-12 r9, `00` §21.7: SP-38 deferred.)* Bedrock ModelConfig: how kagent authenticates to Bedrock (`apiKeySecret` vs AWS credentials) and whether / how a custom endpoint URL can be set (`BedrockConfig` has no `baseUrl`) ([KM] Bedrock table). | kagent source (`modelconfig_types.go`, `adkconfig/model.go`, `adk/pkg/agent/agent.go:392-408`) + smoke test (SP-38). | Mapping of `baseUrl` and the credential for `bedrock` Models (§3.2, GAP-39). |
 | V-34 | *(New 2026-12-12 r8, `00` §20.12.)* Whether agentgateway can build `Authorization: Basic base64(<username>:<token>)` from a stored token and a configured username (e.g. a CEL request transformation with base64 over a Secret value, or a native basic-auth backend option), so that a GitRepository with `auth.scheme: basic` works with a plain token. | agentgateway source / CRDs (`backend.auth`, transformation CEL functions and Secret access) + smoke test against a git smart-HTTP stub (spike, `09` group B). | `auth.scheme: basic` mapping (§3.5, GAP-40; `02` Q-59). **Answered 2026-12-12 G1 (SP-39):** yes, `backend.auth` + backend-phase `transformation` with `base64.encode` (§3.5, §9.2). |
 | V-35 | *(New 2026-12-12 r9, `00` §21.5.)* cert-manager obtains a wildcard Let's Encrypt certificate for the internal zone with a DNS-01 challenge through the Cloudflare zone (the internal zone itself is served only inside the cluster), renews it, and the internal side Gateway presents it (GAP-33). | MVP deployment spike task (`00` §21.5) on the dev cluster. | None in the console (platform prerequisite, `04` ASM-22); internal-side TLS of the MVP deployment (`02` NFR-004). |
-| V-36 | *(New 2026-12-12 r9, `00` §21.4.)* Internal DNS chain: external-dns (HTTPRoute source, RFC 2136 provider, TSIG) writes the internal-side hostnames into BIND9 and removes them with the last route; CoreDNS forwards the internal zone to BIND9 so pods resolve it; MetalLB addresses of the internal Gateway appear in its status and are used as record targets (GAP-33). | MVP deployment on the dev cluster (SP-29). | None in the console (platform prerequisites, `04` ASM-20, ASM-21); internal base URL of the MVP deployment. |
+| V-36 | *(New 2026-12-12 r9, `00` §21.4.)* Internal DNS chain: external-dns (HTTPRoute source, RFC 2136 provider, TSIG) writes the internal-side hostnames into BIND9 and removes them with the last route; CoreDNS forwards the internal zone to BIND9 so pods resolve it; MetalLB addresses of the internal Gateway appear in its status and are used as record targets (GAP-33). | MVP deployment on the dev cluster (SP-29). | **Resolved 2026-12-12 G1, SP-29:** A record to the MetalLB status address in BIND ~6.5 s, resolvable from a pod via CoreDNS ~6.7 s, removed ~7 s after the last route (TTL 0). None in the console. |
+| V-37 | *(New 2026-12-12 G1, still open after SP-32.)* kagent `CancelTask`, `ListTasks`, the push-notification-config methods and push delivery through `adc-ingress` (SP-32 saw: a push `token` is refused, `http://` push URLs need kagent `push.allowHttp`); accept time under concurrent `returnImmediately` sends on one replica. | `07` IT-IGW-02 (T3), AC-NFR-10 run. | None in the console (callers' documentation, §7). |
 | V-40 | *(New 2026-12-12 G1, SP-39.)* Smart-HTTP git (`ls-remote`, `clone`, `push`) through `<c>-git` with the Basic scheme succeeds against a real remote (GitHub fine-grained token on a throwaway repository, `00` §21.11, or Gitea). SP-39 proved the header bytes only (the origin was not a git server). | IT-EGW-18 (c) on T3 (Gitea); AC-GITREPO-15 on the dev cluster. | None (confirms §3.5). |
 | V-41 | *(New 2026-12-12 G1, SP-19.)* Whether spans of the egress Gateway's tracing policy record the upstream URL with an injected query credential (`in: query`); the access log records only the client's path and query (checked). | Egress tracing on `adc-egress` with a query binding. | Whether `in: query` leaks the credential into traces (`09` A-56). |
 | V-42 | *(New 2026-12-12 G1, SP-03.)* A Model `baseUrl` over HTTPS with a private CA (all egress is HTTPS, `00` §20.4) is reachable through Substrate's egress, which must trust that CA; SP-03 used plain-HTTP `stub-llm` and the public provider. | T3 with `stub-llm` behind the test CA. | Test setup of IT-EGW-17 / AC-MODEL-07 with an HTTPS `stub-llm`. |
 
 GAP numbering: §10 and this section are the **canonical** runtime GAP / V lists for all documents
-(`GAP-01`…`GAP-40`, `V-1`…`V-36`; GAP-40 / V-34 new 2026-12-12 r8; V-35, V-36 new 2026-12-12 r9; V-40…V-42 new 2026-12-12 G1 egress). *(2026-12-12 G1 egress:* resolved GAP-07, GAP-13, GAP-17, GAP-25, GAP-28, GAP-40; answered V-3, V-4, V-7, V-13, V-34.) Withdrawn: GAP-02, GAP-05, GAP-08, GAP-16, GAP-22, GAP-37 (r7);
-V-5, V-6, V-20, V-22 (r7), V-8, V-16…V-18; resolved / closed: GAP-27, GAP-34, GAP-36, V-14, V-29.
+(`GAP-01`…`GAP-40`, `V-1`…`V-37`, `V-40`…`V-42`; GAP-40 / V-34 new 2026-12-12 r8; V-35, V-36 new 2026-12-12 r9; V-37 new 2026-12-12 G1 inbound; V-40…V-42 new 2026-12-12 G1 egress). Withdrawn: GAP-02, GAP-05, GAP-08, GAP-16, GAP-22, GAP-37 (r7);
+V-5, V-6, V-20, V-22 (r7), V-8, V-16…V-18; resolved / closed: GAP-27, GAP-34, GAP-36, V-14, V-29;
+*2026-12-12 G1 (inbound spikes):* GAP-18, GAP-35, GAP-38, V-2, V-9, V-10, V-25, V-26, V-27, V-30,
+V-32, V-36 resolved; V-37 new (still open after SP-32);
+*2026-12-12 G1 (egress spikes):* GAP-07, GAP-13, GAP-17, GAP-25, GAP-28, GAP-40 resolved; V-3, V-4, V-7, V-13, V-34 answered.
 `04` refers to these IDs; `07` spikes (SP-xx) reference them.
 
 ---
@@ -1877,7 +1990,7 @@ REST contract; 05 for console object fields and the storage envelope.
 | I-06-6 | Gateway-token writes "via SecretWriter" but the adapter runs in `adc-controller` without Secret write rights (`07` I-30). | RESOLVED — kept (06 authoritative); `04` links the CredentialStore library (formerly SecretWriter) into `adc-controller` and grants RBAC in `adc-secrets`. |
 | I-06-7 | Webhook-secret ExternalSecret in `adc-system` lacked controller RBAC (`07` I-31). | RESOLVED in `04` §7.5. |
 | I-06-8 | Remote key `adc/credentials/<name>` (*r7:* `<id>`) cannot be a Kubernetes Secret name when the store is Kubernetes-backed (`04` I-12). | RESOLVED (2026-12-12 G1, SP-15): for a Kubernetes-backed store `remoteRef.key` is a Secret name in the store's `remoteNamespace` (verbatim, `/` rejected); the working mapping is `{key: adc-push-<cred-id>, property: value}` with `remoteNamespace: <console-ns>` (§3.1). Not needed for the MVP, whose store is outside Kubernetes (`00` §21.2). |
-| I-06-9 | GAP-17/V-13 (Model origin with `egressPolicyRefs`), V-3 placeholder contract, V-4/V-5 key Secret layout, V-9 trusted-proxy header remain unverified. | OPEN — spikes SP-01, SP-02, SP-03, SP-05 (`07` §6). *(2026-12-12 G1 egress: GAP-17/V-13, V-3 and V-4 answered by SP-03, SP-02, SP-01 (§2.4, §3.6); V-9 stays with SP-05.)* |
+| I-06-9 | GAP-17/V-13 (Model origin with `egressPolicyRefs`), V-3 placeholder contract, V-4/V-5 key Secret layout, V-9 trusted-proxy header remain unverified. | OPEN — spikes SP-01, SP-02, SP-03, SP-05 (`07` §6). *(2026-12-12 G1 egress: GAP-17/V-13, V-3 and V-4 answered by SP-03, SP-02, SP-01 (§2.4, §3.6).)* *(2026-12-12 G1: V-9 resolved by SP-05.)* |
 
 Issues from the 2026-12-10 product-owner decisions (`00` §13; the canonical spike list in `07`
 is updated by the later pass):
@@ -1910,10 +2023,10 @@ Issues from the 2026-12-10 decisions, round 6 (`00` §18):
 | I-06-23 | **Agent card not routed** (`00` §18.3): the card is a `GET` on an extra path element; agentgateway forwards only the rewritten A2A `POST`. | **RESOLVED 2026-12-11 r7** (A-39: the agent card does not matter) — not routed; the r6 "later option" card rule is withdrawn (§6.6). |
 | I-06-24 | **New Helm keys** proposed in r6/r7: `defaults.<kind>.{permissions.{adminEdit, adminConnect}, …}` (`05` §2.2.1; `adminRelate` withdrawn 2026-12-12 r8, `00` §20.1: it is a per-relationship flag with no default), `inbound.proxy.instances[].{name, sides, replicas, ports}`; *r7:* `models.providers.<provider>.{models[], fields[].{name, type, values, default}}` (`05` §3.2.1) replaces `models.available[]`; `inbound.proxy.webhook.{acceptTimeout, dedupeWindow}` and `runtime.egressGateway.allowInsecureTLS` withdrawn (not requested). | r6 keys RESOLVED (adopted by `04` §9.1, `04` I-30). r7 changes RESOLVED (2026-12-11 r7 consistency pass: `04` §9.1 has `models.providers` and lists the withdrawn keys). |
 | I-06-25 | **Console provider `openai`** added in r6 for effort mapping. | **Superseded 2026-12-11 r7** (`00` §19.4): providers are `anthropic`, `bedrock`, `openai` with model-specific fields from Helm (§3.2). |
-| I-06-26 | **Webhook conversion location** (`00` §18.3 "proxy does auth only"): design intent is agentgateway (§6.4); whether it works is unknown until V-32 (GAP-38). | OPEN — waits for V-32. If V-32 fails, **where conversion happens is an open decision** (`09` SP-35). *(The r6 proxy-side fallback design with dedupe, `deliveryIdHeader`, `acceptTimeout`, `dedupeWindow` and a proxy delivery id: Withdrawn (2026-12-11 r7: not requested) — A-40.)* |
+| I-06-26 | **Webhook conversion location** (`00` §18.3 "proxy does auth only"): design intent is agentgateway (§6.4); whether it works is unknown until V-32 (GAP-38). | **RESOLVED 2026-12-12 G1 (SP-35, V-32 holds):** the conversion runs in agentgateway, policy `<a>-ep-<e>-webhook` (§6.4); R-24 does not occur. *(Was: OPEN — waits for V-32.)* *(The r6 proxy-side fallback design with dedupe, `deliveryIdHeader`, `acceptTimeout`, `dedupeWindow` and a proxy delivery id: Withdrawn (2026-12-11 r7: not requested) — A-40.)* |
 | I-06-27 | **A2A-shaped bodies on webhook Endpoints.** | **RESOLVED 2026-12-11 r7** (A-41): accepted and wrapped as the message text of a new async A2A `SendMessage`, like any other body; no `400` (§6.4, §7). |
 | I-06-28 | **A2A 1.0 sweep** (`00` §18.9): method/field names checked against kagent (`SendMessage`, `SendStreamingMessage`, `GetTask`, `ListTasks`, `CancelTask`, `SubscribeToTask`, `GetExtendedAgentCard`, `Create/Get/List/DeleteTaskPushNotificationConfig(s)`, `configuration.returnImmediately`, `configuration.taskPushNotificationConfig`, header `A2A-Version: 1.0`). | RESOLVED — this document uses only these names; no v0.3 names remain. |
-| I-06-29 | **`405` for non-POST on `webhook` Endpoints** (`02` FR-179, A-03 accepted; `04` I-32): the generated rules were `POST`-only, so agentgateway answered `404`. | RESOLVED (proposed r6) — `webhook` rules of `<a>-inbound` carry no method match and `<a>-ep-<e>-webhook` gets a first conditional `directResponse` `405` (`Allow: POST`) for `request.method != 'POST'` (§6.3, §6.4); verified as part of V-32. If V-32 shows that this cannot be expressed, agentgateway answers `404` and `02` FR-179 needs revisiting. `open`/`bearer-token` rules stay `POST`-only (`404`). *r7:* with A-41 the webhook policy has only the `405` direct response (no `400`). |
+| I-06-29 | **`405` for non-POST on `webhook` Endpoints** (`02` FR-179, A-03 accepted; `04` I-32): the generated rules were `POST`-only, so agentgateway answered `404`. | RESOLVED (proposed r6) — `webhook` rules of `<a>-inbound` carry no method match and `<a>-ep-<e>-webhook` gets a first conditional `directResponse` `405` (`Allow: POST`) for `request.method != 'POST'` (§6.3, §6.4); **verified 2026-12-12 G1, SP-35** (with `Allow` as a CEL literal and the transformation guarded by `request.method == 'POST'`). `open`/`bearer-token` rules stay `POST`-only (`404`). *r7:* with A-41 the webhook policy has only the `405` direct response (no `400`). |
 
 Issues from the 2026-12-11 decisions, round 7 (`00` §19):
 
