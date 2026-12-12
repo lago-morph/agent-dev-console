@@ -221,6 +221,32 @@ Endpoints for producers (console, agentgateway, kagent runtimes; 04 §9.1
 DaemonSet): each pod reaches the collector on its own node. The collector listens on its pod IP
 only, so `kubectl port-forward` to it does not work; send from a pod.
 
+## tunnel (`tunnel/`, bead adc-njl.5)
+
+00 §21.1, §21.5; 04 §9.3. Ported from the spike's `deploy/dev-cluster/tunnel.sh` and
+`cloudflared.yaml` (branch `claude/spikes`). **Not run end to end: cloudflared cannot leave the
+cloud sandbox this was written in (see "Smoke results (tunnel)"); the owner runs it on the host.**
+
+| Where | What |
+| --- | --- |
+| Cloudflare | Remotely-managed tunnel **`agent-dev-console-mvp`** (found by name, created if missing). Ingress rules, written only when they differ: `adc.shareplay.com` (console) and `adc-api.shareplay.com` (external Endpoint base URL) -> `http://adc-edge.adc-system.svc.cluster.local:80`, catch-all `http_status:404`. No DNS record: external-dns publishes the two hosts as CNAMEs to `<tunnel-id>.cfargotunnel.com` (bead adc-njl.6). Vault is not exposed (adc-njl.1 question 4) |
+| `cloudflared` | ConfigMap `tunnel-info`, key `id`: the tunnel id (not a secret), for the external-dns target annotation `<id>.cfargotunnel.com` on the chart's Gateway `adc-edge` (SP-29, ASM-19; C9 / adc-njl.6 read it from here). Secret `cloudflared-token` (key `token`), piped straight from the API answer. Deployment `cloudflared`, 2 replicas, image `cloudflared.images.cloudflared` by digest (`tunnel/cloudflared.yaml`); restarted only when the token changed |
+
+Names are in `tunnel/settings.sh` (owner decisions of adc-njl.1). `tunnel/install.sh` needs
+`curl`, `jq` and `~/.secrets/cloudflare` (token with Cloudflare Tunnel Edit on the account), read
+only in a subshell; it retries a Cloudflare answer with error 971 (request throttling). It never
+reads or writes the dev cluster's tunnel `agent-dev-console-dev` or any DNS record.
+`tunnel/smoke.sh` only reads (cluster and Cloudflare API, GET).
+
+```sh
+platform/tunnel/install.sh   # idempotent; waits up to 3 min for both pods to be Ready (= connected)
+platform/tunnel/smoke.sh
+```
+
+The Gateway `adc-edge` and namespace `adc-system` are the console chart's (C9, 04 §9.5 step 2):
+until it is installed cloudflared answers 502 for the two hosts. Cloudflare cuts a response after
+about 125 s without bytes (SP-30).
+
 ## Smoke results
 
 ### Cluster (`cluster-smoke.sh`, bead adc-njl.2)
@@ -435,6 +461,62 @@ ALL PASS
 PLATFORM PASS
 ```
 
+### Smoke results (tunnel) (`tunnel/smoke.sh`, bead adc-njl.5)
+
+Checks: tunnel `agent-dev-console-mvp` exists once and is remotely managed; ConfigMap
+`cloudflared/tunnel-info` holds its id; the Secret's token is this tunnel's (only the token's
+tunnel-id field is read); the Deployment's image is the pin; 2/2 pods Ready; the Cloudflare API
+reports the tunnel `healthy` with connections registered; its remote configuration is exactly the
+two hosts -> `adc-edge` plus the 404 catch-all; the dev tunnel `agent-dev-console-dev` exists, is
+another tunnel, still forwards `vault.shareplay.com` and no MVP host; `vault.shareplay.com` is
+still the proxied CNAME to the dev tunnel. The request through the tunnel is the DNS bead's smoke
+(adc-njl.6).
+
+**Not run end to end: cloudflared cannot leave the cloud sandbox.** The bead's "Done when" is not
+met until the owner runs, on the host (cluster `agent-dev-console-mvp` up, `~/.secrets/cloudflare`
+present):
+
+```sh
+platform/tunnel/install.sh && platform/tunnel/smoke.sh    # want: 14 PASS, ALL PASS
+```
+
+The tunnel and its ingress rules already exist in Cloudflare (created from the sandbox, below);
+the host run finds them by name and only adds the cluster objects.
+
+2026-12-12, cloud sandbox. Evidence that cloudflared cannot connect from there: direct TCP to
+`region1.v2.argotunnel.com:7844` is refused, through the sandbox's HTTPS proxy the TLS handshake
+is reset on 7844 and 443, and pods have no DNS for outside names, so both pods stop at
+
+```
+ERR edge discovery: error looking up Cloudflare edge IPs: the DNS query failed error="lookup _v2-origintunneld._tcp.argotunnel.com on 10.96.0.10:53: no such host"
+```
+
+What ran there: `install.sh` created the tunnel and its rules (configuration version 1), the
+ConfigMap, the Secret and the Deployment, then stopped after 3 min as intended
+(`error: cloudflared is not Ready (it is Ready only once connected to Cloudflare)`, both pods
+crash-looping, exit 1). Two more runs with `ADC_TUNNEL_REPLICAS=0` (2 s each) changed nothing in
+Cloudflare (`tunnel ... exists`, `ingress rules already set`, configuration still version 1; the
+dev tunnel's still version 3) and left the Deployment at 0 replicas, not restarted. `smoke.sh`
+then (exit 1; the same three FAIL with the two pods crash-looping, `got '/2'`):
+
+```
+PASS tunnel agent-dev-console-mvp exists once
+PASS tunnel is remotely managed
+PASS ConfigMap cloudflared/tunnel-info holds the tunnel id
+PASS Secret cloudflared/cloudflared-token is this tunnel's token
+PASS cloudflared image is the pin
+FAIL cloudflared pods Ready (got '/0', want '2/2')
+FAIL Cloudflare API: tunnel status (got 'inactive', want 'healthy')
+FAIL Cloudflare API: connections registered (0) (got '', want 'yes')
+PASS remote configuration: adc.shareplay.com, adc-api.shareplay.com -> http://adc-edge.adc-system.svc.cluster.local:80, then 404
+PASS dev: tunnel agent-dev-console-dev exists once
+PASS dev: it is another tunnel
+PASS dev: its configuration still forwards vault.shareplay.com
+PASS dev: its configuration has no MVP host
+PASS dev: vault.shareplay.com is the proxied CNAME to the dev tunnel
+3 FAILED
+```
+
 ## Cloud sandbox
 
 The platform also comes up inside an ephemeral cloud sandbox container (tried 2026-12-12: root,
@@ -455,6 +537,7 @@ What differs, and the optional setting for each (all unset on the owner's host):
 | Docker Hub answers 429 (anonymous pull limit of the shared address) | `ADC_NODE_DOCKERHUB_MIRROR=https://mirror.gcr.io`: `cluster.sh` writes containerd's `certs.d/docker.io/hosts.toml` in the node, giving the mirror the capability `pull` only. Every docker.io reference, tag or digest, is still resolved to a digest at Docker Hub (one HEAD request); only the content, which containerd checks against that digest, comes from the mirror first. So the mirror cannot substitute an image. Images referenced by tag (Loki and Tempo from their charts) are whatever Docker Hub's tag names, as on the owner's host. The HEAD request can itself get 429 while the address's quota is used up (seen for `busybox:1.37`, while `grafana/loki:3.7.11` and a digest reference resolved); the kubelet retries |
 | cert-manager cannot reach Let's Encrypt, Cloudflare or a resolver on port 53 | `ADC_POD_HTTPS_PROXY`, `ADC_POD_CA_FILE` (ConfigMap `cert-manager/adc-egress-ca`, `SSL_CERT_DIR`) and `ADC_DNS01_NAMESERVERS=https://cloudflare-dns.com/dns-query` (`net/install.sh`; the last two are refused without the first, and a proxy URL with `user:password@` is refused) |
 | No IPv6: every agentgateway proxy stops with `Address family not supported by protocol (os error 97)` | `ADC_NO_IPV6=1` (`gateway/install.sh`): `IPV6_ENABLED=false` for the Gateways' proxies through AgentgatewayParameters `agentgateway-system/adc-no-ipv6`, set as the parameters of GatewayClass `agentgateway`, and for Substrate's `atenet-egress` and `atenet-router` by patching the Deployments (their chart has no value for it) |
+| cloudflared cannot connect to Cloudflare (no DNS or direct way out for pods; the proxy resets the tunnel's TLS) | `ADC_TUNNEL_REPLICAS=0` (`tunnel/install.sh`): everything is created, the Deployment has no pods and is not waited for. Nothing makes the tunnel work there: `tunnel/smoke.sh` fails (3 checks) |
 
 Not solved: **Substrate workers do not start on cgroup v1.** The `kagent-default` worker pods
 (namespaces `kagent` and `adc-runtime`) crash-loop with
@@ -467,8 +550,8 @@ so no Agent can run in the sandbox. The sandbox's own supervisor holds the cgrou
 pids hierarchies, so the host cannot be moved to cgroup v2. The cluster tests of the slices need
 the owner's host (or another cgroup v2 host).
 
-Not installed: cloudflared and the vault CLI (no script here uses them; area `tunnel` is not
-built yet).
+Not installed: the cloudflared and vault CLIs (no script here uses them; area `tunnel` runs
+cloudflared as a pod, which cannot connect from the sandbox, see above).
 
 ### Smoke results (cloud sandbox)
 
