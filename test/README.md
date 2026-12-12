@@ -9,3 +9,6 @@ Tests that span packages or need a cluster. Unit tests live next to the code
 - `test/smoke/`: the slice smoke harness, `make -C test smoke SLICE=<n> CONTEXT=<ctx> ...`
   and `make -C test canary CONTEXT=<ctx> ...` (`test/Makefile`). The checks of slice `<n>`
   are in `test/smoke/s<n>/` and are written by the slices. See `test/smoke/README.md`.
+- `test/stubs/`: the stub services (echo-origin, stub-llm, a2a-caller, hook-sender) and
+  `test/stubs/deploy/install.sh <context>` / `smoke.sh <context>`, which install and check them
+  in namespace `adc-stubs`. See `test/stubs/README.md`.
