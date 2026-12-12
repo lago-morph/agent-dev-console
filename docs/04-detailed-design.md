@@ -96,7 +96,9 @@ superseded 2026-12-11 r7 by the `secretRef` slot, `00` §19.2*).
   Credential; the console controls the value's lifecycle) or `secretRef {name, key}` (a
   Kubernetes Secret the console does not manage). Credential value: text field + **Generate**;
   anyone permitted to set it may display it; deleting a Credential deletes its value.
-* **Models** (`00` §19.3 A-30, A-42, §19.4): provider `anthropic` | `bedrock` | `openai`,
+* **Models** (`00` §19.3 A-30, A-42, §19.4): provider `anthropic` | `bedrock` | `openai`
+  (*revised 2026-12-12 r9, `00` §21.7, §21.8:* `anthropic` only for the MVP; `bedrock` and
+  `openai` are post-MVP, their design below is kept for then),
   `modelId`, required `baseUrl` and credential, provider-specific `fields` defined in Helm
   `models.providers.<provider>` (`05` §3.2.1); unset fields are not stored or sent; changing the
   provider asks for confirmation when it would erase values; a Helm upgrade that would remove a
@@ -147,7 +149,8 @@ conflict):*
   non-POST on `webhook` → `405`; other `4xx` codes are design-owned and stay as §4.3.5 defines
   them (Q-55).
 * **Models:** Bedrock fields shown for Bedrock Models; provider-required fields need a chart
-  default (Q-52); provider-independent fields `models.commonFields` (Q-53).
+  default (Q-52); provider-independent fields `models.commonFields` (Q-53). *(Narrowed
+  2026-12-12 r9, `00` §21.7, §21.8: Anthropic only for the MVP; Bedrock post-MVP.)*
 * **Namespaces and cluster access:** `<console-ns>` is the Helm release namespace; the console's
   only cluster access is writing / reading Credential value Secrets and ESO PushSecret use; the
   PushSecret manifest is committed to git and refers to the value Secret (D-Q-48). R-27 noted,
@@ -557,7 +560,9 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
     allow writing (e.g. a `git-receive-pack` POST rule)" — the derived egress always allows it,
     `00` §20.11.)* Credential Admin relate on the form: §20.1 (FR-111).
   * **Model form (UI-19, FR-050, FR-056, FR-057; *rewritten r7*, `00` §19.3 A-30, §19.4):**
-    provider selector (Anthropic, Bedrock, OpenAI; from E45); model selector listing
+    provider selector (Anthropic, Bedrock, OpenAI; from E45 — *revised 2026-12-12 r9, `00`
+    §21.7, §21.8:* in the MVP E45 returns `anthropic` only, so the selector offers Anthropic;
+    Bedrock and OpenAI are post-MVP); model selector listing
     `models.providers.<provider>.models` (E45); **API endpoint** (`baseUrl`, required;
     *revised 2026-12-12 round 8, `00` §20.4:* `https://` only, a URL field behind the fixed
     `https://` label, UI-50);
@@ -566,14 +571,15 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
     `models.providers.<provider>.fields[]` (E45; input kind from the field `type`, enum values
     from `values`, chart default shown as placeholder; a `required` field is pre-filled with its
     chart default and cannot be emptied, `00` §19.6 Q-52), plus one input per
-    `models.commonFields` entry (Q-53). For a Bedrock Model the Bedrock fields are shown (Q-52).
+    `models.commonFields` entry (Q-53). For a Bedrock Model the Bedrock fields are shown (Q-52;
+    post-MVP, `00` §21.7).
     Empty fields are not stored and not sent (`05` §3.2.1); a field without a chart default (e.g.
     Anthropic `maxTokens`, *revised 2026-12-12 round 8, `00` §20.19*) starts blank and, left blank,
     the provider decides. Changing the provider when it would erase entered field values asks for
     confirmation first (FR-057). Model names are free-form. *(Effort dropdown: Withdrawn
     2026-12-11 r7, superseded by provider fields, `00` §19.4.)* Bedrock: whether kagent uses
-    the endpoint and credential is unknown (`06` GAP-39 / V-33, spike SP-38); the form keeps both
-    required (A-30).
+    the endpoint and credential is unknown (`06` GAP-39 / V-33, spike SP-38, deferred with
+    Bedrock to post-MVP, `00` §21.7); the form keeps both required (A-30).
   * **Create forms (UI-3, FR-145; new r6):** flags and other per-kind defaults (Endpoint sides;
     clone directory: withdrawn 2026-12-12 r8, `00` §20.9) are preset from the configured
     `defaults.<kind>` (E2 `kindDefaults`); "New" is offered to users only for kinds whose
@@ -936,7 +942,7 @@ is authoritative for them. When `StorageBackend.Capabilities().ComposesRuntimeOb
 | Sub-reconciler | Input | Output objects (runtime namespace `<runtime-ns>` unless noted) | Basis |
 |---|---|---|---|
 | **CredentialSync** † | Credential | ESO `ExternalSecret` `adc-cred-<credential>` per consumer namespace — `<runtime-ns>` (Model inference keys, *revised r3*), `<console-ns>` (Connection/GitRepository bindings; Endpoint Credentials — webhook shared secrets and bearer tokens — read by C17, key `value`) — reading `source.remoteRef`; created only where a consumer references the Credential through `credentialRef`. A `secretRef` generates nothing: the named Secret is referenced as-is in the consumer namespace (Model → `<runtime-ns>`, binding and Endpoint → `<console-ns>`; not checked, `00` §19.2). *(`previous` key: Withdrawn 2026-12-11 r7: not requested, A-15.)* | ADR-005, `05` §3.1, `06` §3.1 |
-| **ModelSync** † (*rewritten r3; rewritten r7*) | Model | kagent `ModelConfig` `adc-model-<m>` per `06` §3.2: provider `anthropic` → `Anthropic`, `bedrock` → `Bedrock`, `openai` → `OpenAI`; `model` = `spec.modelId`; `spec.baseUrl` → `anthropic.baseUrl` / `openAI.baseUrl` (**Bedrock: unknown**, `BedrockConfig` has no base-URL field — `06` GAP-39 / V-33); credential: `credentialRef` → `apiKeySecret: adc-cred-<cred>` / `apiKeySecretKey: value` materialised in `adc-runtime`, `secretRef` → `apiKeySecret: <name>` / `apiKeySecretKey: <key>` (the Secret must be in `<runtime-ns>`; Bedrock: whether `apiKeySecret` is used is unknown, GAP-39); each non-empty `spec.fields.<name>` copied to `spec.<block>.<name>` (`.` = nesting; decimals as strings, `json` as object); unset fields are not written; `stream: true`. Nothing else is added. *(Effort mapping, `EffortValues`, `unappliedSettings`, the `maxTokens` → `maxCompletionTokens` translation: Withdrawn 2026-12-11 r7, superseded by `00` §19.4.)* Inference traffic goes directly from the Runtime Agent through kagent's model client (key injected by kagent); nothing is added on top of the ModelConfig. *(Per-Model LLM route — also as a future option —, gateway key, `-claude` ModelConfig variant and the reasoning switch: Withdrawn 2026-12-10 r2–r3, r6.)* | ADR-003, ADR-008, `06` §3.2 |
+| **ModelSync** † (*rewritten r3; rewritten r7*) | Model | kagent `ModelConfig` `adc-model-<m>` per `06` §3.2: provider `anthropic` → `Anthropic`, `bedrock` → `Bedrock`, `openai` → `OpenAI` (*r9, `00` §21.7, §21.8:* MVP maps `anthropic` only; the `bedrock` and `openai` mappings are post-MVP); `model` = `spec.modelId`; `spec.baseUrl` → `anthropic.baseUrl` / `openAI.baseUrl` (**Bedrock: unknown**, `BedrockConfig` has no base-URL field — `06` GAP-39 / V-33); credential: `credentialRef` → `apiKeySecret: adc-cred-<cred>` / `apiKeySecretKey: value` materialised in `adc-runtime`, `secretRef` → `apiKeySecret: <name>` / `apiKeySecretKey: <key>` (the Secret must be in `<runtime-ns>`; Bedrock: whether `apiKeySecret` is used is unknown, GAP-39); each non-empty `spec.fields.<name>` copied to `spec.<block>.<name>` (`.` = nesting; decimals as strings, `json` as object); unset fields are not written; `stream: true`. Nothing else is added. *(Effort mapping, `EffortValues`, `unappliedSettings`, the `maxTokens` → `maxCompletionTokens` translation: Withdrawn 2026-12-11 r7, superseded by `00` §19.4.)* Inference traffic goes directly from the Runtime Agent through kagent's model client (key injected by kagent); nothing is added on top of the ModelConfig. *(Per-Model LLM route — also as a future option —, gateway key, `-claude` ModelConfig variant and the reasoning switch: Withdrawn 2026-12-10 r2–r3, r6.)* | ADR-003, ADR-008, `06` §3.2 |
 | **PromptSync** † | Prompt | ConfigMap `adc-prompt-<p>` (key `prompt`, label `kagent.dev/prompt-library: "true"`), generated **only while** at least one Worker with at least one Runtime Agent contains the Prompt | ADR-007, `06` §3.3 |
 | **ConnectionSync** † (incl. GitRepository) | Connection / GitRepository | in `<console-ns>`, per used origin `<o>`: `AgentgatewayBackend` `<c>-<o>`, `HTTPRoute` `<c>-<o>` (listener `http`; one route rule named by the hidden rule id per console rule: path-prefix + method match, `URLRewrite`, header strip — or, for an origin without rules, one rule `all` matching `PathPrefix /c/<c>/<o>` with no method, *r8, `00` §20.5*), access `AgentgatewayPolicy` `<c>-<o>-access` (`traffic.apiKeyAuthentication`), credential `AgentgatewayPolicy` `<c>-<o>-cred` per origin when the Connection has a `credential` (`backend.auth`, whole route; *revised 2026-12-12 round 8, `00` §20.5:* was `<c>-<o>-<r>-cred` per rule with a binding); ExternalSecret `adc-gwkeys-<c>`. A GitRepository is translated exactly like a Connection (thin shell, `00` §14.3) and adds only its clone instructions. *(Revised 2026-12-12 r8, `00` §20.6, §20.7, §20.12; ADR-014:)* a GitRepository has no `egress`: ConnectionSync derives origin `<o>` = `git` from its `url` with one route rule `git` (PathPrefix `/c/<c>/git<url path>`, methods GET and POST) and one credential policy `<c>-git-cred` from `auth` (`bearer` / `header` as a Connection credential; `basic`: unknown — spike required, `06` GAP-40 / V-34, `02` Q-59). *(Inbound webhook objects on Connections: Withdrawn 2026-12-10 r2.)* | ADR-003, `06` §3.4–§3.5 |
 | **WorkerSync** | WorkerDesired | per Runtime Agent `<a>` = `<worker>-<model>`: kagent `AgentTemplate` `<a>` = **merge** of the single default AgentTemplate `runtime.kagent.defaultTemplate.name` (`06` §3.6.1: console owns `modelConfig`, `description`, `systemPrompt`, `promptTemplate` — console data sources appended after the default's; `tools`, `skills`, `plugins`, `outputSchema*` and unknown fields copied verbatim; a default `systemPrompt` is ignored with Worker warning `DefaultTemplateFieldIgnored`) and `Agent` `<a>` (`template.ref: <a>`, `harnessRef.name: <runtime.kagent.harness.name>` — the same for every Worker, `egressPolicyRefs: [<a>-egress]` only with Connections/GitRepositories); per Worker: ConfigMap `adc-worker-<w>` (inline text, `connections`, `git.<c>`) | ADR-007, ADR-008, `06` §3.6, §5 |
@@ -976,7 +982,7 @@ Key mapping decisions (fixed here because interfaces depend on them; details in 
   code; the adapter copies non-empty values by name into the provider block (`06` §3.2), so
   adding a field after an upstream kagent change (e.g. Anthropic thinking, GAP-01) needs no
   adapter change. OpenAI `reasoningEffort` is one such field (accepted values vary by model,
-  V-31). Model names are free-form and never parsed (`00` §16.1). *(Model effort and
+  V-31; OpenAI is post-MVP, `00` §21.8). Model names are free-form and never parsed (`00` §16.1). *(Model effort and
   `Capabilities.EffortValues`: Withdrawn 2026-12-11 r7.)*
 * **Prompt chain mapping:** one `dataSources` entry per *distinct* Prompt ConfigMap plus one for
   `adc-worker-<w>`, alias = ConfigMap name, appended after the default template's data sources;
@@ -1157,7 +1163,7 @@ which records the acting user's IdP subject (FR-160, NFR-050, `05` §8.3).
   `inbound.proxy.instances[]` 1–2 entries, each configured side served by exactly one instance;
   `limits.promptBytes` ≤ 64 KiB; *r7 §19.6:* a field definition with `required: true` has a
   `default` (Q-52); *r7:* `models.providers` keys ∈ {`anthropic`, `bedrock`,
-  `openai`}, field definitions well-formed (`name`, `type` ∈ `string` | `integer` | `decimal` |
+  `openai`} (*r9, `00` §21.7, §21.8:* {`anthropic`} in the MVP; `bedrock`, `openai` post-MVP), field definitions well-formed (`name`, `type` ∈ `string` | `integer` | `decimal` |
   `boolean` | `enum` | `json`, `values` only and required for `enum`), field names unique per
   provider; every key under `defaults` names a console kind; withdrawn keys rejected with the
   replacement key named, accepted 2026-12-10 r6, A-08 (a)); the binaries re-validate at startup
@@ -1943,7 +1949,7 @@ type Manifest struct {
 type Capabilities struct {
     Name               string   // "kagent"
     MaxRuntimeAgentName int     // 63
-    Providers          []string // anthropic, bedrock, openai (r7; bedrock mapping incomplete, 06 GAP-39)
+    Providers          []string // anthropic (MVP, 00 §21.7, §21.8); post-MVP: bedrock, openai (r7; bedrock mapping incomplete, 06 GAP-39)
     SupportedInjection []string // "bearer", "header", "basic" ("query" pending 06 V-7, GAP-13)
     CallerProtocol     string   // "a2a" — documented next to Endpoint URLs (06 §7)
     // RequestForms maps each invocation mode to the A2A 1.0 request form callers use (06 §7):
@@ -2031,7 +2037,7 @@ type RuntimeAdapter interface {
 |---|---|---|---|
 | Capabilities | — | constant per process | — |
 | GenerateCredential | Credential referenced through `credentialRef` by ≥ 1 consumer | `ExternalSecret adc-cred-<name>` per consuming namespace (`<runtime-ns>` for Models, `<console-ns>` for bindings and Endpoints, `06` §3.1); nothing for `secretRef` slots | — |
-| GenerateModel | Model valid (DM-INV-41) | `ModelConfig adc-model-<m>` in `<runtime-ns>` while used by ≥ 1 Runtime Agent (`06` §3.2): provider, `model`, `baseUrl` (Anthropic / OpenAI; **Bedrock unknown**, GAP-39 / V-33), `apiKeySecret` / `apiKeySecretKey` from `cred`, every non-empty `fields.<name>` copied by name, `stream: true` | `*UnsupportedError` (Bedrock parts that depend on GAP-39, until SP result) |
+| GenerateModel | Model valid (DM-INV-41) | `ModelConfig adc-model-<m>` in `<runtime-ns>` while used by ≥ 1 Runtime Agent (`06` §3.2): provider, `model`, `baseUrl` (Anthropic / OpenAI; **Bedrock unknown**, GAP-39 / V-33; MVP: Anthropic only, OpenAI and Bedrock post-MVP, `00` §21.7, §21.8), `apiKeySecret` / `apiKeySecretKey` from `cred`, every non-empty `fields.<name>` copied by name, `stream: true` | `*UnsupportedError` (Bedrock parts that depend on GAP-39, until SP result) |
 | GeneratePrompt | — | ConfigMap `adc-prompt-<p>` while contained by ≥ 1 Worker with Runtime Agents | — |
 | GenerateConnection | — | Backend(s), HTTPRoute, Policies in `<console-ns>` (`06` §3.4–§3.5); binding credential = `adc-cred-<cred>` or the `secretRef` Secret | `*UnsupportedError` (e.g. injection method) |
 | GenerateWorker | names valid | per Runtime Agent: merged AgentTemplate + Agent (`harnessRef` = the single Harness) + worker CM; gateway token (value written via C5) + EgressPolicy if it has Connections/GitRepositories; `HTTPRoute <a>-inbound` with one rule per subscribed **enabled** Endpoint and the policies of §4.2.16 | `*UnsupportedError`, `*UnavailableError{secretStore}` (gateway token) |
@@ -2498,7 +2504,7 @@ export type EndpointWriteRequest = WriteRequest<EndpointSpecDTO>;
 export interface ModelSpecDTO {
   description?: string;
   permissions?: Flags;
-  provider: "anthropic" | "bedrock" | "openai";
+  provider: "anthropic" | "bedrock" | "openai";   // MVP: "anthropic" only; bedrock, openai post-MVP (00 §21.7, §21.8)
   modelId: string;                            // one of models.providers.<provider>.models (DM-INV-41)
   baseUrl: string;                            // required API endpoint incl. path (A-30)
   credentialRef?: { name: string };           // exactly one of credentialRef (existing Credential, FR-047)
@@ -2862,7 +2868,8 @@ r7: not requested, A-16).)*
 **E45 Providers, models and fields** (*rewritten r7*; `00` §19.4, FR-056, UI-19). Response
 `ProviderDTO[]` (§4.3.2) from `ModelCatalog.Providers` (§4.2.17), e.g. `[{name: "openai",
 models: ["gpt-5.6"], fields: [{name: "reasoningEffort", type: "enum", values: ["none",
-"minimal", "low", "medium", "high", "xhigh"]}, …]}, …]`. Post: no side effects; changes only with
+"minimal", "low", "medium", "high", "xhigh"]}, …]}, …]` (post-MVP example; in the MVP the
+response holds the `anthropic` entry only, `00` §21.7, §21.8). Post: no side effects; changes only with
 a Helm upgrade. Saving a Model re-checks server-side (422 `ModelNotAvailable` /
 `FieldNotAvailable`, DM-INV-41).
 
@@ -3749,33 +3756,36 @@ models:
       - {name: topK,          type: integer}
       - {name: promptCaching, type: boolean, default: false}
       - {name: cacheTTL,      type: enum, values: ["5m", "1h"], default: "5m"}
-    bedrock:                       # baseUrl / credential use by kagent unknown (06 GAP-39, V-33)
-      models: []
-      fields:
-      - {name: region,                       type: string}
-      - {name: additionalModelRequestFields, type: json}
-      - {name: promptCaching,                type: boolean, default: false}
-      - {name: cacheTTL,                     type: enum, values: ["5m", "1h"], default: "5m"}
-      - {name: guardrail.identifier,         type: string}
-      - {name: guardrail.version,            type: string}
-      - {name: guardrail.trace,              type: enum, values: [disabled, enabled, enabled_full], default: disabled}
-      - {name: readTimeout,                  type: integer, default: 1800}
-      - {name: connectTimeout,               type: integer}
-    openai:
-      models: []
-      fields:
-      - {name: organization,        type: string}
-      - {name: temperature,         type: decimal}
-      - {name: maxTokens,           type: integer}
-      - {name: maxCompletionTokens, type: integer}
-      - {name: topP,                type: decimal}
-      - {name: frequencyPenalty,    type: decimal}
-      - {name: presencePenalty,     type: decimal}
-      - {name: seed,                type: integer}
-      - {name: n,                   type: integer}
-      - {name: timeout,             type: integer, default: 1800}
-      - {name: reasoningEffort,     type: enum, values: [none, minimal, low, medium, high, xhigh]}
-      - {name: apiFormat,           type: enum, values: [chatCompletions, responses], default: chatCompletions}
+    # Post-MVP (2026-12-12 r9, 00 §21.7, §21.8): the MVP chart ships the anthropic provider only;
+    # the bedrock and openai blocks below are kept, commented out, for when they are added.
+    # values.schema.json rejects them in the MVP (C16).
+    # bedrock:                       # baseUrl / credential use by kagent unknown (06 GAP-39, V-33)
+    #   models: []
+    #   fields:
+    #   - {name: region,                       type: string}
+    #   - {name: additionalModelRequestFields, type: json}
+    #   - {name: promptCaching,                type: boolean, default: false}
+    #   - {name: cacheTTL,                     type: enum, values: ["5m", "1h"], default: "5m"}
+    #   - {name: guardrail.identifier,         type: string}
+    #   - {name: guardrail.version,            type: string}
+    #   - {name: guardrail.trace,              type: enum, values: [disabled, enabled, enabled_full], default: disabled}
+    #   - {name: readTimeout,                  type: integer, default: 1800}
+    #   - {name: connectTimeout,               type: integer}
+    # openai:
+    #   models: []
+    #   fields:
+    #   - {name: organization,        type: string}
+    #   - {name: temperature,         type: decimal}
+    #   - {name: maxTokens,           type: integer}
+    #   - {name: maxCompletionTokens, type: integer}
+    #   - {name: topP,                type: decimal}
+    #   - {name: frequencyPenalty,    type: decimal}
+    #   - {name: presencePenalty,     type: decimal}
+    #   - {name: seed,                type: integer}
+    #   - {name: n,                   type: integer}
+    #   - {name: timeout,             type: integer, default: 1800}
+    #   - {name: reasoningEffort,     type: enum, values: [none, minimal, low, medium, high, xhigh]}
+    #   - {name: apiFormat,           type: enum, values: [chatCompletions, responses], default: chatCompletions}
 
 # ---- Per-kind defaults (00 §18.6, ADR-011, FR-011, FR-012, FR-145; 05 §2.2.1) ----
 defaults:
@@ -3846,7 +3856,8 @@ Schema validation (chart `values.schema.json`): `namespaces.runtime` required;
 dev; accepted 2026-12-10 r6, A-08 (b)); a side with `ingress` requires `gateway.name` and
 `hostname`, and `hostname` must equal the host of the side's `baseUrl`; `inbound.proxy.instances` entries with unique names, each configured side listed by
 exactly one instance with a port for it (FR-188, `06` §6.1); `models.providers` keys ∈
-{`anthropic`, `bedrock`, `openai`}, field definitions well-formed (`type` enum, `values` exactly
+{`anthropic`, `bedrock`, `openai`} — *r9, `00` §21.7, §21.8:* {`anthropic`} in the MVP, the
+`bedrock` and `openai` keys are rejected until they are added post-MVP —, field definitions well-formed (`type` enum, `values` exactly
 for `enum`; a `required: true` field has a `default`, `00` §19.6 Q-52), field names unique per provider and
 not colliding with `models.commonFields`; `defaults` keys are console kinds, `permissions.*`
 booleans; `limits.promptBytes` ≤ 65 536; any withdrawn key present → error naming its
@@ -4121,7 +4132,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 |---|---|---|
 | SP-32 (`06` V-25, GAP-35) | Whether kagent honours `returnImmediately` / which request form yields an immediate task id. | Webhook `202` timing and body (§5.12); whether the webhook path can answer before the task starts; docs for callers. |
 | SP-35 (`06` V-32, GAP-38) | Whether agentgateway can wrap an arbitrary POST body into an A2A SendMessage and return the task id. | Where the wrap runs (agentgateway policy vs proxy, `06` I-06-26); the `202` body; handling of non-UTF-8 / non-JSON bodies; the generated policy content (C7 InboundSync). |
-| SP-38 (`06` V-33, GAP-39; Bedrock) | How kagent ModelConfig addresses Bedrock: base URL and credential form. | Bedrock mapping in ModelSync (the Bedrock fields are shown per `00` §19.6 Q-52). |
+| SP-38 (`06` V-33, GAP-39; Bedrock) — **post-MVP** (deferred 2026-12-12 r9, `00` §21.7) | How kagent ModelConfig addresses Bedrock: base URL and credential form. | Bedrock mapping in ModelSync (the Bedrock fields are shown per `00` §19.6 Q-52); waits until Bedrock is added post-MVP. |
 | SP-15 / SP-24 (`06` V-1, V-23, GAP-29) | PushSecret write and delete behaviour for a store outside Kubernetes. | C5 delete mechanics and PushSecret field shapes (§3.5, §5.9). |
 | SP-01 / SP-02 (`06` V-3, V-4, GAP-07) | Placeholder contract and per-agent authorization on the egress gateway. | D-Q-03; EgressSync key/policy layout; how Worker isolation on egress is achieved if it fails (`09` C-05). |
 | SP-05 (`06` V-9, GAP-18) | Header and JWT format kagent expects in `trusted-proxy` mode. | `inbound.proxy.identityHeader`; JWT claims forwarded by the proxy (§3.17). |

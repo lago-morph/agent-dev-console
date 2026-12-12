@@ -46,7 +46,8 @@ console manages) **or** `secretRef {name, key}` (an unmanaged Kubernetes Secret 
 references); a console Credential's value is typed or generated in a text field and can be
 displayed at any time by anyone permitted to set it; `source.type: existing` and the reveal copy
 are withdrawn; (3) **Model** (`00` §19.3 A-30, §19.4): provider `anthropic` | `bedrock` |
-`openai`, a required API endpoint `baseUrl` and credential, and **model-specific fields** defined
+`openai` (*revised 2026-12-12 r9, `00` §21.7, §21.8:* `anthropic` only for the MVP, `bedrock` and
+`openai` post-MVP), a required API endpoint `baseUrl` and credential, and **model-specific fields** defined
 per provider in the Helm values (`models.providers.<provider>.fields[]`, §3.2.1); `effort`,
 `maxTokens`, `parameters` and the §18.1 effort list are withdrawn; a Helm upgrade fails if it
 would remove a model id, a field or a field value still used by a Model (A-42); (4) webhook
@@ -210,7 +211,7 @@ erDiagram
     MODEL {
         string id PK "stable, hidden (Q-47)"
         string name "DNS label, free-form (00 16.1)"
-        enum provider "anthropic|bedrock|openai (00 19.4)"
+        enum provider "anthropic|bedrock|openai (00 19.4); MVP anthropic only (00 21.7, 21.8)"
         string modelId "from Helm models.providers.<provider>.models"
         string baseUrl "API endpoint, required (A-30)"
         map fields "model-specific fields, only non-empty ones (Helm models.providers.<provider>.fields)"
@@ -737,6 +738,10 @@ model-specific fields the runtime supports for that provider + an inference cred
 **names are free-form** and chosen by the admin (`00` §16.1).
 
 * **Providers:** `anthropic` (Claude), `bedrock`, `openai` (Codex) (`00` §19.1.4, §19.4).
+  *Revised 2026-12-12 r9 (`00` §21.7, §21.8):* the MVP supports `anthropic` only; `bedrock` and
+  `openai` are **post-MVP**. The schema below keeps all three (adding them later needs no schema
+  change); in the MVP the chart configures only `models.providers.anthropic`, so DM-INV-41
+  rejects a Model with another provider.
 * **Required:** `provider`, `modelId`, the API endpoint `baseUrl` and a credential —
   `credentialRef` or `secretRef` (A-30, `00` §19.2).
 * **Model-specific fields:** `fields` holds values for the fields that the Helm values define for
@@ -745,11 +750,12 @@ model-specific fields the runtime supports for that provider + an inference cred
   configuration, not part of the schema; the chart ships the fields kagent ModelConfig supports
   (research `kagent-modelconfig.md` @ f5926c88), and an installer may delete fields so they are
   not shown.
-* **Bedrock** (`00` §19.6 Q-52): for a Bedrock Model the Bedrock fields are displayed. How
-  kagent authenticates to Bedrock and whether a custom endpoint can be set is unknown — spike
-  SP-38 (`06` GAP-39).
+* **Bedrock** (`00` §19.6 Q-52; post-MVP, `00` §21.7): for a Bedrock Model the Bedrock fields are
+  displayed. How kagent authenticates to Bedrock and whether a custom endpoint can be set is
+  unknown — spike SP-38 (`06` GAP-39), deferred to post-MVP.
 * **Changing the provider** of an existing Model erases the entered field values; the UI asks for
-  confirmation first (`00` §19.4; `02`/`04` own the form).
+  confirmation first (`00` §19.4; `02`/`04` own the form). With one MVP provider this cannot
+  occur before Bedrock or OpenAI is added (`00` §21.7, §21.8).
 * **Worker information (A-30):** wherever a Worker shows a Model it uses, an informational
   message shows the Model's `baseUrl` (URL and path) and a general note that these APIs are
   permitted for the Worker's agents. The console takes it from the Model object (§5), not from
@@ -774,6 +780,8 @@ type Model struct {
 }
 
 // Revised 2026-12-11 r7 (00 §19.4): anthropic (Claude), bedrock, openai (Codex).
+// Revised 2026-12-12 r9 (00 §21.7, §21.8): MVP = anthropic only (enforced by DM-INV-41 through the
+// configured providers); bedrock and openai are post-MVP and stay in the enum.
 // +kubebuilder:validation:Enum=anthropic;bedrock;openai
 type ModelProvider string
 
@@ -839,7 +847,9 @@ as-is); each stored field → the field of the same name in the provider block (
 `00` §19.4: the fields per provider are defined in the Helm chart, not hard-coded; the chart
 defaults equal what kagent ModelConfig supports (research `kagent-modelconfig.md`); an installer
 may remove fields. The model ids offered per provider stay a Helm list (`00` §18.1, without the
-per-model effort choices). Proposed keys (`04` §9.1 owns the Helm schema):
+per-model effort choices). Proposed keys (`04` §9.1 owns the Helm schema). *Revised 2026-12-12 r9
+(`00` §21.7, §21.8):* the MVP chart ships only the `anthropic` entry (and `commonFields`); the
+`bedrock` and `openai` entries below are post-MVP and are kept for then:
 
 ```yaml
 models:
@@ -857,7 +867,7 @@ models:
       - {name: topK,          type: integer}
       - {name: promptCaching, type: boolean, default: false}
       - {name: cacheTTL,      type: enum, values: ["5m", "1h"], default: "5m"}
-    bedrock:                         # provider Bedrock, block "bedrock"
+    bedrock:                         # provider Bedrock, block "bedrock" — post-MVP (00 §21.7)
       models: []                     # installer lists Bedrock model ids
       fields:
       - {name: region,                       type: string, required: true, default: us-east-1}   # kagent: required in the block; the chart default must be set (00 §19.6 Q-52); installers change it
@@ -869,7 +879,7 @@ models:
       - {name: guardrail.trace,              type: enum, values: [disabled, enabled, enabled_full], default: disabled}
       - {name: readTimeout,                  type: integer, default: 1800}   # seconds
       - {name: connectTimeout,               type: integer}                  # seconds
-    openai:                          # provider OpenAI, block "openAI"
+    openai:                          # provider OpenAI, block "openAI" — post-MVP (00 §21.8)
       models: []                     # installer lists OpenAI model ids
       fields:
       - {name: organization,        type: string}    # research: not used by the kagent Go ADK harness
@@ -904,10 +914,13 @@ together, Bedrock `region`) are not duplicated by the console; a violation is re
 
 Rules (DM-INV-41):
 
-* The Model form offers the three providers, a model-id dropdown from
+* The Model form offers the configured providers (the three of `00` §19.4; *r9:* Anthropic
+  only in the MVP, `00` §21.7, §21.8), a model-id dropdown from
   `models.providers.<provider>.models` and one input per field definition of the provider and
   per `commonFields` entry (for a Bedrock Model: the Bedrock fields, `00` §19.6 Q-52).
-* Saving a Model is rejected (`422`) if its `modelId` is not listed for its provider
+* Saving a Model is rejected (`422`) if its `provider` is not configured in
+  `models.providers` (*r9:* in the MVP any provider other than `anthropic`, `00` §21.7, §21.8)
+  or its `modelId` is not listed for its provider
   (`ModelNotAvailable`) or if `fields` contains a name not defined for the provider (or in
   `commonFields`), a value of the wrong type, or an enum value not in `values`
   (`FieldNotAvailable`), or if a `required` field is empty. Empty values are dropped before
@@ -955,7 +968,8 @@ data:
 ```
 
 Example with OpenAI reasoning effort and an unmanaged Secret (`spec.yaml` only, envelope as
-above, `model.<id:gamma>`; requires `gpt-5.6` in `models.providers.openai.models`):
+above, `model.<id:gamma>`; requires `gpt-5.6` in `models.providers.openai.models`; **post-MVP**,
+`00` §21.8 — not valid in the MVP):
 
 ```yaml
 description: OpenAI reasoning tier for long analyses
@@ -1991,7 +2005,7 @@ controller re-check reported as a condition: Withdrawn (2026-12-11 r7: A-28).)*
 | DM-INV-38 | *(New 2026-12-10 r2.)* **Subscription referential integrity:** each `Worker.spec.endpointRefs[]` entry is unique and names an existing Endpoint not being deleted (DM-INV-06); subscribing to a **disabled** Endpoint is allowed (UC-21 2c). Every proxy routing-table entry and inbound route rule corresponds to exactly one (Endpoint ∈ `endpointRefs`, Runtime Agent of that Worker) pair; nothing else is routed (no fan-out, `00` §15.1). *(Revised 2026-12-11 r7: an Endpoint with subscribers is in use and cannot be deleted, DM-INV-44.)* | FR-177, FR-178 | SCH (listMapKey), API |
 | DM-INV-39 | *(New 2026-12-10 r2; accepted 2026-12-10 r6, A-11 (c).)* **Reserved Endpoint names:** names that collide with paths of the Inbound Auth Proxy (`healthz`, `livez`, `readyz`, `metrics`) are rejected. | FR-171, Q-36 c | SCH (CEL), API |
 | DM-INV-40 | **Inbound payload ≤ 1 MiB.** **Withdrawn (2026-12-11 r7: all Endpoint payload limits removed, `00` §19.6)** — with it `maxBodyBytes` (Endpoint, Helm defaults, `inbound.proxy`) and the `413` response. | — | — |
-| DM-INV-41 | *(Rewritten 2026-12-11 r7, `00` §19.4, A-30, A-42.)* **Model from the configured providers:** `provider` ∈ {`anthropic`, `bedrock`, `openai`}; `modelId` is listed in Helm `models.providers.<provider>.models`; `baseUrl` (an `https://` URL; *revised 2026-12-12 r8, `00` §20.4*) and exactly one of `credentialRef` / `secretRef` are set; every key of `fields` is a field defined in `models.providers.<provider>.fields[]`, its value matches the field `type`, an enum value is in `values`; empty values are not stored; `required` fields are set (`00` §19.6 Q-52); `commonFields` are allowed for every provider (Q-53). A Helm upgrade that would remove a model id, a field or an allowed enum value a Model uses, or a base URL an Endpoint uses, fails and names the blocking objects (pre-upgrade hook, §3.2.1; `00` §19.6 Q-51; I-38 Design default (r7, not a product-owner decision)). | `00` §19.3 A-30, A-42, §19.4, §19.6 | API (422 `ModelNotAvailable` / `FieldNotAvailable`), Helm pre-upgrade hook |
+| DM-INV-41 | *(Rewritten 2026-12-11 r7, `00` §19.4, A-30, A-42.)* **Model from the configured providers:** `provider` ∈ {`anthropic`, `bedrock`, `openai`} and configured in Helm `models.providers` (*revised 2026-12-12 r9, `00` §21.7, §21.8:* MVP: `anthropic` only; `bedrock`, `openai` post-MVP); `modelId` is listed in Helm `models.providers.<provider>.models`; `baseUrl` (an `https://` URL; *revised 2026-12-12 r8, `00` §20.4*) and exactly one of `credentialRef` / `secretRef` are set; every key of `fields` is a field defined in `models.providers.<provider>.fields[]`, its value matches the field `type`, an enum value is in `values`; empty values are not stored; `required` fields are set (`00` §19.6 Q-52); `commonFields` are allowed for every provider (Q-53). A Helm upgrade that would remove a model id, a field or an allowed enum value a Model uses, or a base URL an Endpoint uses, fails and names the blocking objects (pre-upgrade hook, §3.2.1; `00` §19.6 Q-51; I-38 Design default (r7, not a product-owner decision)). | `00` §19.3 A-30, A-42, §19.4, §19.6 | API (422 `ModelNotAvailable` / `FieldNotAvailable`), Helm pre-upgrade hook |
 | DM-INV-42 | *(New 2026-12-10 r6; A-05 accepted; revised 2026-12-11 r7, Q-50, Q-58.)* **No authentication headers copied:** `webhook.payload.includeHeaders` contains neither `Authorization`, `Proxy-Authorization`, `Cookie`, `webhook-signature` nor `X-Hub-Signature-256` (case-insensitive). | A-05, NFR-001 | SCH (CEL) |
 | DM-INV-43 | *(New 2026-12-11 r7, `00` §19.6 Q-47.)* **Stable id, renamable name:** the id (label `console.adc.dev/id`, ConfigMap name suffix, file name) is set on create and never changes; every relation stores the id (§2.3). A rename changes only label `console.adc.dev/name` and is validated like a create name (DM-INV-01, -02, -04, -05, -39). Stated consequence: Runtime Agent ids and Endpoint URLs are built from names, so renaming a Worker, Model or Endpoint changes them in the same commit's generated manifests; the old URLs answer `404`. | FR-036 | API |
 | DM-INV-44 | *(New 2026-12-11 r7, `00` §19.6 Q-46; revised 2026-12-12 round 8, `00` §20.3, §20.21.)* **Objects with relationships cannot be deleted:** a delete is rejected, for admin and user alike, while the object **holds** any relation of §1.3 (it is the container: a Worker's AS-1, AS-3, AS-4, AS-5, AS-11 entries; a Model's, Connection's, GitRepository's or Endpoint's `credentialRef`) or **is held** by one (another object references it). AS-2 inline text and `secretRef` slots are not relations and do not block. The error is `409 {code: inUse, contains: [...], referrers: [...]}`: `contains` names the objects it references, `referrers` the objects that reference it. *(r7 text, superseded: only "while any other object references the object"; "the error names the referencing objects".)* | FR-037, FR-200 | API (409 `inUse`) |

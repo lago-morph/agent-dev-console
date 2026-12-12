@@ -28,7 +28,8 @@ stays (unrequested features, limits, policies and fallbacks are removed and mark
 the spike that resolves them and the decisions that wait); every credential slot is a console
 Credential **or** an unmanaged Kubernetes Secret (`00` §19.2); Models have providers `anthropic`,
 `bedrock`, `openai`, a required API endpoint and model-specific fields defined in the Helm values
-(`00` §19.4); webhook A2A bodies are wrapped (A-41); the agent card is not routed (A-39).
+(`00` §19.4; *revised 2026-12-12 r9, `00` §21.7, §21.8:* `anthropic` only for the MVP, `bedrock`
+and `openai` post-MVP); webhook A2A bodies are wrapped (A-41); the agent card is not routed (A-39).
 Notes marked **Revised 2026-12-11 r7 (§19.5)** apply `00` §19.5: A-28 is rejected — the console
 reads and writes only the GitOps repo (console objects and the manifests of the runtime objects
 generated for them) and does not monitor ArgoCD sync, the cluster or runtime status (no status
@@ -511,6 +512,9 @@ ModelConfig fields are Helm-defined Model fields as well (`models.commonFields`,
   `baseUrl` with a note that these APIs are permitted for its agents (A-30). Nothing else is
   added on top of the ModelConfig (no LLM route, `00` §18.2). **Unknown:** how `baseUrl` and the
   credential reach a Bedrock ModelConfig (`06` GAP-39, V-33) — the Bedrock mapping waits for it.
+  *Revised 2026-12-12 r9 (`00` §21.7, §21.8):* the MVP supports the `anthropic` provider only;
+  `bedrock` and `openai` (and with them GAP-39 / SP-38 and SP-37) are post-MVP, kept as designed
+  here; the MVP chart ships only `models.providers.anthropic`.
   Anthropic thinking/effort fields arrive with the product owner's **upstream kagent PR** (`06`
   GAP-01); installers then add them to the Anthropic field list. *(Withdrawn by r7: the Model
   `effort` field, `models.available[].efforts[]`, adapter capability `effortValues`,

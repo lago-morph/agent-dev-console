@@ -76,8 +76,9 @@ In scope:
   (inputs §14.4; FR-185).
 * Credentials specified either as a console Credential or as a Kubernetes Secret name + key,
   wherever a credential is needed (inputs §19.2; FR-048).
-* Models for the providers Anthropic (Claude), Bedrock and OpenAI (Codex), with provider-specific
-  fields defined in the Helm chart (inputs §19.4; FR-050, FR-056).
+* Models for the provider Anthropic (Claude), with provider-specific fields defined in the Helm
+  chart (inputs §19.4; FR-050, FR-056). *Revised 2026-12-12 r9, inputs §21.7, §21.8:* Bedrock and
+  OpenAI (Codex) Models are post-MVP (was: "Anthropic (Claude), Bedrock and OpenAI (Codex)").
 * One harness for all Workers, set in the Helm values (inputs §14.5; FR-077): this project's own
   harness image, layered on the kagent Go ADK image and adding `curl`, `jq` and other needed tools
   (inputs §15.5; FR-103).
@@ -140,7 +141,8 @@ Monitoring of ArgoCD sync, the cluster or runtime status (inputs §19.5, A-28 re
 | Display of internal/external Endpoint URLs per Runtime Agent | Yes | — |
 | Endpoints of type `open`, `webhook` (HMAC with a shared secret; async, input only) and `bearer-token`, verified by the Inbound Auth Proxy; one Runtime Agent per request, no fan-out (inputs §15.1, §15.2, §18.4) | Yes | More flexible Endpoint configuration (inputs §18.3) |
 | Result retrieval or responses through `webhook` Endpoints | No (inputs §18.4) | Worker-specific responses by the Worker's own logic (out of scope) |
-| Model providers Anthropic (Claude), Bedrock, OpenAI (Codex) with provider-specific fields defined in the Helm chart (incl. OpenAI `reasoningEffort`) | Yes (inputs §19.4) | — |
+| Model provider Anthropic (Claude) with provider-specific fields defined in the Helm chart | Yes (inputs §19.4) | — |
+| Model providers Bedrock and OpenAI (Codex) with their provider-specific fields (incl. OpenAI `reasoningEffort`) | No (2026-12-12 r9, inputs §21.7, §21.8) | Yes (inputs §19.4; fields kept in FR-056) |
 | Credential specified as console Credential or Kubernetes Secret name + key | Yes (inputs §19.2) | — |
 | Inline creation of Credentials from other forms (Endpoint, Model, Connection, GitRepository) | No (inputs §18.7; FR-047) | — |
 | Inbound Auth Proxy built by this project | Yes (one proxy deployed) | Separate internal and external proxies (configurable, inputs §18.3); later replaced by plugging into another API gateway (post-MVP note, A-34) |
@@ -248,12 +250,13 @@ Kubernetes Secret name + key (FR-048).
 * **Main flow:**
   1. Admin opens Models → New.
   2. Enters a free-form name of the admin's choosing (e.g., `alpha` or `fable`; inputs §16.1);
-     selects the **provider** (Anthropic, Bedrock, OpenAI) and the **model** from the models the
+     selects the **provider** (MVP: Anthropic only; Bedrock and OpenAI post-MVP — *revised
+     2026-12-12 r9, inputs §21.7, §21.8*) and the **model** from the models the
      Helm values list for it; enters the **API endpoint** and selects the **credential** (both
      required; accepted 2026-12-11 r7, A-30; FR-048); fills in any of the provider-specific fields
-     the Helm values define for the provider (FR-056), e.g. OpenAI `reasoningEffort`; for a
-     Bedrock Model the Bedrock fields are shown (inputs §19.6 Q-52). Fields left empty are not
-     stored and not sent.
+     the Helm values define for the provider (FR-056), e.g. Anthropic `maxTokens` (post-MVP:
+     OpenAI `reasoningEffort`; for a Bedrock Model the Bedrock fields are shown, inputs §19.6
+     Q-52). Fields left empty are not stored and not sent.
   3. Checkbox adminEdit is pre-set (configured Model kind default, FR-145); admin additionally
      ticks **Admin connect**.
   4. Admin saves; the console validates and commits.
@@ -261,7 +264,8 @@ Kubernetes Secret name + key (FR-048).
   * 2a. Name invalid or already used → validation error (FR-030).
   * 2b. API endpoint or credential missing → validation error (FR-050).
   * 2c. Admin changes the provider of a Model with entered values that the change would erase →
-    the console asks for confirmation first (FR-057).
+    the console asks for confirmation first (FR-057). (Post-MVP: with Anthropic as the only MVP
+    provider there is no provider change; 2026-12-12 r9, inputs §21.7, §21.8.)
   * 4a. Model not in the Helm model list → validation error (FR-056).
 * **Postconditions:** **[GitOps]**; Model appears in all users' Model pickers; for users it is
   greyed out (adminConnect).
@@ -889,11 +893,15 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 ### 4.5 Model
 
 * **FR-050 Fields (revised 2026-12-11 r7, inputs §19.3 A-30, §19.4).** name (free-form, FR-051);
-  **provider** — Anthropic (Claude), Bedrock or OpenAI (Codex); **model** (one of the models the
+  **provider** — Anthropic (Claude), Bedrock or OpenAI (Codex) (*revised 2026-12-12 r9, inputs
+  §21.7, §21.8:* the MVP supports **Anthropic only**; Bedrock and OpenAI are post-MVP and their
+  facts are kept for then; the MVP console rejects any other provider with a validation error);
+  **model** (one of the models the
   Helm values list for the provider, FR-056); **API endpoint** (required); **credential**
   (required; FR-048); the **provider-specific fields** defined in the Helm chart for the provider
   (FR-056); flags. A field with no value is not stored and is not sent in the inference call.
-  Reasoning effort is not a separate field: it is the OpenAI field `reasoningEffort`. No Model
+  Reasoning effort is not a separate field: it is the OpenAI field `reasoningEffort` (post-MVP,
+  inputs §21.8). No Model
   field is part of the Runtime Agent id (inputs §15.3). *Revised 2026-12-12 r8 (inputs §20.4):*
   the API endpoint is an `https://` URL; any other scheme (incl. `http://`) is rejected. The form
   shows it as a URL field with a fixed `https://` label (UI-50).
@@ -912,33 +920,39 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 * **FR-054 Provider-specific fields applied (revised 2026-12-11 r7, inputs §19.4).** The Runtime
   Adapter sets each stored provider-specific field in the runtime's model configuration (kagent
   ModelConfig provider block); fields without a value are not sent. The console sends no other
-  provider parameters.
+  provider parameters. (MVP: the `anthropic` block only; the `bedrock` and `openAI` blocks are
+  post-MVP — 2026-12-12 r9, inputs §21.7, §21.8.)
 * **FR-055** Withdrawn (2026-12-10 r3: Helm reasoning switch no longer needed).
 * **FR-056 Models and fields defined in the Helm chart (revised 2026-12-11 r7, inputs §19.4,
   §19.3 A-42).** The Helm chart defines, per provider, the available models and the
   provider-specific fields shown in the Model form; fields are not hard-coded in the console. The
   chart's shipped field set and defaults equal the kagent ModelConfig fields and defaults recorded
-  in `research/kagent-modelconfig.md` (kagent @ f5926c88):
+  in `research/kagent-modelconfig.md` (kagent @ f5926c88). *Revised 2026-12-12 r9 (inputs §21.7,
+  §21.8):* the MVP chart defines the provider-independent fields and the **Anthropic** row only;
+  the Bedrock and OpenAI rows are **post-MVP** and are kept here for then:
 
   | Provider | Fields (kagent ModelConfig provider block) |
   |---|---|
   | All providers (provider-independent ModelConfig fields; inputs §19.6 Q-53) | `stream`, `defaultHeaders`, `tls.disableVerify` |
   | Anthropic (Claude) — `anthropic` | `baseUrl` (set from the Model's API endpoint, FR-050), `maxTokens`, `temperature`, `topP`, `topK`, `promptCaching`, `cacheTTL` |
-  | Bedrock — `bedrock` | `region`, `additionalModelRequestFields`, `promptCaching`, `cacheTTL`, `guardrail.identifier`, `guardrail.version`, `guardrail.trace`, `readTimeout`, `connectTimeout` |
-  | OpenAI (Codex) — `openAI` | `baseUrl` (set from the Model's API endpoint, FR-050), `organization`, `temperature`, `maxTokens`, `maxCompletionTokens`, `topP`, `frequencyPenalty`, `presencePenalty`, `seed`, `n`, `timeout`, `reasoningEffort`, `apiFormat` |
+  | Bedrock — `bedrock` (**post-MVP**, inputs §21.7) | `region`, `additionalModelRequestFields`, `promptCaching`, `cacheTTL`, `guardrail.identifier`, `guardrail.version`, `guardrail.trace`, `readTimeout`, `connectTimeout` |
+  | OpenAI (Codex) — `openAI` (**post-MVP**, inputs §21.8) | `baseUrl` (set from the Model's API endpoint, FR-050), `organization`, `temperature`, `maxTokens`, `maxCompletionTokens`, `topP`, `frequencyPenalty`, `presencePenalty`, `seed`, `n`, `timeout`, `reasoningEffort`, `apiFormat` |
 
   Types, allowed values and defaults are those of the research file, except that Anthropic
   `maxTokens` has **no default** (*revised 2026-12-12 r8, inputs §20.19*): left blank it is not
   stored or sent and the provider decides (inputs §19.4). An installer may remove
   fields from the configuration so they are not shown. For a Bedrock Model the Bedrock fields are
-  shown (inputs §19.6 Q-52). The values file must provide a default for every field the API
-  provider requires (inputs §19.6 Q-52). The console rejects a Model whose model is not in the
+  shown (inputs §19.6 Q-52; post-MVP, inputs §21.7). The values file must provide a default for
+  every field the API provider requires (inputs §19.6 Q-52; for the MVP this is narrowed to the
+  Anthropic provider, inputs §21.7, §21.8). The console rejects a Model whose model is not in the
   list. A Helm upgrade **fails** if it would remove a model id, a field, or an allowed value of an
   enum field that a Model uses (A-42, inputs §19.4; "option" includes an allowed value:
   Design default (r7, not a product-owner decision), `08` I-38), or a base URL used by any Endpoint (inputs §19.6 Q-51, FR-174).
   Every such failure message names the objects blocking the upgrade.
 * **FR-057 Provider change (new 2026-12-11 r7, inputs §19.4).** When editing a Model, changing its
-  provider in a way that would erase entered values requires a confirmation first.
+  provider in a way that would erase entered values requires a confirmation first. *Post-MVP
+  (2026-12-12 r9, inputs §21.7, §21.8):* with Anthropic as the only MVP provider a provider change
+  cannot occur; the rule applies once Bedrock or OpenAI is added.
 * **FR-058 Model API note on the Worker (new 2026-12-11 r7, inputs §19.3 A-30).** Where a Worker
   shows a Model it uses, the console shows an informational message with the URL and path set for
   that Model and a general note that these APIs are permitted for the Worker's agents.
@@ -1584,14 +1598,16 @@ Notes:
   decide whether the agent can push (FR-113). *(Superseded text: "The GitRepository form shows a
   reminder …" only.)*
 * **UI-19 Model form (revised 2026-12-11 r7, inputs §19.3 A-30, §19.4).** Provider selector
-  (Anthropic, Bedrock, OpenAI); model selector listing the Helm-defined models for that provider;
+  (Anthropic, Bedrock, OpenAI; *revised 2026-12-12 r9, inputs §21.7, §21.8:* the MVP offers
+  Anthropic only, Bedrock and OpenAI are post-MVP); model selector listing the Helm-defined models for that provider;
   API endpoint (required; `https://` only, URL field per UI-50 — *revised 2026-12-12 r8, inputs
   §20.4*); credential (required; FR-048); the provider-specific fields defined in
   the Helm values for the provider (FR-056), e.g. OpenAI `reasoningEffort`; for a Bedrock Model
-  the Bedrock fields (inputs §19.6 Q-52). Empty fields are not stored. A field without a chart
+  the Bedrock fields (inputs §19.6 Q-52) — both post-MVP (inputs §21.7, §21.8). Empty fields are
+  not stored. A field without a chart
   default starts blank — Anthropic `maxTokens` has none (*revised 2026-12-12 r8, inputs §20.19*).
   Changing the provider in a way that would erase entered values asks for confirmation
-  (FR-057).
+  (FR-057; post-MVP, inputs §21.7, §21.8).
 * **UI-20** Withdrawn (2026-12-11 r7: not requested — overwrite guard, A-36).
 * **UI-21 Endpoint form.** Name; type selector (`open` / `webhook` / `bearer-token`) that shows the
   invocation modes the type serves (FR-186) and shows the credential field (FR-048) only for
@@ -1745,7 +1761,7 @@ status (inputs §19.5).
 | §12 Not in MVP | §1.4, §1.5 |
 | §13.1 Harness | FR-077 |
 | §13.2 MCP tools / Skills in default AgentTemplate | §1.4, FR-079 |
-| §13.3 Reasoning effort | Superseded by §15.4, §18.1, §19.4: effort is the OpenAI field `reasoningEffort` (FR-050, FR-056) |
+| §13.3 Reasoning effort | Superseded by §15.4, §18.1, §19.4: effort is the OpenAI field `reasoningEffort` (FR-050, FR-056); post-MVP with OpenAI (§21.8) |
 | §13.4 Agent tools | FR-103 |
 | §13.5 Contains relations | FR-017–FR-021, §5, UC-12, UC-13, UC-16, UI-6 |
 | §13.6 Console purely for setup | §1.1, §1.4, UC-9 (withdrawn), FR-080–FR-089, FR-182 |
@@ -1795,6 +1811,7 @@ status (inputs §19.5).
 | §19.3 A-41 A2A bodies on webhook Endpoints encapsulated | FR-180, FR-186, UC-10 |
 | §19.3 A-42 Helm upgrade fails if a used model/option is removed | FR-056 |
 | §19.4 Model-specific fields | FR-050, FR-054, FR-056, FR-057, UC-3, UI-19, NFR-010 |
+| §21.7, §21.8 Anthropic only for the MVP; Bedrock and OpenAI (Codex) post-MVP (narrows §19.4 and §19.6 Q-52, not withdrawn) | §1.2, §1.5, FR-050, FR-054, FR-056, FR-057, UC-3, UI-19, Q-33, Q-52 |
 | §19.6 Round-6 items stay; console namespace = Helm release namespace; console cluster access | FR-171, FR-173, FR-181; FR-141; FR-138 |
 | §19.6 Q-46 in-use objects not deletable; Q-47 stable identifier, rename | FR-037, FR-183; FR-036, FR-175 |
 | §19.6 Q-48 newline; Q-49 most specific rule; Q-50 Standard Webhooks | FR-063; FR-092; FR-172, FR-043, FR-191 |
@@ -1856,7 +1873,7 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | Q-30 | Inbound Auth Proxy ownership | **RESOLVED r2** (inputs §14.4; FR-185). Performance residue **WITHDRAWN r7 (A-20)**. |
 | Q-31 | Proxy authentication of callers | **RESOLVED r2**: Endpoint types (FR-172). |
 | Q-32 | Harness selection | **RESOLVED r2** (FR-077). |
-| Q-33 | Reasoning enumeration | **Superseded r7** (inputs §19.4): effort is the OpenAI provider field `reasoningEffort` (FR-050, FR-056). |
+| Q-33 | Reasoning enumeration | **Superseded r7** (inputs §19.4): effort is the OpenAI provider field `reasoningEffort` (FR-050, FR-056). OpenAI is post-MVP (2026-12-12 r9, inputs §21.8). |
 | Q-34 | Endpoint addressing | **RESOLVED r3** (inputs §15.1, §15.3; FR-175, FR-178, FR-179). |
 | Q-35 | Responses when duplicated | **RESOLVED r3**: nothing is duplicated (FR-180). |
 | Q-36 | Endpoint details | **ACCEPTED r6 (A-11, A-12)**: default `internal` only; reserved names; one Credential per Endpoint; disabled → `404`, shown as disabled (`Ready` / `Enabled=False` status withdrawn r7, A-28); warning for `open` + `external`; external-system URL; Credential not deleted with the Endpoint; ingress per (Endpoint, side), DNS per side hostname. **WITHDRAWN r7:** per-source rate limit, name length 63, deletion blocking while subscribed, signature settings. |
@@ -1875,7 +1892,7 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | Q-49 | Egress rule precedence (new r7) | **RESOLVED r7** (inputs §19.6): the most specific matching criteria win (FR-092). *Superseded 2026-12-12 r8 (inputs §20.5):* rules only allow and carry no credential (one credential per Connection), so no precedence is needed (FR-092, FR-094). |
 | Q-50 | Webhook signature format (new r7) | **RESOLVED r7** (inputs §19.6): Standard Webhooks v1.0.0 symmetric signatures (FR-172); its timestamp-tolerance and dedupe recommendations not adopted (A-21, A-40). |
 | Q-51 | Base URL not configured (new r7) | **RESOLVED r7** (inputs §19.6): the side's flag checkbox is greyed out; a Helm upgrade that removes a used base URL fails, naming the blocking objects (FR-174). |
-| Q-52 | Model API endpoint and credential per provider (new r7) | **RESOLVED r7** (inputs §19.6): Bedrock fields shown for Bedrock Models; the values file provides defaults for provider-required fields (FR-056). Bedrock authentication and endpoint mapping remain a spike (SP-38, see 09 group B). |
+| Q-52 | Model API endpoint and credential per provider (new r7) | **RESOLVED r7** (inputs §19.6): Bedrock fields shown for Bedrock Models; the values file provides defaults for provider-required fields (FR-056). Bedrock authentication and endpoint mapping remain a spike (SP-38, see 09 group B). **Narrowed 2026-12-12 r9** (inputs §21.7, §21.8): Anthropic only for the MVP; Bedrock is post-MVP and SP-38 is deferred, not withdrawn. |
 | Q-53 | Common ModelConfig fields (new r7) | **RESOLVED r7** (inputs §19.6): included in the Helm-defined Model fields (FR-056). |
 | Q-54 | One Endpoint per secret with Kubernetes Secret references (new r7) | **RESOLVED r7** (inputs §19.6): no such rule; the FR-173 rejection is withdrawn; one credential per Endpoint for the MVP, n:n post-MVP (FR-173). |
 | Q-55 | `400` on `webhook` Endpoints after A-41 (new r7) | **RESOLVED r7** (inputs §19.6): `4xx` codes are owned by the design; no `400 modeNotAllowedForEndpointType`; non-`POST` on `webhook` → `405` (FR-179, FR-186). |
