@@ -1,4 +1,4 @@
-# 09 — Open Questions, Spike Register and Risks (round 7)
+# 09 — Open Questions, Spike Register and Risks (round 9)
 
 Status: **Draft — pending product-owner review.** Rewritten in the round-7 consistency pass
 (2026-12-11, after `00-inputs.md` §19 incl. §19.5); updated for the third round-7 answer set

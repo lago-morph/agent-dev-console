@@ -5,7 +5,7 @@ Status: draft for review. Console kinds and field names: `05-data-model.md`. Com
 "SecretWriter"; the **Inbound Auth Proxy** C17, built by this project for the MVP, `00` §14.4;
 the former Webhook Receiver C11 and RuntimeClient C10 are withdrawn because the console does
 not invoke agents): `04-detailed-design.md` (to be aligned by the later pass). Decisions
-followed: ADR-001…ADR-010 (`03-architecture-decisions.md`), including the 2026-12-10 rewrites
+followed: ADR-001…ADR-012, ADR-014, ADR-015 (`03-architecture-decisions.md`), including the 2026-12-10 rewrites
 (`00` §13) and the **2026-12-10 r2–r5 revisions** (`00` §14–§17): new console kind **Endpoint**
 (inbound; Connection outbound only), no Connector catalog, GitRepository as a thin shell over a
 Connection, one harness for all Workers (this project's own image on the kagent Go ADK),

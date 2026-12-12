@@ -2,7 +2,7 @@
 
 Status: draft for review. Authoritative inputs: `00-inputs.md`. Terminology: `01-glossary.md`
 (used exactly). Functional requirements: `02-spec.md` (FR/UC/Q IDs referenced below).
-Architecture: `03-architecture-decisions.md` (ADR-001…ADR-010 followed). Runtime mapping of
+Architecture: `03-architecture-decisions.md` (ADR-001…ADR-012, ADR-014, ADR-015 followed). Runtime mapping of
 every kind defined here: `06-runtime-mapping.md`. Components that read and write these kinds:
 `04-detailed-design.md`.
 
