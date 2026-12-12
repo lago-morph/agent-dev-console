@@ -1,0 +1,122 @@
+# SP-21: own egress Gateway in spike-sp21 shaped like 06 §2.2-§2.4 / §3.4 / §3.5 (adc-egress):
+#  * Connection "sp21-api", origin "echo" -> echo-origin:443 (HTTPS, private CA), no rules.
+#  * GitRepository "sp21-repo" (url http://sp21-git.spike-sp21.svc.cluster.local:8080/cgi-bin/git/repo.git,
+#    auth.scheme bearer) -> derived route /c/sp21-repo/git<path of url>.
+#    Deviations from 06 §3.5: plain HTTP origin (06 requires https; TLS origination is shown by
+#    the echo route) and ONE PathPrefix match without method matches (SP-39: several matches +
+#    ReplacePrefixMatch is rejected).
+# Both routes: api-key check on X-ADC-Gateway-Token (one key per Runtime Agent, Secret
+# sp21-gwkeys), strip of that header, credential injection Authorization: Bearer <canary>
+# (Secret sp21-cred). Secrets and ConfigMap adc-private-ca are created by run.sh.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata: {name: sp21-clusterip, namespace: spike-sp21}
+spec:
+  service:
+    spec: {type: ClusterIP}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: sp21-egress, namespace: spike-sp21}
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef: {group: agentgateway.dev, kind: AgentgatewayParameters, name: sp21-clusterip}
+  listeners:
+  - {name: http, protocol: HTTP, port: 8080, allowedRoutes: {namespaces: {from: Same}}}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp21-api-echo, namespace: spike-sp21}
+spec:
+  static: {host: echo-origin.adc-stubs.svc.cluster.local, port: 443}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp21-api-echo-tls, namespace: spike-sp21}
+spec:
+  targetRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp21-api-echo}]
+  backend:
+    tls:
+      caCertificateRefs: [{name: adc-private-ca}]
+      sni: echo-origin.adc-stubs.svc.cluster.local
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp21-api-echo, namespace: spike-sp21}
+spec:
+  parentRefs: [{name: sp21-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/sp21-api/echo}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        hostname: echo-origin.adc-stubs.svc.cluster.local
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /sp21-api}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp21-api-echo}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp21-api-echo-access, namespace: spike-sp21}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp21-api-echo}]
+  traffic:
+    apiKeyAuthentication:
+      mode: Strict
+      secretRef: {name: sp21-gwkeys}
+      location: {header: {name: X-ADC-Gateway-Token}}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp21-api-echo-cred, namespace: spike-sp21}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp21-api-echo}]
+  backend:
+    auth:
+      secretRef: {name: sp21-cred, key: value}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp21-repo-git, namespace: spike-sp21}
+spec:
+  static: {host: sp21-git.spike-sp21.svc.cluster.local, port: 8080}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp21-repo-git, namespace: spike-sp21}
+spec:
+  parentRefs: [{name: sp21-egress, sectionName: http}]
+  rules:
+  - name: git
+    matches: [{path: {type: PathPrefix, value: /c/sp21-repo/git/cgi-bin/git/repo.git}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        hostname: sp21-git.spike-sp21.svc.cluster.local
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /cgi-bin/git/repo.git}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp21-repo-git}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp21-repo-git-access, namespace: spike-sp21}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp21-repo-git}]
+  traffic:
+    apiKeyAuthentication:
+      mode: Strict
+      secretRef: {name: sp21-gwkeys}
+      location: {header: {name: X-ADC-Gateway-Token}}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp21-repo-git-cred, namespace: spike-sp21}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp21-repo-git}]
+  backend:
+    auth:
+      secretRef: {name: sp21-cred, key: value}
