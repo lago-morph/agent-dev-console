@@ -1,0 +1,25 @@
+# SP-01 own egress Gateway: same shape as adc-system/adc-egress (06 §2.2), ClusterIP via
+# AgentgatewayParameters (copy of adc-system/adc-clusterip).
+apiVersion: v1
+kind: Namespace
+metadata: {name: spike-sp01}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata: {name: sp01-clusterip, namespace: spike-sp01}
+spec:
+  service:
+    spec: {type: ClusterIP}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: sp01-egress, namespace: spike-sp01}
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef: {group: agentgateway.dev, kind: AgentgatewayParameters, name: sp01-clusterip}
+  listeners:
+  - name: http
+    protocol: HTTP
+    port: 8080
+    allowedRoutes: {namespaces: {from: Same}}

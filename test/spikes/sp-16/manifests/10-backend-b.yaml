@@ -1,0 +1,35 @@
+# Backend Service in the OTHER namespace (spike-sp16-b): the echo-origin stub image.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sp16-echo, namespace: spike-sp16-b, labels: {app.kubernetes.io/name: sp16-echo}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app.kubernetes.io/name: sp16-echo}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: sp16-echo}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: echo
+          image: adc-stub-echo-origin:dev
+          imagePullPolicy: IfNotPresent
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          ports: [{name: http, containerPort: 8080}, {name: admin, containerPort: 9090}]
+          readinessProbe: {httpGet: {path: /healthz, port: admin}, periodSeconds: 5}
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: sp16-echo, namespace: spike-sp16-b}
+spec:
+  selector: {app.kubernetes.io/name: sp16-echo}
+  ports: [{name: http, port: 80, targetPort: http}]
+---
+# Same backend expressed as an AgentgatewayBackend in spike-sp16-b (cross-namespace
+# backendRef of kind AgentgatewayBackend, case X3).
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp16-echo-static, namespace: spike-sp16-b}
+spec:
+  static: {host: sp16-echo.spike-sp16-b.svc.cluster.local, port: 80}

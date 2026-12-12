@@ -1,0 +1,46 @@
+# SP-39 (V-34): own egress-shaped Gateway in spike-sp39 (06 §3.4/§3.5 shape, ClusterIP).
+# The CA ConfigMap adc-private-ca is copied from adc-system by run.sh.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: spike-sp39
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata:
+  name: sp39-clusterip
+  namespace: spike-sp39
+spec:
+  service:
+    spec:
+      type: ClusterIP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: sp39-egress
+  namespace: spike-sp39
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef:
+      group: agentgateway.dev
+      kind: AgentgatewayParameters
+      name: sp39-clusterip
+  listeners:
+  - name: http
+    port: 8080
+    protocol: HTTP
+    allowedRoutes:
+      namespaces:
+        from: Same
+---
+# The stored token, as stored (DM-Q-24: no encoding). A fake canary, not a real credential.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sp39-cred-widgets-token
+  namespace: spike-sp39
+type: Opaque
+stringData:
+  value: sp39CanaryToken_9f3c2a

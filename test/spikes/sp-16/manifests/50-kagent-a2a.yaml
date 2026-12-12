@@ -1,0 +1,35 @@
+# K1: the 06 §6.1 / §6.3 design: AgentgatewayBackend (a2a: host/port) in the console
+# namespace pointing at the kagent controller Service by DNS name; route in the same ns.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp16-kagent-a2a, namespace: spike-sp16}
+spec:
+  a2a: {host: kagent-controller.kagent.svc.cluster.local, port: 8083}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp16-a2a, namespace: spike-sp16}
+spec:
+  parentRefs: [{name: sp16-gw, sectionName: http}]
+  rules:
+    - name: card
+      matches: [{path: {type: PathPrefix, value: /a2a/gw-smoke}}]
+      filters:
+        - type: URLRewrite
+          urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /agents/adc-runtime/gw-smoke}}
+      backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp16-kagent-a2a}]
+---
+# K2: alternative: HTTPRoute -> core Service kagent-controller in namespace kagent directly.
+# Without a ReferenceGrant in kagent (which this spike must not create) -> expected refused.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp16-kagent-svc, namespace: spike-sp16}
+spec:
+  parentRefs: [{name: sp16-gw, sectionName: http}]
+  rules:
+    - name: svc
+      matches: [{path: {type: PathPrefix, value: /kagent-svc/gw-smoke}}]
+      filters:
+        - type: URLRewrite
+          urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /agents/adc-runtime/gw-smoke}}
+      backendRefs: [{name: kagent-controller, namespace: kagent, port: 8083}]

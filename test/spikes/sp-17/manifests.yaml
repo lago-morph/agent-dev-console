@@ -1,0 +1,25 @@
+# SP-17 fixtures (adc-runtime, the namespace kagent watches). The model is stub-llm (no real LLM
+# cost); its key is a non-secret placeholder (stub-llm runs in "open" mode: any non-empty key).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sp17-stub-key
+  namespace: adc-runtime
+  labels: {spike: sp-17}
+stringData:
+  ANTHROPIC_API_KEY: sp17-placeholder-not-a-secret
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: sp17-stub
+  namespace: adc-runtime
+  labels: {spike: sp-17}
+spec:
+  provider: Anthropic
+  model: stub-model
+  apiKeySecret: sp17-stub-key
+  apiKeySecretKey: ANTHROPIC_API_KEY
+  anthropic:
+    baseUrl: http://stub-llm.adc-stubs.svc.cluster.local:8080   # FQDN (see RESULTS.md)
+    maxTokens: 64

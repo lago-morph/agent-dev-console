@@ -1,0 +1,80 @@
+# SP-35 end-to-end with real kagent (v1.1.0-beta1): Agent sp35-agent in adc-runtime on stub-llm
+# (no real LLM cost; Secret sp35-stub-llm-key is created by run.sh with a dummy value), and a
+# webhook rule ep-kagent on sp35-ingress whose A2A backend is kagent-controller (06 §5
+# adc-kagent-a2a shape) with the guarded webhook policy of 13-policies-guarded.yaml.
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: sp35-stub-llm, namespace: adc-runtime}
+spec:
+  provider: Anthropic
+  model: stub-model
+  apiKeySecret: sp35-stub-llm-key
+  apiKeySecretKey: ANTHROPIC_API_KEY
+  anthropic:
+    baseUrl: http://stub-llm.adc-stubs.svc.cluster.local:8080
+    maxTokens: 64
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: sp35-agent, namespace: adc-runtime}
+spec:
+  harnessRef: {name: adc-kagent}
+  template:
+    inline:
+      modelConfig: {name: sp35-stub-llm}
+      description: SP-35 webhook wrap target.
+      systemPrompt: Answer with one word.
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp35-kagent-a2a, namespace: spike-sp35}
+spec:
+  a2a: {host: kagent-controller.kagent.svc.cluster.local, port: 8083}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp35-kagent-inbound, namespace: spike-sp35}
+spec:
+  parentRefs: [{name: sp35-ingress}]
+  rules:
+  - name: ep-kagent
+    matches: [{path: {type: PathPrefix, value: /ep-kagent/sp35-agent}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /agents/adc-runtime/sp35-agent}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp35-kagent-a2a}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp35-agent-ep-kagent-webhook, namespace: spike-sp35}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp35-kagent-inbound, sectionName: ep-kagent}]
+  traffic:
+    buffer:
+      request: {maxBytes: 16Mi}
+    directResponse:
+      conditional:
+      - condition: "request.method != 'POST'"
+        policy:
+          status: 405
+          headers: [{name: Allow, value: "'POST'"}, {name: Content-Type, value: "'application/json'"}]
+          body: '{"error":"methodNotAllowed"}'
+    transformation:
+      conditional:
+      - condition: "request.method == 'POST'"
+        policy:
+          request:
+            set:
+            - {name: ":path", value: "'/agents/adc-runtime/sp35-agent'"}
+            - {name: Content-Type, value: "'application/json'"}
+            - {name: A2A-Version, value: "'1.0'"}
+            body: >-
+              toJson({"jsonrpc": "2.0", "id": uuid(), "method": "SendMessage",
+                "params": {"configuration": {"returnImmediately": true},
+                  "message": {"messageId": uuid(), "role": "ROLE_USER",
+                    "parts": [{"text": "PR event" + "\n\n" + "X-GitHub-Event: " + default(request.headers.join()["x-github-event"], "") + "\n" + "X-GitHub-Delivery: " + default(request.headers.join()["x-github-delivery"], "") + "\n\n" + string(request.body)}]}}})
+          response:
+            set:
+            - {name: ":status", value: "coalesce(json(response.body).result.task.id, '') != '' ? 202 : response.code"}
+            body: "coalesce(json(response.body).result.task.id, '') != '' ? toJson({'taskId': json(response.body).result.task.id}) : string(response.body)"

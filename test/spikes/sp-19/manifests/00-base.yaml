@@ -1,0 +1,37 @@
+# SP-19 (adc-6qj.16): own egress Gateway in spike-sp19, shaped like adc-egress (06 §2.2, §3.4).
+apiVersion: v1
+kind: Namespace
+metadata: {name: spike-sp19, labels: {spike: sp-19}}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata: {name: sp19-clusterip, namespace: spike-sp19}
+spec:
+  service:
+    spec:
+      type: ClusterIP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: sp19-egress, namespace: spike-sp19}
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef: {group: agentgateway.dev, kind: AgentgatewayParameters, name: sp19-clusterip}
+  listeners:
+  - name: http
+    port: 8080
+    protocol: HTTP
+    allowedRoutes: {namespaces: {from: Same}}
+---
+# One origin: echo-origin over HTTPS (private CA; ConfigMap sp19-private-ca is copied from
+# adc-system/adc-private-ca by run.sh).
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp19-echo, namespace: spike-sp19}
+spec:
+  static: {host: echo-origin.adc-stubs.svc.cluster.local, port: 443}
+  policies:
+    tls:
+      sni: echo-a.test
+      caCertificateRefs: [{name: sp19-private-ca}]

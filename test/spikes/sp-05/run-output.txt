@@ -1,0 +1,78 @@
+== versions
+agentgateway=cr.agentgateway.dev/controller:v1.8.1
+kagent-controller=ghcr.io/kagent-dev/kagent/controller:1.1.0-beta1
+kagent config server.auth:  auth: mode: trusted-proxy bindAddress: :8083 grpcReflection: true 
+== setup
+gateway sp05-ingress + route sp05-a-inbound ready (HTTP 200)
+== A: accepted identity through agentgateway's a2a backend (header Authorization: Bearer <JWT>)
+PASS     A1: SendMessage via Gateway, JWT {iss,sub=endpoint:e1,aud,iat,exp,jti,groups} kid, HS256 (unverifiable sig) [200 TASK_STATE_COMPLETED]
+OBSERVED A1-ids: task 01a2688a-b6c9-7430-939b-4532c89569cd context/session 01a2688a-aee8-78a2-82fc-8167edf3fe4a
+PASS     A2: same JWT, GetTask directly on kagent :8083 (gateway did not alter identity) [200 TASK_STATE_COMPLETED]
+PASS     A3: same iss+sub, other claims (no aud/iat/groups/kid, other exp): GetTask via Gateway [200 TASK_STATE_COMPLETED]
+PASS     A4: same JWT via the other Endpoint rule ep-e2 (route path is not part of the principal) [200 TASK_STATE_COMPLETED]
+OBSERVED A5: same principal, GetTask of sp05-a's task on another Agent URL (gw-smoke, direct): 200 -31403
+== P: principal kagent records
+PASS     P1: OTel span attribute user.id of the task = base64url('trusted-proxy:'+iss).base64url(sub) [dHJ1c3RlZC1wcm94eTphZGMtaW5ib3VuZC1wcm94eQ.ZW5kcG9pbnQ6ZTE]
+OBSERVED P1-decoded: trusted-proxy:adc-inbound-proxy | endpoint:e1
+PASS     P2: kagent DB session row 01a2688a-aee8-78a2-82fc-8167edf3fe4a contains the principal id (creator), not raw sub / groups (read-only query) [t|f|f]
+== V: visibility per caller (principal = iss + sub)
+PASS     V1: GetTask by other sub (endpoint:e2) [200 -32001]
+PASS     V2: GetTask by same sub, other iss [200 -32001]
+PASS     V3: ListTasks endpoint:e1 contains its task [true]
+PASS     V4: ListTasks endpoint:e2 does not contain e1's task [false]
+PASS     V5: SendMessage by endpoint:e2 into e1's contextId [200 -32001]
+OBSERVED V5-body: task not found
+PASS     V6: CancelTask by endpoint:e2 on e1's task [200 -32001]
+PASS     V7: SendMessage by e1 (other claims) into its own contextId continues the session [200 TASK_STATE_COMPLETED 01a2688a-aee8-78a2-82fc-8167edf3fe4a]
+== N: missing / invalid identity (via Gateway; direct for comparison)
+PASS     N1: no Authorization [401 Unauthorized]
+PASS     N1-direct: no Authorization, direct [401 Unauthorized]
+PASS     N2: Authorization: Bearer not-a-jwt [401 Unauthorized]
+PASS     N3: expired exp [401 Unauthorized]
+PASS     N4: exp as string [401 Unauthorized]
+PASS     N5: no sub [401 Unauthorized]
+PASS     N6: sub empty string [401 Unauthorized]
+PASS     N7: sub numeric [401 Unauthorized]
+PASS     N8: scheme lower-case 'bearer ' [401 Unauthorized]
+PASS     N9: scheme Basic [401 Unauthorized]
+PASS     N10: two Authorization headers (both valid e1 JWTs) [401 Unauthorized]
+PASS     N11: iss = Substrate actor issuer https://idp.ate-system.svc (routed to actor verifier) [401 Unauthorized]
+PASS     N12b: signature segment not base64url (go-jwt ParseUnverified still decodes it) [401 Unauthorized]
+PASS     N12: JWT with kubernetes.io claim (SA-token shape; SA auth not enabled) [200 TASK_STATE_COMPLETED]
+-- not checked by kagent (accepted):
+PASS     N13: signature = 32 random bytes (base64url-valid, wrong) [200 TASK_STATE_COMPLETED]
+PASS     N14: alg none, empty signature [200 TASK_STATE_COMPLETED]
+PASS     N15: no exp at all [200 TASK_STATE_COMPLETED]
+PASS     N16: aud = someone-else [200 TASK_STATE_COMPLETED]
+PASS     N17: nbf one hour in the future [200 TASK_STATE_COMPLETED]
+PASS     N18: iat one hour in the future [200 TASK_STATE_COMPLETED]
+PASS     N19: kid unknown, alg RS256 with HMAC bytes [200 TASK_STATE_COMPLETED]
+== S: spoofed identity headers from the caller
+PASS     S1: X-User-Id: <e1 principal id>, no Authorization [401 Unauthorized]
+PASS     S2: X-User-Id: <e1 principal id> + JWT of endpoint:e2 [200 -32001]
+PASS     S3: direct: ?user_id=<e1 principal id> + JWT of endpoint:e2 [200 -32001]
+PASS     S4: X-Share-Token: random + JWT of endpoint:e2 [403 Forbidden]
+PASS     S5: X-Agent-Name / X-Forwarded-User / X-Remote-User spoof + JWT of endpoint:e2 [200 -32001]
+PASS     S6: JWT with sub endpoint:e1 forged by the caller (no proxy in front) is accepted as e1 [200 TASK_STATE_COMPLETED]
+== H: what the a2a backend forwards (route sp05-rec-inbound -> agent-recorder, same a2a backend type)
+PASS     H1: recorder got the request (target after rewrite, query dropped) [/agents/sp05/rec]
+PASS     H2: Authorization forwarded byte for byte (header names arrive lower-case) [Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6InNwMDUtazEifQ.eyJpc3MiOiJhZGMtaW5ib3VuZC1wcm94eSIsInN1YiI6ImVuZHBvaW50OmUxIiwiYXVkIjoia2FnZW50IiwiaWF0IjoxNzk3MDUwMjQ0LCJleHAiOjE3OTcwNTA4NDQsImdyb3VwcyI6WyJzcDA1LWcxIl0sImp0aSI6InNwMDUtMTA2NTUifQ.slK2ihc86mLmDX9HNDflTLBn2ufaKoSd1M2c_19pNQ4]
+PASS     H3: X-User-Id / X-Share-Token / X-Agent-Name / X-Forwarded-User forwarded unchanged (agentgateway strips nothing) [spoof-user|spoof-share|spoof/agent|spoof-fwd]
+PASS     H4: traceparent trace id kept (parent span id replaced by agentgateway's span) [0af7651916cd43dd8448eb211c80319c]
+OBSERVED H5: all headers at upstream: content-length,user-agent,accept,content-type,a2a-version,x-sp05-marker,authorization,x-user-id,x-share-token,x-agent-name,x-forwarded-user,traceparent,host
+PASS     H6: two Authorization headers arrive as two separate headers (kagent then answers 401, N10) [2]
+== C: agent card through the a2a backend (GET rule sp05-a-card; not part of the 06 design, A-39)
+PASS     C1: GET card via Gateway with JWT [200]
+OBSERVED C1-url: card url(s) via Gateway: http://sp05-ingress.spike-sp05.svc.cluster.local:8080/card/sp05-a http://sp05-ingress.spike-sp05.svc.cluster.local:8080/card/sp05-a/
+OBSERVED C2: card url(s) direct: HTTP 200 http://kagent-controller.kagent.svc.cluster.local:8083 http://kagent-controller.kagent.svc.cluster.local:8083/agents/adc-runtime/sp05-a
+OBSERVED C3: card via Gateway with Host agents.example.test + X-Forwarded-Proto https: HTTP 200 https://agents.example.test/card/sp05-a https://agents.example.test/card/sp05-a/
+PASS     C4: GET card via Gateway without JWT (kagent 401 text/plain -> a2a backend) [503 internal error]
+PASS     C4-direct: GET card direct without JWT [401]
+PASS     C5: GET card via Gateway with expired JWT [503]
+PASS     C6: GET card via Gateway, valid JWT + bogus X-Share-Token (kagent 403 text/plain) [503]
+PASS     C7: GET card on the 06 §6.3 POST-only rule [404]
+OBSERVED C8: POST on the GET-only card rule: HTTP 404
+== L: gateway access log (identity is not logged by agentgateway)
+OBSERVED L1: 2026-12-12T04:37:51.657637Z	info	request gateway=spike-sp05/sp05-ingress listener=http route_rule=ep-e1 route=spike-sp05/sp05-a-inbound endpoint=kagent-controller.kagent.svc.cluster.local:8083 src.addr=10.244.173.106:43716 http.method=POST http.host=sp05-ingress.spike-sp05.svc.cluster.local http.path=/e1/sp05-a http.version=HTTP/1.1 http.status=200 protocol=a2a a2a.method=GetTask a2a.response.outc
+== result: 0 FAIL
+cleanup: Agent sp05-a, ModelConfig sp05-stub-llm, Secret sp05-stub-llm-key, namespace spike-sp05 deleted

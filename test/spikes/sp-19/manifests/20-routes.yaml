@@ -1,0 +1,244 @@
+# One HTTPRoute + one credential AgentgatewayPolicy per case (06 §3.4 shape: route <c>-<o>,
+# rule `all`, PathPrefix /c/<c>/<o>, URLRewrite ReplacePrefixMatch /, policy <c>-<o>-cred
+# targeting the whole route). Cases: see ../RESULTS.md.
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp19-plain, namespace: spike-sp19}
+spec:
+  parentRefs: [{name: sp19-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/sp19/plain}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite: {hostname: echo-a.test, path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp19-echo}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp19-plain-cred, namespace: spike-sp19}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp19-plain}]
+  backend:
+    auth:
+      secretRef: {name: sp19-cred, key: value}
+      location: {queryParameter: {name: api_key}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp19-special, namespace: spike-sp19}
+spec:
+  parentRefs: [{name: sp19-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/sp19/special}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite: {hostname: echo-a.test, path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp19-echo}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp19-special-cred, namespace: spike-sp19}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp19-special}]
+  backend:
+    auth:
+      secretRef: {name: sp19-cred, key: special}
+      location: {queryParameter: {name: api_key}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp19-preenc, namespace: spike-sp19}
+spec:
+  parentRefs: [{name: sp19-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/sp19/preenc}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite: {hostname: echo-a.test, path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp19-echo}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp19-preenc-cred, namespace: spike-sp19}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp19-preenc}]
+  backend:
+    auth:
+      secretRef: {name: sp19-cred, key: preenc}
+      location: {queryParameter: {name: api_key}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp19-spaced, namespace: spike-sp19}
+spec:
+  parentRefs: [{name: sp19-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/sp19/spaced}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite: {hostname: echo-a.test, path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp19-echo}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp19-spaced-cred, namespace: spike-sp19}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp19-spaced}]
+  backend:
+    auth:
+      secretRef: {name: sp19-cred, key: spaced}
+      location: {queryParameter: {name: api_key}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp19-missing, namespace: spike-sp19}
+spec:
+  parentRefs: [{name: sp19-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/sp19/missing}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite: {hostname: echo-a.test, path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp19-echo}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp19-missing-cred, namespace: spike-sp19}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp19-missing}]
+  backend:
+    auth:
+      secretRef: {name: sp19-absent, key: value}
+      location: {queryParameter: {name: api_key}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp19-nokey, namespace: spike-sp19}
+spec:
+  parentRefs: [{name: sp19-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/sp19/nokey}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite: {hostname: echo-a.test, path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp19-echo}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp19-nokey-cred, namespace: spike-sp19}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp19-nokey}]
+  backend:
+    auth:
+      secretRef: {name: sp19-cred, key: nope}
+      location: {queryParameter: {name: api_key}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp19-creds, namespace: spike-sp19}
+spec:
+  parentRefs: [{name: sp19-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/sp19/creds}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite: {hostname: echo-a.test, path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp19-echo}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp19-creds-cred, namespace: spike-sp19}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp19-creds}]
+  backend:
+    auth:
+      credentials:
+      - secretRef: {name: sp19-cred, key: cred2}
+        location: {queryParameter: {name: api_key}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp19-rot, namespace: spike-sp19}
+spec:
+  parentRefs: [{name: sp19-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/sp19/rot}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite: {hostname: echo-a.test, path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp19-echo}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp19-rot-cred, namespace: spike-sp19}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp19-rot}]
+  backend:
+    auth:
+      secretRef: {name: sp19-rot, key: value}
+      location: {queryParameter: {name: api_key}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp19-hdr, namespace: spike-sp19}
+spec:
+  parentRefs: [{name: sp19-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/sp19/hdr}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite: {hostname: echo-a.test, path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp19-echo}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp19-hdr-cred, namespace: spike-sp19}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp19-hdr}]
+  backend:
+    auth:
+      secretRef: {name: sp19-cred, key: value}
+      location: {header: {name: X-Api-Key}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp19-nopol, namespace: spike-sp19}
+spec:
+  parentRefs: [{name: sp19-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/sp19/nopol}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite: {hostname: echo-a.test, path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp19-echo}]
