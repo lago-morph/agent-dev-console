@@ -24,6 +24,7 @@ model provider.
 | [07-integration-tests.md](07-integration-tests.md) | Component integration test plan (IT-*), test tiers and install variants, golden fixtures, fault injection, spikes SP-01…SP-39 (SP-06, SP-37, SP-38 post-MVP since r9). |
 | [08-acceptance-criteria.md](08-acceptance-criteria.md) | Full-system MVP acceptance criteria (AC-*), test environment and stubs, exit criteria. |
 | [09-open-questions.md](09-open-questions.md) | Single register (rewritten round 7, updated r8 and r9): open product-owner questions (A), spike register (B, incl. the 25 MVP spikes and the post-MVP ones), risks (C), items closed in r7. |
+| [10-mvp-test-plan.md](10-mvp-test-plan.md) | MVP test plan (`00` §22): what is tested in the MVP, per epic, stages and budgets, MVP exit criteria (replace `08` §10); `07` and `08` are the catalogue it picks from. |
 | [research/kagent.md](research/kagent.md) | Verified kagent behaviour (source of truth for kagent runtime facts, incl. the A2A 1.0 method names). |
 | [research/kagent-harness.md](research/kagent-harness.md) | Verified behaviour of the default kagent harness (image contents, thinking/effort support). |
 | [research/kagent-modelconfig.md](research/kagent-modelconfig.md) | Verified kagent ModelConfig fields per provider (source of the chart's shipped Model fields). |
@@ -51,7 +52,7 @@ Product owners can read `00` §21, §20 and §19, `02` §1 and §3, and `09` gro
 4. `04`, `05`, `06`, each for the areas it owns (`05`: console object model; `06`: generated
    runtime objects and the canonical GAP / V lists; `04`: components, interfaces, REST API, Helm
    values schema).
-5. `07` and `08`.
+5. `10` on what is tested for the MVP; `07` and `08` as the catalogue.
 
 Where documents disagree and `00` does not settle it, the disagreement is an open question in
 `09` group A; no document decides it.
