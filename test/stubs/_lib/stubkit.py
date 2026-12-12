@@ -109,6 +109,9 @@ class RecordingHandler(http.server.BaseHTTPRequestHandler):
     redact_headers = frozenset()
     body_limit = 1 << 20
 
+    def version_string(self):
+        return self.server_version
+
     def __getattr__(self, name):
         if name.startswith("do_"):
             return self._handle
