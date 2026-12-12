@@ -283,8 +283,8 @@ flowchart LR
   end
 
   subgraph Edge["Ingress (per Endpoint side, Helm inbound.&lt;side&gt;.ingress)"]
-    CF["dev: Cloudflare tunnel"]
-    APIGW["MVP: AWS API Gateway"]
+    CF["MVP: Cloudflare tunnel (r9, 00 §21.1)"]
+    APIGW["post-MVP: AWS API Gateway"]
     AGWEDGE["external ingress Gateway adc-edge<br/>HTTPRoutes adc-ep-&lt;e&gt;-external"]
     AGWINT["internal ingress Gateway (e.g. adc-internal)<br/>HTTPRoutes adc-ep-&lt;e&gt;-internal"]
   end
@@ -387,8 +387,8 @@ passes through `adc-console` (`00` §13.6, FR-182, NFR-031).
 | X5 | Git server (GitHub) | external | SaaS | Hosts the GitOps repo | FR-131 |
 | X6 | IdP | external | SaaS / platform | OIDC provider; admin group claim | ADR-010 |
 | X7 | OTel Collector → Loki / Thanos / Tempo | external | platform (dev: single collector) | Telemetry pipeline and backends | FR-150 |
-| X8 | Ingress: Cloudflare tunnel (dev) / AWS API Gateway (MVP) in front of the side ingress Gateways | external | platform | Public HTTPS entry; must preserve path/query and not buffer SSE (`06` V-27) | FR-143, FR-176 |
-| X9 | DNS automation (e.g. external-dns) (*new r2, proposed*) | external | platform | Publishes the side hostnames of generated ingress routes into the Helm-configured zones (`06` §6.2, GAP-33, V-26) | FR-176 |
+| X8 | Ingress: Cloudflare tunnel (MVP) / AWS API Gateway (post-MVP) in front of the external side ingress Gateway (*revised 2026-12-12 r9, `00` §21.1, ADR-015*) | external | platform | Public HTTPS entry; must preserve path/query and not buffer SSE (`06` V-27) | FR-143, FR-176 |
+| X9 | DNS automation (e.g. external-dns) (*new r2, proposed*; *revised 2026-12-12 r9, `00` §21.3, §21.4*) | external | platform | Publishes the side hostnames of generated ingress routes into the Helm-configured zones (`06` §6.2, GAP-33, V-26). MVP deployment: one external-dns instance per side — external side into the Cloudflare zone as a CNAME to the tunnel (ASM-19), internal side via RFC 2136 into an in-cluster BIND9 zone that CoreDNS forwards to, with MetalLB Gateway addresses and cert-manager certificates (ASM-20–ASM-22, `06` V-35, V-36) | FR-176 |
 
 ### 1.3 Adjustments to the expected component list (with justification)
 
@@ -1165,8 +1165,11 @@ which records the acting user's IdP subject (FR-160, NFR-050, `05` §8.3).
   `adc-internal`); the single kagent **Harness** `runtime.kagent.harness.name` with this
   project's image and the **default AgentTemplate** `runtime.kagent.defaultTemplate.name` in
   `<runtime-ns>` (`06` §3.6, §3.6.1); ExternalSecrets for console secrets;
-  optional `cloudflared` Deployment (dev); PodMonitors/ServiceMonitors (optional). DNS automation
-  (external-dns) is a platform prerequisite, not installed by the chart (proposed, ASM-15).
+  optional `cloudflared` Deployment (MVP profile `cloudflare-tunnel`; *was "(dev)", revised
+  2026-12-12 r9, `00` §21.1*); PodMonitors/ServiceMonitors (optional). DNS automation
+  (external-dns) is a platform prerequisite, not installed by the chart (proposed, ASM-15); so are,
+  in the MVP deployment, BIND9 + CoreDNS forwarding for the internal zone, MetalLB and
+  cert-manager (*r9, `00` §21.4, §21.5; ASM-19–ASM-22*).
 * **Validates** values via `values.schema.json` (incl.: base URLs absolute, no query/fragment; `inbound.<side>.ingress.hostname` equals the host of
   `inbound.<side>.baseUrl`; `runtime.kagent.harness.image` digest-pinned in `mvp`; *r6:*
   `inbound.proxy.instances[]` 1–2 entries, each configured side served by exactly one instance;
@@ -3022,7 +3025,7 @@ unknown (V-25, SP-32).* The console is not on this path.
 sequenceDiagram
   autonumber
   participant GH as External system (GitHub)
-  participant ING as API Gateway / tunnel + external ingress Gateway adc-edge
+  participant ING as Cloudflare tunnel (MVP, r9) + external ingress Gateway adc-edge
   participant IAP as Inbound Auth Proxy adc-inbound (external port :8081)
   participant AGWI as agentgateway adc-ingress
   participant KAG as kagent A2A (:8083)
@@ -3391,7 +3394,7 @@ checks are withdrawn.
 | kagent | normal | succeed | upstream error passed through by the proxy | — |
 | adc-console | — | — | unaffected (NFR-031) | unaffected |
 | Inbound Auth Proxy (C17) | normal | succeed | **all calls on the sides served by the failed instance fail** — with the MVP's single instance: all calls to all Endpoints (R-14) | unaffected |
-| Side ingress Gateway / tunnel / API Gateway (one side) | normal | succeed | calls on that side fail | unaffected |
+| Side ingress Gateway / tunnel (API Gateway post-MVP, r9) (one side) | normal | succeed | calls on that side fail | unaffected |
 | DNS automation | normal | succeed | a new side hostname is not resolvable | unaffected |
 | Endpoint credential Secret | normal | succeed | proxy keeps the cached value; an Endpoint whose Secret was never loaded answers 503 | unaffected |
 | agentgateway ingress `adc-ingress` | normal | succeed | 503 from proxy | unaffected |
@@ -3517,7 +3520,7 @@ where a residual risk remains it is listed without a designed mitigation (`00` �
 | T-13 | DoS: call / delivery flood, large bodies (D) | Proxy, kagent | None designed. *(1 MiB body limit: Withdrawn r7, `00` §19.6 — all payload limits removed. Rate / concurrency limits: Withdrawn r7, not requested.)* | High — no limit designed (`00` §19.1.1, §19.6) |
 | T-14 | Repudiation of changes (R) | GitOps history | Commit messages name the acting IdP subject (FR-160, `05` §8.3); calls to Endpoints attributed per Endpoint in proxy telemetry (FR-192) | Low (per Endpoint, not per caller on `open` Endpoints) |
 | T-15 | Admin role spoofing via IdP claim manipulation (S, E) | OIDC | OIDC token validation; admin group from the Helm values (A-23) | Low |
-| T-16 | Public reachability of the MVP cluster bypassing the API Gateway (S) | MVP ingress | Platform network configuration. *(Origin-verify header: Withdrawn r7, not requested; D-Q-15 stays a question.)* | Medium |
+| T-16 | Public reachability of the MVP cluster bypassing the API Gateway (S) | MVP ingress | Platform network configuration. *(Origin-verify header: Withdrawn r7, not requested; D-Q-15 stays a question.)* *Revised 2026-12-12 r9 (`00` §21.1):* applies to the post-MVP AWS profile; in the MVP the tunnel is outbound-only and the host opens no inbound ports (§9.3). | Medium (post-MVP) |
 | T-17 | Proxy bypass: in-cluster workload calls `adc-ingress` or kagent directly with a self-made identity JWT (S, E) | `adc-ingress`, kagent | NetworkPolicies (platform) | Medium (CNI-dependent, ASM-14) |
 | T-18 | Unauthenticated internal callers via the internal base URL (S) | Proxy internal port | Internal callers are authenticated by the Endpoint type like external ones; only `open` Endpoints accept anyone | Low (`open`: T-22) |
 | T-19 | Plaintext reveal copy | — | **Withdrawn (2026-12-11 r7)** — no reveal copy (A-36) | — |
@@ -3623,7 +3626,7 @@ start-up with a message naming the replacement, if any (accepted 2026-12-10 r6, 
 ```yaml
 # ---- Global -------------------------------------------------------------------
 global:
-  environment: dev                 # dev | mvp — selects ingress profile defaults
+  environment: dev                 # dev | mvp — strictness (harness digest, kagent authMode); r9 (00 §21.1): both use ingress.profile cloudflare-tunnel by default
   imageRegistry: ghcr.io/<org>
   imagePullSecrets: []
 
@@ -3820,7 +3823,7 @@ defaults:
 
 # ---- Ingress edge (FR-143) ------------------------------------------------------------
 ingress:
-  profile: cloudflare-tunnel       # cloudflare-tunnel (dev) | aws-apigw-agentgateway (mvp) | none
+  profile: cloudflare-tunnel       # cloudflare-tunnel (MVP) | aws-apigw-agentgateway (post-MVP) | none — r9, 00 §21.1 (was: (dev) | (mvp))
   gateway:
     create: true
     name: adc-edge
@@ -3863,7 +3866,8 @@ console: {replicas: 1}
 
 Schema validation (chart `values.schema.json`): `namespaces.runtime` required;
 `runtime.kagent.harness.image` required and digest-pinned (error in the `mvp` profile, warning in
-dev; accepted 2026-12-10 r6, A-08 (b)); a side with `ingress` requires `gateway.name` and
+dev; accepted 2026-12-10 r6, A-08 (b); *r9:* the profile here is `global.environment`, not
+`ingress.profile`); a side with `ingress` requires `gateway.name` and
 `hostname`, and `hostname` must equal the host of the side's `baseUrl`; `inbound.proxy.instances` entries with unique names, each configured side listed by
 exactly one instance with a port for it (FR-188, `06` §6.1); `models.providers` keys ∈
 {`anthropic`, `bedrock`, `openai`} — *r9, `00` §21.7, §21.8:* {`anthropic`} in the MVP, the
@@ -3939,8 +3943,8 @@ adc-ingress` (→ `adc-edge`).
 | Namespace | Contents | Written by |
 |---|---|---|
 | `<runtime-ns>` (Helm `namespaces.runtime`, chosen by the installer) | kagent Agents, generated AgentTemplates, the **default AgentTemplate** and the single **Harness** (Helm), ModelConfigs, EgressPolicies, prompt and worker ConfigMaps, ExternalSecrets (gateway tokens, Model credentials `adc-cred-<cred>`), Secrets named by a Model `secretRef` (provided by others) | ArgoCD from generated manifests in git + Helm |
-| `<console-ns>` (the one other namespace = the Helm release namespace, `00` §19.6) | `adc-console`, the Inbound Auth Proxy instance(s), edge Gateway `adc-edge` + console route, optional `adc-internal`, generated side routes `adc-ep-<e>-<side>`, `adc-ingress` + `AgentgatewayBackend adc-kagent-a2a`, generated `<a>-inbound` routes and policies, routing table `adc-inbound-routes`, the egress Gateway and Connection / GitRepository objects, ExternalSecrets for bindings, Endpoints and gateway keys `adc-gwkeys-<c>`, console-object ConfigMaps, Credential value Secrets `adc-push-<cred-id>` + PushSecrets (manifests from git), gateway tokens, Secrets named by a binding / Endpoint `secretRef`, cloudflared (dev), console ExternalSecrets | Helm; ArgoCD (console objects and generated manifests incl. PushSecrets from git); `adc-console` (C5: value Secrets, gateway tokens) |
-| `kagent`, `agentgateway-system`, `argocd`, `external-secrets`, `external-dns`, `observability` | platform | platform |
+| `<console-ns>` (the one other namespace = the Helm release namespace, `00` §19.6) | `adc-console`, the Inbound Auth Proxy instance(s), edge Gateway `adc-edge` + console route, optional `adc-internal`, generated side routes `adc-ep-<e>-<side>`, `adc-ingress` + `AgentgatewayBackend adc-kagent-a2a`, generated `<a>-inbound` routes and policies, routing table `adc-inbound-routes`, the egress Gateway and Connection / GitRepository objects, ExternalSecrets for bindings, Endpoints and gateway keys `adc-gwkeys-<c>`, console-object ConfigMaps, Credential value Secrets `adc-push-<cred-id>` + PushSecrets (manifests from git), gateway tokens, Secrets named by a binding / Endpoint `secretRef`, cloudflared (MVP profile; *was "(dev)", r9 `00` §21.1*), console ExternalSecrets | Helm; ArgoCD (console objects and generated manifests incl. PushSecrets from git); `adc-console` (C5: value Secrets, gateway tokens) |
+| `kagent`, `agentgateway-system`, `argocd`, `external-secrets`, `external-dns`, `observability`; in the MVP deployment also MetalLB, cert-manager, BIND9 and the second (internal) external-dns instance (*r9, `00` §21.4*; namespace names are the platform's) | platform | platform |
 
 *(Withdrawn r7: `adc-system`, `adc-objects`, `adc-secrets`, `adc-egress` as separate namespaces;
 `adc-status`, A-28.)* kagent must watch `<runtime-ns>` (research §8; platform configuration,
@@ -3948,42 +3952,76 @@ ASM-08). external-dns (if used) must watch Gateway API HTTPRoutes in `<console-n
 With one console namespace the proxy's Secret read access covers every Secret in it (R-27; noted,
 not an MVP concern, `00` §19.6).
 
-### 9.3 Dev topology (Cloudflare tunnel → kind on a home machine)
+### 9.3 MVP topology (Cloudflare tunnel → local kind cluster)
+
+*Rewritten 2026-12-12 r9 (`00` §21.1, §21.3–§21.6; ADR-015):* this was the "dev topology"; the dev
+profile of `00` §7 is now the MVP profile, and the AWS topology of §9.4 is post-MVP.
 
 ```mermaid
 flowchart LR
-  DEV["Developer browser"] -->|HTTPS| CFE["Cloudflare edge"]
+  DEV["Users' browsers"] -->|HTTPS| CFE["Cloudflare edge (public certificate)"]
   GH["GitHub (webhooks to /github/review-alpha, GitOps repo)"] -->|HTTPS| CFE
   CFE -->|tunnel| CFD["cloudflared Deployment (&lt;console-ns&gt;)"]
-  subgraph KIND["kind cluster (single node, home machine)"]
+  subgraph KIND["local kind cluster (single node; CNI Calico)"]
     CFD --> EDGE["agentgateway edge Gateway adc-edge (external side)"]
     EDGE -->|"console host"| API["adc-console"]
     EDGE -->|"api host: /&lt;e&gt;/… (adc-ep-&lt;e&gt;-external)"| IAP["adc-inbound-proxy :8081 (external)"]
-    INC["in-cluster callers"] -->|"internal base URL /&lt;e&gt;/…"| IAPI["adc-inbound-proxy :8080 (internal)"]
+    INC["in-cluster callers"] -->|"internal base URL /&lt;e&gt;/…"| INT["internal Gateway adc-internal<br/>(MetalLB address, wildcard certificate)"]
+    INT -->|"adc-ep-&lt;e&gt;-internal"| IAPI["adc-inbound-proxy :8080 (internal)"]
     IAP --> AGWI["agentgateway ingress adc-ingress"]
     IAPI --> AGWI
     AGWI --> KAG["kagent A2A"]
     KAG --> EGW["agentgateway egress Gateway adc-egress (http)"]
     KAG -->|"direct (ModelConfig)"| LLM["Inference endpoints"]
+    XDE["external-dns (external side,<br/>Cloudflare provider)"]
+    XDI["external-dns (internal side,<br/>RFC 2136 provider)"] -->|"TSIG dynamic update"| BIND["BIND9 (internal zone)"]
+    CDNS["CoreDNS"] -->|"forward internal zone"| BIND
+    CM["cert-manager"]
     OTC["OTel Collector (DaemonSet)"]
     ARGO["ArgoCD"]
     ESO["ESO"]
   end
+  XDE -->|"CNAME &lt;host&gt; → &lt;tunnel-id&gt;.cfargotunnel.com"| CFDNS["Cloudflare DNS zone"]
+  CM -->|"DNS-01"| CFDNS
   EGW -->|HTTPS, binding credential injected| EXT["GitHub API, ..."]
   ARGO -->|poll| GH
   OTC --> OBS["Loki / Thanos / Tempo (in-cluster or remote)"]
 ```
 
-* cloudflared runs in-cluster (outbound-only tunnel), so the home machine opens no inbound ports.
-* `endpoints.external.url` = the tunnel hostname for the console; `inbound.external.baseUrl` =
-  a second tunnel hostname routed to `adc-edge`; `inbound.internal.baseUrl` = the proxy Service
-  in `<console-ns>` (no internal ingress; one proxy instance serves both sides, `00` §18.3). The
-  tunnel hostnames are configured by the developer in Cloudflare (`06` GAP-33).
+* cloudflared runs in-cluster (outbound-only tunnel), so the host opens no inbound ports. The
+  tunnel forwards the console host and the external base-URL host to `adc-edge`; path and query
+  unchanged and SSE unbuffered are to verify (`06` V-27, SP-30). Cloudflare's edge presents the
+  public certificate for the external hostnames (`00` §21.5); the origin certificate on
+  `adc-edge` (`ingress.gateway.tls`) is the platform's choice.
+* `endpoints.external.url` = the console's tunnel hostname; `inbound.external.baseUrl` = a second
+  tunnel hostname routed to `adc-edge`. *(Superseded r9: "the tunnel hostnames are configured by
+  the developer in Cloudflare".)* **External DNS:** external-dns (Gateway API HTTPRoute source,
+  Cloudflare provider) publishes the external-side hostnames into the Cloudflare zone as a CNAME
+  to `<tunnel-id>.cfargotunnel.com`, set by the external-dns target annotation (ASM-19; `06` V-26,
+  SP-29). The tunnel's own hostname → `adc-edge` rules stay platform configuration in Cloudflare.
+* **Internal side** (*revised r9, `00` §21.4, §21.5*): `inbound.internal.baseUrl` = a hostname in
+  the internal zone served by the internal Gateway `adc-internal` (address from MetalLB); a
+  second external-dns instance (RFC 2136 provider) publishes it into BIND9 with TSIG-signed
+  updates, and CoreDNS forwards the internal zone to BIND9 so every pod resolves it
+  (ASM-20, ASM-21). `adc-internal` presents a wildcard Let's Encrypt certificate for the
+  internal zone, issued by cert-manager with a DNS-01 challenge through Cloudflare (ASM-22;
+  `06` V-35 — a spike task). The A-13 alternative (internal base URL = the proxy Service, no
+  internal ingress) stays valid for installs without internal DNS (`06` §6.2). One proxy
+  instance serves both sides (`00` §18.3).
+* **MVP deployment instance** (deployment material, `00` §21.3–§21.6): the owner's kind
+  cluster `agent-dev-console-dev` (context `kind-agent-dev-console-dev`), Cloudflare zone
+  `shareplay.com` for the external side, internal zone `int.shareplay.com` with the wildcard
+  certificate `*.int.shareplay.com`; the normative examples in this document keep `example.com`.
 * kagent `authMode: insecure` permitted in dev only (chart refuses `insecure` when
   `global.environment=mvp`).
-* kind's default CNI does not enforce NetworkPolicies (ASM-14).
+* kind's default CNI does not enforce NetworkPolicies (ASM-14); the MVP cluster uses Calico
+  (`00` §21.6).
 
-### 9.4 MVP topology (AWS API Gateway → agentgateway on EC2 kind)
+### 9.4 Post-MVP AWS topology (AWS API Gateway → agentgateway on EC2 kind)
+
+*Revised 2026-12-12 r9 (`00` §21.1; ADR-015):* this was the MVP topology; it is **post-MVP**
+(post-MVP note, A-34). Kept unchanged below as the post-MVP target; nothing in it is built or
+tested for the MVP (SP-30 no longer covers API Gateway).
 
 ```mermaid
 flowchart LR
@@ -4023,6 +4061,10 @@ flowchart LR
 1. Platform: kind, kagent (watching `<runtime-ns>`, `trusted-proxy` mode), agentgateway, ArgoCD,
    ESO, optional external-dns, OTel Collector, ClusterSecretStore(s), NetworkPolicies, secret/ESO
    entries listed in §7.3; the harness image built for the installed kagent release (`06` V-28).
+   *(r9, `00` §21.3–§21.5, MVP deployment §9.3:)* MetalLB, cert-manager (Let's Encrypt DNS-01
+   issuer through Cloudflare; private CA for test origins), BIND9 with the internal zone and a
+   TSIG key, the CoreDNS forward for that zone, two external-dns instances (Cloudflare provider
+   for the external side, RFC 2136 for the internal side) and the Cloudflare tunnel.
 2. `helm install adc` → the runtime and console namespaces, RBAC, ExternalSecrets, Gateways
    (`adc-edge`, optional `adc-internal`, `adc-ingress`, `adc-egress`), `AgentgatewayBackend
    adc-kagent-a2a`, the single Harness and the default AgentTemplate, AppProject +
@@ -4067,7 +4109,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | D-Q-12 | Browser-side tracing. | **Withdrawn (2026-12-11 r7: not requested).** |
 | D-Q-13 | Trace sampling. | **Withdrawn (2026-12-11 r7: not requested).** |
 | D-Q-14 | Gateway-token revocation API. | **Withdrawn (2026-12-11 r7: not requested — token rotation).** |
-| D-Q-15 | AWS API Gateway timeouts vs streaming / long sync agent calls on the external Endpoint host (ASM-09). | Post-MVP note (A-34). *(Origin-verify header: Withdrawn r7, not requested.)* |
+| D-Q-15 | AWS API Gateway timeouts vs streaming / long sync agent calls on the external Endpoint host (ASM-09). | Post-MVP note (A-34). *(Origin-verify header: Withdrawn r7, not requested.)* *Extended 2026-12-12 r9 (`00` §21.1):* the whole AWS API Gateway profile is post-MVP (§9.4); for the MVP the Cloudflare tunnel's response timeout applies instead (ASM-23, SP-30). |
 | D-Q-16 | Audit stream separation in Loki. | **Withdrawn (2026-12-11 r7: not requested — audit log).** |
 | D-Q-17 | Which harness for MVP? | **Resolved (2026-12-10 r2):** one kagent Harness for all Workers with this project's image (`runtime.kagent.harness`). |
 | D-Q-18 | ~~Model inference through agentgateway.~~ | **Withdrawn (2026-12-10 r2–r6):** inference goes direct via kagent ModelConfig (`06` §3.2). |
@@ -4086,7 +4128,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | D-Q-31 | ~~Extra path segments after `/<e>/<a>`.~~ | **Withdrawn (2026-12-10 r6).** |
 | D-Q-32 | Async webhook acceptance timing. | **Superseded (r7)** by §10.3 (SP-32, V-25, GAP-35): unknown until the spike. |
 | D-Q-33 | Shared principal `endpoint:<e>`. | **Resolved — accepted (r6, A-04; FR-192).** |
-| D-Q-34 | DNS per side hostname. | **Accepted (r6, A-12):** external-dns with the HTTPRoute source (`inbound.<side>.dns`); otherwise the platform creates one record per side. Mechanics unverified (`06` GAP-33, V-26). *(DNS status display: Withdrawn r7, A-28.)* |
+| D-Q-34 | DNS per side hostname. | **Accepted (r6, A-12):** external-dns with the HTTPRoute source (`inbound.<side>.dns`); otherwise the platform creates one record per side. Mechanics unverified (`06` GAP-33, V-26). *(DNS status display: Withdrawn r7, A-28.)* *MVP deployment (2026-12-12 r9, `00` §21.3, §21.4):* external side via the Cloudflare provider as a CNAME to the tunnel (ASM-19), internal side via RFC 2136 into BIND9 (ASM-20); no change to `inbound.<side>.dns`. |
 | D-Q-35 | Internal side default. | **Accepted (r6, A-13):** internal Gateway + DNS when the platform has one; else the serving proxy instance's Service URL. Dev default: proxy Service. |
 | D-Q-36 | Bearer-token rotation without downtime. | **Withdrawn (2026-12-11 r7: not requested — `previous`, rotation).** |
 | D-Q-37 | Abuse protection for `open` Endpoints (T-22). | **Revised r7:** UI warning for `open` + External only (`02` UC-2a, A-11). *(Rate and concurrency limits: Withdrawn r7, not requested.)* |
@@ -4113,7 +4155,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | R-05 | kagent API churn (alpha). | Generator breakage. | High | Generator isolated (C7); contract tests per kagent version; pin kagent in the platform. |
 | R-06 | Prompt injection via webhook payloads or fetched content (T-09). | Agent misuse of allowed Connections. | High | Least-privilege Connections and GitRepository bindings; repository branch protection by admins. *(Audit: Withdrawn r7.)* |
 | R-07 | ~~No invocation history.~~ | — | — | **Withdrawn (2026-12-10).** |
-| R-08 | API Gateway integration timeouts break streaming / long sync calls on the external Endpoint host (ASM-09). | External streaming calls unusable via API Gateway. | Medium | D-Q-15 (post-MVP note); internal callers use the internal base URL. |
+| R-08 | API Gateway integration timeouts break streaming / long sync calls on the external Endpoint host (ASM-09). *Revised 2026-12-12 r9 (`00` §21.1):* post-MVP (AWS profile); in the MVP the same risk comes from the Cloudflare tunnel's response timeout (ASM-23). | External long sync calls fail at the edge. | Medium | D-Q-15 (post-MVP note); SP-30; internal callers use the internal base URL. |
 | R-09 | A changed Secret value is not picked up by kagent without restart (`06` GAP-20). | Stale credentials until restart. | Medium | As `06` defines; not designed further here. |
 | R-10 | Single-replica console. | Setup downtime only; agents, agent calls and webhooks unaffected. | Low | Stateless design (git is the only store). |
 | R-11 | ~~Reasoning injection on the LLM route.~~ | — | — | **Withdrawn (r2–r6).** |
@@ -4287,12 +4329,18 @@ Assumptions about external systems not covered by the research:
 | ASM-06 | Platform alert rules and Grafana. | — | **Withdrawn (2026-12-11 r7: not requested — prescribed alerts/dashboards).** |
 | ASM-07 | OTel Collector contrib build with `filelog`, `prometheus`, `k8sattributes`, `transform`, `routing` connector, `prometheusremotewrite`, `otlphttp`. | §8.6 | Collector distribution choice. |
 | ASM-08 | Platform's kagent installation watches `<runtime-ns>` and runs in `trusted-proxy` mode for MVP. | Runtime | Platform team. |
-| ASM-09 | AWS API Gateway HTTP API integration timeout (≈30 s) limits long-running `sync` / `sync-streaming` calls on the external Endpoint host (`inbound.external.baseUrl`). | MVP ingress | AWS docs. |
+| ASM-09 | AWS API Gateway HTTP API integration timeout (≈30 s) limits long-running `sync` / `sync-streaming` calls on the external Endpoint host (`inbound.external.baseUrl`). *Revised 2026-12-12 r9 (`00` §21.1):* post-MVP (AWS profile); MVP counterpart ASM-23. | Post-MVP ingress (was: MVP ingress) | AWS docs. |
 | ASM-10 | ArgoCD tolerates controller-added finalizers. | — | **Withdrawn (2026-12-11 r7: no controller, no finalizers).** |
 | ASM-11 | ESO reveal readiness. | — | **Withdrawn (2026-12-11 r7: not requested — reveal copies).** |
 | ASM-12 | VAP CEL accepted by Kubernetes. | — | **Withdrawn (2026-12-11 r7: not requested — admission/VAP).** |
 | ASM-13 | ~~kagent harness images contain `git`; `curl` absent unless a fallback image is configured.~~ **Resolved (2026-12-10 r3):** this project's own harness image adds `curl`/`jq` (`runtime.kagent.harness.image`). | FR-103 | 06 V-28, GAP-27 (resolved). |
 | ASM-14 | The cluster CNI enforces NetworkPolicies (kind default CNI does not). | Proxy-bypass protection (R-03, §7.2) | Platform team. |
 | ASM-15 | *(New r2; revised r7.)* The platform's DNS automation (external-dns with the Gateway API HTTPRoute source) publishes the hostnames of the generated `adc-ep-<e>-<side>` routes; otherwise the platform creates one record per side hostname. | FR-176 | 06 V-26, GAP-33. |
-| ASM-16 | *(New r2.)* Cloudflare tunnel, AWS API Gateway and the side ingress Gateways forward path and query verbatim and do not buffer SSE. | Verbatim pass-through (FR-187), `sync-streaming` | 06 V-27, GAP-33. |
+| ASM-16 | *(New r2; revised 2026-12-12 r9, `00` §21.1, §21.10: AWS API Gateway post-MVP, not verified for the MVP.)* Cloudflare tunnel and the side ingress Gateways (post-MVP also AWS API Gateway) forward path and query verbatim and do not buffer SSE. | Verbatim pass-through (FR-187), `sync-streaming` | 06 V-27, GAP-33. |
 | ASM-17 | *(New r7.)* ArgoCD (prune, selfHeal) removes objects whose generated manifests are deleted from git and repairs drift, so the console never deletes runtime objects itself. | C6/C7, §5 deletes | ArgoCD docs. |
+| ASM-18 | *(New 2026-12-12 r9, `00` §21.1, §21.5.)* The MVP runs on a local kind cluster; a Cloudflare tunnel (`cloudflared` in `<console-ns>`, outbound-only) is the only external entry and forwards the console host and the external base-URL host to `adc-edge`; Cloudflare's edge presents the public certificate for these hostnames. | MVP ingress (FR-143), §9.3 | Platform configuration; SP-30 (pass-through part, ASM-16). |
+| ASM-19 | *(New 2026-12-12 r9, `00` §21.3.)* External-side DNS: external-dns (Gateway API HTTPRoute source, Cloudflare provider) publishes each external-side hostname into the Cloudflare zone as a CNAME to `<tunnel-id>.cfargotunnel.com`, taken from the external-dns target annotation (not from the Gateway address); where the annotation sits (Gateway or route) and whether the record must be proxied is part of the spike. | FR-176 (external side) | 06 V-26 (SP-29). |
+| ASM-20 | *(New 2026-12-12 r9, `00` §21.4.)* Internal-side DNS: an in-cluster BIND9 is authoritative for the internal zone and accepts TSIG-signed dynamic updates; a second external-dns instance (HTTPRoute source, RFC 2136 provider, TSIG key from secret/ESO) publishes the internal-side hostnames into it; the cluster's CoreDNS forwards the internal zone to BIND9, so every pod resolves it. | FR-176 (internal side), A-13 | 06 V-36 (SP-29). |
+| ASM-21 | *(New 2026-12-12 r9, `00` §21.4.)* MetalLB assigns the side Gateways' `LoadBalancer` Services addresses from kind's Docker network; external-dns takes the internal-side record targets from the Gateway status addresses. | Internal side reachability; DNS targets | 06 V-36 (SP-29). |
+| ASM-22 | *(New 2026-12-12 r9, `00` §21.4, §21.5.)* cert-manager issues certificates: a wildcard Let's Encrypt certificate for the internal zone (DNS-01 challenge through Cloudflare) for the internal side Gateway listener, and certificates from a private CA for in-cluster HTTPS test origins. | NFR-004 (internal side); test origins (`08` §3.3) | 06 V-35 (spike task, `00` §21.5). |
+| ASM-23 | *(New 2026-12-12 r9, `00` §21.1; replaces ASM-09 for the MVP.)* Cloudflare answers `524` when the origin sends no response within its proxy timeout (100 s by default), which limits long `sync` calls on the external Endpoint host; whether open SSE streams are cut is unknown. | External `sync` / `sync-streaming` calls | 06 V-27 (SP-30); D-Q-15, R-08. |

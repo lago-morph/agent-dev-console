@@ -114,8 +114,10 @@ and are cited as **[K573:path]** / **[A:path]**. Markers:
   property}}`, `updatePolicy`, `deletionPolicy` `Delete`|`None`, default `None`) from
   external-secrets.io/latest/api/pushsecret/ and …/guides/pushsecrets/.
 * **[DNS]** DNS automation (e.g. external-dns) and the ingress in front of the cluster
-  (Cloudflare tunnel in dev, AWS API Gateway in the MVP; `00` §7) are **not covered by the
-  research files**; everything about them is **proposed** and flagged (GAP-33, V-26, V-27).
+  (Cloudflare tunnel in the MVP; AWS API Gateway post-MVP — *revised 2026-12-12 r9, `00` §21.1*,
+  was "Cloudflare tunnel in dev, AWS API Gateway in the MVP", `00` §7) are **not covered by the
+  research files**; everything about them is **proposed** and flagged (GAP-33, V-26, V-27,
+  V-35, V-36).
 * **VERIFY** marks a value or shape that the research does not pin down; each is listed in §12.
 
 Where the console needs something these runtimes lack, it is called out as a **GAP** (§10).
@@ -797,7 +799,7 @@ resolved).
 
 ```mermaid
 flowchart LR
-  X["External caller<br/>(webhook sender / A2A client)"] -- "https://api.example.com/&lt;e&gt;/&lt;a&gt;…" --> T["Cloudflare tunnel (dev) /<br/>AWS API Gateway (MVP)<br/>(platform, GAP-33)"]
+  X["External caller<br/>(webhook sender / A2A client)"] -- "https://api.example.com/&lt;e&gt;/&lt;a&gt;…" --> T["Cloudflare tunnel (MVP; r9) /<br/>AWS API Gateway (post-MVP)<br/>(platform, GAP-33)"]
   T --> EG["external ingress Gateway adc-edge<br/>HTTPRoute adc-ep-&lt;e&gt;-external"]
   CI["Internal caller"] -- "https://agents.internal.example.com/&lt;e&gt;/&lt;a&gt;…" --> IG["internal ingress Gateway (Helm)<br/>HTTPRoute adc-ep-&lt;e&gt;-internal"]
   EG -- ":8081 (external listener)" --> P["Inbound Auth Proxy adc-inbound<br/>(one instance in the MVP; optional<br/>separate internal/external instances)<br/>ns <console-ns><br/>auth only: 404 / 401;<br/>identity endpoint:&lt;e&gt;"]
@@ -857,7 +859,10 @@ Validation of `inbound.proxy.instances` (chart schema / console start-up, propos
 entries; names unique DNS labels; `sides` non-empty and each side listed by exactly one
 instance; a side listed must have `inbound.<side>.baseUrl`; each instance has a port for each
 side it serves. The DNS zone of a side (`inbound.<side>.dns.zone`) is independent of the
-instance, so the internal side can use a different zone in both layouts. *(Replaces the
+instance, so the internal side can use a different zone in both layouts. *(2026-12-12 r9,
+`00` §21.3, §21.4:* in the MVP deployment the external zone is the Cloudflare zone and the
+internal zone an in-cluster BIND9 zone, each served by its own external-dns instance (§6.2);
+the keys are unchanged.) *(Replaces the
 single-instance keys `inbound.proxy.service` / `inbound.proxy.ports` of the final pass,
 I-06-24.)* *(Whether a side's `baseUrl` is required or optional: Withdrawn (2026-12-11 r7: not requested) — A-19; the r6
 comments "required (FR-144)" / "optional (FR-141)" are removed.)*
@@ -892,11 +897,25 @@ spec:
   `spec.hostnames` of the generated routes into `dns.zone`; the record exists while ≥ 1
   enabled Endpoint has the side and is removed with the last route (external-dns `sync`
   policy). Not covered by the research files: external-dns source/annotations and how a record
-  is created for an AWS API Gateway custom domain or a Cloudflare tunnel hostname are to be
-  verified (V-26). *(DNS state `NotManaged` etc.: Withdrawn (2026-12-11 r7: A-28).)*
-* **In front of the external ingress** (`00` §7): Cloudflare tunnel (dev) or AWS API Gateway
-  (MVP), configured by the platform to forward `https://api.example.com/*` to the external
-  ingress Gateway. They must forward path and query unchanged and must not buffer SSE (V-27).
+  is created for a Cloudflare tunnel hostname are to be verified (V-26). *(AWS API Gateway
+  custom domain: post-MVP, 2026-12-12 r9, `00` §21.1.)* *(DNS state `NotManaged` etc.:
+  Withdrawn (2026-12-11 r7: A-28).)*
+  *MVP deployment (2026-12-12 r9, `00` §21.3, §21.4; `04` ASM-19–ASM-21):* the platform runs one
+  external-dns instance per side, each with the HTTPRoute source and filtered to its side's
+  zone — the **external** one with the Cloudflare provider, whose record is a **CNAME to the
+  tunnel** (`<tunnel-id>.cfargotunnel.com`, from the external-dns target annotation, not the
+  Gateway address; V-26), the **internal** one with the RFC 2136 provider writing into an
+  in-cluster BIND9 zone (TSIG-signed updates) that CoreDNS forwards to; MetalLB gives the
+  internal Gateway its address, which external-dns takes from the Gateway status (V-36). The
+  console's output (`inbound.<side>.dns`, the generated routes) is the same for both.
+* **In front of the external ingress** (`00` §7; *revised 2026-12-12 r9, `00` §21.1*): in the
+  MVP a Cloudflare tunnel, configured by the platform to forward `https://api.example.com/*` to
+  the external ingress Gateway; Cloudflare's edge presents the public certificate (`00` §21.5).
+  It must forward path and query unchanged and must not buffer SSE (V-27). *(AWS API Gateway:
+  post-MVP; was "Cloudflare tunnel (dev) or AWS API Gateway (MVP)".)*
+* **Internal-side TLS** (*new 2026-12-12 r9, `00` §21.5*): in the MVP deployment the internal
+  Gateway presents a wildcard Let's Encrypt certificate for the internal zone, issued by
+  cert-manager with a DNS-01 challenge through Cloudflare (V-35); not generated by the console.
 * Clearing a side flag removes the `adc-ep-<e>-<side>` manifest in the same commit (§1.4);
   disabling the Endpoint removes both. *(Status mapping to `IngressReady`: Withdrawn (2026-12-11
   r7: A-28).)*
@@ -1563,7 +1582,7 @@ Request walk-through (proxy steps and agentgateway processing §6.4; *revised r6
 
 | Request | Result |
 |---|---|
-| GitHub `POST https://api.example.com/github/review-alpha` with a valid `X-Hub-Signature-256` (`00` §19.7 Q-58; a sender using Standard Webhooks headers `webhook-id`, `webhook-timestamp`, `webhook-signature` is handled the same) | tunnel/API Gateway → `adc-edge` → `adc-ep-github-external` → proxy :8081 (signature checked, signature header stripped, identity `endpoint:github`) → `adc-ingress` `/github/review-alpha` → policy `review-alpha-ep-github-webhook` converts the body into `SendMessage` + `returnImmediately` → kagent `POST /agents/<runtime-ns>/review-alpha` → response shaped to `202 {"taskId"}` |
+| GitHub `POST https://api.example.com/github/review-alpha` with a valid `X-Hub-Signature-256` (`00` §19.7 Q-58; a sender using Standard Webhooks headers `webhook-id`, `webhook-timestamp`, `webhook-signature` is handled the same) | Cloudflare tunnel (MVP; *was "tunnel/API Gateway", r9 `00` §21.1*) → `adc-edge` → `adc-ep-github-external` → proxy :8081 (signature checked, signature header stripped, identity `endpoint:github`) → `adc-ingress` `/github/review-alpha` → policy `review-alpha-ep-github-webhook` converts the body into `SendMessage` + `returnImmediately` → kagent `POST /agents/<runtime-ns>/review-alpha` → response shaped to `202 {"taskId"}` |
 | same with a bad signature | 401 (proxy) |
 | `POST https://api.example.com/github/review-gamma` (no such Runtime Agent) or `…/github` (no agent segment) | 404 (proxy) |
 | `POST https://agents.internal.example.com/github/review-alpha` (github has no internal side) | 404 (no ingress route; if reached directly, the proxy answers 404) |
@@ -1584,7 +1603,9 @@ Helm: 1 Harness. Console namespace, egress: 2 Backends, 2 HTTPRoutes (4 rules), 
 4 credential), 3 ExternalSecrets (+3 Secrets); inbound: 3 ingress HTTPRoutes
 (`adc-ep-github-external`, `adc-ep-api-internal`, `adc-ep-api-external`), 2 agentgateway inbound
 HTTPRoutes (4 rules) with 2 rewrite policies and 2 webhook policies (*r6*), 1 routing-table ConfigMap (2 Endpoint entries, 4 routes),
-2 ExternalSecrets (+2 Secrets); DNS: 2 hostnames (proposed via external-dns). Git: 13
+2 ExternalSecrets (+2 Secrets); DNS: 2 hostnames (proposed via external-dns; *r9, `00` §21.3,
+§21.4:* in the MVP deployment `api.example.com` would be a CNAME to the tunnel and
+`agents.internal.example.com` a BIND9 record, §6.2). Git: 13
 console-object ConfigMaps (4 Credentials, 2 Models, 2 Prompts, 1 Connection, 1 GitRepository,
 2 Endpoints, 1 Worker) plus the generated manifests above (not the Helm-rendered ones and not the
 Secrets that ESO creates) under `generated/` (*revised 2026-12-11 r7, `00` §19.5*). *(Status
@@ -1631,10 +1652,10 @@ which decisions wait for the result. Known limitations that need no spike say so
 | GAP-27 | Agent tools for API calls and git (FR-103) | Stock `golang-adk` image lacks `curl`, `jq` ([KH] Q1, Q3, Q4) | **Resolved 2026-12-10 r3** (`00` §15.5): own harness image (§5.2.1, V-28). |
 | GAP-28 | Default AgentTemplate with platform MCP tools / Skills (`00` §13.2) | kagent has no template inheritance ([K] §2). **Unknown:** egress for skill/plugin sources with `egressPolicyRefs` set (MCP tool URLs are added automatically, [K:go/core/internal/translator/adkconfig/builder.go:295-302]). | Adapter-side merge (§3.6.1). Waits for SP-27: whether default-template skills/plugins work for Workers with Connections. |
 | GAP-29 | Console-managed Credential values in a store outside Kubernetes (`00` §19.2) | ESO PushSecret is not covered by research. **Unknown:** PushSecret fields, status, and whether deleting the PushSecret (deletion policy) deletes the remote entry (V-1, V-23). *Revised 2026-12-12 r9 (`00` §21.2):* the ESO docs settle the main deletion question — `spec.deletionPolicy: Delete` deletes the provider entry when the PushSecret is deleted (default `None` keeps it); the design uses it with one PushSecret and one entry per Credential (§3.1.1). Still unknown: field shapes / API version, status, removing a `spec.data` entry, finalizers, the value Secret deleted first, the provider's delete semantics (soft delete of the latest version vs. the whole entry). | Waits for SP-24 / SP-15 (V-1, V-23); SP-24 runs against the MVP's provider (`07` §1). *(Revised r7: updating properties of pre-existing entries and the reveal copy are withdrawn, `00` §19.2.)* |
-| GAP-30 | Inbound A2A through ingress + proxy + agentgateway | **Unknown:** SSE pass-through without buffering through the ingress/tunnel/API Gateway, the proxy and the `a2a` backend; JWT forwarding (V-19, V-27). | Waits for SP-23 / SP-30: whether sync-streaming works end to end on each side. |
+| GAP-30 | Inbound A2A through ingress + proxy + agentgateway | **Unknown:** SSE pass-through without buffering through the ingress/tunnel (API Gateway post-MVP, r9), the proxy and the `a2a` backend; JWT forwarding (V-19, V-27). | Waits for SP-23 / SP-30: whether sync-streaming works end to end on each side. |
 | GAP-31 | kro / Crossplane storage backends (ADR-001) | Neither project is in `research/`. **Unknown:** RGD/XRD field names, per-item fan-out (Worker × Model), adoption of existing kagent Agents. | Post-MVP (SP-25). Waits: whether and how either backend is used. |
 | GAP-32 | No server-side schema validation / status subresource for ConfigMap storage (ADR-001) | ConfigMaps have neither; Kubernetes CEL cannot parse YAML in `spec.yaml` | Known limitation: JSON Schema validation in the console API. *(Status ConfigMaps: Withdrawn (2026-12-11 r7: A-28).)* *(VAP and optional validating webhook: Withdrawn (2026-12-11 r7: not requested), `05` §2.5.)* |
-| GAP-33 | Ingress and DNS per Endpoint side (FR-176) | Ingress controllers/Gateways in front of the proxy, external-dns, Cloudflare tunnel and AWS API Gateway are **not covered by the research files**. **Unknown:** V-26, V-27. | Proposed design §6.2 (A-12, A-13 accepted). Waits for SP-29 / SP-30: DNS mechanics per side and edge behaviour. |
+| GAP-33 | Ingress and DNS per Endpoint side (FR-176) | Ingress controllers/Gateways in front of the proxy, external-dns, Cloudflare tunnel and AWS API Gateway (post-MVP, r9) are **not covered by the research files**. **Unknown:** V-26, V-27; *r9 (`00` §21.4, §21.5):* V-35, V-36 for the MVP deployment's internal DNS and TLS. | Proposed design §6.2 (A-12, A-13 accepted). Waits for SP-29 / SP-30: DNS mechanics per side and edge behaviour. |
 | GAP-34 | ~~Verbatim pass-through of path segments to kagent~~ | — | **Resolved (2026-12-10 r6, `00` §18.3).** |
 | GAP-35 | Per-request mode selection via the A2A request form (`00` §17); immediate return for webhook deliveries | **Unknown:** kagent returns immediately for `returnImmediately: true` only when it holds an accepted task ([K573:go/core/internal/a2agateway/interactions.go:75-79]); behaviour for `SendMessage` vs `SendStreamingMessage` on all paths not tested (V-25). | Waits for SP-32 (V-25): whether the three modes behave as documented (§7) and whether the webhook `202` arrives promptly; what, if anything, is needed otherwise is decided then (`09` A-40). *(Accept timeout and proxy fallback: Withdrawn (2026-12-11 r7: not requested) — A-40.)* |
 | GAP-36 | ~~Per-caller isolation within one Endpoint~~ | — | **Closed — accepted (2026-12-10 r6, `00` §18.5).** |
@@ -1725,8 +1746,8 @@ and which decisions wait for the result. Fallbacks designed ahead of the result 
 | V-23 | ESO PushSecret for a console-managed value in a store outside Kubernetes: create/update of the entry and whether deletion removes it (GAP-29). *(Revised r7: pre-existing entries and the reveal ExternalSecret withdrawn.)* *Revised 2026-12-12 r9 (`00` §21.2):* with `spec.deletionPolicy: Delete` (documented) on a one-entry PushSecret per Credential, verify: the entry is created/updated with property `value`; deleting the PushSecret removes the whole entry, also when the value Secret was deleted first; finalizer behaviour; removing a `spec.data` entry (undocumented; the design avoids it); whether the provider delete is a soft delete of the latest version or removes all versions and metadata. | installed ESO version (SP-24). | How the console writes and deletes values in a remote store (§3.1.1). |
 | V-24 | Path handling end to end: `/<e>/<a>/x/%2F?b=2&a=1` reaches **agentgateway** byte for byte (proxy and side ingress: no decoding, re-encoding, reordering), and **kagent** receives exactly `POST /agents/<runtime-ns>/<a>` with no extra path and no query. | e2e test (`07`, SP-31). | None in the console model; confirms FR-187 / `00` §18.3 as designed. |
 | V-25 | kagent honours the A2A request form for the three modes: `SendMessage` + `returnImmediately: true` returns a Task without waiting; `SendMessage` returns the final result; `SendStreamingMessage` streams (GAP-35). | [K573:go/core/internal/a2agateway/interactions.go:75-79]; spike (SP-32). | Caller documentation of modes (§7); whether anything is needed if webhook `202`s are slow (`09` A-40). |
-| V-26 | DNS automation per side: external-dns (Gateway API HTTPRoute source) for the side hostnames; records for an AWS API Gateway custom domain (MVP) and a Cloudflare tunnel hostname (dev) (GAP-33). | external-dns / platform docs; spike (SP-29). | `inbound.<side>.dns` shape; `DNSReady` mapping. |
-| V-27 | Ingress in front of the proxy (Cloudflare tunnel, AWS API Gateway, side Gateways) preserves path and query verbatim and does not buffer SSE (GAP-30, GAP-33). | platform test (SP-30). | Whether external sync-streaming is usable through the chosen edge (`09` A-34). |
+| V-26 | DNS automation per side: external-dns (Gateway API HTTPRoute source) for the side hostnames; records for an AWS API Gateway custom domain (MVP) and a Cloudflare tunnel hostname (dev) (GAP-33). *Revised 2026-12-12 r9 (`00` §21.1, §21.3):* MVP: the external-side record in the Cloudflare zone is a CNAME to the tunnel (`<tunnel-id>.cfargotunnel.com`) set through the external-dns target annotation, not a Gateway address — where the annotation sits (Gateway or route) and whether the record is proxied; the AWS API Gateway custom domain is post-MVP; the internal side: V-36. | external-dns / platform docs; spike (SP-29, run on the dev cluster for the Cloudflare part). | `inbound.<side>.dns` shape; `DNSReady` mapping. |
+| V-27 | Ingress in front of the proxy (Cloudflare tunnel, side Gateways; *AWS API Gateway post-MVP, dropped from the MVP check 2026-12-12 r9, `00` §21.1, §21.10*) preserves path and query verbatim and does not buffer SSE; *(r9)* the Cloudflare response timeout on long sync calls (`04` ASM-23) (GAP-30, GAP-33). | platform test (SP-30). | Whether external sync-streaming is usable through the chosen edge (`09` A-34). |
 | V-28 | Own harness image: `FROM golang-adk@sha256:…` + `curl`, `jq`, digest-pinned `Harness.spec.workload.image`, works with the kagent controller of the same release ([KH] Q4). | CI build + smoke test (SP-21). | None (decided `00` §15.5); confirms the image. |
 | V-29 | ~~Task/session visibility with a shared principal~~ | — | **Closed (2026-12-10 r6, `00` §18.5).** |
 | V-30 | An `AgentgatewayPolicy` `traffic.transformation.request.set` of `:path` to a CEL string literal, targeted by `sectionName`, replaces path **and** query of the upstream request; its order relative to the route's `URLRewrite`; works with the `a2a` backend. | e2e test (SP-36). | How the query is kept from kagent (`00` §18.3) if the transformation does not do it — open decision. *(Pre-made fallback "URLRewrite only, documented deviation": Withdrawn (2026-12-11 r7: not requested).)* |
@@ -1734,6 +1755,8 @@ and which decisions wait for the result. Fallbacks designed ahead of the result 
 | V-32 | agentgateway webhook policy (§6.4): `directResponse` `405` evaluated before the request transformation; request body replaced by the CEL `toJson(...)` A2A 1.0 `SendMessage` (literal escaping of preamble/headers, non-UTF-8 bodies, A2A bodies wrapped like others, A-41); `A2A-Version` / `Content-Type` set; response transformation `:status: 202` + `{"taskId"}` (JSON path `result.task.id` assumed); body buffering limit (default 2 MiB) versus no Endpoint payload limit (`00` §19.6) (GAP-38). | [A:crates/agentgateway/src/http/transformation_cel.rs:263-268]; e2e test (SP-35). | **Where the webhook conversion happens** if agentgateway cannot do it (I-06-26); the `202` body; non-UTF-8 handling; whether `405` is produced (I-06-29). |
 | V-33 | *(New 2026-12-11 r7; post-MVP, 2026-12-12 r9, `00` §21.7: SP-38 deferred.)* Bedrock ModelConfig: how kagent authenticates to Bedrock (`apiKeySecret` vs AWS credentials) and whether / how a custom endpoint URL can be set (`BedrockConfig` has no `baseUrl`) ([KM] Bedrock table). | kagent source (`modelconfig_types.go`, `adkconfig/model.go`, `adk/pkg/agent/agent.go:392-408`) + smoke test (SP-38). | Mapping of `baseUrl` and the credential for `bedrock` Models (§3.2, GAP-39). |
 | V-34 | *(New 2026-12-12 r8, `00` §20.12.)* Whether agentgateway can build `Authorization: Basic base64(<username>:<token>)` from a stored token and a configured username (e.g. a CEL request transformation with base64 over a Secret value, or a native basic-auth backend option), so that a GitRepository with `auth.scheme: basic` works with a plain token. | agentgateway source / CRDs (`backend.auth`, transformation CEL functions and Secret access) + smoke test against a git smart-HTTP stub (spike, `09` group B). | `auth.scheme: basic` mapping (§3.5, GAP-40; `02` Q-59). |
+| V-35 | *(New 2026-12-12 r9, `00` §21.5.)* cert-manager obtains a wildcard Let's Encrypt certificate for the internal zone with a DNS-01 challenge through the Cloudflare zone (the internal zone itself is served only inside the cluster), renews it, and the internal side Gateway presents it (GAP-33). | MVP deployment spike task (`00` §21.5) on the dev cluster. | None in the console (platform prerequisite, `04` ASM-22); internal-side TLS of the MVP deployment (`02` NFR-004). |
+| V-36 | *(New 2026-12-12 r9, `00` §21.4.)* Internal DNS chain: external-dns (HTTPRoute source, RFC 2136 provider, TSIG) writes the internal-side hostnames into BIND9 and removes them with the last route; CoreDNS forwards the internal zone to BIND9 so pods resolve it; MetalLB addresses of the internal Gateway appear in its status and are used as record targets (GAP-33). | MVP deployment on the dev cluster (SP-29). | None in the console (platform prerequisites, `04` ASM-20, ASM-21); internal base URL of the MVP deployment. |
 
 GAP numbering: §10 and this section are the **canonical** runtime GAP / V lists for all documents
 (`GAP-01`…`GAP-40`, `V-1`…`V-34`; GAP-40 / V-34 new 2026-12-12 r8). Withdrawn: GAP-02, GAP-05, GAP-08, GAP-16, GAP-22, GAP-37 (r7);
