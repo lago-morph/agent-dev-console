@@ -84,6 +84,10 @@ Anthropic fixture; §8 rows for Bedrock and OpenAI; §10 item 7 revised.
 **Round 9, SigV4 post-MVP (2026-12-12, inputs §21.9):** AWS SigV4-signed Connections are
 post-MVP (SP-06 deferred); §1 note and a §8 "Not tested (post-MVP)" row; no AC change.
 Inventory §5.0 recounted for round 9 (Post-MVP column).
+**2026-12-12 G1 spike results and consistency pass:** the ACs that waited for SP-01, -02, -03,
+-05, -07, -24, -32, -35, -36 and -39 carry the result in their header lines; *Pending spike*
+recounted 23 → 1 (§5.0, §10 item 1); AC-PERM-24, AC-CRED-07, -08 now wait for owner decisions
+`09` A-59…A-61, not for a spike. No new or withdrawn ACs.
 Earlier revision notes (rounds 1–6) are in the git history of this file.
 
 AC IDs are stable: removed ACs remain as one line "Withdrawn (date rN: reason)"; new ACs are
@@ -553,25 +557,25 @@ spike* lines and "Withdrawn"/"New" markers.
 |---|---|---|---|---|---|---|---|---|---|
 | AC-INST | 12 | 1 | 1 | 0 | 11 | 9 | 2 | 0 | 0 |
 | AC-AUTH | 10 | 1 | 1 | 0 | 9 | 8 | 1 | 0 | 0 |
-| AC-PERM | 32 | 5 | 1 | 0 | 27 | 27 | 0 | 0 | 1 |
-| AC-CRED | 24 | 12 | 10 | 2 | 12 | 12 | 0 | 0 | 2 |
-| AC-MODEL | 20 | 5 | 1 | 2 | 15 | 14 | 0 | 1 | 1 |
+| AC-PERM | 32 | 5 | 1 | 0 | 27 | 27 | 0 | 0 | 0 |
+| AC-CRED | 24 | 12 | 10 | 2 | 12 | 12 | 0 | 0 | 0 |
+| AC-MODEL | 20 | 5 | 1 | 2 | 15 | 14 | 0 | 1 | 0 |
 | AC-PROMPT | 11 | 4 | 4 | 0 | 7 | 7 | 0 | 0 | 1 |
 | AC-WORKER | 23 | 4 | 3 | 2 | 19 | 18 | 1 | 0 | 0 |
-| AC-EGRESS | 17 | 3 | 3 | 0 | 14 | 13 | 1 | 0 | 1 |
-| AC-GITREPO | 15 | 6 | 0 | 0 | 9 | 8 | 1 | 0 | 4 |
+| AC-EGRESS | 17 | 3 | 3 | 0 | 14 | 13 | 1 | 0 | 0 |
+| AC-GITREPO | 15 | 6 | 0 | 0 | 9 | 8 | 1 | 0 | 0 |
 | AC-HOOK | 17 | 17 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| AC-INVOKE | 23 | 15 | 1 | 0 | 8 | 7 | 1 | 0 | 3 |
+| AC-INVOKE | 23 | 15 | 1 | 0 | 8 | 7 | 1 | 0 | 0 |
 | AC-GITOPS | 14 | 6 | 6 | 1 | 8 | 7 | 1 | 0 | 0 |
-| AC-DEL | 5 | 2 | 2 | 0 | 3 | 3 | 0 | 0 | 1 |
+| AC-DEL | 5 | 2 | 2 | 0 | 3 | 3 | 0 | 0 | 0 |
 | AC-CAT | 14 | 14 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | AC-OBS | 9 | 6 | 6 | 0 | 3 | 3 | 0 | 0 | 0 |
 | AC-AUDIT | 9 | 8 | 7 | 0 | 1 | 1 | 0 | 0 | 0 |
 | AC-NEUT | 6 | 0 | 0 | 0 | 6 | 3 | 3 | 0 | 0 |
-| AC-NFR | 14 | 8 | 6 | 0 | 6 | 4 | 2 | 0 | 1 |
+| AC-NFR | 14 | 8 | 6 | 0 | 6 | 4 | 2 | 0 | 0 |
 | AC-UI | 8 | 2 | 2 | 0 | 6 | 6 | 0 | 0 | 0 |
-| AC-ENDPOINT | 37 | 2 | 2 | 2 | 35 | 34 | 1 | 0 | 8 |
-| **Total** | **320** | **121** | **56** | **9** | **199** | **184** | **14** | **1** | **23** |
+| AC-ENDPOINT | 37 | 2 | 2 | 2 | 35 | 34 | 1 | 0 | 0 |
+| **Total** | **320** | **121** | **56** | **9** | **199** | **184** | **14** | **1** | **1** |
 
 Before round 7: 309 IDs, 244 active (202 MVP-must + 1 split, 41 MVP-should), 65 withdrawn.
 Round 7 withdrew 48 ACs, added 6 (AC-CRED-23, -24, AC-MODEL-19, -20, AC-WORKER-22,
@@ -601,6 +605,14 @@ Post-MVP; the Post-MVP clauses of AC-MODEL-02, -13, -14, -16, -17, -18, -20 do n
 counts. AC-DEL-05 is *Pending spike* SP-24 (Vault delete semantics, §21.2; +1 pending). Totals:
 199 active = 184 MVP-must + 14 MVP-should + 1 Post-MVP; 198 active for the MVP; 23 pending
 spike. (Before r9: 184 MVP-must + 1 split, 14 MVP-should, 22 pending.)
+*2026-12-12 G1 consistency (recounted from the AC header lines after the G1 spike results; no
+new or withdrawn ACs):* **Pending spike 23 → 1** — only AC-PROMPT-04 (FR-066, SP-18) still waits
+for a spike. No longer pending: AC-EGRESS-07 (SP-01, SP-02), AC-MODEL-07 (SP-03),
+AC-GITREPO-09, -10, -13, -15 (SP-39), AC-INVOKE-15, -16, -17, AC-NFR-10, AC-ENDPOINT-10, -13,
+-14, -15, -31, -34, -36, -37 (SP-32, SP-35, SP-36; for AC-ENDPOINT-15 / -31 the kagent receipt is
+still confirmed by SP-31), AC-DEL-05 (SP-24). **Pending owner decision: 3** — AC-PERM-24,
+AC-CRED-07 (`09` A-59, A-60) and AC-CRED-08 (`09` A-59, A-60, A-61): SP-07 answered FR-044 for
+kagent and agentgateway; how a changed value reaches Vault is the owner's decision.
 
 ### 5.1 Installation and bootstrap via Helm (AC-INST)
 
@@ -1037,7 +1049,7 @@ AC-ENDPOINT-11…13.)
   returns 403 `credentialValue` and the UI shows "•••• (admin only)" with no display control.
 
 #### AC-PERM-24 User-managed Credential lifecycle
-*Trace:* UC-16, FR-016, FR-044, FR-045, §5 matrix (Credential set value, delete; user flag unset) · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-044 (pick-up of a changed value, `09` group B) — *answered 2026-12-12 G1 (SP-07); pending owner decision `09` A-59, A-60 (how a changed value reaches Vault)*
+*Trace:* UC-16, FR-016, FR-044, FR-045, §5 matrix (Credential set value, delete; user flag unset) · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-044 (pick-up of a changed value, `09` group B)~~ — *answered 2026-12-12 G1 (SP-07)* · *Pending owner decision (2026-12-12 G1 consistency):* `09` A-59, A-60 (how a changed value reaches Vault)
 *Revised 2026-12-11 r7 (no timing parameter; pick-up pending the spike).* *(2026-12-12 G1, SP-07:)*
 the dependants pick up a changed value without restart; in the MVP's Vault store the value
 first has to reach Vault, which waits for the owner's decision (`09` A-59, A-60).
@@ -1191,7 +1203,7 @@ shared secret or token, `00` §18.7, FR-047; generation on the Credential form i
 selection-only Endpoint form AC-CRED-22, AC-ENDPOINT-02/03.)
 
 #### AC-CRED-07 Change a Connection credential's value without editing dependants
-*Trace:* UC-14, FR-044 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-044 (pick-up of a changed value, `09` group B) — *answered 2026-12-12 G1 (SP-07); pending owner decision `09` A-59, A-60 (how a changed value reaches Vault)*
+*Trace:* UC-14, FR-044 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-044 (pick-up of a changed value, `09` group B)~~ — *answered 2026-12-12 G1 (SP-07)* · *Pending owner decision (2026-12-12 G1 consistency):* `09` A-59, A-60 (how a changed value reaches Vault)
 *Revised 2026-12-11 r7 (no timing parameter, no audit entry; pick-up pending the spike).*
 *(2026-12-12 G1, SP-07:)* agentgateway picks up the changed Connection credential without
 restart; in the MVP's Vault store the value first has to reach Vault (`09` A-59, A-60).
@@ -1203,7 +1215,7 @@ restart; in the MVP's Vault store the value first has to reach Vault (`09` A-59,
   new value (FR-044, spike) probes are recorded with the new value and not with the old one.
 
 #### AC-CRED-08 Change the inference credential's value
-*Trace:* UC-14 (step 3), FR-044, FR-053 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-044 (`09` group B) — *answered 2026-12-12 G1 (SP-07); pending owner decisions `09` A-59, A-60, A-61*
+*Trace:* UC-14 (step 3), FR-044, FR-053 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-044 (`09` group B)~~ — *answered 2026-12-12 G1 (SP-07)* · *Pending owner decision (2026-12-12 G1 consistency):* `09` A-59, A-60, A-61
 *Revised 2026-12-11 r7 (no timing parameter; pick-up pending the spike).*
 *(2026-12-12 G1, SP-07:)* the kagent runtime picks up the new key without restart — at once for
 new conversations, while a conversation that was already running keeps the old key for up to
@@ -3689,7 +3701,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 |---|---|---|
 | FR-114 (map GitRepositories to kagent workspaces) | Not tested | Future behaviour (kagent 1.2 multi-repo); not MVP. |
 | Withdrawn spec items (listed as "Withdrawn in `02`" in §7) | Withdrawn in `02` | Traced by no active AC; the corresponding ACs are withdrawn (§5). |
-| Spike-dependent requirements (FR-044, FR-053, FR-066, FR-088, FR-106, FR-180 `returnImmediately`, Q-41 request form; UC-13 2a in-flight tasks) | *Pending spike* | The ACs marked *Pending spike* assert only the requirement; they are decided when the spikes of `09` group B report (§2.2). UC-13 2a (in-flight tasks on Worker deletion) has no AC: `02` defines no behaviour. |
+| Spike-dependent requirements (FR-066; UC-13 2a in-flight tasks) *(2026-12-12 G1 consistency: FR-044, FR-053, FR-088, FR-106, FR-180 `returnImmediately` and Q-41 request form answered by SP-01, SP-02, SP-03, SP-07, SP-32, SP-35, SP-36; FR-044 for a store outside Kubernetes waits for owner decisions `09` A-59, A-60, and A-61 for running conversations — AC-PERM-24, AC-CRED-07, -08)* | *Pending spike* | The ACs marked *Pending spike* assert only the requirement; they are decided when the spikes of `09` group B report (§2.2). UC-13 2a (in-flight tasks on Worker deletion, SP-17) has no AC: `02` defines no behaviour. |
 | FR-113 branch-name enforcement | Not tested (by decision) | The console prescribes and enforces no branch names; only the reminder (AC-GITREPO-11) is tested. |
 | FR-134 status vocabulary and `Error/SyncTimeout` | Withdrawn in `02` (2026-12-11 r7: A-28) | The status ACs are withdrawn (AC-CRED-05, -15, AC-WORKER-14, AC-GITOPS-02…04, -12). |
 | FR-131 commit format, FR-136 repo layout, FR-040 Credential types, FR-090 Prefix/Exact rules (*Exact withdrawn 2026-12-12 round 8, inputs §20.5: prefix only, AC-EGRESS-09/11*) | Accepted 2026-12-11 r7 (A-31, `00` §19.5) | Asserted: actor's IdP subject in the commit message (AC-GITOPS-01), ConfigMaps with the kind annotation (AC-GITOPS-10), generated runtime manifests committed with the console change (AC-NEUT-01); the envelope keys of §2.4 are test parameters. |
@@ -3766,9 +3778,10 @@ Issues I-1…I-36 are kept with their IDs; those about removed features are with
 The MVP is accepted when **all** of the following hold, evidenced in one test report for one
 release candidate (chart version and image digests, incl. the harness image, recorded):
 
-1. **Spikes decided**: every AC marked *Pending spike* (23 active ACs, §5.0; *recounted
-   2026-12-12 r9*) has its spike result recorded and, where the result required it, the AC
-   revised to the product owner's decision.
+1. **Spikes decided**: every AC marked *Pending spike* (~~23~~ 1 active AC, §5.0; *recounted
+   2026-12-12 r9; recounted 2026-12-12 G1 consistency — AC-PROMPT-04; AC-PERM-24, AC-CRED-07,
+   -08 wait for owner decisions `09` A-59…A-61*) has its spike result recorded and, where the
+   result required it, the AC revised to the product owner's decision.
 2. **All MVP-must ACs pass** (184 active, §5.0; *recounted 2026-12-12 r9:* AC-INST-10 is no
    longer split, AC-MODEL-19 is Post-MVP; withdrawn and Post-MVP ACs are not executed):
    automated ones in two consecutive full runs on a freshly installed environment (AC-INST-01
