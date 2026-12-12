@@ -7,7 +7,8 @@ database on this host is in `.claude/skills/beads/`.
 
 ## Docs baseline
 
-Build from the docs at the baseline commit: **TBD (adc-75r)**.
+Build from the docs at the baseline commit: **`00e3e90`**
+(`00e3e9073d63f4d8d5065d6e4635d4e1737c7583`, bead adc-75r).
 `docs/00-inputs.md` wins over every other doc; later sections supersede earlier
 ones. The repo layout follows `docs/04-detailed-design.md` §2.
 
