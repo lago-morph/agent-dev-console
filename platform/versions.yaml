@@ -140,3 +140,30 @@ cloudflared:
   version: 2026.12.0
   images:
     cloudflared: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+
+# Telemetry backends (bead adc-njl.10, 00 §8), chosen 2026-12-11 as the latest stable charts.
+# Images come from the charts (their appVersion) and are listed for reference.
+loki:
+  # grafana-community is where Grafana moved the community Loki chart; the grafana repo's
+  # loki chart (7.7.0, Loki 3.6.20) now targets Grafana Enterprise Logs and lags behind.
+  version: 3.7.11
+  chart: {name: loki, repo: https://grafana-community.github.io/helm-charts, version: 22.0.1}
+  images:
+    loki: docker.io/grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+
+tempo:
+  # grafana/tempo (1.24.4, Tempo 2.9.0) is marked deprecated; its successor is in grafana-community.
+  version: 3.1.2
+  chart: {name: tempo, repo: https://grafana-community.github.io/helm-charts, version: 3.2.2}
+  images:
+    tempo: docker.io/grafana/tempo:3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
+
+thanos:
+  # Thanos publishes no Helm chart. bitnami/thanos (17.3.1) is stuck at Thanos 0.39.2 and its
+  # versioned images left docker.io/bitnami (Bitnami catalog change, 2025-08), so it no longer
+  # pulls. stevehipwell/thanos is maintained, tracks upstream (Thanos v0.42.5, the latest
+  # release) and uses the official quay.io/thanos/thanos image.
+  version: v0.42.5
+  chart: {name: thanos, repo: oci://ghcr.io/stevehipwell/helm-charts/thanos, version: 1.24.3}
+  images:
+    thanos: quay.io/thanos/thanos:v0.42.5@sha256:0a546b98a8dd47735456ab389983675ee363d68127e334937a9fceeea10da5e7

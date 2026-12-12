@@ -83,3 +83,71 @@ PLATFORM PASS
 
 Host after creation (14 CPUs, 30 GiB RAM): the node container used about 1.8 GiB; 22 GiB
 memory still available with `agent-dev-console-dev` running too; disk 43 GB used.
+
+## telemetry/backends
+
+Bead adc-njl.10 (00 §8, §19.1; 04 §8.6, §9.2). The smallest working install of the three
+telemetry backends in namespace **`observability`**, one replica each, one tenant, no Grafana,
+dashboards, alerts, multi-tenancy or object storage, retention left at the chart defaults:
+
+| Backend | Chart (`versions.yaml`) | Storage | Resources |
+| --- | --- | --- | --- |
+| Loki 3.7.11, monolithic (`loki-values.yaml`) | `loki.chart`: grafana-community/loki 22.0.1 | filesystem on PVC `storage-loki-0` (2Gi) | req 50m/256Mi, limit 768Mi |
+| Tempo 3.1.2, single binary (`tempo-values.yaml`) | `tempo.chart`: grafana-community/tempo 3.2.2 | local on PVC `storage-tempo-0` (2Gi) | req 50m/256Mi, limit 768Mi |
+| Thanos v0.42.5 Receive router + ingestor, Query (`thanos-values.yaml`) | `thanos.chart`: oci://ghcr.io/stevehipwell/helm-charts/thanos 1.24.3 | ingestor TSDB on PVC `data-thanos-receive-ingestor-0` (2Gi) | router, query: req 25m/64Mi, limit 256Mi; ingestor: req 25m/128Mi, limit 512Mi |
+
+`versions.yaml` says why each chart was chosen: Grafana moved the community Loki and Tempo
+charts to grafana-community (the grafana repo's `tempo` chart is deprecated, its `loki` chart now
+targets Enterprise Logs). Thanos publishes no chart, and `bitnami/thanos` no longer pulls (its
+versioned images left docker.io/bitnami in 2025). Thanos Receive gets an empty objstore config
+(Secret `thanos-objstore-empty`, made by `install.sh`), which it reads as "no bucket, uploads
+disabled". Loki and Tempo usage reporting to Grafana is switched off. The Tempo chart still
+renders its Jaeger receivers and ports; its Service template can't do without them.
+
+```sh
+platform/telemetry/backends/install.sh   # helm upgrade --install loki, tempo, thanos; idempotent
+platform/telemetry/backends/smoke.sh
+```
+
+In-cluster endpoints (for the collector, adc-njl.11, and S4, adc-bvw). No tenant header is needed:
+
+| What | Endpoint |
+| --- | --- |
+| Loki push (OTLP logs) | `http://loki.observability.svc:3100/otlp` (exporter `otlphttp`, the collector appends `/v1/logs`) |
+| Loki push (Loki API) | `http://loki.observability.svc:3100/loki/api/v1/push` |
+| Loki query (LogQL) | `http://loki.observability.svc:3100/loki/api/v1/query_range` |
+| Tempo OTLP | gRPC `tempo.observability.svc:4317`, HTTP `http://tempo.observability.svc:4318` |
+| Tempo query | `http://tempo.observability.svc:3200/api/traces/<trace id>`, search `/api/search` |
+| Thanos Receive remote write | `http://thanos-receive-router.observability.svc:19291/api/v1/receive` |
+| Thanos Query (PromQL, Prometheus HTTP API) | `http://thanos-query.observability.svc:10902/api/v1/query` (gRPC StoreAPI `:10901`) |
+
+### Smoke results (`telemetry/backends/smoke.sh`, bead adc-njl.10)
+
+Checks: the five workloads ready; then, through `kubectl port-forward` to the Services, each with
+a fresh random id: a log line pushed to Loki is found by a LogQL query; a span sent OTLP/HTTP
+(JSON) to Tempo is found by trace id; a sample `adc_smoke_test{smoke_id=<id>} 1` remote-written to
+Thanos Receive (a protobuf WriteRequest in a snappy block, built in the script) is returned by a
+Thanos Query instant query. Needs `curl` and `od` on the host. The test data stays in the
+backends (none of them has a delete API) and expires with retention.
+
+2026-12-12: namespace deleted, `install.sh` from nothing (1m46s), second run (18s) changed nothing
+(every StatefulSet still at controller revision 1, no pod restarted), a third run from a directory
+holding a `loki/` subdirectory changed nothing either; then `platform/smoke.sh` (58s):
+
+```
+PASS statefulset/loki ready (1/1)
+PASS statefulset/tempo ready (1/1)
+PASS statefulset/thanos-receive-ingestor ready (1/1)
+PASS deployment/thanos-receive-router ready (1/1)
+PASS deployment/thanos-query ready (1/1)
+PASS Loki push accepted
+PASS Loki LogQL finds the pushed line
+PASS Tempo OTLP span accepted
+PASS Tempo finds the span by trace id
+PASS Thanos Receive remote write accepted
+PASS Thanos Query returns the remote-written sample
+ALL PASS
+PLATFORM PASS
+```
+
+The five pods use about 115 MiB working set when idle.
