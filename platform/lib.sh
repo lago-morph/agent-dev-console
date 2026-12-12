@@ -14,8 +14,9 @@ SECRETS_DIR="${HOME}/.secrets/agent-dev-console-mvp"
 # Platform areas, in install order. Each area is platform/<area>/ with install.sh (idempotent,
 # converges) and smoke.sh (prints PASS/FAIL per check, exits 1 on any FAIL). up.sh runs the
 # install.sh files after cluster.sh; smoke.sh runs cluster-smoke.sh and then each smoke.sh.
-# Later beads append their area here.
-AREAS=()
+# The full order is fixed here up front so parallel beads don't all edit this line; an area
+# whose install.sh / smoke.sh does not exist yet is skipped by up.sh and smoke.sh.
+AREAS=(tunnel net gateway vault eso telemetry/backends telemetry/collector argocd idp netpol)
 
 # Every kubectl call names the context; no script ever switches the current context.
 k() { kubectl --context "$CTX" "$@"; }
