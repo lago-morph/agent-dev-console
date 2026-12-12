@@ -1,0 +1,9 @@
+# NOT APPLIED by this spike (no objects may be created in the kagent namespace).
+# What K2 (HTTPRoute -> Service kagent-controller directly) would need, owned by the platform
+# in the kagent namespace. Not needed by the 06 design (K1: AgentgatewayBackend a2a host/port).
+apiVersion: gateway.networking.k8s.io/v1
+kind: ReferenceGrant
+metadata: {name: adc-console-routes-to-kagent-a2a, namespace: kagent}
+spec:
+  from: [{group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: <console-ns>}]
+  to: [{group: "", kind: Service, name: kagent-controller}]
