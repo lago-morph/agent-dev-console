@@ -1,0 +1,20 @@
+== E. real Anthropic API (Agent adc-runtime/sp34-real, maxTokens 16)
+PASS     claude-haiku-5-5 base (maxTokens 16, promptCaching, cacheTTL 1h, stream false, defaultHeaders, tls.disableVerify false) accepted: pong
+OBSERVED claude-haiku-5-5 + temperature REJECTED by the provider: 400 Bad Request "message":"`temperature` is deprecated for this model."
+OBSERVED claude-haiku-5-5 + topP REJECTED by the provider: 400 Bad Request "message":"`top_p` is deprecated for this model."
+OBSERVED claude-haiku-5-5 + topK REJECTED by the provider: 400 Bad Request "message":"`top_k` is deprecated for this model."
+PASS     claude-sonnet-5-5 base (maxTokens 16, promptCaching, cacheTTL 1h, stream false, defaultHeaders, tls.disableVerify false) accepted: pong
+OBSERVED claude-sonnet-5-5 + temperature REJECTED by the provider: 400 Bad Request "message":"`temperature` is deprecated for this model."
+OBSERVED claude-sonnet-5-5 + topP REJECTED by the provider: 400 Bad Request "message":"`top_p` is deprecated for this model."
+OBSERVED claude-sonnet-5-5 + topK REJECTED by the provider: 400 Bad Request "message":"`top_k` is deprecated for this model."
+PASS     claude-opus-5-5 base (maxTokens 16, promptCaching, cacheTTL 1h, stream false, defaultHeaders, tls.disableVerify false) accepted: pong
+OBSERVED claude-opus-5-5 + temperature REJECTED by the provider: 400 Bad Request "message":"`temperature` is deprecated for this model."
+OBSERVED claude-opus-5-5 + topP REJECTED by the provider: 400 Bad Request "message":"`top_p` is deprecated for this model."
+OBSERVED claude-opus-5-5 + topK REJECTED by the provider: 400 Bad Request "message":"`top_k` is deprecated for this model."
+PASS     claude-fable-5-2 base (maxTokens 16, promptCaching, cacheTTL 1h, stream false, defaultHeaders, tls.disableVerify false) accepted: pong
+OBSERVED claude-fable-5-2 + temperature REJECTED by the provider: 400 Bad Request "message":"`temperature` is deprecated for this model."
+OBSERVED claude-fable-5-2 + topP REJECTED by the provider: 400 Bad Request "message":"`top_p` is deprecated for this model."
+OBSERVED claude-fable-5-2 + topK REJECTED by the provider: 400 Bad Request "message":"`top_k` is deprecated for this model."
+cleanup: sp34-* objects in adc-runtime and namespace spike-sp34 deleted
+---
+SP-34: 3 FAIL

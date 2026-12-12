@@ -1,0 +1,48 @@
+== versions
+ghcr.io/kagent-dev/kagent/controller:1.1.0-beta1
+v1alpha3 served=true storage=true
+== A. CRD schema vs shipped fields
+PASS     maxTokens — spec.anthropic.maxTokens: type ok (integer -> CRD integer); CRD no min/max
+PASS     temperature — spec.anthropic.temperature: type ok (decimal -> CRD string); CRD pattern=none; CRD no min/max
+PASS     topP — spec.anthropic.topP: type ok (decimal -> CRD string); CRD pattern=none; CRD no min/max
+PASS     topK — spec.anthropic.topK: type ok (integer -> CRD integer); CRD no min/max
+PASS     promptCaching — spec.anthropic.promptCaching: type ok (boolean -> CRD boolean); default ok (false); CRD no min/max
+PASS     cacheTTL — spec.anthropic.cacheTTL: type ok (enum -> CRD string); enum ok ["5m","1h"]; default ok (5m); CRD no min/max
+PASS     stream — spec.stream: type ok (boolean -> CRD boolean); default ok (true); CRD no min/max
+PASS     defaultHeaders — spec.defaultHeaders: type ok (json -> CRD object); CRD additionalProperties.type=string; CRD no min/max
+PASS     tls.disableVerify — spec.tls.disableVerify: type ok (boolean -> CRD boolean); default ok (false); CRD no min/max
+PASS     baseUrl (Model.baseUrl) — spec.anthropic.baseUrl: type ok (string -> CRD string); CRD no min/max
+PASS     every CRD anthropic.* property is shipped (or is Model.baseUrl)
+OBSERVED CRD anthropic.* properties: baseUrl, cacheTTL, maxTokens, promptCaching, temperature, topK, topP
+OBSERVED CRD spec-level properties (provider-independent): actorJwt, allowedNamespaces, apiKeySecret, apiKeySecretKey, defaultHeaders, model, provider, stream, tls, tokenPassthrough
+== B. server-side dry-run of single values
+PASS     anthropic.cacheTTL "1h" -> accepted: created (server dry run)
+PASS     anthropic.cacheTTL "10m" (not in enum) -> rejected: spec.anthropic.cacheTTL: Unsupported value: "10m": supported values: "5m", "1h"
+PASS     anthropic.temperature "0.5" (string) -> accepted: created (server dry run)
+PASS     anthropic.temperature 0.5 (JSON number) -> rejected: spec.anthropic.temperature: Invalid value: "number": spec.anthropic.temperature in body must be of type string: "number"
+PASS     anthropic.topP 0.9 (JSON number) -> rejected: spec.anthropic.topP: Invalid value: "number": spec.anthropic.topP in body must be of type string: "number"
+PASS     anthropic.temperature "abc" (no pattern in CRD) -> accepted: created (server dry run)
+PASS     anthropic.topP "abc" (no pattern in CRD) -> accepted: created (server dry run)
+PASS     anthropic.maxTokens "64" (string) -> rejected: spec.anthropic.maxTokens: Invalid value: "string": spec.anthropic.maxTokens in body must be of type integer: "string"
+PASS     anthropic.maxTokens 1.5 -> rejected: spec.anthropic.maxTokens: Invalid value: "number": spec.anthropic.maxTokens in body must be of type integer: "number"
+PASS     anthropic.maxTokens 0 (no minimum) -> accepted: created (server dry run)
+PASS     anthropic.maxTokens -1 (no minimum) -> accepted: created (server dry run)
+PASS     anthropic.topK -5 (no minimum) -> accepted: created (server dry run)
+PASS     anthropic.promptCaching "true" -> rejected: spec.anthropic.promptCaching: Invalid value: "string": spec.anthropic.promptCaching in body must be of type boolean: "string"
+PASS     stream "false" -> rejected: spec.stream: Invalid value: "string": spec.stream in body must be of type boolean: "string"
+PASS     defaultHeaders {X-A: 1} (non-string) -> rejected: spec.defaultHeaders.X-A: Invalid value: "integer": spec.defaultHeaders.X-A in body must be of type string: "integer"
+PASS     defaultHeaders {X-A: {b: c}} (nested) -> rejected: strict decoding error: unknown field "spec.defaultHeaders.X-A.b"
+PASS     tls.disableVerify "yes" -> rejected: spec.tls.disableVerify: Invalid value: "string": spec.tls.disableVerify in body must be of type boolean: "string"
+PASS     anthropic.thinking (unknown field) -> rejected: strict decoding error: unknown field "spec.anthropic.thinking"
+PASS     anthropic.effort (unknown field) -> rejected: strict decoding error: unknown field "spec.anthropic.effort"
+PASS     anthropic block with provider OpenAI -> rejected: spec: Invalid value: provider.anthropic must be nil if the provider is not Anthropic
+OBSERVED empty anthropic block is stored with API-server defaults: {"anthropic":{"cacheTTL":"5m","promptCaching":false},"stream":true,"tls":null}
+== C. ModelConfig with every shipped field (spike-sp34, CRD only)
+PASS     server-side dry-run accepted
+PASS     apply accepted
+PASS     read back: spec identical to the manifest (nothing pruned or rewritten)
+OBSERVED D. wire checks skipped (SKIP_WIRE=1)
+OBSERVED E. real Anthropic calls skipped (SKIP_LLM=1)
+cleanup: sp34-* objects in adc-runtime and namespace spike-sp34 deleted
+---
+SP-34: no FAIL
