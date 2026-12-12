@@ -1,0 +1,11 @@
+# The runtime namespace (04 §9.2, §9.5 step 1). @RUNTIME_NS@ is filled in by install.sh, which
+# applies it before kagent so kagent's namespaced Roles can be created in it.
+# ate.dev/api-access: Substrate's API ingress policy admits clients only from opted-in namespaces
+# (`kagent install` sets it on kagent); the WorkerPool of this namespace runs here.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: "@RUNTIME_NS@"
+  labels:
+    app.kubernetes.io/part-of: agent-dev-console
+    ate.dev/api-access: "true"
