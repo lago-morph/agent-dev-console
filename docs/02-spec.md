@@ -905,7 +905,8 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   encoded, if an encoding is needed); a Credential value is likewise injected as stored. The
   console computes no encodings. *(2026-12-12 r8, inputs §20.12:)* the GitRepository **Basic**
   scheme (FR-217) sends `base64(<username>:<token>)`, built from the stored token by the egress
-  path, not by the console — unknown — spike required (see 09 group B; Q-59).
+  path, not by the console — unknown — spike required (see 09 group B; Q-59). *(2026-12-12 G1,
+  SP-39: agentgateway can build it; Q-59 closed.)*
 
 ### 4.5 Model
 
@@ -933,7 +934,9 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   **not** routed through agentgateway; nothing is added on top of the runtime's model
   configuration. The Model's API endpoint is permitted for the agents of Workers that use the
   Model (FR-058, FR-091). Whether a Runtime Agent with egress restrictions still reaches its
-  Model's API endpoint is unknown — spike required (see 09 group B).
+  Model's API endpoint is unknown — spike required (see 09 group B). *(2026-12-12 G1, SP-03:
+  it does — the runtime allows the Model's API endpoint with or without Connections; nothing is
+  added by the console. Side effects for the threat model: Q-66.)*
 * **FR-054 Provider-specific fields applied (revised 2026-12-11 r7, inputs §19.4).** The Runtime
   Adapter sets each stored provider-specific field in the runtime's model configuration (kagent
   ModelConfig provider block); fields without a value are not sent. The console sends no other
@@ -1117,7 +1120,8 @@ A Connection is **outbound only**; inbound configuration is on Endpoints (inputs
   egress.
 * **FR-106 Per-Runtime-Agent egress authorization.** The egress path MUST allow each Runtime Agent
   only the Connections and GitRepositories of its Worker. Whether the runtime can express this as
-  designed (`06` §2.4) is unknown — spike required (see 09 group B).
+  designed (`06` §2.4) is unknown — spike required (see 09 group B). *(2026-12-12 G1, SP-01,
+  SP-02: it can, as designed; open: a route without its access policy is open, Q-65.)*
 * **FR-205 HTTPS only (new 2026-12-12 r8, inputs §20.4).** All egress is HTTPS; HTTP is not
   supported for now. The console accepts only `https` URLs in Connection origins, the
   GitRepository remote URL, the Model base URL and the Endpoint external configuration URL, and
@@ -1193,6 +1197,8 @@ A Connection is **outbound only**; inbound configuration is on Endpoints (inputs
   `x-token-auth`. The console does not auto-fill per host. The console computes no encoding
   itself (FR-049); for Basic the header is built from the stored token by the egress path —
   whether agentgateway can do that is unknown — spike required (see 09 group B; Q-59).
+  *(2026-12-12 G1, SP-39: it can — the egress gateway encodes the stored token with the username
+  at request time, `06` §3.5.)*
 
 ### 4.11 Initial Connections to create (to-do list)
 
@@ -1931,4 +1937,9 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | Q-56 | Generated manifests after a Helm values change (new r7, inputs §19.5) | **CLOSED r7 — Design default (r7, not a product-owner decision):** console changes regenerate affected manifests in the same commit; on startup the console regenerates all generated manifests and commits any difference; the pre-upgrade hook reads the console-object ConfigMaps from the cluster (FR-139, FR-144). |
 | Q-57 | Pre-existing secret/ESO entries as Credentials (new r7, consistency pass) | **CLOSED r7 — Design default (r7, not a product-owner decision):** a console Credential is always created and owned by the console; attaching a pre-existing entry is withdrawn; externally managed values use a Kubernetes Secret name + key (FR-040, FR-046, FR-048). |
 | Q-58 | GitHub as a `webhook` sender (new r7, after inputs §19.6 Q-50) | **RESOLVED r7** (inputs §19.7): `webhook` Endpoints also accept GitHub's `X-Hub-Signature-256` signature, verified with the same credential; a call is authenticated by a valid signature in either format; no per-Endpoint format setting (FR-172, FR-191). |
-| Q-59 | Basic header built from a stored token (new 2026-12-12 r8, inputs §20.12) | **OPEN — unknown — spike required (see 09 group B, SP-39):** can agentgateway build `Authorization: Basic base64(<username>:<token>)` from a stored token and the GitRepository's username, for the Basic scheme (FR-217)? The console computes no encodings (FR-049); no fallback is specified. |
+| Q-59 | Basic header built from a stored token (new 2026-12-12 r8, inputs §20.12) | **RESOLVED 2026-12-12 G1 (SP-39): yes** (`06` §3.5, FR-217). *Was:* **OPEN — unknown — spike required (see 09 group B, SP-39):** can agentgateway build `Authorization: Basic base64(<username>:<token>)` from a stored token and the GitRepository's username, for the Basic scheme (FR-217)? The console computes no encodings (FR-049); no fallback is specified. |
+| Q-65 | Egress route without its access policy / missing credential Secret (new 2026-12-12 G1, SP-01, SP-19, SP-39) | **OPEN — product owner (`09` A-54):** a missing access policy leaves the route open; a missing credential Secret sends an empty credential. Options and facts in `09` A-54 (FR-106, FR-094). |
+| Q-66 | Egress outside the egress gateway (new 2026-12-12 G1, SP-03, SP-27) | **OPEN — product owner (`09` A-55):** Model origin usable by tool code with the injected key, `api.anthropic.com` always reachable, template MCP origins open to any agent code (FR-053, FR-091). |
+| Q-67 | `in: query` credential injection (new 2026-12-12 G1, SP-19) | **OPEN — product owner (`09` A-56):** expressible, but only `{{value}}` and with the whole client query re-encoded; offer it or not (FR-090). |
+| Q-68 | git / S3 skill sources in the default template (new 2026-12-12 G1, SP-27) | **OPEN — product owner (`09` A-57):** they never work; the chart rejects them or documents "OCI only" (FR-079). |
+| Q-69 | Runtime Agent in egress telemetry (new 2026-12-12 G1, SP-13) | **OPEN — product owner (`09` A-58):** not available by default; needs JSON gateway-key values and a tracing attribute (NFR-020, inputs §8). |
