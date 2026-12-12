@@ -25,7 +25,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
 		_, _ = fmt.Fprint(stderr, "usage: canary [-repo <dir>] [<log file> | -]...\n"+
-			"  -repo <dir>  local git repository: every commit reachable from any ref\n"+
+			"  -repo <dir>  local git repository: every object reachable from any ref\n"+
 			"  <log file>   log text; - reads standard input\n"+
 			"exit status: 0 clean, 1 canary found, 2 error\n")
 	}
@@ -40,11 +40,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	matches := 0
 	if *repo != "" {
-		n, err := scanRepo(*repo, stdout)
+		n, objects, err := scanRepo(*repo, stdout)
 		matches += n
 		if err != nil {
 			_, _ = fmt.Fprintln(stderr, "canary:", err)
 			return exitError
+		}
+		if objects == 0 {
+			_, _ = fmt.Fprintf(stderr, "canary: warning: %s has no ref with an object: nothing was scanned there\n", *repo)
 		}
 	}
 	for _, name := range fs.Args() {

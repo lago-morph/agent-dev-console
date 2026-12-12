@@ -20,7 +20,11 @@ const (
 )
 
 var (
-	rawRE = regexp.MustCompile(`CANARY-[A-Za-z0-9._-]+-[0-9a-fA-F]{32}`)
+	// The name is matched as short as possible, so a match ends at the first
+	// 32 hex characters after a hyphen and the name never holds them: two
+	// canaries joined by a name character are two matches.
+	rawRE = regexp.MustCompile(`CANARY-[A-Za-z0-9._-]+?-[0-9a-fA-F]{32}`)
+	hex32 = regexp.MustCompile(`[0-9a-fA-F]{32}`)
 	// A run can only hold a whole canary when it is at least as long as the
 	// encoding of the shortest one.
 	base64RE = regexp.MustCompile(fmt.Sprintf(`[A-Za-z0-9+/]{%d,}`, (minCanaryLen*8+5)/6))
@@ -38,18 +42,38 @@ func (f finding) String() string {
 	return fmt.Sprintf("encoding=%s canary=%s sha256=%s", f.encoding, f.name, f.hash)
 }
 
+// newFinding describes one raw canary without keeping its value.
+func newFinding(encoding string, canary []byte) finding {
+	sum := sha256.Sum256(canary)
+	name := string(canary[len(canaryPrefix) : len(canary)-canaryHexLen-1])
+	if hex32.MatchString(name) {
+		// Never print 32 hex characters, whatever they belong to.
+		name = "<redacted>"
+	}
+	return finding{encoding: encoding, name: name, hash: hex.EncodeToString(sum[:4])}
+}
+
+// redact makes a path or file name safe to print: a raw canary in it is
+// replaced by its name and short hash; text that holds an encoded canary is
+// not printed at all.
+func redact(s string) string {
+	out := rawRE.ReplaceAllStringFunc(s, func(m string) string {
+		f := newFinding("raw", []byte(m))
+		return canaryPrefix + f.name + "-<sha256=" + f.hash + ">"
+	})
+	if len(scan([]byte(out))) > 0 {
+		return "<redacted>"
+	}
+	return out
+}
+
 // scan returns the canaries in data, each (encoding, canary) pair once.
 func scan(data []byte) []finding {
 	var out []finding
 	seen := map[finding]bool{}
 	add := func(encoding string, decoded []byte) {
 		for _, m := range rawRE.FindAll(decoded, -1) {
-			sum := sha256.Sum256(m)
-			f := finding{
-				encoding: encoding,
-				name:     string(m[len(canaryPrefix) : len(m)-canaryHexLen-1]),
-				hash:     hex.EncodeToString(sum[:4]),
-			}
+			f := newFinding(encoding, m)
 			if !seen[f] {
 				seen[f] = true
 				out = append(out, f)
@@ -95,7 +119,7 @@ func scanLog(source string, r io.Reader, out io.Writer) (int, error) {
 		text, err := br.ReadBytes('\n')
 		for _, f := range scan(bytes.TrimRight(text, "\r\n")) {
 			matches++
-			if _, werr := fmt.Fprintf(out, "log source=%q line=%d %s\n", source, line, f); werr != nil {
+			if _, werr := fmt.Fprintf(out, "log source=%q line=%d %s\n", redact(source), line, f); werr != nil {
 				return matches, werr
 			}
 		}

@@ -55,7 +55,14 @@ func newGitRepo(t *testing.T) *gitRepo {
 
 func (r *gitRepo) git(args ...string) string {
 	r.t.Helper()
+	return r.gitInput("", args...)
+}
+
+// gitInput runs git with the given standard input and returns its output.
+func (r *gitRepo) gitInput(stdin string, args ...string) string {
+	r.t.Helper()
 	cmd := exec.Command("git", append([]string{"-C", r.dir}, args...)...)
+	cmd.Stdin = strings.NewReader(stdin)
 	cmd.Env = append(os.Environ(),
 		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
 		"GIT_AUTHOR_NAME=canary-test", "GIT_AUTHOR_EMAIL=canary-test@example.invalid",
@@ -106,17 +113,31 @@ func wantOneMatch(t *testing.T, code int, output, where, encoding, canary, plant
 	if code != exitFound {
 		t.Errorf("exit status = %d, want %d", code, exitFound)
 	}
-	sum := sha256.Sum256([]byte(canary))
-	want := fmt.Sprintf("%s encoding=%s canary=%s sha256=%s\n", where, encoding, canaryName, hex.EncodeToString(sum[:4]))
+	want := fmt.Sprintf("%s encoding=%s canary=%s sha256=%s\n", where, encoding, canaryName, shortHash(canary))
 	if output != want {
 		// output is not printed: on a failure it may hold the value.
 		t.Errorf("output is not the one expected line %q (got %d lines)", want, strings.Count(output, "\n"))
 	}
-	for _, secret := range []string{canary, canary[len(canary)-canaryHexLen:], planted} {
+	wantNoValue(t, output, canary, planted)
+}
+
+// wantNoValue checks that the output holds none of the canaries, none of
+// their 32 hex characters and none of the other given texts.
+func wantNoValue(t *testing.T, output string, secrets ...string) {
+	t.Helper()
+	for _, secret := range secrets {
 		if strings.Contains(output, secret) {
-			t.Errorf("the output contains the canary value")
+			t.Errorf("the output contains a canary value")
+		}
+		if strings.HasPrefix(secret, canaryPrefix) && strings.Contains(output, secret[len(secret)-canaryHexLen:]) {
+			t.Errorf("the output contains the 32 hex characters of a canary")
 		}
 	}
+}
+
+func shortHash(canary string) string {
+	sum := sha256.Sum256([]byte(canary))
+	return hex.EncodeToString(sum[:4])
 }
 
 // TestSelfTest plants a fresh canary in each encoding in each of the four
@@ -216,5 +237,175 @@ func TestEncodedAtAnyOffset(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestAdjacentCanaries checks that canaries joined by a name character are
+// reported one by one and that no 32 hex characters reach the output.
+func TestAdjacentCanaries(t *testing.T) {
+	first, second := newCanary(t), newCanary(t)
+	otherHex := second[len(second)-canaryHexLen:]
+	for _, tc := range []struct {
+		name, text string
+		canaries   []string
+	}{
+		{"joined_by_hyphen", first + "-" + second, []string{first, second}},
+		{"joined_by_underscore", first + "_" + second, []string{first, second}},
+		{"followed_by_hyphen_and_32_hex", first + "-" + otherHex, []string{first}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, output := scanOutput(t, "msg="+tc.text+"\n", "-")
+			if code != exitFound {
+				t.Errorf("exit status = %d, want %d", code, exitFound)
+			}
+			want := ""
+			for _, c := range tc.canaries {
+				want += fmt.Sprintf("log source=\"stdin\" line=1 encoding=raw canary=%s sha256=%s\n", canaryName, shortHash(c))
+			}
+			if output != want {
+				t.Errorf("output is not the %d expected lines (got %d lines)", len(tc.canaries), strings.Count(output, "\n"))
+			}
+			wantNoValue(t, output, first, second, otherHex)
+		})
+	}
+}
+
+// TestReachableFromTag checks objects that a ref reaches without a commit:
+// a blob and a tree that a tag points at, and the message of an annotated tag.
+func TestReachableFromTag(t *testing.T) {
+	for _, enc := range encodings {
+		t.Run("blob_a_tag_points_at/"+enc.name, func(t *testing.T) {
+			canary := newCanary(t)
+			planted := enc.encode(canary)
+			repo := newGitRepo(t)
+			repo.commit("workers/worker-a.yaml", cleanManifest, "add worker-a")
+			blob := repo.gitInput("value: "+planted+"\n", "hash-object", "-w", "--stdin")
+			repo.git("tag", "kept-blob", blob)
+
+			code, output := scanOutput(t, "", "-repo", repo.dir)
+			wantOneMatch(t, code, output, fmt.Sprintf("git object=%s path=%q", blob, ""), enc.name, canary, planted)
+		})
+
+		t.Run("tree_a_tag_points_at/"+enc.name, func(t *testing.T) {
+			canary := newCanary(t)
+			planted := enc.encode(canary)
+			repo := newGitRepo(t)
+			repo.commit("workers/worker-a.yaml", cleanManifest, "add worker-a")
+			blob := repo.gitInput("value: "+planted+"\n", "hash-object", "-w", "--stdin")
+			tree := repo.gitInput("100644 blob "+blob+"\tep-bearer.yaml\n", "mktree")
+			repo.git("tag", "kept-tree", tree)
+
+			code, output := scanOutput(t, "", "-repo", repo.dir)
+			wantOneMatch(t, code, output, fmt.Sprintf("git object=%s path=%q", blob, "ep-bearer.yaml"), enc.name, canary, planted)
+		})
+
+		t.Run("annotated_tag_message/"+enc.name, func(t *testing.T) {
+			canary := newCanary(t)
+			planted := enc.encode(canary)
+			repo := newGitRepo(t)
+			repo.commit("workers/worker-a.yaml", cleanManifest, "add worker-a")
+			repo.git("tag", "--annotate", "v1", "--message", "value "+planted+" set")
+			tag := repo.git("rev-parse", "refs/tags/v1")
+
+			code, output := scanOutput(t, "", "-repo", repo.dir)
+			wantOneMatch(t, code, output, fmt.Sprintf("git tag=%s message", tag), enc.name, canary, planted)
+		})
+	}
+}
+
+// TestFileName checks that a canary in a file name is found, and that a path
+// with a canary in it is never printed as it is.
+func TestFileName(t *testing.T) {
+	for _, enc := range encodings {
+		if enc.name == "base64" {
+			continue // base64 text can hold a slash, which no file name can
+		}
+		t.Run("clean_content/"+enc.name, func(t *testing.T) {
+			canary := newCanary(t)
+			planted := enc.encode(canary)
+			repo := newGitRepo(t)
+			repo.commit("workers/worker-a.yaml", cleanManifest, "add worker-a")
+			commit := repo.commit("credentials/"+planted, "data: {}\n", "add credential")
+
+			code, output := scanOutput(t, "", "-repo", repo.dir)
+			wantOneMatch(t, code, output, fmt.Sprintf("git commit=%s tree=%q filename", commit, "credentials"), enc.name, canary, planted)
+		})
+	}
+
+	t.Run("canary_in_content_too", func(t *testing.T) {
+		inName, inContent := newCanary(t), newCanary(t)
+		repo := newGitRepo(t)
+		commit := repo.commit(inName+"/"+hex.EncodeToString([]byte(inName)), "value: "+inContent+"\n", "add credential")
+
+		code, output := scanOutput(t, "", "-repo", repo.dir)
+		if code != exitFound {
+			t.Errorf("exit status = %d, want %d", code, exitFound)
+		}
+		redacted := fmt.Sprintf("CANARY-%s-<sha256=%s>", canaryName, shortHash(inName))
+		for _, want := range []string{
+			fmt.Sprintf("git commit=%s tree=%q filename encoding=raw canary=%s sha256=%s\n", commit, "", canaryName, shortHash(inName)),
+			fmt.Sprintf("git commit=%s tree=%q filename encoding=hex canary=%s sha256=%s\n", commit, redacted, canaryName, shortHash(inName)),
+			fmt.Sprintf("git commit=%s path=%q encoding=raw canary=%s sha256=%s\n", commit, "<redacted>", canaryName, shortHash(inContent)),
+		} {
+			if !strings.Contains(output, want) {
+				t.Errorf("the output lacks the line %q", want)
+			}
+		}
+		if n := strings.Count(output, "\n"); n != 3 {
+			t.Errorf("got %d lines, want 3", n)
+		}
+		wantNoValue(t, output, inName, inContent, hex.EncodeToString([]byte(inName)))
+	})
+}
+
+// TestReplaceRef checks that refs/replace cannot hide a blob.
+func TestReplaceRef(t *testing.T) {
+	canary := newCanary(t)
+	repo := newGitRepo(t)
+	commit := repo.commit("credentials/ep-bearer.yaml", "value: "+canary+"\n", "add credential")
+	blob := repo.git("rev-parse", "HEAD:credentials/ep-bearer.yaml")
+	clean := repo.gitInput("value: none\n", "hash-object", "-w", "--stdin")
+	repo.git("replace", blob, clean)
+
+	code, output := scanOutput(t, "", "-repo", repo.dir)
+	wantOneMatch(t, code, output, fmt.Sprintf("git commit=%s path=%q", commit, "credentials/ep-bearer.yaml"), "raw", canary, canary)
+}
+
+// TestRepoIsTheOneNamed checks that -repo decides what is scanned: not git
+// variables of the caller, and not a repository above the directory.
+func TestRepoIsTheOneNamed(t *testing.T) {
+	canary := newCanary(t)
+	repo := newGitRepo(t)
+	commit := repo.commit("credentials/ep-bearer.yaml", "value: "+canary+"\n", "add credential")
+	clean := newGitRepo(t)
+	clean.commit("workers/worker-a.yaml", cleanManifest, "add worker-a")
+
+	t.Run("not_a_repository_inside_one", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"-repo", filepath.Join(repo.dir, "credentials")}, strings.NewReader(""), &stdout, &stderr)
+		if code != exitError || stdout.Len() != 0 || stderr.Len() == 0 {
+			t.Errorf("exit status = %d with %d bytes of output, want %d, no output and an error message", code, stdout.Len(), exitError)
+		}
+	})
+
+	t.Run("git_variables_of_the_caller", func(t *testing.T) {
+		t.Setenv("GIT_DIR", filepath.Join(clean.dir, ".git"))
+		t.Setenv("GIT_WORK_TREE", clean.dir)
+		code, output := scanOutput(t, "", "-repo", repo.dir)
+		wantOneMatch(t, code, output, fmt.Sprintf("git commit=%s path=%q", commit, "credentials/ep-bearer.yaml"), "raw", canary, canary)
+	})
+}
+
+// TestEmptyRepo checks that a repository without a ref is clean, with a
+// warning that nothing was scanned.
+func TestEmptyRepo(t *testing.T) {
+	repo := newGitRepo(t)
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"-repo", repo.dir}, strings.NewReader(""), &stdout, &stderr)
+	if code != exitClean || stdout.Len() != 0 {
+		t.Errorf("exit status = %d with %d bytes of output, want %d and none", code, stdout.Len(), exitClean)
+	}
+	if !strings.Contains(stderr.String(), "nothing was scanned") {
+		t.Errorf("no warning that nothing was scanned: %q", stderr.String())
 	}
 }
