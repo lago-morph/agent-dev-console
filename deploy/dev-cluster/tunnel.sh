@@ -19,6 +19,10 @@ else
   log "tunnel $TUNNEL_NAME exists"
 fi
 log "tunnel id $tid"
+# The tunnel id is not secret; publish it for the external-dns target annotation on Gateway
+# adc-system/adc-edge (platform/gateway/install.sh; SP-29: external-dns reads it from the Gateway only).
+k create namespace cloudflared --dry-run=client -o yaml | k apply -f - >/dev/null
+k -n cloudflared create configmap tunnel-info --from-literal=id="$tid" --dry-run=client -o yaml | k apply -f - >/dev/null
 
 log "setting the tunnel's ingress rules"
 cfg="$(jq -nc --arg h "$VAULT_HOST" '{config: {ingress: [
