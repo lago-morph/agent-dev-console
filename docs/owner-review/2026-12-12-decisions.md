@@ -96,6 +96,10 @@ Left from the bead close-out:
 | #41 cloud sandbox cluster scripts | (no bead) | first round: fix first (the IPv6 patcher loop died on its first failure; `cluster.sh` no longer stopped when `ai-sandbox-kind-image` is missing; the Docker Hub mirror could resolve tags); fixed, second round: merge. With every `ADC_*` variable unset the scripts issue the same commands as before. Not run on the owner's host |
 | #42 contract suites and fakes | adc-4jv (left open) | first round: fix first (the GenerateCredential case rejected any non-ExternalSecret manifest, deciding the open PushSecret point); fixed and merged. Bead not closed: its "Done when" needs a run in the PR gate, which does not exist yet |
 | #43 stubs install | adc-tiy.1 | merge; smoke 13 of 13 on the cloud sandbox cluster, re-run by the reviewer. Not run on the owner's host cluster |
+| #44 stubs checked against `08` §3.3 | adc-tiy.4 | merge; stubs smoke now 28 checks, 28 PASS on the cloud sandbox cluster (re-run by the reviewer). stub-llm fix: a `delay` followed by another directive was dropped. New bead adc-tiy.5 (stub-llm `git`) waits for owner answers |
+| #45 Cloudflare tunnel | adc-njl.5 (left open) | merge as code not yet proven on a host; one fix before merge (a failed token read no longer applies a Secret with an empty token). cloudflared cannot connect from the cloud sandbox |
+| #46 platform NetworkPolicies | adc-njl.12 (left open) | merge; fixes before merge (controller may reach its own Service; smoke tests the namespace half of the selectors; proxy port from a variable). Run against stand-in pods only |
+| #47 ArgoCD and GitOps repo | adc-njl.8 (left open) | merge as partly unproven; token traced end to end, no leak; fixes before merge (token check, smoke cleanup, git ignores host config). The push to `adc-gitops-mvp` is refused by the sandbox git proxy |
 
 There is no CI on the repository yet (see "Push the CI workflow"); each merge rests on local
 `make build lint test` and the review. `main` built, tested and linted clean at `90c231f`; later merges were checked on their branches.
@@ -168,3 +172,30 @@ the browser lands on. Created for it: that OAuth client in Cloudflare and the Va
 2. Answer the contract questions 1–4 and 7 above before R0 (adc-mee): they change interfaces that C1–C15 build on.
 3. SP-40 sign-in (3 minutes, live).
 4. On the host: run `platform/up.sh` after PR #41, the stubs install, and the tunnel (adc-njl.5).
+
+## Owner decisions raised by the platform work (C11), not decided
+
+A. **A Runtime Agent can reach kagent's A2A port through Substrate's egress gateway** (adc-njl.12). The policy `kagent/adc-kagent-a2a` admits `atenet-egress` (`ate-system`) to `kagent-controller:8083`, because runtimes reach the controller only through it (SP-03) and 8083 is the controller's only port (A2A, control plane, MCP). So a Runtime Agent can POST to another Agent's A2A path with a forged identity JWT (kagent accepts unsigned ones, SP-05). `04` T-10 / T-17 / R-03 do not anticipate it. It cannot be narrowed with a NetworkPolicy; it needs a layer-7 rule on Substrate's gateway or a kagent change. Accept for the MVP, or mitigate?
+B. **Who creates the namespace `adc-system`**: `platform/netpol/install.sh` creates it when missing; `04` §9.5 step 2 says `helm install adc` does (recorded on adc-b82).
+C. **Tunnel origin port**: the bead says the tunnel forwards to `adc-edge` on port 80 (as the spike did); `04` §9.1 shows `adc-edge` with `listenerPort: 8443` (recorded on adc-b82). The tunnel `agent-dev-console-mvp` exists in Cloudflare with port 80.
+D. **cloudflared belongs to the platform** (bead, `04` §9.5 step 1), so the chart must set `ingress.cloudflareTunnel.enabled=false` (`04` §9.1/§9.2 have the chart own it).
+E. **ArgoCD API server kept** (ClusterIP only, with `argocd-initial-admin-secret`); declarative sync does not need it.
+F. **Proxy pod label** `app.kubernetes.io/name=adc-inbound-proxy`, proposed to C7 on adc-vg1; the NetworkPolicies depend on it.
+G. **stub-llm `#script:http`**: `08` §3.3 names a Connection; the stub takes a base URL and adds no gateway header. And the questions of adc-tiy.5 (`#script:git`).
+
+## Session decision: adc-njl.6 started although adc-njl.5 is open
+
+adc-njl.6 (DNS) depends on adc-njl.5 (tunnel) in the bead graph. The tunnel's code is merged and the
+tunnel exists in Cloudflare; only its connected run on the owner's host is outstanding. adc-njl.6 was
+started on the cloud sandbox cluster on that basis. Undo: nothing to undo; its PR says what was not
+verified.
+
+## To re-run on the owner's host (nothing below has run there)
+
+| What | Command | Want |
+|---|---|---|
+| Platform with the PR #41 script changes | `platform/up.sh`, `platform/smoke.sh` | as before PR #41 (no `ADC_*` variable set) |
+| Tunnel (adc-njl.5) | `platform/tunnel/install.sh`, `platform/tunnel/smoke.sh` | 14 PASS; expect "tunnel exists", "ingress rules already set" |
+| ArgoCD (adc-njl.8) | token in `~/.secrets/agent-dev-console-mvp/github-token`; `platform/argocd/install.sh`, `smoke.sh` twice | ALL PASS, incl. push, sync, prune, delete |
+| NetworkPolicies (adc-njl.12) | `platform/netpol/install.sh`, `netpol/smoke.sh`, then a real Agent call | 24 PASS; the Agent still works |
+| Stubs (adc-tiy.1, .4) | `test/stubs/deploy/install.sh <context>`, `smoke.sh <context>` | 28 of 28 |
