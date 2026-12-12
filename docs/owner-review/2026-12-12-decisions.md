@@ -50,4 +50,8 @@ Recorded as comments on `adc-njl.1` and `adc-njl`; bead closed.
 
 ## Further decisions
 
-(appended as the session proceeds)
+| Decision | Why | Undo |
+|---|---|---|
+| **MVP test cut list (adc-nrh) taken as the working test plan, provisionally.** The bead asked for the owner's OK before merge; the owner asked for the PRs to be merged, #21 among them. Bead closed with a comment that says the OK is provisional and not the owner's words. PR #21 questions b–d are defaulted to what `docs/10` says as merged: Playwright UI tests in their own path-triggered stage, spike suites never gate, traceability and MVP-should exit criteria dropped. | It blocked the docs baseline, and through it the F0 contracts and every component epic. | Edit `docs/10-mvp-test-plan.md`; add the tests to the owning epics. |
+| **ADR status (adc-75r step 3): statuses unchanged;** `docs/README.md` records that the Proposed ADRs are the build baseline as they stand. | The smaller of the two options the bead names; no ADR text changes. | Mark the ADRs accepted, or revise them. |
+| **A kind cluster `agent-dev-console-mvp` is being stood up inside the cloud sandbox** (tools installed there; AGENTS.md's host rules are for the ai-sandbox host). It is ephemeral and separate from the owner's clusters. | The owner allowed it; it lets the platform beads be exercised. | It disappears with the session; Cloudflare records it creates are named so they can be found and deleted. |
