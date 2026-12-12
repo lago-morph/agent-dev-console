@@ -42,6 +42,27 @@ Smoke all areas: `for a in net gateway eso otel stubs; do deploy/dev-cluster/pla
 Known platform findings are in each area's README (e.g. the external-dns tunnel target
 annotation is read from the Gateway only; Substrate needs a namespace policy for adc-runtime).
 
+## Wildcard certificate *.int.shareplay.com (bead adc-6qj.3, 00 §21.5)
+
+- Certificate `adc-system/adc-internal-tls`, dnsNames `*.int.shareplay.com`, ClusterIssuer
+  `letsencrypt-cloudflare` (Let's Encrypt production, ACME DNS-01 through the Cloudflare zone
+  shareplay.com). Created by `platform/gateway/install.sh https`; it is the `https` listener
+  certificate of Gateway `adc-internal`. Staging (`letsencrypt-cloudflare-staging`) was proven first
+  by `platform/net/smoke.sh`.
+- Verified 2026-12-12: issuer `C=US, O=Let's Encrypt, CN=YR1`; from a pod,
+  `curl --resolve x.int.shareplay.com:443:172.18.250.1 https://x.int.shareplay.com/` gives
+  "SSL certificate verify ok" (HTTP 404 because no route matches).
+- Split horizon: `int.shareplay.com` is served only by the in-cluster BIND (not delegated
+  publicly). DNS-01 still works because the `_acme-challenge.int.shareplay.com` TXT goes into the
+  public Cloudflare zone; cert-manager runs with `--dns01-recursive-nameservers-only` and public
+  resolvers so its own check does not hit the in-cluster BIND (see platform/net/README.md).
+- Renewal: cert-manager renews 30 days before expiry (notAfter 2027-03-12, renewal 2027-02-10).
+- Token: Secret `cert-manager/cloudflare-api-token` (key `api-token`), created by
+  `platform/net/install.sh` from `~/.secrets/cloudflare`. To rotate: update `~/.secrets/cloudflare`
+  and rerun `platform/net/install.sh` (also refreshes the external-dns copy). The current token is
+  account-wide; a token with only Zone:DNS:Edit + Zone:Read on shareplay.com is enough (owner's
+  decision).
+
 ## Versions
 
 | Component | Version |
