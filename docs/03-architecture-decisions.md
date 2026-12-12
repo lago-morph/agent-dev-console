@@ -253,8 +253,9 @@ proxy instances.
   `https://api.example.com/github/review-alpha`.
 * **Path (every call, internal and external, `00` §18.3):** caller → **ingress for the side**
   (internal and/or external, only for sides whose flag is set; ingress class/Gateway,
-  hostnames and DNS zones from Helm values — the internal side uses its own DNS zone; dev:
-  Cloudflare tunnel, MVP: AWS API Gateway in front of the external ingress) → **Inbound Auth
+  hostnames and DNS zones from Helm values — the internal side uses its own DNS zone; MVP:
+  Cloudflare tunnel in front of the external ingress, *revised 2026-12-12 r9, `00` §21.1, ADR-015;
+  was "dev: Cloudflare tunnel, MVP: AWS API Gateway" — AWS API Gateway is post-MVP*) → **Inbound Auth
   Proxy** instance serving that side → **agentgateway ingress Gateway** `adc-ingress` →
   **kagent A2A endpoint** `POST /agents/<namespace>/<runtime-agent>` of the one addressed
   Runtime Agent. **No fan-out** (`00` §15.1). The console is not on this path.
@@ -643,3 +644,33 @@ r2–r7 design) — superseded by §20.1.
 *Alternatives considered:* (1) keep the GitRepository as a thin shell over an editable
 Connection (r2–r7 design, `00` §14.3) — superseded by §20.6; (2) a per-object clone-directory
 field — superseded by §20.9.
+
+## ADR-015 MVP deployment: local kind behind a Cloudflare tunnel; DNS and TLS are platform prerequisites
+
+*New 2026-12-12 r9 (`00` §21.1, §21.3–§21.5; supersedes the MVP line of `00` §7).*
+
+* **Profile.** The MVP runs on a **local kind cluster**; the external side is reached only
+  through a **Cloudflare tunnel** (`cloudflared` in the cluster, outbound-only) that forwards the
+  console host and the external base-URL host to the external side Gateway `adc-edge`
+  (`02` FR-143, `04` §9.3). The AWS profile (AWS API Gateway → agentgateway on an EC2 instance
+  running kind, `04` §9.4) is **post-MVP** (A-34 post-MVP note).
+* **External DNS.** external-dns (Gateway API HTTPRoute source, Cloudflare provider) publishes
+  the external-side hostnames into the Cloudflare zone. Because the side is behind the tunnel,
+  the record is a **CNAME to `<tunnel-id>.cfargotunnel.com`**, set through the external-dns
+  target annotation, not the Gateway's address (`06` V-26, SP-29).
+* **Internal DNS.** A second external-dns instance (HTTPRoute source, RFC 2136 provider)
+  publishes the internal-side hostnames into an internal zone served by an in-cluster BIND9
+  (TSIG-signed dynamic updates); CoreDNS forwards that zone to BIND9; MetalLB gives the Gateway
+  Services addresses from kind's Docker network, which external-dns takes from the Gateway status
+  (`04` §12 ASM-19–ASM-21, `06` V-36).
+* **TLS.** Cloudflare's edge presents the public certificate for external hostnames. The
+  internal side uses a wildcard Let's Encrypt certificate for the internal zone, issued by
+  cert-manager with a DNS-01 challenge through Cloudflare (getting it is a spike task, `06`
+  V-35); in-cluster HTTPS test origins use a cert-manager private CA (`04` ASM-22).
+* **Why platform prerequisites, not console features:** the console only renders routes per
+  (Endpoint, side) and the DNS annotations the Helm values ask for (`02` FR-176); everything
+  above is installed and owned by the platform, and the console design stays provider-neutral
+  (`00` §6). The Helm keys (`ingress.profile`, `inbound.<side>.dns`) are unchanged.
+
+*Alternative considered:* AWS API Gateway in front of an EC2-hosted kind cluster for the MVP
+(`00` §7, r2–r8 design) — moved to post-MVP by §21.1.

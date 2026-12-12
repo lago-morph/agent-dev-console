@@ -223,7 +223,8 @@ release (FR-185), into a test cluster that already provides:
 
 | Component | Role in tests |
 |---|---|
-| Kubernetes cluster (kind for CI; EC2-hosted kind behind AWS API Gateway for the MVP-profile manual run) | Hosts everything below |
+| Kubernetes cluster (kind for CI; for the MVP-profile manual run (AC-INST-10) the local kind dev cluster `agent-dev-console-dev` (CNI Calico) behind a Cloudflare tunnel — *revised 2026-12-12 r9, inputs §21.1, §21.6; was "EC2-hosted kind behind AWS API Gateway", now post-MVP*) | Hosts everything below |
+| DNS and certificates (*new 2026-12-12 r9, inputs §21.3–§21.5*) | CI: `stub-dns` (§3.3) for both sides and a cert-manager test CA. Dev cluster: external-dns (Cloudflare provider) publishing the external side into the zone `shareplay.com` as a CNAME to the tunnel; BIND9 authoritative for `int.shareplay.com` with TSIG-signed updates from a second external-dns instance (RFC 2136), the CoreDNS forward for that zone and MetalLB addresses for the Gateways; cert-manager with a wildcard Let's Encrypt certificate `*.int.shareplay.com` (DNS-01 through Cloudflare) for the internal side and a private CA for the in-cluster HTTPS test origins (`echo-origin`, `stub-llm`); Cloudflare's edge presents the external certificate |
 | kagent (version recorded in the test report; API `v1alpha3`) | Runtime for Runtime Agents |
 | agentgateway | Egress path; inbound hop between the Inbound Auth Proxy and the kagent controller (FR-088, FR-187). Not on the inference path (FR-053) |
 | Ingress implementations for the internal and external sides (ingress classes `adc-internal`, `adc-external`) | Expose Endpoints on the side(s) enabled by their flags |
@@ -648,16 +649,25 @@ counts above include these changes.
 - **Then** both pass.
 
 #### AC-INST-10 Ingress profiles
-*Trace:* FR-143, FR-176, NFR-004, UC-10, UC-22 · *Priority:* MVP-must (MVP profile) / MVP-should (dev profile) · *Verify:* manual
-- **Given** (a) the MVP profile: AWS API Gateway → agentgateway public edge Gateway `adc-edge` on an
-  EC2 instance running kind; (b) the dev profile: Cloudflare tunnel → `adc-edge` on kind on a home
-  machine (`04` D-Q-27; the edge forwards Endpoint traffic to the Inbound Auth Proxy)
+*Trace:* FR-143, FR-176, NFR-004, UC-10, UC-22 · *Priority:* MVP-must · *Verify:* manual
+*Rewritten 2026-12-12 r9 (inputs §21.1, §21.3–§21.6): one MVP profile — the local kind cluster
+behind a Cloudflare tunnel; the AWS API Gateway profile is post-MVP and not tested. Was: "(a) MVP
+profile: AWS API Gateway → `adc-edge` on an EC2 instance running kind (MVP-must); (b) dev profile:
+Cloudflare tunnel → `adc-edge` on kind on a home machine (MVP-should)".*
+- **Given** the MVP profile on the dev cluster (§3.1): Cloudflare tunnel → agentgateway edge
+  Gateway `adc-edge` on the local kind cluster (`04` §9.3, D-Q-27; the edge forwards Endpoint
+  traffic to the Inbound Auth Proxy); the fixture's external zone replaced by the Cloudflare zone
+  `shareplay.com` and the internal zone by `int.shareplay.com` (BIND9, §3.1); an Endpoint
+  with both sides enabled
 - **When** a tester logs in, `hook-sender` sends a valid webhook delivery to the external Endpoint
   URL of `at-hook-stub-a` on `ep-hook`, and `a2a-caller` (outside the cluster) makes a sync agent
   call to the external Endpoint URL of `at-beta-stub-a` on `ep-bearer`
-- **Then** in each profile the UI works over TLS, the webhook delivery returns 202 from the
+- **Then** the UI works over TLS, the webhook delivery returns 202 from the
   Inbound Auth Proxy, the external agent call returns the scripted answer, and an internal agent
-  call (AC-INVOKE-15) succeeds.
+  call (AC-INVOKE-15) succeeds; the external hostnames resolve publicly to a CNAME pointing at the
+  tunnel (`<tunnel-id>.cfargotunnel.com`) and present Cloudflare's edge certificate; the internal
+  base-URL host resolves from a pod in the cluster and presents the `*.int.shareplay.com`
+  certificate (DNS mechanism: SP-29; tunnel pass-through: SP-30).
 
 #### AC-INST-11 Console credentials are least-privilege (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — least-privilege review of the console credentials)
@@ -3712,7 +3722,9 @@ release candidate (chart version and image digests, incl. the harness image, rec
    restart, handling by the Inbound Auth Proxy with the console down.
 10. **End-to-end correlation**: AC-OBS-01 passes for a single agent call.
 11. **Runtime neutrality and storage**: AC-NEUT-01, AC-NEUT-02, AC-GITOPS-01, -10 and -11 pass.
-12. **MVP ingress profile**: AC-INST-10 passes on AWS API Gateway → agentgateway on EC2/kind.
+12. **MVP ingress profile**: AC-INST-10 passes on the local kind dev cluster behind the
+    Cloudflare tunnel (*revised 2026-12-12 r9, inputs §21.1; was "on AWS API Gateway →
+    agentgateway on EC2/kind", now post-MVP*).
 13. **No open defects** of severity 1 (security, data loss, secret exposure) or severity 2
     (MVP-must function broken without workaround).
 14. **Traceability**: §7 shows every active UC/FR/NFR/UI of `02` covered by at least one active AC

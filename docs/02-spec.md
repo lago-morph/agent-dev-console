@@ -155,6 +155,7 @@ Monitoring of ArgoCD sync, the cluster or runtime status (inputs §19.5, A-28 re
 | CSI volumes | No | When available |
 | Connector catalog | Withdrawn (2026-12-10 r2: no catalog; §4.11 is a to-do list of Connections) | — |
 | Observability: logs, metrics and traces collected to Loki/Thanos/Tempo | Yes, from the start | — |
+| Deployment profile (FR-143): local kind cluster reached through a Cloudflare tunnel; external DNS through external-dns, internal DNS and internal TLS as platform prerequisites (*new 2026-12-12 r9, inputs §21.1, §21.3–§21.5*) | Yes | AWS profile: AWS API Gateway → agentgateway on an EC2 instance running kind (post-MVP note, A-34) |
 
 ---
 
@@ -1234,12 +1235,21 @@ create early on (inputs §9), each as an ordinary Connection (or GitRepository).
 * **FR-142** Values also hold the settings the components need to run (e.g., secret/ESO store
   reference, OTLP endpoint, default AgentTemplate presets, FR-079); keys are
   defined in the design documents.
-* **FR-143 Ingress profiles (inputs §7).** Dev: Cloudflare tunnel → kind cluster on a home
-  machine. MVP: cloud API gateway (AWS API Gateway) → agentgateway on an EC2 instance running kind.
+* **FR-143 Ingress profiles (inputs §7; rewritten 2026-12-12 r9, inputs §21.1).** MVP: a
+  **local kind cluster** whose external side is reached through a **Cloudflare tunnel** (the
+  former dev profile of inputs §7 is the MVP profile). The external side's public TLS
+  certificate is presented by Cloudflare's edge (inputs §21.5). Post-MVP: cloud API gateway
+  (AWS API Gateway) → agentgateway on an EC2 instance running kind (post-MVP note, A-34).
+  *(Superseded r9: "Dev: Cloudflare tunnel → kind cluster on a home machine. MVP: cloud API
+  gateway (AWS API Gateway) → agentgateway on an EC2 instance running kind.")* DNS automation,
+  internal DNS and internal-side certificates are platform prerequisites, not console features
+  (inputs §21.3–§21.5; `04` §12 ASM-15, ASM-18–ASM-22). The installation strictness setting
+  (`dev` / `mvp`, FR-144) is independent of the ingress profile.
 * **FR-144** The console validates values on startup and reports misconfiguration by name.
   Withdrawn Helm keys are rejected with a message naming the replacement key; a harness image
   without a digest is an error in the MVP profile and a warning in dev (accepted 2026-12-10 r6,
-  A-08). Helm upgrade checks: FR-056, FR-174. The pre-upgrade check is a Helm hook, not the
+  A-08; *2026-12-12 r9, inputs §21.1:* "MVP profile" / "dev" here mean the installation setting
+  `mvp` / `dev`, not the ingress profile, FR-143). Helm upgrade checks: FR-056, FR-174. The pre-upgrade check is a Helm hook, not the
   console; it reads the console-object ConfigMaps from the cluster (Design default (r7, not a product-owner decision), Q-56).
 * **FR-145 Per-kind defaults (inputs §18.6).** The Helm values specify, for each console kind, the
   default permission flags and other per-kind defaults (e.g., the Endpoint flags on create,
@@ -1384,7 +1394,8 @@ fan-out (inputs §14.1, §15.1–§15.3, §18.3–§18.9).
 * **FR-185 Inbound Auth Proxy (inputs §14.4).** Built by this project for the MVP as a separate
   deployable, configured from console objects and secret/ESO. After the MVP it is replaced by
   plugging into another API gateway; the Endpoint object model MUST NOT depend on proxy-specific
-  concepts (NFR-010). (Post-MVP note: AWS API Gateway behaviour for sync / streaming calls, A-34.)
+  concepts (NFR-010). (Post-MVP note: AWS API Gateway behaviour for sync / streaming calls, A-34;
+  *extended 2026-12-12 r9, inputs §21.1:* the whole AWS API Gateway profile is post-MVP, FR-143.)
 * **FR-186 Invocation modes per Endpoint type (inputs §15.2, §17).** `open` and `bearer-token`
   Endpoints serve **async**, **sync** and **sync-streaming** calls; `webhook` Endpoints serve
   **async** calls only. The caller chooses the mode per request through the A2A 1.0 request form:
@@ -1812,6 +1823,7 @@ status (inputs §19.5).
 | §20.16 Prompt has no format field; §20.18 Endpoint preamble helper text; §20.19 Anthropic `maxTokens` has no default | FR-060; FR-226, UI-21; FR-056, UI-19 |
 | §20.6–§20.12, §20.21 GitRepository: one remote URL, derived GET/POST egress, `.git` optional, clone root + console name, name independent of the remote, push decided by token scopes, credential scheme (Bearer / Basic + username / custom header) with provider hint | FR-110, FR-112, FR-113, FR-213–FR-217, FR-049, UC-5, UI-18, Q-23, Q-59 |
 | §20.5, §20.21 Connection origins, optional prefix rules (default allow), hidden rule ids, one credential per Connection | FR-090, FR-092, FR-094, FR-206, UI-43, UC-4, NFR-003, Q-49, Q-15 |
+| §21.1, §21.3–§21.6 MVP on a local kind cluster behind a Cloudflare tunnel; AWS profile post-MVP; external and internal DNS, internal TLS and the dev cluster are platform prerequisites | §1.5, FR-143, FR-185 (A-34 extended) |
 
 ---
 
