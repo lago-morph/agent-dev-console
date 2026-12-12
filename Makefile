@@ -36,16 +36,24 @@ GOLANGCI_LINT := $(call tool,golangci-lint,$(GOLANGCI_LINT_IMAGE))
 NPM           := $(call tool,npm,$(NODE_IMAGE))
 HELM          := $(call tool,helm,$(HELM_IMAGE))
 
-.PHONY: all build lint test generate go-build go-lint go-test web-deps web-build web-lint web-test chart-lint clean
+.PHONY: all build lint test generate go-generate api-generate go-build go-lint go-test web-deps web-build web-lint web-test chart-lint api-deps api-lint clean
 
 all: build lint test
 
 build: go-build web-build
-lint: go-lint web-lint chart-lint
+lint: go-lint web-lint chart-lint api-lint
 test: go-test web-test
 
-generate: | $(CACHE)
+# Code generated from api/openapi.yaml (docs/04 §4.3) is checked in:
+# pkg/api/openapi.gen.go (oapi-codegen, pinned in go.mod) and
+# web/src/api/schema.gen.ts (openapi-typescript, pinned in api/package.json).
+generate: go-generate api-generate
+
+go-generate: | $(CACHE)
 	$(GO) generate ./...
+
+api-generate: api-deps
+	$(NPM) --prefix api run generate
 
 $(CACHE):
 	@mkdir -p $(CACHE)/home
@@ -78,5 +86,14 @@ web-test: web-deps
 chart-lint: | $(CACHE)
 	$(HELM) lint charts/adc
 
+api/node_modules/.package-lock.json: api/package.json api/package-lock.json | $(CACHE)
+	$(NPM) --prefix api ci --no-audit --no-fund
+	@touch $@
+
+api-deps: api/node_modules/.package-lock.json
+
+api-lint: api-deps
+	$(NPM) --prefix api run lint
+
 clean:
-	rm -rf bin web/dist web/node_modules $(CACHE)
+	rm -rf bin web/dist web/node_modules api/node_modules $(CACHE)

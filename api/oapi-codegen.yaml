@@ -1,0 +1,8 @@
+# oapi-codegen configuration for the console API server stubs (docs/04 §2,
+# §4.3). Run through `make generate` (go:generate directive in pkg/api/doc.go).
+# The generator version is pinned by the `tool` directive in go.mod.
+package: api
+output: openapi.gen.go
+generate:
+  models: true
+  std-http-server: true

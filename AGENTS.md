@@ -101,11 +101,11 @@ violation):
 
 ```sh
 make build      # go build ./... and bin/ binaries; web build
-make lint       # golangci-lint (incl. import rules); oxlint + tsc; helm lint charts/adc
+make lint       # golangci-lint (incl. import rules); oxlint + tsc; helm lint charts/adc; lint of api/openapi.yaml
 make test       # go test ./...; vitest
-make generate   # go generate ./...
+make generate   # code generated from api/openapi.yaml (checked in): Go server stubs, web/ types
 make            # build lint test
-make clean      # removes bin/, web/dist, web/node_modules, .cache/
+make clean      # removes bin/, web/dist, web/node_modules, api/node_modules, .cache/
 ```
 
 Each tool (`go`, `golangci-lint`, `npm`, `helm`) runs from `PATH` when it is
@@ -114,6 +114,13 @@ of the `Makefile`); `DOCKER=1 make ...` forces the images. Docker runs use your
 uid and keep caches in `.cache/` (gitignored). Tool pins: Go 1.27.5,
 golangci-lint v2.16.0, Node 22.22.0, Helm 3.16.4. Unit tests sit next to the
 code (`*_test.go`, `web/src/**/*.test.tsx`).
+
+`api/openapi.yaml` is the contract between the API server and the UI (docs/04
+§4.3). After changing it run `make generate` and commit the result:
+`pkg/api/openapi.gen.go` (oapi-codegen v2.9.0, pinned as a `tool` in `go.mod`)
+and `web/src/api/schema.gen.ts` (openapi-typescript 7.13.0, pinned in
+`api/package.json` with the linter, Redocly CLI 2.91.0). Never edit the
+generated files.
 
 Platform versions (Kubernetes, Calico, Gateway API, agentgateway, kagent,
 ESO, Vault, cert-manager, external-dns, ...) are pinned in
