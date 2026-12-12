@@ -70,6 +70,14 @@ The capture must listen **while** the owner signs in (DEBUG lines are not kept i
    values) and prints it. Then `test/spikes/sp-40/run.sh` turns C5 from PENDING into PASS/OBSERVED;
    update this file's §1 and commit.
 
+**From a host that nothing outside can reach (cloud sandbox, MVP cluster):** `cloud-sandbox.sh`
+(its header explains the flow). cloudflared cannot leave such a host (2026-12-12: TCP to
+`region1.v2.argotunnel.com:7844` refused directly, and reset in the TLS handshake through the
+HTTPS proxy on 7844 and 443), so there is no tunnel: the redirect URI is on a host name without a
+DNS record, the owner copies the failed page's address back, and `cloud-sandbox.sh complete` hands
+code and state to Vault's callback while `capture-claims.sh` listens. Temporary names: OAuth
+client `agent-dev-console-cs-sp40-vault`, Vault mount `oidc-cs-sp40/`, role `sp40`.
+
 Optional, only if the owner wants a real Google token: the owner creates a Google OAuth client
 (Google Cloud console → APIs & Services → Credentials → OAuth client ID, type Web application) and
 stores it on the host; not needed to answer §3, since Google documents that no groups claim exists.
