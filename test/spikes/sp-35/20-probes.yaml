@@ -1,0 +1,127 @@
+# SP-35 probe rules (same webhook policy shape, one variable changed each):
+#   ep-err   -> wrapped method "SendMessageX": agent-recorder answers JSON-RPC error -32601
+#   ep-down  -> A2A backend that does not resolve: agentgateway-generated error
+#   ep-big   -> same as ep-hook plus traffic.buffer.request.maxBytes 16Mi
+#   ep-err-g / ep-down-g -> as ep-err / ep-down with the guarded response of 13-policies-guarded.yaml
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp35-down-a2a, namespace: spike-sp35}
+spec:
+  a2a: {host: sp35-nonexistent.spike-sp35.svc.cluster.local, port: 8083}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp35-probe-inbound, namespace: spike-sp35}
+spec:
+  parentRefs: [{name: sp35-ingress}]
+  rules:
+  - name: ep-err
+    matches: [{path: {type: PathPrefix, value: /ep-err/sp35-agent}}]
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp35-recorder-a2a}]
+  - name: ep-down
+    matches: [{path: {type: PathPrefix, value: /ep-down/sp35-agent}}]
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp35-down-a2a}]
+  - name: ep-err-g
+    matches: [{path: {type: PathPrefix, value: /ep-err-g/sp35-agent}}]
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp35-recorder-a2a}]
+  - name: ep-down-g
+    matches: [{path: {type: PathPrefix, value: /ep-down-g/sp35-agent}}]
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp35-down-a2a}]
+  - name: ep-big
+    matches: [{path: {type: PathPrefix, value: /ep-big/sp35-agent}}]
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp35-recorder-a2a}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp35-probe-err, namespace: spike-sp35}
+spec:
+  targetRefs:
+  - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp35-probe-inbound, sectionName: ep-err}
+  traffic:
+    transformation:
+      request:
+        set:
+        - {name: ":path", value: "'/agents/adc-runtime/sp35-agent'"}
+        - {name: Content-Type, value: "'application/json'"}
+        - {name: A2A-Version, value: "'1.0'"}
+        body: 'toJson({"jsonrpc": "2.0", "id": uuid(), "method": "SendMessageX", "params": {"message": {"messageId": uuid(), "role": "ROLE_USER", "parts": [{"text": string(request.body)}]}}})'
+      response:
+        set:
+        - {name: ":status", value: "202"}
+        body: 'toJson({"taskId": json(response.body).result.task.id})'
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp35-probe-down, namespace: spike-sp35}
+spec:
+  targetRefs:
+  - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp35-probe-inbound, sectionName: ep-down}
+  traffic:
+    transformation:
+      request:
+        set:
+        - {name: ":path", value: "'/agents/adc-runtime/sp35-agent'"}
+        - {name: Content-Type, value: "'application/json'"}
+        body: 'toJson({"jsonrpc": "2.0", "id": uuid(), "method": "SendMessage", "params": {"configuration": {"returnImmediately": true}, "message": {"messageId": uuid(), "role": "ROLE_USER", "parts": [{"text": string(request.body)}]}}})'
+      response:
+        set:
+        - {name: ":status", value: "202"}
+        body: 'toJson({"taskId": json(response.body).result.task.id})'
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp35-probe-big, namespace: spike-sp35}
+spec:
+  targetRefs:
+  - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp35-probe-inbound, sectionName: ep-big}
+  traffic:
+    buffer:
+      request: {maxBytes: 16Mi}
+    transformation:
+      request:
+        set:
+        - {name: ":path", value: "'/agents/adc-runtime/sp35-agent'"}
+        - {name: Content-Type, value: "'application/json'"}
+        - {name: A2A-Version, value: "'1.0'"}
+        body: 'toJson({"jsonrpc": "2.0", "id": uuid(), "method": "SendMessage", "params": {"configuration": {"returnImmediately": true}, "message": {"messageId": uuid(), "role": "ROLE_USER", "parts": [{"text": string(request.body)}]}}})'
+      response:
+        set:
+        - {name: ":status", value: "202"}
+        body: 'toJson({"taskId": json(response.body).result.task.id})'
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp35-probe-err-g, namespace: spike-sp35}
+spec:
+  targetRefs:
+  - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp35-probe-inbound, sectionName: ep-err-g}
+  traffic:
+    transformation:
+      request:
+        set:
+        - {name: ":path", value: "'/agents/adc-runtime/sp35-agent'"}
+        - {name: Content-Type, value: "'application/json'"}
+        - {name: A2A-Version, value: "'1.0'"}
+        body: 'toJson({"jsonrpc": "2.0", "id": uuid(), "method": "SendMessageX", "params": {"message": {"messageId": uuid(), "role": "ROLE_USER", "parts": [{"text": string(request.body)}]}}})'
+      response:
+        set:
+        - {name: ":status", value: "coalesce(json(response.body).result.task.id, '') != '' ? 202 : response.code"}
+        body: "coalesce(json(response.body).result.task.id, '') != '' ? toJson({'taskId': json(response.body).result.task.id}) : string(response.body)"
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp35-probe-down-g, namespace: spike-sp35}
+spec:
+  targetRefs:
+  - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: sp35-probe-inbound, sectionName: ep-down-g}
+  traffic:
+    transformation:
+      request:
+        set:
+        - {name: ":path", value: "'/agents/adc-runtime/sp35-agent'"}
+        - {name: Content-Type, value: "'application/json'"}
+        body: 'toJson({"jsonrpc": "2.0", "id": uuid(), "method": "SendMessage", "params": {"configuration": {"returnImmediately": true}, "message": {"messageId": uuid(), "role": "ROLE_USER", "parts": [{"text": string(request.body)}]}}})'
+      response:
+        set:
+        - {name: ":status", value: "coalesce(json(response.body).result.task.id, '') != '' ? 202 : response.code"}
+        body: "coalesce(json(response.body).result.task.id, '') != '' ? toJson({'taskId': json(response.body).result.task.id}) : string(response.body)"
