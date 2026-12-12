@@ -23,8 +23,10 @@ later bead needs them, go under `~/.secrets/agent-dev-console-mvp/` (`SECRETS_DI
 | `<area>/install.sh` | One per platform area (later beads): idempotent, converges, can run alone. |
 | `<area>/smoke.sh` | One per area: prints `PASS <check>` / `FAIL <check> (got ..., want ...)` per check, `ALL PASS` or `<n> FAILED`, exit 1 on any FAIL; cleans up its test objects unless `KEEP=1`. |
 
-A new area adds `platform/<area>/{install.sh,smoke.sh}` (sourcing `../lib.sh`), appends its name
-to `AREAS` in `lib.sh` and a section to "Smoke results" below.
+A new area adds `platform/<area>/{install.sh,smoke.sh}` (sourcing `../lib.sh`), and a section to
+"Smoke results" below. The order of all planned areas is already fixed in `AREAS` (`lib.sh`);
+`up.sh` and `smoke.sh` skip an area until its scripts exist. A new area outside that list
+needs a change to `AREAS`.
 
 ## Prerequisites
 
