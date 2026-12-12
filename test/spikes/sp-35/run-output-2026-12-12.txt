@@ -1,0 +1,57 @@
+versions:
+  agentgateway cr.agentgateway.dev/controller:v1.8.1
+  kagent ghcr.io/kagent-dev/kagent/controller:1.1.0-beta1
+== conflict-a
+OBSERVED conflict-a: older policy = rewrite (created first): status 200 body b'{"ok": true, "recorded": 67}'; recorded target '/agents/adc-runtime/sp35-agent', body wrapped=False -> applied transformation: rewrite only (no merge of the two transformations)
+== conflict-b
+OBSERVED conflict-b: older policy = webhook (created first): status 202 body b'{"taskId":"fe1c0a64-9c9e-4916-be61-2c49b8107cfc"}'; recorded target '/agents/adc-runtime/sp35-agent?x=1&y=2', body wrapped=True -> applied transformation: webhook only (no merge of the two transformations)
+== merged
+PASS     M1-status: sender got 202 {"taskId":"ffaf4ff3-dac2-4ce8-8e72-e6bfdc0d49a1"}
+PASS     M1-target: recorded target '/agents/adc-runtime/sp35-agent' (rest and query dropped)
+PASS     M1-headers: A2A-Version ['1.0'], Content-Type ['application/json'], Content-Length ['410'] (body 410 B)
+PASS     M1-envelope: A2A 1.0 SendMessage envelope (jsonrpc 2.0, id uuid string, returnImmediately, ROLE_USER, messageId uuid, one text part)
+PASS     M1-text: text = 'PR "event" \\ \'x\'\nline2\n\nX-GitHub-Event: pull_request\nX-GitHub-Delivery: sp35-m1-36d4acd5\n\n{"action":"opened","number":42,"marker":"sp35-m1-36d4acd5"}'
+PASS     M1-taskid: 202 taskId is result.task.id of the backend answer (GetTask on recorder: TASK_STATE_COMPLETED)
+OBSERVED M1-sig-headers: webhook-id/-timestamp/-signature forwarded unchanged: True (the proxy strips them in the design)
+PASS     M2-nonjson: 202; text byte-identical incl. quotes/backslashes/newlines/unicode: True; missing X-GitHub-Event -> empty value
+OBSERVED M3-non-utf8: 202; body b'sp35-m3-bf784580 \xff\xfe\x00\x80\xc3( end' arrives as text 'sp35-m3-bf784580 ��\x00��( end' (= bytes decoded lossily: invalid bytes -> U+FFFD, NUL kept as \u0000; equals Python decode('utf-8','replace'): True)
+PASS     M4-a2a-sync: 202 {"taskId":"0c96b156-0880-4763-9ecb-68b8c46fe7e0"}; outer method SendMessage, inner (text) method SendMessage kept verbatim
+PASS     M4-a2a-stream: 202 {"taskId":"437706d1-6849-43cf-9cc3-85d50ce67817"}; outer method SendMessage, inner (text) method SendStreamingMessage kept verbatim
+PASS     M4-a2a-gettask: 202 {"taskId":"fed7df9e-cc28-482f-80f4-6df8d197ca6b"}; outer method SendMessage, inner (text) method GetTask kept verbatim
+PASS     M4-a2a-cancel: 202 {"taskId":"0cb1ce3c-52f4-417a-9030-88b5ba355ef7"}; outer method SendMessage, inner (text) method CancelTask kept verbatim
+PASS     M5-empty: 202 b'{"taskId":"34797db5-ff97-46f8-bb7c-4a6a49b0a7d4"}'; wrapped with empty body text
+OBSERVED M6-size-2096695: 202 b'{"taskId":"e2ee2900-5ca5-440f-8280-d1567'
+OBSERVED M6-size-2096696: 503 b'internal error'
+OBSERVED M6-size-2097152: 503 b'internal error'
+OBSERVED M7-get: 503 b'internal error' allow=None (doc expects 405; gateway log: response transformation ran on the direct response: 'No such key: result')
+OBSERVED M8-repeated-header: 503 b'internal error' (request.headers[name] is a list for a repeated header; string + list fails)
+== guarded
+PASS     G1-GET: 405 allow=POST content-type=application/json body=b'{"error":"methodNotAllowed"}'; backend reached: False
+PASS     G1-PUT: 405 allow=POST content-type=application/json body=b'{"error":"methodNotAllowed"}'; backend reached: False
+PASS     G1-DELETE: 405 allow=POST content-type=application/json body=b'{"error":"methodNotAllowed"}'; backend reached: False
+PASS     G1-PATCH: 405 allow=POST content-type=application/json body=b'{"error":"methodNotAllowed"}'; backend reached: False
+PASS     G1-OPTIONS: 405 allow=POST content-type=application/json body=b'{"error":"methodNotAllowed"}'; backend reached: False
+PASS     G1-HEAD: 405 allow=POST content-type=application/json body=b''; backend reached: False
+PASS     G2-repeated-header: 202; join() renders 'X-GitHub-Event: a,b'
+PASS     G3-size-2097152: 202; wrapped body arrived with 2097487 B (buffer.request.maxBytes 16Mi)
+PASS     G3-size-3145728: 202; wrapped body arrived with 3146063 B (buffer.request.maxBytes 16Mi)
+PASS     G3-size-10485760: 202; wrapped body arrived with 10486096 B (buffer.request.maxBytes 16Mi)
+OBSERVED G3-size-17825792: above maxBytes 16Mi: 413 b'request body too large'
+PASS     G4-wrap: 202 {"taskId":"a4aeb8e4-3a66-4f9a-9b6b-a37157bae10b"}
+PASS     G5-bearer-get: 404 (POST-only rule, no route)
+PASS     G5-bearer-post: 200; rewrite policy alone on the bearer rule: target '/agents/adc-runtime/sp35-agent', body unchanged
+== probes
+OBSERVED P-ep-err: JSON-RPC error -32601 from backend, doc response expression: 503 text/plain b'internal error'
+OBSERVED P-ep-down: backend DNS failure, doc response expression: 503 text/plain b'internal error'
+OBSERVED P-ep-err-g: JSON-RPC error -32601 from backend, guarded response: 200 application/json b'{"jsonrpc": "2.0", "id": "cf973697-c97d-463e-8325-f013cbd99980", "error": {"code": -32601, "message": "Method not found"}}'
+OBSERVED P-ep-down-g: backend DNS failure, guarded response: 503 text/plain b'dns resolution failed'
+PASS     P-ep-big: 3 MiB with buffer.request.maxBytes 16Mi: 202 b'{"taskId":"8f41bf73-01df-4649-9bf4-a32f207b2621"}'
+== kagent
+PASS     K1-status: 202 {"taskId":"01a26881-81cb-7376-a90b-aea2311e0229"} after 1.9 s (incl. kubectl exec)
+PASS     K1-kagent-task: kagent GetTask: id matches 202 taskId, state TASK_STATE_COMPLETED, user message = wrapped text: True
+PASS     K2-a2a-body: A2A SendStreamingMessage body wrapped, kagent: 202 {"taskId":"01a26881-949d-7278-aa62-708f55fe92a9"}
+PASS     K3-non-utf8: non-UTF-8 (lossy, incl. NUL) accepted by kagent: 202 {"taskId":"01a26881-9e55-7d00-b81a-dd7a35489da6"}
+OBSERVED K4-no-jwt: without Authorization (guarded response passes kagent's answer through): 401 b'Unauthorized\n'
+== cleanup
+---
+SP-35: 0 FAIL

@@ -1,0 +1,29 @@
+# SP-35 (V-32, GAP-38): own inbound Gateway in namespace spike-sp35 reproducing adc-ingress
+# (06 §6.3) with the A2A backend pointed at agent-recorder (install variant R).
+apiVersion: v1
+kind: Namespace
+metadata: {name: spike-sp35}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata: {name: sp35-clusterip, namespace: spike-sp35}
+spec:
+  service:
+    spec: {type: ClusterIP}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: sp35-ingress, namespace: spike-sp35}
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef: {group: agentgateway.dev, kind: AgentgatewayParameters, name: sp35-clusterip}
+  listeners:
+  - {name: http, protocol: HTTP, port: 8080, allowedRoutes: {namespaces: {from: Same}}}
+---
+# = adc-kagent-a2a (06 §5 table) but host = agent-recorder (variant R)
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: sp35-recorder-a2a, namespace: spike-sp35}
+spec:
+  a2a: {host: agent-recorder.adc-stubs.svc.cluster.local, port: 8083}

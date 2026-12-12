@@ -1,0 +1,26 @@
+# SP-35: the per-Runtime-Agent inbound route exactly as 06 §6.3 specifies
+# (<a> = sp35-agent, <e> = ep-hook (webhook) and ep-bearer (bearer-token), runtime ns adc-runtime,
+# preamble "PR event", includeHeaders [X-GitHub-Event, X-GitHub-Delivery]).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: sp35-agent-inbound, namespace: spike-sp35}
+spec:
+  parentRefs: [{name: sp35-ingress}]
+  rules:
+  - name: ep-ep-hook                               # webhook rule: no method match (I-06-29)
+    matches:
+    - path: {type: PathPrefix, value: /ep-hook/sp35-agent}
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /agents/adc-runtime/sp35-agent}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp35-recorder-a2a}]
+  - name: ep-ep-bearer                             # bearer-token rule: POST only
+    matches:
+    - path: {type: PathPrefix, value: /ep-bearer/sp35-agent}
+      method: POST
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        path: {type: ReplaceFullPath, replaceFullPath: /agents/adc-runtime/sp35-agent}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: sp35-recorder-a2a}]
