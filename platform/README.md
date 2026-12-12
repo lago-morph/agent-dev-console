@@ -301,6 +301,42 @@ platform/tunnel/smoke.sh
 The Gateway `adc-edge` and namespace `adc-system` are the console chart's (C9, 04 §9.5 step 2):
 until it is installed cloudflared answers 502 for the two hosts. Cloudflare cuts a response after
 about 125 s without bytes (SP-30).
+## netpol
+
+Bead adc-njl.12; 04 §7 (T-10, T-17, R-03), §9.5 step 1; 06 §6.1. `netpol/install.sh` (idempotent,
+under 1 s) applies three plain Kubernetes NetworkPolicies (`netpol/policies.yaml`), which Calico
+enforces (00 §21.6). kagent accepts unsigned identity JWTs (SP-05), so these policies are what
+stops a workload that goes around the Inbound Auth Proxy.
+
+| NetworkPolicy | Selects | Admits |
+| --- | --- | --- |
+| `kagent/adc-kagent-a2a` | the kagent controller pods (`app.kubernetes.io/name=kagent`, `app.kubernetes.io/component=controller`) | TCP 8083 (the A2A listener, the controller's only port) from the pods of Gateway `adc-ingress` in `<console-ns>`; from the controller itself, which calls its own Service for RemoteMCPServer `kagent/kagent-api` (`http://kagent-controller.kagent.svc.cluster.local:8083/mcp`, created by `kagent install`; the controller is the only workload in namespace `kagent` that calls the port: no UI, tools or kmcp are installed, and the worker pods may only reach `atenet-egress`); and from Substrate's egress gateway (`app=atenet-egress` in `ate-system`): kagent's own agent runtimes reach the controller only through it (every actor's base egress policy holds `http://kagent-controller.kagent.svc.cluster.local:8083`, SP-03) |
+| `<console-ns>/adc-ingress-from-proxy` | the pods of Gateway `adc-ingress` | every port from the Inbound Auth Proxy pods; TCP 15020 from the OpenTelemetry Collector pods in `observability` (telemetry/collector scrapes every agentgateway proxy) |
+| `<console-ns>/adc-inbound-proxy-external-port` | the Inbound Auth Proxy pods | the external port (TCP 8081) only from the pods of Gateway `adc-edge` in `<edge-ns>`; every other TCP port from anywhere (internal 8080: in-cluster callers authenticate per Endpoint type, 06 I-06-13; ops 9090) |
+
+Pod labels the selectors rely on: Gateway pods carry
+`gateway.networking.k8s.io/gateway-name=<Gateway name>` (set by agentgateway v1.8.1; seen on a
+throwaway Gateway on this cluster, next to `gateway-class-name=agentgateway` and
+`app.kubernetes.io/name=<Gateway name>`); the Inbound Auth Proxy pods of every instance carry
+`app.kubernetes.io/name=adc-inbound-proxy` (proposed to C7 in a comment on adc-vg1; a one-line
+change in `policies.yaml` if C7 settles on another label). The kubelet's probes and
+`kubectl port-forward` are not affected (Calico admits a node's traffic to its own pods).
+
+Settings (`netpol/settings.sh`): `<console-ns>` = `ADC_CONSOLE_NS`, default `adc-system`
+(adc-njl.1); `<edge-ns>` = `ADC_EDGE_GATEWAY_NS`, default `<console-ns>`, where the chart creates
+the side Gateways (04 §9.5 step 2). If 09 Q-63 is answered with the Gateways in another
+namespace, only this setting changes. The proxy's external port = `ADC_PROXY_EXTERNAL_PORT`,
+default 8081: it must match the chart value `inbound.proxy.instances[].ports.external` (04 §9.1);
+with another chart value, set it and rerun `install.sh`.
+
+`install.sh` creates `<console-ns>` if it does not exist (the policies must be there before the
+chart's pods are) and runs `net/export-ca.sh` for it whenever ConfigMap `adc-private-ca` is
+missing there. Open point for C9 and the owner (comment on adc-b82): 04 §9.5 step 2 has
+`helm install adc` create the console namespace too, so the chart must accept an existing one
+(as it must for `<runtime-ns>`, which area gateway creates), or this step moves to the chart.
+
+Not here: an egress default policy on `adc-egress` (09 A-54 option b is a Gateway policy of the
+chart). Remove the policies: `kubectl --context kind-agent-dev-console-mvp delete networkpolicy -A -l app.kubernetes.io/part-of=adc-netpol`.
 
 ## Smoke results
 
@@ -659,6 +695,67 @@ PASS dev: its configuration has no MVP host
 PASS dev: vault.shareplay.com is the proxied CNAME to the dev tunnel
 3 FAILED
 ```
+### Smoke results (`netpol/smoke.sh`, bead adc-njl.12)
+
+Checks, with busybox stand-in pods carrying the labels the policies select by (in `<console-ns>`
+an `adc-ingress` stand-in serving :8080 and :15020, an Inbound Auth Proxy stand-in serving :8080
+and the external port, and an unlabelled pod; in `<edge-ns>` an `adc-edge` stand-in; in
+`observability` a collector stand-in; in namespace `adc-smoke-netpol` a client and two
+"lookalikes" carrying the `adc-ingress`, proxy, `adc-edge` and collector labels in the wrong
+namespace) against the real kagent controller, which also calls its own Service: the allowed
+paths answer, every other path gets no connection within 3 s. A stand-in never becomes Ready (a
+readiness gate nobody sets), so no Service ever sends it traffic. Stand-ins and namespace are
+deleted afterwards unless `KEEP=1`. Not covered: the real Gateways and proxy (slice S3, adc-80w)
+and the path of a running Agent through `atenet-egress` to the kagent controller.
+
+2026-12-12, in the cloud sandbox (below; Calico as on the owner's host): `install.sh` twice (the
+second run: three times `unchanged`), `smoke.sh` twice (57 s each), the same lines both times.
+With the three policies deleted, the first version of the script (17 checks) gave 13 FAILED (the
+three `present` lines and every `cannot reach` line with `got 'reached'`).
+
+```
+PASS NetworkPolicy kagent/adc-kagent-a2a present
+PASS NetworkPolicy adc-system/adc-ingress-from-proxy present
+PASS NetworkPolicy adc-system/adc-inbound-proxy-external-port present
+PASS adc-ingress stand-in reaches kagent-controller:8083
+PASS kagent controller reaches its own Service :8083 (RemoteMCPServer kagent-api)
+PASS proxy stand-in reaches the adc-ingress stand-in :8080
+PASS collector stand-in (observability) reaches the adc-ingress stand-in :15020
+PASS adc-edge stand-in reaches the proxy stand-in's external port :8081
+PASS pod in another namespace reaches the proxy stand-in's internal port :8080
+PASS pod in another namespace cannot reach kagent-controller:8083
+PASS pod in another namespace cannot reach the adc-ingress stand-in :8080
+PASS pod in another namespace cannot reach the proxy stand-in's external port :8081
+PASS pod labelled like adc-ingress in another namespace cannot reach kagent-controller:8083
+PASS pod labelled like the proxy in another namespace cannot reach the adc-ingress stand-in :8080
+PASS pod labelled like the collector in another namespace cannot reach the adc-ingress stand-in :15020
+PASS pod labelled like adc-edge in another namespace cannot reach the proxy stand-in's external port :8081
+PASS collector stand-in cannot reach the adc-ingress stand-in :8080
+PASS unlabelled pod in adc-system cannot reach kagent-controller:8083
+PASS unlabelled pod in adc-system cannot reach the adc-ingress stand-in :8080
+PASS unlabelled pod in adc-system cannot reach the proxy stand-in's external port :8081
+PASS proxy stand-in cannot reach kagent-controller:8083
+PASS adc-edge stand-in cannot reach kagent-controller:8083
+PASS adc-edge stand-in cannot reach the adc-ingress stand-in :8080
+PASS adc-ingress stand-in cannot reach the proxy stand-in's external port :8081
+ALL PASS
+```
+
+RemoteMCPServer `kagent/kagent-api` (the controller calling its own Service): `Unauthorized`
+before any policy (kagent's own state in trusted-proxy mode), `context deadline exceeded` under
+the first version of `adc-kagent-a2a`, which did not admit the controller itself; with the rule
+for the controller, `wget http://kagent-controller.kagent.svc.cluster.local:8083/mcp` from the
+controller pod answers `401 Unauthorized` again, and at the controller's next retry the object's
+status went back to `... sending "initialize": Unauthorized`.
+
+Then `platform/smoke.sh` (6m19s): 145 PASS, 4 FAIL, 0 SKIP: the 109 PASS from before the
+policies, the 24 above, `trust: ConfigMap adc-system/adc-private-ca holds the root` (a SKIP until
+the namespace existed) and 11 of area tunnel, whose 3 FAIL lines are the cloudflared Deployment
+being scaled to 0 in the sandbox at the time. `gateway/smoke.sh` gave the same lines as before
+the policies, the kagent A2A 401 through `kubectl port-forward` included; its one FAIL is the
+sandbox's WorkerPool line (below). Because no Agent runs in the sandbox, the `atenet-egress`
+rule of `adc-kagent-a2a` is not exercised: on the owner's host run an Agent (a model call and an
+A2A answer) with the policies applied.
 
 ## Cloud sandbox
 

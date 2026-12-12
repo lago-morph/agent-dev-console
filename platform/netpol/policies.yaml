@@ -1,0 +1,103 @@
+# The platform NetworkPolicies of 04 §7 / 06 §6.1 (threats T-10, T-17; risk R-03: kagent accepts
+# unsigned identity JWTs, SP-05, so these policies are what stops a workload that bypasses the
+# Inbound Auth Proxy). Plain Kubernetes NetworkPolicy, enforced by Calico (00 §21.6, ASM-14).
+# install.sh fills in @CONSOLE_NS@, @EDGE_NS@, @KAGENT_NS@ and the proxy's external port
+# @EXTERNAL_PORT@ with its neighbours @BELOW_EXTERNAL_PORT@ / @ABOVE_EXTERNAL_PORT@ (settings.sh).
+#
+# Pod labels the selectors rely on:
+#   gateway.networking.k8s.io/gateway-name=<Gateway>   set by agentgateway on a Gateway's pods
+#                                                      (seen on the cluster, agentgateway v1.8.1)
+#   app.kubernetes.io/name=adc-inbound-proxy           the Inbound Auth Proxy pods, every instance
+#                                                      (proposed to C7 in a comment on adc-vg1)
+#   app.kubernetes.io/name=kagent, app.kubernetes.io/component=controller   kagent chart
+#   app=atenet-egress (ate-system)                     Substrate chart
+#   app.kubernetes.io/name=opentelemetry-collector (observability)   area telemetry/collector
+#
+# The kubelet's probes are not affected: Calico always admits traffic from a node to its own pods.
+---
+# kagent controller: its port 8083 (the A2A listener; the controller's only port) admits only
+# - the pods of Gateway adc-ingress in the console namespace,
+# - the controller itself: it calls its own Service for RemoteMCPServer kagent/kagent-api
+#   (url http://kagent-controller.kagent.svc.cluster.local:8083/mcp, created by kagent install;
+#   no other workload of namespace kagent calls the port), and
+# - Substrate's egress gateway atenet-egress: kagent's own agent runtimes reach the controller
+#   (control plane and gateway URL http://kagent-controller.kagent.svc.cluster.local:8083, in
+#   every actor's base egress policy, SP-03) only through it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: adc-kagent-a2a
+  namespace: "@KAGENT_NS@"
+  labels: {app.kubernetes.io/part-of: adc-netpol}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kagent
+      app.kubernetes.io/component: controller
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: "@CONSOLE_NS@"}
+      podSelector:
+        matchLabels: {gateway.networking.k8s.io/gateway-name: adc-ingress}
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: kagent
+          app.kubernetes.io/component: controller
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: ate-system}
+      podSelector:
+        matchLabels: {app: atenet-egress}
+    ports:
+    - {protocol: TCP, port: 8083}
+---
+# Gateway adc-ingress: its pods admit only the Inbound Auth Proxy pods, plus the platform's
+# OpenTelemetry Collector on the proxy's metrics port 15020 (telemetry/collector scrapes every
+# agentgateway proxy).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: adc-ingress-from-proxy
+  namespace: "@CONSOLE_NS@"
+  labels: {app.kubernetes.io/part-of: adc-netpol}
+spec:
+  podSelector:
+    matchLabels: {gateway.networking.k8s.io/gateway-name: adc-ingress}
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels: {app.kubernetes.io/name: adc-inbound-proxy}
+  - from:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: observability}
+      podSelector:
+        matchLabels: {app.kubernetes.io/name: opentelemetry-collector}
+    ports:
+    - {protocol: TCP, port: 15020}
+---
+# Inbound Auth Proxy: the external port (8081 unless the chart value differs) admits only the pods of the external ingress Gateway
+# adc-edge. Every other TCP port stays open (internal 8080: in-cluster callers authenticate per
+# Endpoint type, 06 I-06-13; ops 9090).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: adc-inbound-proxy-external-port
+  namespace: "@CONSOLE_NS@"
+  labels: {app.kubernetes.io/part-of: adc-netpol}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: adc-inbound-proxy}
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: "@EDGE_NS@"}
+      podSelector:
+        matchLabels: {gateway.networking.k8s.io/gateway-name: adc-edge}
+    ports:
+    - {protocol: TCP, port: @EXTERNAL_PORT@}
+  - ports:
+    - {protocol: TCP, port: 1, endPort: @BELOW_EXTERNAL_PORT@}
+    - {protocol: TCP, port: @ABOVE_EXTERNAL_PORT@, endPort: 65535}
