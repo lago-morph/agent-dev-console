@@ -651,3 +651,37 @@ docs update (PR #13). Not yet applied to `01`–`09`.
     (throwaway repos and fine-grained tokens), and a 4-hour disposable AWS account (no
     longer needed for MVP spikes after 7–9). Credentials are never written to the repo,
     beads or logs.
+
+## 22. Decisions of 2026-12-12, round 10 — MVP planning session (supersede anything above that conflicts)
+
+Decisions typed by the product owner in the MVP planning session on 2026-12-12, after the
+round-9 decisions (§21). Quoted text is the owner's own words. Not yet applied to `01`–`09`.
+
+*Audience and login*
+
+1. **Audience:** "The mvp will only be used by me at first, but may be picked up by some
+   friends to try out with small dev teams."
+2. **Console login:** "Will use cloudflare for my mvp, friends may use google auth oidc. One
+   of those already set up in the Cloudflare account."
+   * *Recording note (reading, not confirmed by the owner):* read as — the owner's MVP uses
+     Cloudflare as the OIDC provider and an OIDC client already exists in the owner's
+     Cloudflare account; friends may use Google OIDC.
+
+*Cluster*
+
+3. The MVP is installed on a **fresh cluster**, not on the spike cluster
+   `agent-dev-console-dev` (§21.6).
+
+*Test scope*
+
+4. The test plan of `07` / `08` is to be cut down and distributed "to be reasonable for mvp".
+   **No fault injection, no fuzzing and no other install variants in the MVP.** "Don't want
+   regression testing to take so long it impedes progress."
+
+*Plan*
+
+5. More spikes may be added when needed (first one: **SP-40**, OIDC claims and admin role).
+6. The **Inbound Auth Proxy** and the **harness image** are now planned (the placeholders of
+   the spike epic are converted).
+7. **Plan structure approved:** foundations, parallel component epics, integration slices,
+   spike incorporation split by topic (G1) plus a second gate (G2), progress reviews.
