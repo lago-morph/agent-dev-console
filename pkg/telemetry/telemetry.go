@@ -3,7 +3,6 @@ package telemetry
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/url"
 	"os"
@@ -97,13 +96,15 @@ func Setup(ctx context.Context, cfg Config) (shutdown func(context.Context) erro
 
 // checkEndpoint accepts only "http://host:port" and "https://host:port".
 func checkEndpoint(endpoint string) error {
+	// The value is not echoed in the errors: a mistyped one may hold userinfo.
+	const form = "telemetry: Config.OTLPEndpoint is not of the form http://host:port or https://host:port"
 	u, err := url.Parse(endpoint)
 	if err != nil {
-		return fmt.Errorf("telemetry: Config.OTLPEndpoint: %w", err)
+		return errors.New(form)
 	}
 	if (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.Port() == "" ||
 		u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-		return fmt.Errorf("telemetry: Config.OTLPEndpoint %q is not of the form http://host:port or https://host:port", endpoint)
+		return errors.New(form)
 	}
 	return nil
 }
