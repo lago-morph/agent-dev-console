@@ -149,3 +149,92 @@ PLATFORM PASS
 ```
 
 The five pods use about 115 MiB working set when idle.
+
+## telemetry/collector
+
+Bead adc-njl.11 (00 §8; 04 §8.6, §9.1, §9.3; ASM-07). The MVP's one OpenTelemetry Collector:
+chart `openTelemetryCollector.chart` (opentelemetry-collector 0.184.3), image
+`openTelemetryCollector.images.collector` (otel/opentelemetry-collector-contrib 0.166.0, pulled by
+digest), release `otel-collector` in namespace **`observability`**, configuration in
+`telemetry/collector/values.yaml`. It runs as a DaemonSet (`otel-collector-agent`; one pod on the
+single node, as 04 §9.3 draws) because the `filelog` receiver reads the node's `/var/log/pods`.
+The pod runs as root (reading `/var/log/pods`, filelog checkpoints in hostPath `/var/lib/otelcol`,
+so a restarted collector resumes where it stopped). Resources: request 50m/128Mi, limit 384Mi
+(`memory_limiter` at 80%); about 100 MB in use after the smoke.
+
+| Pipeline | Receivers | Exporter |
+| --- | --- | --- |
+| traces | `otlp` | Tempo, OTLP gRPC `tempo.observability.svc:4317` |
+| metrics | `otlp`; `prometheus`: agentgateway proxies' `:15020/metrics` | Thanos Receive, remote write `http://thanos-receive-router.observability.svc:19291/api/v1/receive` |
+| logs | `otlp`; `filelog`: kagent and agentgateway container stdout | Loki, OTLP HTTP `http://loki.observability.svc:3100/otlp` |
+
+Every pipeline runs `memory_limiter`, `k8sattributes` (pod metadata: namespace, pod, container,
+deployment, ...), `transform/redact` and `batch`. `transform/redact` (FR-155) deletes resource,
+span, span event, log record and data point attributes whose key ends in a secret-like word:
+`api_key`, `apikey`, `secret`, `client_secret`, `password`, `passwd`, `pwd`, `token`,
+`access_token`, `refresh_token`, `id_token`, `bearer`, `authorization`, `cookie`, `set_cookie`,
+`credential(s)`, `private_key`, `x_api_key` (separators `.`, `_` or `-`, any case; e.g.
+`http.request.header.authorization` goes, `gen_ai.usage.input_tokens` stays). Log bodies are not
+rewritten.
+
+- `filelog` reads `/var/log/pods/kagent_*/*/*.log` (but not `postgresql`),
+  `/var/log/pods/agentgateway-system_*/*/*.log` (the controller) and `/var/log/pods/*/agentgateway/*.log`
+  (every Gateway proxy, wherever the console chart puts its Gateways), but not `ate-system`
+  (Substrate's own atenet proxies). The collector's own logs are not collected. In Loki the
+  streams carry `k8s_namespace_name`, `k8s_pod_name`, `k8s_container_name`, `k8s_deployment_name`,
+  `service_name`, e.g. `{k8s_namespace_name="kagent", k8s_container_name="controller"}`.
+- `prometheus` discovers pods on its node labelled
+  `gateway.networking.k8s.io/gateway-class-name=agentgateway` with container port 15020 (by pod
+  labels, not Gateway names, so the chart's Gateways are covered) every 15s, and adds the labels
+  `namespace`, `pod`, `gateway`; job `agentgateway-proxy`. Example:
+  `agentgateway_config_synchronized{namespace="...", gateway="..."}`.
+- kagent's own OTLP (controller, gRPC `otel-collector.observability.svc:4317`) arrives too: its
+  metrics are in Thanos under job `kagent/kagent-controller`.
+
+```sh
+platform/telemetry/collector/install.sh   # helm upgrade --install otel-collector; idempotent
+platform/telemetry/collector/smoke.sh
+```
+
+Endpoints for producers (console, agentgateway, kagent runtimes; 04 §9.1
+`telemetry.otlp.endpoint`): **`otel-collector.observability.svc:4317`** (OTLP gRPC),
+**`http://otel-collector.observability.svc.cluster.local:4318`** (OTLP HTTP, `/v1/traces`,
+`/v1/metrics`, `/v1/logs`). The Service has `internalTrafficPolicy: Local` (chart default for a
+DaemonSet): each pod reaches the collector on its own node. The collector listens on its pod IP
+only, so `kubectl port-forward` to it does not work; send from a pod.
+
+### Smoke results (`telemetry/collector/smoke.sh`, bead adc-njl.11)
+
+Checks: DaemonSet ready and Service ports; then from a busybox pod in namespace
+`adc-smoke-collector` (deleted afterwards), each with a fresh random id, OTLP/HTTP JSON to
+`otel-collector.observability.svc.cluster.local:4318`: a span is found in Tempo by trace id, its
+`api_key` (span) and `client_secret` (resource) attributes are absent there while `smoke.id` and
+`gen_ai.usage.input_tokens` are kept; a log record is found in Loki; a gauge is returned by Thanos
+Query. The latest kagent controller and agentgateway controller log lines (as `kubectl logs`
+shows them) are found in Loki. A throwaway Gateway with a ClusterIP AgentgatewayParameters: a log
+line of its proxy is found in Loki and its `agentgateway_config_synchronized` metric, scraped from
+`:15020`, in Thanos Query. Needs `curl`, `jq` and `od` on the host.
+
+2026-12-12: `helm uninstall`, `install.sh` from nothing (10s), second run (8s) changed nothing
+(DaemonSet generation 1, same pod, no restart); then `platform/smoke.sh` (1m59s for all areas):
+
+```
+PASS daemonset/otel-collector-agent ready (1/1)
+PASS Service otel-collector ports
+PASS OTLP span accepted by the collector
+PASS span found in Tempo by trace id
+PASS span attribute api_key absent in Tempo
+PASS resource attribute client_secret absent in Tempo
+PASS ordinary attributes kept (smoke.id, gen_ai.usage.input_tokens)
+PASS OTLP log record accepted by the collector
+PASS log record found in Loki by id
+PASS OTLP metric accepted by the collector
+PASS metric found in Thanos Query
+PASS kagent controller log line found in Loki
+PASS agentgateway controller log line found in Loki
+PASS throwaway Gateway proxy Available
+PASS agentgateway proxy log line found in Loki
+PASS agentgateway proxy metric (:15020) found in Thanos
+ALL PASS
+PLATFORM PASS
+```
