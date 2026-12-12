@@ -19,6 +19,9 @@ NET="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source-path=SCRIPTDIR source=../lib.sh
 . "$NET/../lib.sh"
 
+# Section 3 handles the TSIG key in shell variables: a trace would print it.
+case "$-" in *x*) die "refusing to run with shell tracing (set -x / bash -x): it would print the TSIG key";; esac
+
 CF_SECRETS_FILE="${HOME}/.secrets/cloudflare"
 POOL_CIDR="172.18.250.64/26"   # must match metallb-pool.yaml
 
@@ -104,7 +107,7 @@ log "Secret cert-manager/cloudflare-api-token from $CF_SECRETS_FILE"
 retry k apply -f "$NET/issuers.yaml" >/dev/null
 k wait --for=condition=Ready clusterissuer/adc-selfsigned clusterissuer/adc-private-ca \
   clusterissuer/letsencrypt-cloudflare clusterissuer/letsencrypt-cloudflare-staging --timeout=180s >/dev/null
-"$NET/export-ca.sh"
+# export-ca.sh runs at the end, once section 3 has made the namespaces it writes into.
 
 # ---------------------------------------------------------------- 3. DNS (bead adc-njl.6)
 # Names are the owner decisions on bead adc-njl.1; they are also written out in bind.yaml,
@@ -118,7 +121,6 @@ dns_tmp="$(mktemp -d)"; trap 'rm -rf "${tmp_values:-}" "$dns_tmp"' EXIT
 bind_image="$(pin bind.images.bind)"
 log "BIND $(pin bind.version): zone $INT_ZONE, Service $BIND_IP"
 ns bind
-new_key=false
 if [ -z "$(k -n bind get secret bind-tsig --ignore-not-found -o name)" ]; then
   log "generating TSIG key adc-external-dns into Secret bind/bind-tsig"
   ( umask 077
@@ -128,12 +130,17 @@ if [ -z "$(k -n bind get secret bind-tsig --ignore-not-found -o name)" ]; then
   k -n bind create secret generic bind-tsig --from-file=secret="$dns_tmp/secret" --from-file=tsig.conf="$dns_tmp/tsig.conf" \
     --from-literal=keyname=adc-external-dns --from-literal=algorithm=hmac-sha256 --dry-run=client -o json | k apply -f - >/dev/null
   rm -f "$dns_tmp/secret" "$dns_tmp/tsig.conf"
-  new_key=true
 fi
-bind_existed="$(k -n bind get deploy bind --ignore-not-found -o name)"
-sed "s|image: BIND_IMAGE|image: ${bind_image}|" "$NET/bind.yaml" | k apply -f - >/dev/null
-# BIND reads the key only at start.
-[ "$new_key" = false ] || [ -z "$bind_existed" ] || k -n bind rollout restart deploy/bind >/dev/null
+# secret_sum NAMESPACE NAME: SHA-256 of the Secret's data as stored. It goes into a pod template
+# annotation, so pods that started with another key or token are replaced, also when an earlier
+# run stopped between writing the Secret and restarting them (they read it only at start).
+secret_sum() {
+  local d; d="$(k -n "$1" get secret "$2" -o jsonpath='{.data}')"
+  [ -n "$d" ] || die "Secret $1/$2 has no data"
+  printf '%s' "$d" | sha256sum | cut -d' ' -f1
+}
+tsig_sum="$(secret_sum bind bind-tsig)"
+sed -e "s|image: BIND_IMAGE|image: ${bind_image}|" -e "s|TSIG_CHECKSUM|${tsig_sum}|" "$NET/bind.yaml" | k apply -f - >/dev/null
 k -n bind rollout status deploy/bind --timeout=180s >/dev/null
 
 # -------- 3b. CoreDNS: forward the internal zone to BIND
@@ -166,14 +173,14 @@ if ! k get crd httproutes.gateway.networking.k8s.io gateways.gateway.networking.
   "$NET/../gateway/install.sh" crds
 fi
 ns external-dns
-tsig_out="$(k -n bind get secret bind-tsig -o json \
+k -n bind get secret bind-tsig -o json \
   | jq '{apiVersion: "v1", kind: "Secret", type: "Opaque", metadata: {name: "rfc2136-tsig", namespace: "external-dns"}, data: {secret: .data.secret}}' \
-  | k apply -f -)"
+  | k apply -f - >/dev/null
 # shellcheck source=/dev/null
-cf_out="$( ( set -a; . "$CF_SECRETS_FILE"; set +a; printf '%s' "${CLOUDFLARE_API_TOKEN:?not set in $CF_SECRETS_FILE}" ) \
+( set -a; . "$CF_SECRETS_FILE"; set +a; printf '%s' "${CLOUDFLARE_API_TOKEN:?not set in $CF_SECRETS_FILE}" ) \
   | k -n external-dns create secret generic cloudflare-api-token --from-file=api-token=/dev/stdin \
       --dry-run=client -o json \
-  | k apply -f -)"
+  | k apply -f - >/dev/null
 # Optional, as for cert-manager above (README "Cloud sandbox"): external-dns-external reaches the
 # Cloudflare API through ADC_POD_HTTPS_PROXY, trusting ADC_POD_CA_FILE. Unset, nothing is added.
 ext_extra=()
@@ -193,18 +200,16 @@ if [ -n "${ADC_POD_HTTPS_PROXY:-}" ]; then
   } >"$dns_tmp/external-extra.yaml"
   ext_extra=(-f "$dns_tmp/external-extra.yaml")
 fi
-# edns SIDE SECRET-APPLY-OUTPUT [helm args...]
+# edns SIDE SECRET [helm args...]: the release, its pods annotated with the Secret's checksum
 edns() {
-  local side="$1" secret_out="$2" existed; shift 2
-  existed="$(k -n external-dns get deploy "external-dns-$side" --ignore-not-found -o name)"
+  local side="$1" secret="$2"; shift 2
+  printf 'podAnnotations: {adc.shareplay.com/secret-checksum: "%s"}\n' "$(secret_sum external-dns "$secret")" >"$dns_tmp/$side-sum.yaml"
   h upgrade --install "external-dns-$side" external-dns --repo "$(pin externalDNS.chart.repo)" --version "$edns_version" \
-    -n external-dns -f "$NET/external-dns-$side-values.yaml" "$@" --wait --timeout 5m >/dev/null
-  # The TSIG key and the token are read only at start: restart pods that ran with another one.
-  case "$secret_out" in *unchanged*) ;; *) [ -z "$existed" ] || k -n external-dns rollout restart "deploy/external-dns-$side" >/dev/null ;; esac
+    -n external-dns -f "$NET/external-dns-$side-values.yaml" -f "$dns_tmp/$side-sum.yaml" "$@" --wait --timeout 5m >/dev/null
   k -n external-dns rollout status "deploy/external-dns-$side" --timeout=180s >/dev/null
 }
-edns internal "$tsig_out"
-edns external "$cf_out" ${ext_extra[@]+"${ext_extra[@]}"}
+edns internal rfc2136-tsig
+edns external cloudflare-api-token ${ext_extra[@]+"${ext_extra[@]}"}
 
 # -------- 3d. wildcard certificate of the internal zone
 log "Certificate $CONSOLE_NS/adc-internal-tls: *.$INT_ZONE from letsencrypt-cloudflare"
@@ -213,5 +218,10 @@ retry k apply -f "$NET/certificates.yaml" >/dev/null
 # The first issue takes 1-3 min (DNS-01 through Cloudflare); later runs find it Ready.
 k -n "$CONSOLE_NS" wait --for=condition=Ready certificate/adc-internal-tls --timeout=600s >/dev/null \
   || die "Certificate $CONSOLE_NS/adc-internal-tls is not Ready: kubectl --context $CTX -n $CONSOLE_NS describe certificate adc-internal-tls"
+
+# ---------------------------------------------------------------- private CA into the consumers
+# Last, because sections 3c and 3d create consumer namespaces on a fresh cluster
+# (agentgateway-system by gateway/install.sh crds, adc-system for the certificate).
+"$NET/export-ca.sh"
 
 log "net: done"

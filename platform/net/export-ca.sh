@@ -2,7 +2,7 @@
 # Writes the private CA certificate (ClusterIssuer adc-private-ca, root in Secret
 # cert-manager/adc-private-ca-root) as ConfigMap adc-private-ca (key ca.crt) into each given
 # namespace that exists. Default namespaces: agentgateway-system and the console / runtime
-# namespaces proposed in bead adc-njl.1 (question 5, unanswered), adc-system and adc-runtime.
+# namespaces decided on bead adc-njl.1 (question 5), adc-system and adc-runtime.
 # Idempotent; rerun after a consumer namespace is created. Only the public certificate is copied.
 NET="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source-path=SCRIPTDIR source=../lib.sh

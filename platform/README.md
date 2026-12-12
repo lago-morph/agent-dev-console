@@ -64,7 +64,7 @@ Recreate from nothing: `kind delete cluster --name agent-dev-console-mvp`, then 
 | `metallb-system` | MetalLB `metallb.chart.version`, L2 only (`metallb-values.yaml`); IPAddressPool + L2Advertisement `adc-mvp` = **172.18.250.64/26** (.64-.127) of kind's Docker network 172.18.0.0/16 (`metallb-pool.yaml`), disjoint from the dev cluster's 172.18.250.0/26, kagent's 172.18.255.0-231 and node addresses (172.18.0.2 upwards). `install.sh` stops if the kind network is not 172.18.0.0/16 or a container on it holds an address in the pool. |
 | `cert-manager` | cert-manager `certManager.chart.version`, one replica each, with `--dns01-recursive-nameservers-only` and public resolvers 1.1.1.1 / 8.8.8.8 (`cert-manager-values.yaml`; the internal zone served in the cluster would otherwise hide the public `_acme-challenge` records). Secret `cloudflare-api-token` (key `api-token`) piped from `~/.secrets/cloudflare`. |
 | cluster | ClusterIssuers (`issuers.yaml`): `adc-selfsigned`; `adc-private-ca` (CA issuer, ECDSA root `cert-manager/adc-private-ca-root`, 10 years); `letsencrypt-cloudflare` and `letsencrypt-cloudflare-staging` (ACME DNS-01 through Cloudflare, zone shareplay.com). |
-| consumer namespaces | `export-ca.sh [ns...]` writes ConfigMap `adc-private-ca` (key `ca.crt`, public root only) into each namespace that exists; default `agentgateway-system adc-system adc-runtime` (console/runtime names as proposed in adc-njl.1 question 5, unanswered). Rerun it after a consumer namespace is created. |
+| consumer namespaces | `export-ca.sh [ns...]` writes ConfigMap `adc-private-ca` (key `ca.crt`, public root only) into each namespace that exists; default `agentgateway-system adc-system adc-runtime` (console/runtime names as decided on adc-njl.1, question 5). Rerun it after a consumer namespace is created. |
 
 ### DNS (section 3 of `net/install.sh`, bead adc-njl.6)
 
@@ -74,7 +74,7 @@ Recreate from nothing: `kind delete cluster --name agent-dev-console-mvp`, then 
 
 | Where | What |
 | --- | --- |
-| `bind` | BIND `bind.version` (image `bind.images.bind`, by digest), Deployment + Service `bind` with the fixed ClusterIP **10.96.0.53** (53/UDP+TCP), authoritative for the internal zone **`mvp.int.shareplay.com`** (SOA/NS `ns.mvp.int.shareplay.com`), no recursion, no forwarders (`bind.yaml`). The zone is private to this cluster (not delegated in public DNS). Dynamic updates and zone transfers only with the TSIG key `adc-external-dns` (hmac-sha256), generated once by `install.sh` into Secret `bind/bind-tsig` (keys `secret`, `tsig.conf`, `keyname`, `algorithm`; never printed). The zone lives on an emptyDir: after a restart of the BIND pod external-dns-internal writes its records again within one interval (1 min) |
+| `bind` | BIND `bind.version` (image `bind.images.bind`, by digest), Deployment + Service `bind` with the fixed ClusterIP **10.96.0.53** (53/UDP+TCP), authoritative for the internal zone **`mvp.int.shareplay.com`** (SOA/NS `ns.mvp.int.shareplay.com`), no recursion, no forwarders (`bind.yaml`). The zone is private to this cluster (not delegated in public DNS). Dynamic updates and zone transfers only with the TSIG key `adc-external-dns` (hmac-sha256), generated once by `install.sh` into Secret `bind/bind-tsig` (keys `secret`, `tsig.conf`, `keyname`, `algorithm`; never printed; `install.sh` refuses to run under `set -x`). BIND and both external-dns pods carry the annotation `adc.shareplay.com/secret-checksum` (SHA-256 of their Secret's data), so a changed key or token replaces them. The zone lives on an emptyDir: after a restart of the BIND pod external-dns-internal writes its records again within one interval (1 min) |
 | `kube-system/coredns` | One server block at the end of the Corefile, between the lines `# adc-net begin` / `# adc-net end`: `mvp.int.shareplay.com:53 { errors; cache 10; forward . 10.96.0.53 }`. Nothing else in the Corefile is changed; CoreDNS's `reload` plugin applies it within about a minute. To undo: delete the lines from `# adc-net begin` to `# adc-net end` (`kubectl --context kind-agent-dev-console-mvp -n kube-system edit configmap coredns`) |
 | `external-dns` | external-dns chart `externalDNS.chart.version`, two releases. **`external-dns-internal`** (`external-dns-internal-values.yaml`): source `gateway-httproute`, only routes on Gateway `adc-system/adc-internal`; provider `rfc2136` to 10.96.0.53 with TSIG (Secret `rfc2136-tsig`, copied from `bind/bind-tsig`) and AXFR; zone `mvp.int.shareplay.com`; owner id **`adc-mvp-internal`**. **`external-dns-external`** (`external-dns-external-values.yaml`): only routes on Gateway `adc-system/adc-edge`; provider `cloudflare` (Secret `cloudflare-api-token` from `~/.secrets/cloudflare`), domain filter `shareplay.com` excluding `int.shareplay.com`, `--cloudflare-proxied`; owner id **`adc-mvp-external`**. Both: policy `sync`, txt registry with prefix `extdns-%{record_type}-`, interval 1 min plus event trigger, no `--events-emit` and no orphan-TXT cleanup job (09 Q-64 open) |
 | `adc-system` | Certificate **`adc-internal-tls`** (`certificates.yaml`): `*.mvp.int.shareplay.com` from ClusterIssuer `letsencrypt-cloudflare` (Let's Encrypt production, DNS-01 through the public zone: the challenge record is `_acme-challenge.mvp.int.shareplay.com` in Cloudflare, removed after the issue). `install.sh` creates the namespace if it is missing and waits up to 10 min for Ready (first issue: 1-3 min). **Secret `adc-system/adc-internal-tls`** is the one for the `https` listener of the console chart's Gateway `adc-internal` (C9 adc-b82) |
@@ -100,6 +100,16 @@ debug level before the first real run, said `Skipping endpoint vault.shareplay.c
 missing owner label (required: "adc-mvp-external")`. The Cloudflare token is the account-wide one
 (owner decision on adc-njl.1, question 8) and now sits in a second Secret,
 `external-dns/cloudflare-api-token`.
+
+**Only one cluster at a time may run external-dns with these owner ids against the zone.** Both
+instances run with policy `sync`: each deletes every record carrying its owner id that its own
+cluster has no route for. A second cluster named `agent-dev-console-mvp` (the owner's host and
+the cloud sandbox both build one) with `external-dns-external` running would therefore delete the
+other's `adc.shareplay.com` and `adc-api.shareplay.com` within a minute, again and again. Before
+one of them publishes records, stop the other's instance:
+`kubectl --context kind-agent-dev-console-mvp -n external-dns scale deploy external-dns-external --replicas=0`
+(the next `net/install.sh` there starts it again). The internal side is not affected: each
+cluster has its own BIND.
 
 Let's Encrypt allows 5 certificates per week for the same set of names: a cluster rebuilt from
 nothing asks for a new `*.mvp.int.shareplay.com` each time (two issued by 2026-12-12 once the
@@ -467,7 +477,7 @@ the route is deleted the A and TXT are gone. A throwaway HTTPRoute
 tunnel forwards only the console and Endpoint hosts to `adc-edge`; without a connected cloudflared
 Cloudflare answers 530), so the request reached the cluster through the tunnel; after the route
 is deleted the CNAME and TXT are gone; every other record of the zone (type, name, content,
-proxied) is the same before and after. Objects in `adc-system` carry the label
+proxied) and its `id` and `modified_on` are the same before and after. Objects in `adc-system` carry the label
 `adc-net-smoke=true` and are always deleted, `KEEP=1` or not.
 
 **Not met in full: the request through the tunnel has never passed.** The only runs were in the
@@ -512,7 +522,7 @@ PASS external-dns-external: ownership TXT extdns-cname-mvp-smoke-ca9c66.sharepla
 FAIL tunnel: https://mvp-smoke-ca9c66.shareplay.com/ through Cloudflare reaches cloudflared in the cluster (its catch-all 404) (got '530', want '404')
 PASS external-dns-external: route deleted -> CNAME and TXT removed from Cloudflare
 PASS cloudflare: zone shareplay.com listed (17 other records)
-PASS cloudflare: every other record of shareplay.com unchanged (dev cluster's included)
+PASS cloudflare: every other record of shareplay.com unchanged: content, id, modified_on (dev cluster's included)
 PASS cleanup: no adc-net-smoke object left in adc-system
 1 FAILED
 ```
@@ -530,6 +540,19 @@ Then `platform/smoke.sh` in the sandbox: 190 PASS, 11 FAIL, 0 SKIP (before this 
 same day: 162 PASS, 11 FAIL): the FAIL lines are the one above, the tunnel's 3, the WorkerPool
 line and the 6 of argocd (all sandbox limits recorded in their sections).
 `test/stubs/deploy/smoke.sh`: 28 of 28 before and after the CoreDNS change.
+
+After the review fixes (the private CA export moved to the end of `install.sh`, checksum
+annotations, no PASS on a failed query or API call, record `id` and `modified_on` compared):
+with ConfigMap `adc-system/adc-private-ca` deleted, `install.sh` (45s) wrote it again and replaced
+the BIND and external-dns pods once (new annotation); the next run (14s) replaced nothing;
+`bash -x install.sh` stops at once. `net/smoke.sh` then gave 45 PASS and the same 1 FAIL (4m23s).
+The run before that one had two more FAIL lines, from the older staging check: its certificate
+was not Ready within 360 s (`got 'Issuing certificate as Secret does not exist'`; no cause found
+in cert-manager's log, and no `_acme-challenge` record was left). The zone listing was the same
+17 lines after both.
+
+In the sandbox cluster `external-dns-external` is scaled to 0 since then, because of the warning
+above (one cluster at a time); `net/smoke.sh` needs it at 1.
 
 In the first smoke run the older check `cloudflare: no _acme-challenge.mvp-smoke-<random>... record
 left` failed with `got 'unknown'` (the Cloudflare API throttled the zone lookup, error 971, as

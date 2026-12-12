@@ -170,8 +170,10 @@ poll() { local t="$1"; shift; local end=$((SECONDS+t)); until "$@" >/dev/null 2>
 k -n "$NS" run tools --image="$(pin bind.images.bind)" --restart=Never --command -- sleep 1800 >/dev/null 2>&1
 k -n "$NS" wait --for=condition=Ready pod/tools --timeout=180s >/dev/null
 t() { k -n "$NS" exec tools -- "$@"; }
-dig_bind() { t dig +short +time=2 +tries=1 "@$BIND_IP" "$@" 2>/dev/null; }   # BIND directly
-dig_pod() { t dig +short +time=2 +tries=1 "$@" 2>/dev/null; }                # the pod's resolver: CoreDNS
+# Both print "<query failed>" when kubectl exec or dig itself fails (no answer from the server
+# included), so a check that expects no record never passes on a failed query.
+dig_bind() { t dig +short +time=2 +tries=1 "@$BIND_IP" "$@" 2>/dev/null || echo "<query failed>"; }   # BIND directly
+dig_pod() { t dig +short +time=2 +tries=1 "$@" 2>/dev/null || echo "<query failed>"; }                # the pod's resolver: CoreDNS
 
 # -------- BIND, CoreDNS forward, TSIG
 check "bind: deployment ready" "$(k -n bind get deploy bind -o jsonpath='{.status.readyReplicas}' 2>/dev/null)" 1
@@ -289,13 +291,18 @@ check "external-dns-external: Gateway adc-edge carries external-dns.kubernetes.i
   "$(k -n "$CONSOLE_NS" get gateway adc-edge -o json 2>/dev/null | jq -r '.metadata.annotations["external-dns.kubernetes.io/target"] // empty')" "$target"
 zid="$(cfq "/zones?name=$CF_ZONE" | jq -r '.result[0].id // empty')"
 h="mvp-smoke-$r.$CF_ZONE"; tx="extdns-cname-$h"
-# recs NAME: the records of that name as "TYPE CONTENT PROXIED" lines
-recs() { cfq "/zones/${zid:-none}/dns_records?name=$1" | jq -r '.result[]? | "\(.type) \(.content) \(.proxied)"'; }
-# others: every record of the zone but this run's two, as sorted "TYPE NAME CONTENT PROXIED"
-# lines ("error" if the zone cannot be listed)
+# recs NAME: the records of that name as "TYPE CONTENT PROXIED" lines; "error" if the API call
+# failed, so a failed call is never read as "no record".
+recs() {
+  cfq "/zones/${zid:-none}/dns_records?name=$1" \
+    | jq -r 'if .success then (.result[] | "\(.type) \(.content) \(.proxied)") else "error" end' 2>/dev/null || echo error
+}
+# others: every record of the zone but this run's two, as sorted
+# "TYPE NAME CONTENT PROXIED ID MODIFIED_ON" lines ("error" if the zone cannot be listed)
 others() {
-  cfq "/zones/${zid:-none}/dns_records?per_page=1000" | jq -r --arg h "$h" --arg tx "$tx" \
-    'if .result then (.result[] | select(.name != $h and .name != $tx) | "\(.type) \(.name) \(.content) \(.proxied)") else "error" end' | sort
+  { cfq "/zones/${zid:-none}/dns_records?per_page=1000" | jq -r --arg h "$h" --arg tx "$tx" \
+    'if .success then (.result[] | select(.name != $h and .name != $tx) | "\(.type) \(.name) \(.content) \(.proxied) \(.id) \(.modified_on)") else "error" end' 2>/dev/null \
+    || echo error; } | sort
 }
 others >"$tmp/zone-before"
 route "mvp-smoke-ext-$r" adc-edge "$h"
@@ -318,10 +325,10 @@ check "external-dns-external: route deleted -> CNAME and TXT removed from Cloudf
 others >"$tmp/zone-after"
 check "cloudflare: zone $CF_ZONE listed ($(grep -c . "$tmp/zone-before") other records)" \
   "$([ -s "$tmp/zone-before" ] && ! grep -qx error "$tmp/zone-before" "$tmp/zone-after" && echo yes)" yes
-check "cloudflare: every other record of $CF_ZONE unchanged (dev cluster's included)" \
+check "cloudflare: every other record of $CF_ZONE unchanged: content, id, modified_on (dev cluster's included)" \
   "$(diff "$tmp/zone-before" "$tmp/zone-after" >/dev/null 2>&1 && echo same)" same
 k -n "$CONSOLE_NS" delete httproute,gateway -l adc-net-smoke=true --ignore-not-found --wait=true --timeout=120s >/dev/null 2>&1
 check "cleanup: no adc-net-smoke object left in $CONSOLE_NS" \
-  "$(k -n "$CONSOLE_NS" get httproute,gateway -l adc-net-smoke=true -o name 2>/dev/null | grep -c .)" 0
+  "$({ k -n "$CONSOLE_NS" get httproute,gateway -l adc-net-smoke=true -o name 2>/dev/null || echo "<kubectl failed>"; } | grep -c .)" 0
 
 if [ "$fails" -eq 0 ]; then echo "ALL PASS"; else echo "$fails FAILED"; exit 1; fi

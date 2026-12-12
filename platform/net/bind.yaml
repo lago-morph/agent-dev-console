@@ -57,6 +57,8 @@ spec:
   template:
     metadata:
       labels: {app: bind}
+      # Set by install.sh: SHA-256 of Secret bind-tsig, so a new key restarts the pod.
+      annotations: {adc.shareplay.com/secret-checksum: TSIG_CHECKSUM}
     spec:
       securityContext:
         fsGroup: 53
