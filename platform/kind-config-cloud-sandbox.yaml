@@ -1,0 +1,19 @@
+# Extra kind config keys for a Docker host that is itself a restricted container (README "Cloud
+# sandbox"). Not used on the owner's host. cluster.sh appends this file to kind-config.yaml when
+# ADC_KIND_CONFIG_EXTRA names it, at cluster creation only:
+#   ADC_KIND_CONFIG_EXTRA=platform/kind-config-cloud-sandbox.yaml platform/cluster.sh
+kubeadmConfigPatches:
+  # The sandbox runs cgroup v1; since Kubernetes 1.35 the kubelet refuses to start there by default.
+  - |
+    kind: KubeletConfiguration
+    failCgroupV1: false
+containerdConfigPatches:
+  # The sandbox has no CAP_SYS_RESOURCE, so runc cannot lower a container's oom_score_adj
+  # ("failed to update /proc/self/oom_score_adj: Permission denied"); containerd then keeps it at
+  # its own value (what kind itself sets for rootless Docker).
+  # config_path: lets cluster.sh add a docker.io mirror (ADC_NODE_DOCKERHUB_MIRROR) as hosts.toml.
+  - |
+    [plugins."io.containerd.grpc.v1.cri"]
+      restrict_oom_score_adj = true
+    [plugins."io.containerd.grpc.v1.cri".registry]
+      config_path = "/etc/containerd/certs.d"

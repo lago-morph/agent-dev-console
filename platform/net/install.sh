@@ -49,8 +49,37 @@ retry k apply -f "$NET/metallb-pool.yaml" >/dev/null
 cm_version="$(pin certManager.chart.version)"
 log "cert-manager $cm_version"
 ns cert-manager
+# Optional, for a host whose pods have no direct way out (README "Cloud sandbox"); unset, nothing
+# changes. cert-manager then reaches Let's Encrypt and Cloudflare through the proxy:
+#   ADC_POD_HTTPS_PROXY    proxy URL the pods can reach
+#   ADC_POD_CA_FILE        PEM file of that proxy's CA (a TLS-terminating proxy), added to the
+#                          controller's trust as ConfigMap cert-manager/adc-egress-ca
+#   ADC_DNS01_NAMESERVERS  replaces the recursive nameservers of cert-manager-values.yaml, e.g. a
+#                          DNS-over-HTTPS URL where port 53 is closed
+cm_extra=()
+if [ -n "${ADC_POD_HTTPS_PROXY:-}" ]; then
+  tmp_values="$(mktemp)"; trap 'rm -f "$tmp_values"' EXIT
+  {
+    echo "extraEnv:"
+    echo "  - {name: HTTPS_PROXY, value: \"$ADC_POD_HTTPS_PROXY\"}"
+    echo "  - {name: NO_PROXY, value: \"10.96.0.0/12,10.244.0.0/16,.svc,.cluster.local,localhost,127.0.0.1\"}"
+    if [ -n "${ADC_POD_CA_FILE:-}" ]; then
+      k -n cert-manager create configmap adc-egress-ca --from-file=ca.crt="$ADC_POD_CA_FILE" \
+        --dry-run=client -o yaml | k apply -f - >/dev/null
+      echo "  - {name: SSL_CERT_DIR, value: \"/etc/ssl/certs:/etc/adc-egress-ca\"}"
+      echo "volumes: [{name: adc-egress-ca, configMap: {name: adc-egress-ca}}]"
+      echo "volumeMounts: [{name: adc-egress-ca, mountPath: /etc/adc-egress-ca, readOnly: true}]"
+    fi
+    if [ -n "${ADC_DNS01_NAMESERVERS:-}" ]; then
+      echo "extraArgs:"
+      echo "  - --dns01-recursive-nameservers-only"
+      echo "  - --dns01-recursive-nameservers=$ADC_DNS01_NAMESERVERS"
+    fi
+  } >"$tmp_values"
+  cm_extra=(-f "$tmp_values")
+fi
 h upgrade --install cert-manager cert-manager --repo "$(pin certManager.chart.repo)" --version "$cm_version" \
-  -n cert-manager -f "$NET/cert-manager-values.yaml" --wait --timeout 5m >/dev/null
+  -n cert-manager -f "$NET/cert-manager-values.yaml" "${cm_extra[@]}" --wait --timeout 5m >/dev/null
 
 log "Secret cert-manager/cloudflare-api-token from $CF_SECRETS_FILE"
 # shellcheck source=/dev/null
