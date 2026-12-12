@@ -1,0 +1,92 @@
+# SP-21: in-namespace smart-HTTP git server (copied from SP-27: alpine/git + static busybox httpd
+# CGI), extended with git-receive-pack (push) and a credential check: every request must carry
+# "Authorization: Bearer <contents of Secret sp21-cred key value>" (the GitRepository credential
+# the egress Gateway injects, 06 §3.5 auth.scheme bearer), else 401. Each request is logged to
+# stderr (kubectl logs) with: method, path, query, user agent, auth=ok|missing|wrong and whether
+# an X-ADC-Gateway-Token header reached the origin (gwtoken=present|absent). Values never logged.
+apiVersion: v1
+kind: Namespace
+metadata: {name: spike-sp21, labels: {adc.dev/spike: sp-21}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: sp21-git-init, namespace: spike-sp21}
+data:
+  start.sh: |
+    set -eu
+    export GIT_AUTHOR_NAME=sp21 GIT_AUTHOR_EMAIL=sp21@example.invalid GIT_AUTHOR_DATE=2026-12-12T00:00:00Z
+    export GIT_COMMITTER_NAME=sp21 GIT_COMMITTER_EMAIL=sp21@example.invalid GIT_COMMITTER_DATE=2026-12-12T00:00:00Z
+    W=/tmp/work; rm -rf $W /srv/git /www; mkdir -p $W /srv/git /www/cgi-bin
+    cd $W && git init -q -b main
+    printf 'SP21-REPO-MARKER\n' > README.md
+    printf '{"name":"sp21","items":[{"id":1},{"id":2}]}\n' > data.json
+    git add -A && git commit -q -m "sp21 initial"
+    git clone -q --bare $W /srv/git/repo.git
+    git -C /srv/git/repo.git config http.uploadpack true
+    git -C /srv/git/repo.git config http.receivepack true
+    git -C $W rev-parse HEAD > /www/commit.txt
+    cp /init/git-cgi.sh /www/cgi-bin/git && chmod +x /www/cgi-bin/git
+    echo "commit $(cat /www/commit.txt)"
+    exec /shared/busybox httpd -f -vv -p 8080 -h /www
+  # Minimal smart-HTTP (protocol v0) CGI; alpine/git has no git-http-backend.
+  git-cgi.sh: |
+    #!/bin/sh
+    repo=/srv/git/repo.git
+    want="Bearer $(cat /cred/value)"
+    if [ -z "${HTTP_AUTHORIZATION:-}" ]; then auth=missing
+    elif [ "$HTTP_AUTHORIZATION" = "$want" ]; then auth=ok; else auth=wrong; fi
+    gw=absent; [ -n "${HTTP_X_ADC_GATEWAY_TOKEN+x}" ] && gw=present
+    echo "sp21-git: $REQUEST_METHOD $PATH_INFO?$QUERY_STRING ua=$HTTP_USER_AGENT auth=$auth gwtoken=$gw" >&2
+    if [ "$auth" != ok ]; then
+      printf 'Status: 401 Unauthorized\r\nContent-Type: text/plain\r\n\r\nsp21-git: credential %s\n' "$auth"; exit 0
+    fi
+    case "$PATH_INFO?$QUERY_STRING" in
+    /repo.git/info/refs\?service=git-upload-pack|/repo.git/info/refs\?service=git-receive-pack)
+      svc=${QUERY_STRING#service=git-}
+      printf 'Content-Type: application/x-git-%s-advertisement\r\nCache-Control: no-cache\r\n\r\n' "${svc}"
+      hdr="# service=git-$svc"; printf '%04x%s\n0000' $(( ${#hdr} + 5 )) "$hdr"
+      exec git "$svc" --stateless-rpc --http-backend-info-refs "$repo" ;;
+    /repo.git/git-upload-pack\?*|/repo.git/git-receive-pack\?*)
+      svc=${PATH_INFO##*/git-}
+      printf 'Content-Type: application/x-git-%s-result\r\nCache-Control: no-cache\r\n\r\n' "$svc"
+      exec git "$svc" --stateless-rpc "$repo" ;;
+    *) printf 'Status: 404 Not Found\r\nContent-Type: text/plain\r\n\r\nnot found\n' ;;
+    esac
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sp21-git, namespace: spike-sp21}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: sp21-git}}
+  template:
+    metadata: {labels: {app: sp21-git}}
+    spec:
+      initContainers:
+      - name: busybox
+        image: busybox:1.37-musl   # statically linked (runs inside alpine/git)
+        imagePullPolicy: IfNotPresent
+        command: [cp, /bin/busybox, /shared/busybox]
+        volumeMounts: [{name: shared, mountPath: /shared}]
+      containers:
+      - name: git
+        image: alpine/git:latest
+        imagePullPolicy: IfNotPresent
+        command: [sh, /init/start.sh]
+        ports: [{containerPort: 8080, name: http}]
+        readinessProbe: {tcpSocket: {port: 8080}, periodSeconds: 5}
+        volumeMounts:
+        - {name: shared, mountPath: /shared}
+        - {name: init, mountPath: /init}
+        - {name: cred, mountPath: /cred, readOnly: true}
+      volumes:
+      - {name: shared, emptyDir: {}}
+      - {name: init, configMap: {name: sp21-git-init}}
+      - {name: cred, secret: {secretName: sp21-cred}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: sp21-git, namespace: spike-sp21}
+spec:
+  selector: {app: sp21-git}
+  ports: [{name: http, port: 8080, targetPort: 8080}]
