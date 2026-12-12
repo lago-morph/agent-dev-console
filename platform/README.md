@@ -66,8 +66,47 @@ Recreate from nothing: `kind delete cluster --name agent-dev-console-mvp`, then 
 | cluster | ClusterIssuers (`issuers.yaml`): `adc-selfsigned`; `adc-private-ca` (CA issuer, ECDSA root `cert-manager/adc-private-ca-root`, 10 years); `letsencrypt-cloudflare` and `letsencrypt-cloudflare-staging` (ACME DNS-01 through Cloudflare, zone shareplay.com). |
 | consumer namespaces | `export-ca.sh [ns...]` writes ConfigMap `adc-private-ca` (key `ca.crt`, public root only) into each namespace that exists; default `agentgateway-system adc-system adc-runtime` (console/runtime names as proposed in adc-njl.1 question 5, unanswered). Rerun it after a consumer namespace is created. |
 
-DNS (BIND, CoreDNS forward, external-dns, internal wildcard certificate) is bead adc-njl.6: it
-adds its own section at the end of `install.sh` and its checks to `smoke.sh`.
+### DNS (section 3 of `net/install.sh`, bead adc-njl.6)
+
+00 §21.3, §21.4, §21.5; 04 §9.3 (ASM-15, ASM-19, ASM-20). Ported from the spike's
+`deploy/dev-cluster/platform/net` and `platform/gateway/manifests/certificates.yaml` (branch
+`claude/spikes`) with the names decided on adc-njl.1.
+
+| Where | What |
+| --- | --- |
+| `bind` | BIND `bind.version` (image `bind.images.bind`, by digest), Deployment + Service `bind` with the fixed ClusterIP **10.96.0.53** (53/UDP+TCP), authoritative for the internal zone **`mvp.int.shareplay.com`** (SOA/NS `ns.mvp.int.shareplay.com`), no recursion, no forwarders (`bind.yaml`). The zone is private to this cluster (not delegated in public DNS). Dynamic updates and zone transfers only with the TSIG key `adc-external-dns` (hmac-sha256), generated once by `install.sh` into Secret `bind/bind-tsig` (keys `secret`, `tsig.conf`, `keyname`, `algorithm`; never printed). The zone lives on an emptyDir: after a restart of the BIND pod external-dns-internal writes its records again within one interval (1 min) |
+| `kube-system/coredns` | One server block at the end of the Corefile, between the lines `# adc-net begin` / `# adc-net end`: `mvp.int.shareplay.com:53 { errors; cache 10; forward . 10.96.0.53 }`. Nothing else in the Corefile is changed; CoreDNS's `reload` plugin applies it within about a minute. To undo: delete the lines from `# adc-net begin` to `# adc-net end` (`kubectl --context kind-agent-dev-console-mvp -n kube-system edit configmap coredns`) |
+| `external-dns` | external-dns chart `externalDNS.chart.version`, two releases. **`external-dns-internal`** (`external-dns-internal-values.yaml`): source `gateway-httproute`, only routes on Gateway `adc-system/adc-internal`; provider `rfc2136` to 10.96.0.53 with TSIG (Secret `rfc2136-tsig`, copied from `bind/bind-tsig`) and AXFR; zone `mvp.int.shareplay.com`; owner id **`adc-mvp-internal`**. **`external-dns-external`** (`external-dns-external-values.yaml`): only routes on Gateway `adc-system/adc-edge`; provider `cloudflare` (Secret `cloudflare-api-token` from `~/.secrets/cloudflare`), domain filter `shareplay.com` excluding `int.shareplay.com`, `--cloudflare-proxied`; owner id **`adc-mvp-external`**. Both: policy `sync`, txt registry with prefix `extdns-%{record_type}-`, interval 1 min plus event trigger, no `--events-emit` and no orphan-TXT cleanup job (09 Q-64 open) |
+| `adc-system` | Certificate **`adc-internal-tls`** (`certificates.yaml`): `*.mvp.int.shareplay.com` from ClusterIssuer `letsencrypt-cloudflare` (Let's Encrypt production, DNS-01 through the public zone: the challenge record is `_acme-challenge.mvp.int.shareplay.com` in Cloudflare, removed after the issue). `install.sh` creates the namespace if it is missing and waits up to 10 min for Ready (first issue: 1-3 min). **Secret `adc-system/adc-internal-tls`** is the one for the `https` listener of the console chart's Gateway `adc-internal` (C9 adc-b82) |
+
+What the console chart (C9) must bring for records to appear, and what this area does not create:
+
+* Gateways `adc-internal` and `adc-edge` in `adc-system`, whose listeners admit the generated routes
+  (external-dns publishes only routes a Gateway accepted; 09 Q-63). No Gateway and no route is
+  created here, so **no record exists after `install.sh`**: `adc.shareplay.com` and
+  `adc-api.shareplay.com` appear in Cloudflare when the chart's routes with those hostnames are
+  accepted on `adc-edge`, and `adc-api.mvp.int.shareplay.com` in BIND likewise on `adc-internal`.
+* On `adc-edge` the annotation `external-dns.kubernetes.io/target: <tunnel-id>.cfargotunnel.com`,
+  the id from ConfigMap `cloudflared/tunnel-info` (key `id`). On a route it is ignored (SP-29);
+  without it external-dns tries an A record to the Gateway's MetalLB address, Cloudflare refuses
+  it and an orphan ownership TXT stays (SP-29 case F, 09 Q-64).
+
+What external-dns-external can change in Cloudflare: it creates records only for names that have
+no record yet, and changes or deletes only records carrying its own ownership TXT
+(`extdns-<type>-<name>` with `external-dns/owner=adc-mvp-external`). Records without one
+(`vault.shareplay.com`, `dev-console.shareplay.com`, mail records) and the dev cluster's (owner
+ids `adc-dev-external` / `adc-dev-internal`) are skipped: its log, run once with `--dry-run` at
+debug level before the first real run, said `Skipping endpoint vault.shareplay.com ... because of
+missing owner label (required: "adc-mvp-external")`. The Cloudflare token is the account-wide one
+(owner decision on adc-njl.1, question 8) and now sits in a second Secret,
+`external-dns/cloudflare-api-token`.
+
+Let's Encrypt allows 5 certificates per week for the same set of names: a cluster rebuilt from
+nothing asks for a new `*.mvp.int.shareplay.com` each time (two issued by 2026-12-12 once the
+owner's host has run this: one in the cloud sandbox, one there).
+
+`install.sh` runs `gateway/install.sh crds` first when the Gateway API CRDs are missing
+(external-dns's HTTPRoute source needs them, and `up.sh` runs area net before area gateway).
 
 ## gateway (`gateway/`, `registry/`, bead adc-njl.3)
 
@@ -403,6 +442,98 @@ PASS cert-manager: staging certificate and its Secret deleted
 PASS cloudflare: no _acme-challenge.mvp-smoke-62d049.shareplay.com record left
 ALL PASS
 ```
+
+### Net: DNS (`net/smoke.sh`, bead adc-njl.6)
+
+Checks, after the ones above, with a pod of the BIND image (`dig`, `nsupdate`, `wget`) in
+namespace `adc-smoke-net`: BIND ready and answering the SOA of `mvp.int.shareplay.com`, asked
+directly and through the CoreDNS forward; another cluster name still resolves; an unsigned
+dynamic update is REFUSED and leaves no record; a TSIG-signed update (sent in the BIND pod with
+the key file mounted there) is accepted, resolves from the pod through CoreDNS, and is deleted
+again; Certificate `adc-system/adc-internal-tls` Ready, its name `*.mvp.int.shareplay.com`, its
+issuer Let's Encrypt and not staging. Then, on the Gateways `adc-internal` and `adc-edge` in
+`adc-system` (the console chart's when they exist, used as they are; else throwaway stand-ins of
+those names, `adc-internal` with an `https` listener on Secret `adc-internal-tls`, `adc-edge`
+with the target annotation, deleted afterwards): a throwaway HTTPRoute
+`mvp-smoke-<random>.mvp.int.shareplay.com` on `adc-internal` gives an A record to the Gateway's
+MetalLB address in BIND, resolvable from the pod, with ownership TXT `extdns-a-<host>` of owner
+`adc-mvp-internal`; from the pod `wget https://<host>/` gets an HTTP answer, i.e. the TLS
+handshake verified against the image's public CA bundle (busybox `wget` with `ssl_client`; the
+same client refuses `https://kubernetes.default.svc/` with `certificate verify failed`); after
+the route is deleted the A and TXT are gone. A throwaway HTTPRoute
+`mvp-smoke-<random>.shareplay.com` on `adc-edge` gives a proxied CNAME to
+`<tunnel-id>.cfargotunnel.com` in Cloudflare with ownership TXT `extdns-cname-<host>` of owner
+`adc-mvp-external`; `https://<host>/` answers 404, which is cloudflared's own catch-all (the
+tunnel forwards only the console and Endpoint hosts to `adc-edge`; without a connected cloudflared
+Cloudflare answers 530), so the request reached the cluster through the tunnel; after the route
+is deleted the CNAME and TXT are gone; every other record of the zone (type, name, content,
+proxied) is the same before and after. Objects in `adc-system` carry the label
+`adc-net-smoke=true` and are always deleted, `KEEP=1` or not.
+
+**Not met in full: the request through the tunnel has never passed.** The only runs were in the
+cloud sandbox, where cloudflared cannot connect (see tunnel), so Cloudflare answers 530. On the
+owner's host, after `platform/tunnel/install.sh` (want its smoke at 14 PASS):
+
+```sh
+platform/net/install.sh && platform/net/smoke.sh    # want: 46 PASS, ALL PASS
+```
+
+2026-12-12, cloud sandbox: `net/install.sh` 2m01s (BIND, CoreDNS block, both external-dns, the
+certificate Ready in under 2 min), second run 14s (no pod replaced, the coredns ConfigMap and the
+certificate Secret unchanged); `net/smoke.sh` twice (4m31s, 4m35s), the same DNS lines both times
+(other random names), 45 PASS and 1 FAIL in the second run:
+
+```
+PASS bind: deployment ready
+PASS bind: SOA mvp.int.shareplay.com from 10.96.0.53 (from a pod)
+PASS coredns: SOA mvp.int.shareplay.com through the forward (from a pod)
+PASS coredns: other names still resolve (kubernetes.default.svc.cluster.local)
+PASS bind: unsigned update REFUSED
+PASS bind: unsigned update left no record
+PASS bind: TSIG-signed update accepted, record resolves from a pod through CoreDNS
+PASS bind: TSIG-signed delete removed the record
+PASS certificate: adc-system/adc-internal-tls Ready
+PASS certificate: subject alternative name is *.mvp.int.shareplay.com
+PASS certificate: issuer is Let's Encrypt, not staging (issuer=C = US, O = Let's Encrypt, CN = YR1)
+INFO Gateway adc-system/adc-internal does not exist: throwaway stand-in made
+INFO Gateway adc-system/adc-edge does not exist: throwaway stand-in made
+PASS external-dns-internal: deployment ready
+PASS metallb: Gateway adc-internal has an address (172.18.250.65) from 172.18.250.64/26
+PASS external-dns-internal: HTTPRoute mvp-smoke-ca9c66.mvp.int.shareplay.com on adc-internal -> A record in BIND = the Gateway's address
+PASS external-dns-internal: mvp-smoke-ca9c66.mvp.int.shareplay.com resolves from a pod through CoreDNS
+PASS external-dns-internal: ownership TXT extdns-a-mvp-smoke-ca9c66.mvp.int.shareplay.com (owner adc-mvp-internal)
+PASS certificate: TLS handshake with https://mvp-smoke-ca9c66.mvp.int.shareplay.com/ on adc-internal verified from a pod (public CAs)
+PASS external-dns-internal: route deleted -> A and TXT removed from BIND
+PASS external-dns-external: deployment ready
+PASS tunnel: ConfigMap cloudflared/tunnel-info has the tunnel id
+PASS external-dns-external: Gateway adc-edge carries external-dns.kubernetes.io/target=<tunnel-id>.cfargotunnel.com
+PASS external-dns-external: HTTPRoute mvp-smoke-ca9c66.shareplay.com on adc-edge -> proxied CNAME to the tunnel in Cloudflare
+PASS external-dns-external: ownership TXT extdns-cname-mvp-smoke-ca9c66.shareplay.com (owner adc-mvp-external)
+FAIL tunnel: https://mvp-smoke-ca9c66.shareplay.com/ through Cloudflare reaches cloudflared in the cluster (its catch-all 404) (got '530', want '404')
+PASS external-dns-external: route deleted -> CNAME and TXT removed from Cloudflare
+PASS cloudflare: zone shareplay.com listed (17 other records)
+PASS cloudflare: every other record of shareplay.com unchanged (dev cluster's included)
+PASS cleanup: no adc-net-smoke object left in adc-system
+1 FAILED
+```
+
+Cloudflare zone `shareplay.com`, record types and names listed before the first run that could
+write and after each smoke run: the same 17 lines each time (`vault.shareplay.com` CNAME,
+`dev-console.shareplay.com` AAAA, mail records). So nothing stays in Cloudflare from this bead;
+during the runs it held, for a few minutes each, `mvp-smoke-<random>.shareplay.com` (CNAME) with
+`extdns-cname-mvp-smoke-<random>.shareplay.com` (TXT), and cert-manager's
+`_acme-challenge.mvp.int.shareplay.com` and `_acme-challenge.mvp-smoke-<random>.shareplay.com` (TXT).
+The zone held no record of the dev cluster's external-dns and no `_acme-challenge.int.shareplay.com`
+at the time, so "the dev cluster's records untouched" was shown on the unowned records only.
+
+Then `platform/smoke.sh` in the sandbox: 190 PASS, 11 FAIL, 0 SKIP (before this bead, on the
+same day: 162 PASS, 11 FAIL): the FAIL lines are the one above, the tunnel's 3, the WorkerPool
+line and the 6 of argocd (all sandbox limits recorded in their sections).
+`test/stubs/deploy/smoke.sh`: 28 of 28 before and after the CoreDNS change.
+
+In the first smoke run the older check `cloudflare: no _acme-challenge.mvp-smoke-<random>... record
+left` failed with `got 'unknown'` (the Cloudflare API throttled the zone lookup, error 971, as
+recorded under "Cloud sandbox"); the two lookups of that check now retry like the DNS checks'.
 
 ### gateway (`gateway/smoke.sh`, bead adc-njl.3)
 
@@ -776,6 +907,7 @@ What differs, and the optional setting for each (all unset on the owner's host):
 | The node's containerd cannot reach the registries | `ADC_NODE_HTTPS_PROXY` (a proxy URL the node can reach, given to kind as `HTTPS_PROXY` at creation) and `ADC_NODE_CA_FILE` (the proxy's CA, added to the node's trust store by `cluster.sh`). The sandbox's proxy listens on loopback only, so a small TCP relay on the Docker bridge address 172.17.0.1 passed connections on to it |
 | Docker Hub answers 429 (anonymous pull limit of the shared address) | `ADC_NODE_DOCKERHUB_MIRROR=https://mirror.gcr.io`: `cluster.sh` writes containerd's `certs.d/docker.io/hosts.toml` in the node, giving the mirror the capability `pull` only. Every docker.io reference, tag or digest, is still resolved to a digest at Docker Hub (one HEAD request); only the content, which containerd checks against that digest, comes from the mirror first. So the mirror cannot substitute an image. Images referenced by tag (Loki and Tempo from their charts) are whatever Docker Hub's tag names, as on the owner's host. The HEAD request can itself get 429 while the address's quota is used up (seen for `busybox:1.37`, while `grafana/loki:3.7.11` and a digest reference resolved); the kubelet retries |
 | cert-manager cannot reach Let's Encrypt, Cloudflare or a resolver on port 53 | `ADC_POD_HTTPS_PROXY`, `ADC_POD_CA_FILE` (ConfigMap `cert-manager/adc-egress-ca`, `SSL_CERT_DIR`) and `ADC_DNS01_NAMESERVERS=https://cloudflare-dns.com/dns-query` (`net/install.sh`; the last two are refused without the first, and a proxy URL with `user:password@` is refused) |
+| external-dns-external cannot reach the Cloudflare API | The same `ADC_POD_HTTPS_PROXY` and `ADC_POD_CA_FILE` (`net/install.sh` section 3: `HTTPS_PROXY`, `NO_PROXY`, ConfigMap `external-dns/adc-egress-ca`, `SSL_CERT_DIR`); unset, none of it is rendered. external-dns-internal and BIND need nothing (in-cluster only; BIND has no forwarders). Public names resolve from pods through CoreDNS there (`dig cloudflare.com` from a pod answers), a query sent straight to 1.1.1.1 port 53 does not |
 | No IPv6: every agentgateway proxy stops with `Address family not supported by protocol (os error 97)` | `ADC_NO_IPV6=1` (`gateway/install.sh`): `IPV6_ENABLED=false` for the Gateways' proxies through AgentgatewayParameters `agentgateway-system/adc-no-ipv6`, set as the parameters of GatewayClass `agentgateway`, and for Substrate's `atenet-egress` and `atenet-router` by patching the Deployments (their chart has no value for it) |
 | cloudflared cannot connect to Cloudflare (no DNS or direct way out for pods; the proxy resets the tunnel's TLS) | `ADC_TUNNEL_REPLICAS=0` (`tunnel/install.sh`): everything is created, the Deployment has no pods and is not waited for. Nothing makes the tunnel work there: `tunnel/smoke.sh` fails (3 checks) |
 
