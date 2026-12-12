@@ -1,0 +1,54 @@
+# golangci-lint v2 configuration (version pinned in the Makefile).
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - depguard
+  settings:
+    depguard:
+      # Import rules that keep the epics apart (docs/07 "Import rules",
+      # IT-SWAP-06). cmd/** is the composition root and may wire the concrete
+      # adapter and storage backend; nothing else may.
+      rules:
+        runtime-types:
+          files:
+            - "$all"
+            - "!**/pkg/runtime/kagent/**"
+          deny:
+            - pkg: github.com/kagent-dev
+              desc: runtime types are used only in pkg/runtime/kagent
+            - pkg: github.com/agentgateway
+              desc: runtime types are used only in pkg/runtime/kagent
+        runtime-adapter:
+          files:
+            - "$all"
+            - "!**/pkg/runtime/kagent/**"
+            - "!**/cmd/**"
+          deny:
+            - pkg: github.com/lago-morph/agent-dev-console/pkg/runtime/kagent
+              desc: use the runtime-neutral interfaces of pkg/runtime; only cmd/** wires the kagent adapter
+        storage-backend:
+          files:
+            - "$all"
+            - "!**/pkg/storage/configmap/**"
+            - "!**/cmd/**"
+          deny:
+            - pkg: github.com/lago-morph/agent-dev-console/pkg/storage/configmap
+              desc: ConfigMap specifics stay in pkg/storage/configmap; use the interfaces of pkg/storage
+        inbound-proxy:
+          files:
+            - "**/pkg/inbound/**"
+            - "**/cmd/adc-inbound-proxy/**"
+          deny:
+            - pkg: github.com/lago-morph/agent-dev-console/pkg/authz
+              desc: calls to Endpoints are never authorised by the PolicyEngine (docs/04 §4.2.2)
+            - pkg: github.com/lago-morph/agent-dev-console/pkg/api
+              desc: the Inbound Auth Proxy has no console dependencies (docs/04 §1.3 item 5)
+            - pkg: github.com/lago-morph/agent-dev-console/cmd/adc-console
+              desc: the Inbound Auth Proxy has no console dependencies (docs/04 §1.3 item 5)
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

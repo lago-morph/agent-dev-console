@@ -1,0 +1,6 @@
+apiVersion: v2
+name: adc
+description: Agent Dev Console (console server and its static objects). Skeleton; epic C9 fills it (docs/04 §3.16).
+type: application
+version: 0.0.0
+appVersion: "0.0.0"
