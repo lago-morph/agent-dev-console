@@ -482,7 +482,7 @@ on origin `https://github.com`; "git push rules" additionally allow the same for
 (GET + POST under the URL path). `github-ro-token` has read-only contents scope,
 `github-rw-token` read-write; "git fetch rules" / "git push rules" now mean only which token is
 used (superseded: the rule definitions above). Cloning through a `basic` credential is pending
-SP-39 (`02` Q-59).
+SP-39 (`02` Q-59). *(2026-12-12 G1: SP-39 showed agentgateway builds the Basic header, `06` §3.5.)*
 
 *Revised 2026-12-12 round 8 (inputs §20.4, §20.5):* every Connection below has one origin, its
 rules are path prefixes (`/items/**` = prefix `/items`) and the token after `→` is the
@@ -591,7 +591,7 @@ added (MVP-must); counts above include these changes.
 (§20.4, §20.13–§20.15, §20.20) added AC-UI-07 and AC-UI-08 (MVP-must) and revised AC-MODEL-02;
 GitRepository (§20.6–§20.12, §20.21) rewrote AC-GITREPO-02, -14, -15, revised AC-GITREPO-03,
 -11 and the `gh-test-*` fixtures (§4.5), and marked AC-GITREPO-09, -10, -13, -15 *Pending spike*
-(Basic scheme, `02` Q-59; +4 pending, no new IDs);
+(Basic scheme, `02` Q-59; +4 pending, no new IDs; *2026-12-12 G1: no longer pending, SP-39; AC-EGRESS-07 and AC-MODEL-07 also no longer pending, SP-01/SP-02, SP-03*);
 counts above include these changes.
 *Round 9 (2026-12-12, inputs §21; the "r7" columns are not re-based; recounted from the AC
 headers):* no new or withdrawn ACs. AC-INST-10 has one MVP profile (local kind behind the
@@ -1397,7 +1397,7 @@ and AC-MODEL-11, themselves withdrawn r3; effort is `default` only, covered by A
   `stub-llm` and nowhere else.
 
 #### AC-MODEL-07 The Model's API endpoint is reachable for the agents of Workers that use it
-*Trace:* FR-053, FR-091 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-053 (inference with egress restrictions, `09` group B)
+*Trace:* FR-053, FR-091 · *Priority:* MVP-must · *Verify:* automated e2e · *Spike done (2026-12-12 G1, SP-03; was "Pending spike: FR-053"):* the Model's API endpoint is reachable with and without Connections (`06` §3.6); an HTTPS `stub-llm` behind the test CA is `06` V-42
 *Revised 2026-12-11 r7 (A-30).*
 - **Given** Worker `at-nocon` with Model `stub-a` and no Connections
 - **When** it is invoked with `#script:answer ok`
@@ -1876,7 +1876,7 @@ is cleared before each AC.
   record carries only `echo-b-token`; no record carries both or the wrong one.
 
 #### AC-EGRESS-07 A Worker without the Connection is denied
-*Trace:* FR-091, FR-106, G-5 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-106 (per-Runtime-Agent egress authorization, `09` group B)
+*Trace:* FR-091, FR-106, G-5 · *Priority:* MVP-must · *Verify:* automated e2e · *Spike done (2026-12-12 G1, SP-01, SP-02; was "Pending spike: FR-106"):* denied probes get 401 `authentication failed` at the egress gateway (no origin record); the agent cannot present another agent's token
 *Revised 2026-12-11 r7 (FR-106 depends on a spike).*
 - **Given** `at-alpha` has `echo-a-admin`; `at-beta` has only `echo-a-items`; `at-nocon` has none
 - **When** `at-beta-stub-a` probes `GET /admin/x` (using the same agent-visible address that
@@ -2028,14 +2028,14 @@ Withdrawn (2026-12-10 r2: GitRepository variants are removed, inputs §14.3; API
 provider is an ordinary Connection, AC-EGRESS.)
 
 #### AC-GITREPO-09 The git token never reaches the agent
-*Trace:* FR-094, FR-112 · *Priority:* MVP-must · *Verify:* automated e2e + inspection · *Pending spike:* FR-217 Basic scheme (`09` group B, `02` Q-59; r8 fixtures use Basic)
+*Trace:* FR-094, FR-112 · *Priority:* MVP-must · *Verify:* automated e2e + inspection · *Spike done (2026-12-12 G1, SP-39; was "Pending spike: FR-217 Basic scheme"):* the egress gateway builds the Basic header (`06` §3.5); real GitHub end to end is `06` V-40
 - **Given** AC-GITREPO-15 ran
 - **When** the harness inspects the agent's git configuration, remote URLs and credential helper
   output in the pod, and canary-scans `stub-llm` records
 - **Then** no GitHub token is present.
 
 #### AC-GITREPO-10 Up-to-date clone with a real Model
-*Trace:* FR-112, inputs §11 · *Priority:* MVP-should · *Verify:* automated e2e (retry ×3) / manual · *Pending spike:* FR-217 Basic scheme (`09` group B, `02` Q-59; r8 fixtures use Basic)
+*Trace:* FR-112, inputs §11 · *Priority:* MVP-should · *Verify:* automated e2e (retry ×3) / manual · *Spike done (2026-12-12 G1, SP-39; was "Pending spike: FR-217 Basic scheme"):* the egress gateway builds the Basic header (`06` §3.5); real GitHub end to end is `06` V-40
 - **Given** `at-real` with `gh-test-ro`; the harness pushes a new commit to `main` of the fixture
   repo
 - **When** `at-real-sonnet` is asked "What is the full SHA of the latest commit on the default
@@ -2060,7 +2060,7 @@ Withdrawn (2026-12-10 r2: Workers do not get their own branches and the console 
 branch names, inputs §14.2; FR-113.)
 
 #### AC-GITREPO-13 Agents can use `curl`, `jq` and `git`
-*Trace:* FR-103, FR-077, FR-102, FR-112, Q-38, inputs §15.5 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-217 Basic scheme for the clone step (`09` group B, `02` Q-59; r8 fixtures use Basic)
+*Trace:* FR-103, FR-077, FR-102, FR-112, Q-38, inputs §15.5 · *Priority:* MVP-must · *Verify:* automated e2e · *Spike done (2026-12-12 G1, SP-39; was "Pending spike: FR-217 Basic scheme for the clone step"):* Basic is built by the egress gateway (`06` §3.5); `curl` / `jq` come from the project's harness image (the stock image has neither, SP-02)
 - **Given** Worker `at-tools` on the platform harness (fixture harness image) with Model `stub-a`,
   GitRepository `gh-test-ro` and Connection `echo-a-items`
 - **When** one agent call runs the scripted tool-use sequence `#script:sh curl --version`,
@@ -2099,7 +2099,7 @@ Connection"). Superseded r2–r7 criterion kept below for history.*
   GitRepositories picker (separate from Connections).
 
 #### AC-GITREPO-15 Git access follows the derived egress and the token's scopes
-*Trace:* FR-110, FR-091, FR-094, FR-112, FR-113, FR-214, FR-217 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-217 Basic scheme (`09` group B, `02` Q-59)
+*Trace:* FR-110, FR-091, FR-094, FR-112, FR-113, FR-214, FR-217 · *Priority:* MVP-must · *Verify:* automated e2e · *Spike done (2026-12-12 G1, SP-39; was "Pending spike: FR-217 Basic scheme"):* the egress gateway builds the Basic header (`06` §3.5); real GitHub end to end is `06` V-40
 *Rewritten 2026-12-12 r8 (inputs §20.7, §20.11, §20.12; was "Git access follows the egress
 rules"): the fixtures differ only in their token (read-only / read-write); the egress is the same
 derived GET + POST egress for both. Superseded: "`gh-test-ro` (fetch rules) … the push of

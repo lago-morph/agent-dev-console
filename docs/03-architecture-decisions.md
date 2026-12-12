@@ -197,13 +197,16 @@ withdrawn (ADR-008).
   origin's route, whose key Secret contains only the tokens of Runtime Agents whose Worker
   contains that Connection. This gives a caller identity without requiring a service mesh.
   Whether it works as designed is unknown until `06` V-3 / V-4 (GAP-07). *(Hardening options:
-  Withdrawn (2026-12-11 r7: not requested).)*
+  Withdrawn (2026-12-11 r7: not requested).)* *(2026-12-12 G1, SP-01, SP-02: it works as
+  designed, `06` §2.4; a route without its access policy is open — `09` A-54.)*
 * **Placeholder header requirement**: kagent credential injection *replaces* a placeholder
   header that the client already sends (research/kagent.md §4: e.g.
   `Authorization: Bearer kagent-credential-injected`). Agents must therefore send
   `X-ADC-Gateway-Token: kagent-credential-injected` on every egress call; the generated
   system-prompt section instructs them to (`06` §5.2). Behaviour when the header is absent and
   the exact contract for a custom header with empty prefix are unverified (`06` GAP-07, V-3).
+  *(2026-12-12 G1, SP-02: any value of the header is replaced by the token; an absent header is
+  not added, so the gateway answers 401.)*
 * CONNECT/TLS-interception is not used for MVP.
 
 *Revised:* (1) inference traffic is runtime-managed by kagent, not routed via agentgateway;
@@ -235,7 +238,8 @@ egress is **derived** — one origin (the remote's) with one route rule, path pr
 URL's path, methods GET and POST (git smart HTTP), and its one credential with a scheme (Bearer,
 Basic + username, custom header). The sentence "its rules are edited like a Connection's" above
 is superseded. Whether agentgateway can build the Basic header from a stored token is unknown —
-spike required (`09` group B, `02` Q-59).
+spike required (`09` group B, `02` Q-59). *(2026-12-12 G1, SP-39: it can, with a backend-phase
+transformation, `06` §3.5.)*
 
 ## ADR-004 Inbound calls: Endpoint → ingress (per flags) → Inbound Auth Proxy (auth only) → agentgateway (rewrite) → kagent A2A
 
@@ -656,7 +660,7 @@ r2–r7 design) — superseded by §20.1.
   `headerName`, `format`); the credential is injected on every request to the remote (ADR-003,
   ADR-005). The console computes no encoding (`02` FR-049); for `basic` the egress path must
   build `base64(username:token)` — unknown — spike required (`09` group B, `02` Q-59). No
-  fallback is designed.
+  fallback is designed. *(2026-12-12 G1, SP-39: agentgateway builds it, `06` §3.5.)*
 * **Clone location.** A Helm value (the **clone root**; prototype stand-in `GIT_CLONE_ROOT`,
   `/workspace/repos`) gives the directory inside the agent's sandbox; each GitRepository is
   cloned into `<clone root>/<console name>`. The console name is independent of the remote

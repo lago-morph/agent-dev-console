@@ -1134,6 +1134,9 @@ type CredentialBinding struct {
     // SigV4-signed Connections are post-MVP (SP-06 deferred, 06 GAP-19).
     // +kubebuilder:validation:Enum=header;query
     // +kubebuilder:default=header
+    // 2026-12-12 G1 (SP-19): query maps to agentgateway backend.auth.location.queryParameter,
+    // which has no prefix (only Format "{{value}}" can be expressed) and re-encodes the whole
+    // client query; whether query is offered: open (09 A-56, 02 Q-67).
     In string `json:"in"`
 
     // Header or query-parameter name.
@@ -1240,7 +1243,7 @@ its scheme); it has **no `egress`** and **no `cloneInstructions`**.
   `{{value}}` placeholder, default `{{value}}`) → `<headerName>: <format>`. The value is the
   token exactly as stored (DM-Q-24 unchanged); for `basic` the encoding is done by the egress
   path, not the console — whether agentgateway can is unknown — spike required (`09` group B,
-  `02` Q-59). `auth.adminRelate` (§20.1, §20.21) locks only `auth`; the URL stays editable.
+  `02` Q-59). *(2026-12-12 G1, SP-39: it can, `06` §3.5.)* `auth.adminRelate` (§20.1, §20.21) locks only `auth`; the URL stays editable.
   The form's scheme hint (GitHub → `basic` / `x-access-token`; GitLab → `basic` / `oauth2` or
   `header` `PRIVATE-TOKEN`; Bitbucket Cloud → `basic` / `x-token-auth`) is UI text only; nothing
   is auto-filled per host.
@@ -1332,7 +1335,7 @@ type GitAuth struct {
     SecretRef *SecretKeyRef `json:"secretRef,omitempty"`
 
     // bearer: "Authorization: Bearer <value>"; basic: "Authorization: Basic
-    // base64(<username>:<value>)", built by the egress path (02 Q-59, spike); header:
+    // base64(<username>:<value>)", built by the egress path (02 Q-59; SP-39: feasible); header:
     // "<headerName>: <format>" with {{value}} replaced by the stored value.
     // +required
     // +kubebuilder:validation:Enum=basic;bearer;header
