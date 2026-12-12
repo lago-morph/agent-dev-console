@@ -392,6 +392,11 @@ entries" design).*
   value Secret deleted before the PushSecret, and whether the provider's delete is a soft delete
   (`00` §21.2). *(Revised 2026-12-12 r9, §21.2: "whether removing it deletes the remote entry"
   is settled by `deletionPolicy: Delete`; the provider-side delete option is dropped.)*
+  *(2026-12-12 G1, SP-15, SP-24: known — shapes and status verified on ESO 2.15; deletion
+  removes the whole entry in every order, finalizer retries while the provider is unreachable;
+  removing a `spec.data` entry deletes it. New finding: a changed value Secret is pushed only
+  when the PushSecret changes or refreshes (default 1 h) — owner decisions `09` A-59, A-60,
+  A-62; `06` §3.1.1.)*
 * Gateway tokens (ADR-003) are written by the Runtime Adapter through the same CredentialStore
   library and follow the same rule (never in git).
 

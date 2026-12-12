@@ -497,10 +497,13 @@ entirely by the Inbound Auth Proxy, agentgateway and the runtime (inputs §15.1,
 * **Main flow:**
   1. Actor opens the Credential and types a new value or clicks **Generate** (FR-043).
   2. The console writes the new value into the Credential's Kubernetes Secret; where the value is
-     stored outside Kubernetes, ESO pushes it (PushSecret in git, FR-046).
-  3. ESO refreshes the Kubernetes Secret. Whether consumers (gateway credential injection, Model
-     inference, Inbound Auth Proxy) pick up the new value without restart is unknown — spike
-     required (see 09 group B).
+     stored outside Kubernetes, ESO pushes it (PushSecret in git, FR-046). *(2026-12-12 G1,
+     SP-15, SP-24:)* ESO does not push a changed value Secret until the PushSecret itself changes
+     or its refresh interval (default 1 h) passes; how the change reaches the store, and in which
+     order with the consumers' re-read, is open (Q-70, Q-71).
+  3. ESO refreshes the Kubernetes Secret. *(2026-12-12 G1, SP-07:)* consumers pick up the new
+     value without restart (FR-044); whether the Inbound Auth Proxy does is still a spike (09
+     group B, SP-07 proxy part).
   4. For Endpoint secrets/tokens, the actor updates the external system or callers (the Endpoint
      may hold the URL of the external system's configuration page, FR-170).
 * **Alternate / error flows:**
@@ -863,7 +866,12 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   does not know about it (inputs §19.6 D-Q-43).
 * **FR-044 Changing the value.** A Credential's value can be changed by anyone permitted to edit
   it (UC-14). Whether dependants pick up a changed value without restart is unknown — spike
-  required (see 09 group B).
+  required (see 09 group B). *(2026-12-12 G1, SP-07:)* kagent (Model key, injected gateway
+  token) and agentgateway pick up a changed value without restart; nothing is needed after a
+  value write besides the ESO re-read of the consumer ExternalSecrets (`valueVersion`, `06`
+  §3.1). Running conversations keep the old value for up to about 5 minutes (Q-72). Still
+  unknown: the Inbound Auth Proxy (spike SP-07 proxy part). For a store outside Kubernetes the
+  value must first reach the store (Q-70, Q-71).
 * **FR-045 Deletion (A-24 resolved r7; revised 2026-12-12 r9, inputs §21.2).** Deleting a console
   Credential deletes its value. Where the value is stored outside Kubernetes, ESO deletes the
   provider entry (the PushSecret is generated with deletion policy `Delete`, FR-240); the console
@@ -884,7 +892,11 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   so deleting the PushSecret deletes the provider entry (FR-045). The console holds no provider
   credentials and needs no network access to the provider. Behaviour that ESO does not document
   (removing a PushSecret data entry, finalizers, the value Secret deleted before the PushSecret,
-  provider soft-delete semantics) is checked by spike SP-24 (09).
+  provider soft-delete semantics) is checked by spike SP-24 (09). *(2026-12-12 G1, SP-24:)*
+  deleting the PushSecret removes the whole provider entry (all versions) in every order of
+  deleting the value Secret and the PushSecret, and is retried until the provider is reachable;
+  deleting the value Secret alone also deletes the entry (Q-73). ESO does not detect two
+  PushSecrets on one entry, so the one-entry-per-Credential rule is kept by the console.
 * **FR-047 No inline Credential creation (inputs §18.7).** Credentials are created only as
   Credentials (UC-2). The forms of other kinds only **select** an existing Credential (or name a
   Kubernetes Secret, FR-048); they offer no "create Credential" action.
@@ -1943,3 +1955,7 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | Q-67 | `in: query` credential injection (new 2026-12-12 G1, SP-19) | **OPEN — product owner (`09` A-56):** expressible, but only `{{value}}` and with the whole client query re-encoded; offer it or not (FR-090). |
 | Q-68 | git / S3 skill sources in the default template (new 2026-12-12 G1, SP-27) | **OPEN — product owner (`09` A-57):** they never work; the chart rejects them or documents "OCI only" (FR-079). |
 | Q-69 | Runtime Agent in egress telemetry (new 2026-12-12 G1, SP-13) | **OPEN — product owner (`09` A-58):** not available by default; needs JSON gateway-key values and a tracing attribute (NFR-020, inputs §8). |
+| Q-70 | Changed value reaching a store outside Kubernetes (new 2026-12-12 G1, SP-15, SP-24) | **OPEN — product-owner decision (09 A-59):** ESO pushes a changed value Secret only when the PushSecret changes or its refresh interval (default 1 h) passes; options found: the `write-value` commit also changes the PushSecret, a short PushSecret refresh interval, or both (UC-14, FR-044). |
+| Q-71 | Order of push and consumer re-read (new 2026-12-12 G1, SP-15) | **OPEN — product-owner decision (09 A-60):** a consumer that re-reads before the push keeps the old value up to 1 h; options found: ArgoCD sync waves, a short ExternalSecret refresh interval, accept (UC-14). |
+| Q-72 | Old value in running conversations (new 2026-12-12 G1, SP-07) | **OPEN — product-owner decision (09 A-61):** kagent caches a credential per conversation for about 5 minutes; accept, or keep the old key valid that long (FR-044). |
+| Q-73 | Value Secret deleted alone (new 2026-12-12 G1, SP-24) | **OPEN — product-owner decision (09 A-62):** deleting `adc-push-<cred-id>` while its PushSecret stays deletes the store entry; accept or not (FR-045, FR-240). |
