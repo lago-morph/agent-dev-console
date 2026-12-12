@@ -84,6 +84,16 @@ step_gateways() {
     k apply -f "$G/manifests/gateways.yaml" >/dev/null
   fi
   k apply -f "$G/manifests/tracing-policy.yaml" >/dev/null
+  # External side DNS: external-dns (area net) publishes adc-edge hostnames as a CNAME to the
+  # Cloudflare tunnel; the target is read from this Gateway annotation only (spike SP-29).
+  local tid
+  tid="$(k -n cloudflared get configmap tunnel-info -o jsonpath='{.data.id}' 2>/dev/null || true)"
+  if [ -n "$tid" ]; then
+    k -n adc-system annotate gateway adc-edge --overwrite \
+      "external-dns.kubernetes.io/target=${tid}.cfargotunnel.com" >/dev/null
+  else
+    log "ConfigMap cloudflared/tunnel-info missing (run tunnel.sh): adc-edge has no external-dns target"
+  fi
   k -n adc-system wait --for=condition=Programmed gateway --all --timeout=180s >/dev/null
   local gw
   for gw in adc-edge adc-internal adc-ingress adc-egress; do
