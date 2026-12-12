@@ -1,0 +1,22 @@
+# cert-manager chart values (bead adc-njl.4; ported from deploy/dev-cluster/platform/net).
+crds:
+  enabled: true
+replicaCount: 1
+resources:
+  requests: {cpu: 10m, memory: 64Mi}
+webhook:
+  replicaCount: 1
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+cainjector:
+  replicaCount: 1
+  resources:
+    requests: {cpu: 10m, memory: 64Mi}
+# Split horizon: once the internal zone (bead adc-njl.6) is served in the cluster, CoreDNS
+# answers for it from BIND, while in public DNS it is part of the Cloudflare zone shareplay.com.
+# DNS-01 zone discovery and the propagation self-check must use public resolvers, else
+# cert-manager looks for a Cloudflare zone named after the internal zone and checks BIND for
+# the _acme-challenge TXT record.
+extraArgs:
+  - --dns01-recursive-nameservers-only
+  - --dns01-recursive-nameservers=1.1.1.1:53,8.8.8.8:53

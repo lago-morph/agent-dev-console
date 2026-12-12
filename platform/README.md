@@ -53,6 +53,20 @@ platform/smoke.sh       # or platform/cluster-smoke.sh for the cluster only
 
 Recreate from nothing: `kind delete cluster --name agent-dev-console-mvp`, then `platform/up.sh`.
 
+## Net (`net/`, bead adc-njl.4)
+
+`net/install.sh` (idempotent; reads `~/.secrets/cloudflare` only in a subshell, prints no secret):
+
+| Where | What |
+| --- | --- |
+| `metallb-system` | MetalLB `metallb.chart.version`, L2 only (`metallb-values.yaml`); IPAddressPool + L2Advertisement `adc-mvp` = **172.18.250.64/26** (.64-.127) of kind's Docker network 172.18.0.0/16 (`metallb-pool.yaml`), disjoint from the dev cluster's 172.18.250.0/26, kagent's 172.18.255.0-231 and node addresses (172.18.0.2 upwards). `install.sh` stops if the kind network is not 172.18.0.0/16 or a container on it holds an address in the pool. |
+| `cert-manager` | cert-manager `certManager.chart.version`, one replica each, with `--dns01-recursive-nameservers-only` and public resolvers 1.1.1.1 / 8.8.8.8 (`cert-manager-values.yaml`; the internal zone served in the cluster would otherwise hide the public `_acme-challenge` records). Secret `cloudflare-api-token` (key `api-token`) piped from `~/.secrets/cloudflare`. |
+| cluster | ClusterIssuers (`issuers.yaml`): `adc-selfsigned`; `adc-private-ca` (CA issuer, ECDSA root `cert-manager/adc-private-ca-root`, 10 years); `letsencrypt-cloudflare` and `letsencrypt-cloudflare-staging` (ACME DNS-01 through Cloudflare, zone shareplay.com). |
+| consumer namespaces | `export-ca.sh [ns...]` writes ConfigMap `adc-private-ca` (key `ca.crt`, public root only) into each namespace that exists; default `agentgateway-system adc-system adc-runtime` (console/runtime names as proposed in adc-njl.1 question 5, unanswered). Rerun it after a consumer namespace is created. |
+
+DNS (BIND, CoreDNS forward, external-dns, internal wildcard certificate) is bead adc-njl.6: it
+adds its own section at the end of `install.sh` and its checks to `smoke.sh`.
+
 ## Smoke results
 
 ### Cluster (`cluster-smoke.sh`, bead adc-njl.2)
@@ -81,3 +95,40 @@ PLATFORM PASS
 
 Host after creation (14 CPUs, 30 GiB RAM): the node container used about 1.8 GiB; 22 GiB
 memory still available with `agent-dev-console-dev` running too; disk 43 GB used.
+
+### Net (`net/smoke.sh`, bead adc-njl.4)
+
+Checks: MetalLB controller and speaker ready; pool `adc-mvp` is 172.18.250.64/26; a LoadBalancer
+Service in namespace `adc-smoke-net` (deleted afterwards unless `KEEP=1`) gets an address in
+172.18.250.64/26 and not in 172.18.250.0/26, and the host fetches HTTP from it (L2); the four
+ClusterIssuers Ready; a certificate from `adc-private-ca` verifies against the root
+(`openssl verify`); ConfigMap `adc-private-ca` equals the root in each consumer namespace that
+exists (SKIP otherwise); a Let's Encrypt staging certificate for the throwaway name
+`mvp-smoke-<random>.shareplay.com` is issued by DNS-01, deleted with its Secret, and no
+`_acme-challenge.mvp-smoke-<random>.shareplay.com` record is left in Cloudflare.
+`SMOKE_ACME=0` skips the staging certificate.
+
+2026-12-12, `net/install.sh` first run 1m49s, second and third runs (converged, 33s each);
+then `net/smoke.sh` (2m09s):
+
+```
+PASS metallb: controller ready
+PASS metallb: speaker ready
+PASS metallb: pool adc-mvp is 172.18.250.64/26
+PASS metallb: LoadBalancer Service got an address (172.18.250.64) from 172.18.250.64/26
+PASS metallb: address not in the dev cluster's 172.18.250.0/26
+PASS metallb: host reaches http://172.18.250.64/ (L2 announcement)
+PASS cert-manager: ClusterIssuer adc-selfsigned Ready
+PASS cert-manager: ClusterIssuer adc-private-ca Ready
+PASS cert-manager: ClusterIssuer letsencrypt-cloudflare Ready
+PASS cert-manager: ClusterIssuer letsencrypt-cloudflare-staging Ready
+PASS cert-manager: adc-private-ca certificate verifies against the root
+PASS trust: ConfigMap agentgateway-system/adc-private-ca holds the root
+SKIP trust: namespace adc-system does not exist yet (rerun net/export-ca.sh after it does)
+PASS trust: ConfigMap adc-runtime/adc-private-ca holds the root
+PASS cert-manager: staging certificate for mvp-smoke-62d049.shareplay.com issued by DNS-01
+PASS cert-manager: issuer is Let's Encrypt staging (issuer=C=US, O=Let's Encrypt, CN=(STAGING) Ersatz Emmer YR2)
+PASS cert-manager: staging certificate and its Secret deleted
+PASS cloudflare: no _acme-challenge.mvp-smoke-62d049.shareplay.com record left
+ALL PASS
+```

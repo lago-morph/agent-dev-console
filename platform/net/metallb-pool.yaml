@@ -1,0 +1,21 @@
+# MetalLB L2 pool from kind's Docker network 172.18.0.0/16 (00 §21.4). That network is shared
+# with the dev cluster agent-dev-console-dev (pool 172.18.250.0/26) and with other repos' kind
+# clusters (kagent pools 172.18.255.0-172.18.255.231); Docker hands out node addresses from
+# 172.18.0.2 upwards. The MVP cluster takes 172.18.250.64/26 (.64-.127), disjoint from all of
+# them. install.sh refuses to apply it while any container on the kind network sits in it.
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: adc-mvp
+  namespace: metallb-system
+spec:
+  addresses:
+    - 172.18.250.64/26
+---
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: adc-mvp
+  namespace: metallb-system
+spec:
+  ipAddressPools: [adc-mvp]
