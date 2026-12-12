@@ -1,0 +1,41 @@
+# In-cluster OCI registry the Substrate node daemon (atelet) pulls harness images from
+# (agents do not use the node's containerd; see README.md). The ClusterIP is pinned and used
+# in image refs because the pull library speaks plain HTTP only to private IPs / *.localhost.
+apiVersion: v1
+kind: Namespace
+metadata: {name: adc-registry}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: registry, namespace: adc-registry}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard
+  resources: {requests: {storage: 2Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: registry, namespace: adc-registry}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: registry}}
+  template:
+    metadata: {labels: {app: registry}}
+    spec:
+      containers:
+      - name: registry
+        image: registry@sha256:66d78699d82f4e3d727920a71d4eea2fca96629a9179a92e3e5374c93283fdf5  # registry:3
+        env: [{name: OTEL_TRACES_EXPORTER, value: none}]
+        ports: [{containerPort: 5000, name: http}]
+        resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 256Mi}}
+        volumeMounts: [{name: data, mountPath: /var/lib/registry}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: registry}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: registry, namespace: adc-registry}
+spec:
+  clusterIP: 10.96.200.10
+  selector: {app: registry}
+  ports: [{name: http, port: 5000, targetPort: http}]
