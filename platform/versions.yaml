@@ -1,0 +1,142 @@
+# Platform version pins of the MVP (bead adc-wrk).
+#
+# These are the versions the spike environment (adc-6qj.2) installed in the kind
+# cluster agent-dev-console-dev and the spikes ran against. They are the MVP
+# platform's versions: the harness image (C8), the chart defaults (C9), the
+# test environment (C10) and the MVP platform (C11) read them from here; nobody
+# else chooses a version. Change a pin only with a bead that says why.
+#
+# Sources, recorded 2026-12-12:
+#   - install scripts on branch claude/spike-env: deploy/dev-cluster/lib.sh,
+#     platform/net/versions.sh and platform/*/install.sh;
+#   - the running cluster (read-only): helm list -A, the images of all
+#     Deployments, StatefulSets and DaemonSets, and the image digests the node
+#     reports for the running pods (pod status imageID).
+# Digests are sha256 repo digests as the node resolved them. Images that come
+# from a chart are listed for reference; the chart version is the pin.
+# Not recorded: the test stubs (adc-stub-*:dev, built from test/stubs) and the
+# image registry in namespace adc-registry (harness image work, C8), which are
+# this project's own, and the images that ship with the kind node image.
+
+kubernetes:
+  version: v1.37.0
+  kindNodeImage: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+  # kind, the node image and kubectl are host tools pinned by ai-sandbox
+  # (ai-sandbox-kind-image); recorded here, not chosen here.
+  kind: v0.33.0
+  kubectl: v1.37.3
+
+calico:
+  version: v3.33.1
+  install: https://raw.githubusercontent.com/projectcalico/calico/v3.33.1/manifests/tigera-operator.yaml
+  images:
+    tigeraOperator: quay.io/tigera/operator:v1.44.1@sha256:6ab9a5d52aa88bda4279605c40c6fd4b722007f10d683cd8324fd9fbe1b68969
+    calico: quay.io/calico/calico:v3.33.1@sha256:fc7c26a079896ada2bea3b0bd7732430e0b095a9af726ed2150fe0894d748d4b
+    node: quay.io/calico/node:v3.33.1@sha256:1820b229f4aa6192bd2fc73930fcebd724387e6b8ff944c45061e81529bbd337
+    whisker: quay.io/calico/whisker:v3.33.1@sha256:941ce3169c2d381ee4b9f65b7cdcd27fab9d5c8e9a123284fd09a450695ff721
+    thirdPartyCNIPlugins: quay.io/calico/third-party-cni-plugins:v3.33.1@sha256:3e1f07559df83c36cc3ff6db7d288e8893893ea9517434d5d9cf1e326737b6f3
+
+gatewayAPI:
+  version: v1.7.0
+  channel: standard
+  install: https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
+
+agentgateway:
+  version: v1.8.1
+  charts:
+    - {name: agentgateway-crds, repo: oci://cr.agentgateway.dev/charts/agentgateway-crds, version: v1.8.1}
+    - {name: agentgateway, repo: oci://cr.agentgateway.dev/charts/agentgateway, version: v1.8.1}
+  images:
+    controller: cr.agentgateway.dev/controller:v1.8.1@sha256:3020537a8a54041b7fdfe011e1510d24956056ca82788beb72e9e2643f465813
+    proxy: cr.agentgateway.dev/agentgateway:v1.8.1@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695
+
+kagent:
+  version: v1.1.0-beta1
+  # Installed with `kagent install --profile minimal` (kagent CLI), which also
+  # installs Substrate and PostgreSQL; resulting Helm releases below.
+  cli:
+    url: https://github.com/kagent-dev/kagent/releases/download/v1.1.0-beta1/kagent-linux-amd64
+    sha256: 74132dcfb4dc44760d79a98448df983f33d567ff3c68caf39c039b8955af8b0b
+  charts:
+    - {name: kagent-crds, version: 1.1.0-beta1}
+    - {name: kagent, version: 1.1.0-beta1}
+  images:
+    controller: ghcr.io/kagent-dev/kagent/controller:1.1.0-beta1@sha256:4a8f27c1ccac2b19d9c0b0b6a5fde9c09b1d524f55d939758fdcd9f548eafceb
+    postgresql: postgres:18-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15
+    # Base of the harness image (docs/06, C8). Not running in the cluster (no
+    # Agent deployed); digest resolved from ghcr.io for the same release tag.
+    golangADK: ghcr.io/kagent-dev/kagent/golang-adk:1.1.0-beta1@sha256:58a4d1509aefd62dc60e2724d24240d952d481a30cfc67006ddf799a93c3ca36
+
+substrate:
+  # kagent's sandbox runtime, version chosen by `kagent install` for kagent v1.1.0-beta1.
+  version: v1.1.0-rc.1
+  charts:
+    - {name: substrate-crds, version: 1.1.0-rc.1}
+    - {name: substrate, version: 1.1.0-rc.1}
+    - {name: substrate-atelet, version: 1.1.0-rc.1}
+    - {name: substrate-podcert, version: 1.1.0-rc.1}
+  images:
+    worker: ghcr.io/kagent-dev/substrate/ateworker-gvisor:v1.1.0-rc.1@sha256:49cc6ad5f014efab074b270f7c6df17cb65ea053f1df2ba14dae1094fd4ff935
+    apiServer: ghcr.io/kagent-dev/substrate/ateapi:v1.1.0-rc.1@sha256:9089fc031a623b38d932d9e69e20d020d0ea1e20374b804210d413bcd4509905
+    controller: ghcr.io/kagent-dev/substrate/atecontroller:v1.1.0-rc.1@sha256:a78f420c95cfa47a0cf1ee728d81c2dd0d4139ca7a1f20f93a101693d84ad68e
+    idpServer: ghcr.io/kagent-dev/substrate/ate-idp-server:v1.1.0-rc.1@sha256:4c001522a169e359c543ccbc8015a7fd228c95244be876ffd57e7d57efbca35b
+    atelet: ghcr.io/kagent-dev/substrate/atelet:v1.1.0-rc.1@sha256:5afeb75605a94207c88eedd6156b05399c27e57d6463344fb1d6d141c7693aef
+    kubernetesSecrets: ghcr.io/kagent-dev/substrate/kubernetes-secrets:v1.1.0-rc.1@sha256:aace842a4742b88c77a96f9bca08dcaf05e97f27f5c49a729a0943621f0a063f
+    objectstorePlugin: ghcr.io/kagent-dev/substrate/objectstore-plugin:v1.1.0-rc.1@sha256:bd3ae2dc3a5b9bb6af763ced12d88efc4509beb35f624631780e04ebdeb08d63
+    podcertController: ghcr.io/kagent-dev/substrate/podcertcontroller:v1.1.0-rc.1@sha256:8ed85e45de2e1006fe3dc1444e10c34fd4af566578d28059a372dfa281386b81
+    # Bundled by the Substrate charts (pinned by digest there):
+    atenetAgentgateway: cr.agentgateway.dev/agentgateway:v1.7.0@sha256:60216aafb03d37f94e952ff3d51d2f630a65b10ecaebdc0a864882f92610c45b
+    rustfs: rustfs/rustfs:1.0.3@sha256:9ca9559533b537d10482fe923288b676ad08f92a7069d9a17327fbae3cab688b
+    rustfsBucketInit: amazon/aws-cli:2.38.5@sha256:c8156a0e74e13929a42d7e60f0d4e14e7d28d980cd21822505d4bff80e5460c1
+
+externalSecrets:
+  version: v2.15.0
+  chart: {name: external-secrets, repo: https://charts.external-secrets.io, version: 2.15.0}
+  images:
+    externalSecrets: ghcr.io/external-secrets/external-secrets:v2.15.0@sha256:6888f243e5f8f7592c6d7fae2a5547c9e33531441b47b53807b9093b25a00e31
+
+vault:
+  version: 2.2.2
+  chart: {name: vault, repo: https://helm.releases.hashicorp.com, version: 0.35.0}
+  images:
+    vault: hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
+
+certManager:
+  version: v1.21.3
+  chart: {name: cert-manager, repo: https://charts.jetstack.io, version: v1.21.3}
+  images:
+    controller: quay.io/jetstack/cert-manager-controller:v1.21.3@sha256:9f4f96a33c7774cef24466fcd85031997531a03a8d117f151126baa8d1290dcc
+    cainjector: quay.io/jetstack/cert-manager-cainjector:v1.21.3@sha256:083d0e906f8eb44e255fe4ff817ae54e49f9ed82e22f1011bb4e9e4f4b8a641f
+    webhook: quay.io/jetstack/cert-manager-webhook:v1.21.3@sha256:055ac8e9de6a0ba6763794838fe38944acc650f68ebe1b01dd8be079e580f458
+
+externalDNS:
+  version: v0.24.0
+  chart: {name: external-dns, repo: https://kubernetes-sigs.github.io/external-dns/, version: 1.24.0}
+  images:
+    externalDNS: registry.k8s.io/external-dns/external-dns:v0.24.0@sha256:a80a146d2540fa138565e404f0625157271071a06093021f27ae19d8316d10f9
+
+bind:
+  version: 9.20.31
+  images:
+    bind: internetsystemsconsortium/bind9:9.20@sha256:978201d91548ec63c3b1c1befd5e6a3c9fa127f79f9058fd82d8e3493fe90ce1
+
+metallb:
+  version: v0.16.2
+  chart: {name: metallb, repo: https://metallb.github.io/metallb, version: 0.16.2}
+  images:
+    controller: quay.io/metallb/controller:v0.16.2@sha256:34a6f107f29c4fc6e9d084a7f3bdb781aae7b5ee2b534195a2775ab68c09c503
+    speaker: quay.io/metallb/speaker:v0.16.2@sha256:01666518b091a6651d68891c802db84b2219495d7e0e41c2e61c46f9976be231
+    frrK8s: quay.io/metallb/frr-k8s:v0.0.27@sha256:de862b74a3a314eb76c8fb4cabc9d2c55cca51002cd022704c32df717f9366b7
+    frr: quay.io/frrouting/frr:10.6.2@sha256:89e5e1ec8b17c5dffaf57dbac58a29ebeb3731a84e5bc09dad1662adff2ba7f5
+
+openTelemetryCollector:
+  version: 0.166.0
+  chart: {name: opentelemetry-collector, repo: https://open-telemetry.github.io/opentelemetry-helm-charts, version: 0.184.3}
+  images:
+    collector: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
+    busybox: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+
+cloudflared:
+  version: 2026.12.0
+  images:
+    cloudflared: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
