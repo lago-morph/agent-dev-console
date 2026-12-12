@@ -1,6 +1,7 @@
 # Agent Developer Console — Documentation
 
-Status: **Draft — proposed, pending product-owner review.**
+Status: **Draft — proposed, pending product-owner review.** The Proposed ADRs of `03` are the
+build baseline as they stand, pending the owner's review (bead adc-75r, 2026-12-12).
 
 Design documents for the Agent Developer Console: a runtime-neutral, **setup-only** web UI + API
 for configuring AI agents (Workers, Models, Connections, Endpoints, GitRepositories, Prompts,
@@ -32,7 +33,7 @@ model provider.
 
 ## Reading order
 
-1. `00-inputs.md` (start with §21, then §20, then §19, then §13–§18), then `01-glossary.md`
+1. `00-inputs.md` (start with §22, then §21, then §20, then §19, then §13–§18), then `01-glossary.md`
 2. `02-spec.md`
 3. `03-architecture-decisions.md`
 4. `05-data-model.md`, then `06-runtime-mapping.md` (with `research/`)
@@ -40,7 +41,7 @@ model provider.
 6. `07-integration-tests.md`, then `08-acceptance-criteria.md`
 7. `09-open-questions.md` — what still needs a decision or a spike
 
-Product owners can read `00` §21, §20 and §19, `02` §1 and §3, and `09` group A only.
+Product owners can read `00` §22, §21, §20 and §19, `02` §1 and §3, and `09` group A only.
 
 ## Precedence rules (when documents disagree)
 

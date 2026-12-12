@@ -38,7 +38,9 @@ consistency pass (44 → 15, 0 → 10); §6 rows marked done.
 
 **Revision 2026-12-12 round 9 — MVP deployment, DNS and TLS (`00` §21.1, §21.3–§21.6,
 §21.10).** The MVP profile is the local kind dev cluster (`agent-dev-console-dev`) behind a
-Cloudflare tunnel; AWS API Gateway is post-MVP and in no tier. T3 keeps `stub-dns` and a
+Cloudflare tunnel; AWS API Gateway is post-MVP and in no tier. *(2026-12-12, docs baseline, `00`
+§22.3:* the MVP itself is installed on a fresh cluster; `agent-dev-console-dev` is the spike
+cluster.)* T3 keeps `stub-dns` and a
 cert-manager test CA; BIND9, MetalLB-backed internal DNS, the Cloudflare zone and the Let's
 Encrypt certificate run only on the dev cluster (§1.2, A7-11). No new IDs; SP-29 extended
 (V-36), SP-30 revised (Cloudflare timeout, `04` ASM-23). Inventory counts unchanged.

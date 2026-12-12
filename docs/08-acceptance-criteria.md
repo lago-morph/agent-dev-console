@@ -77,7 +77,9 @@ per-kind fixture table before AC-PERM-01, §6 and I-21/I-22.
 environment is the local kind dev cluster behind a Cloudflare tunnel, with external-dns into the
 Cloudflare zone, BIND9 / MetalLB for the internal zone and a wildcard Let's Encrypt certificate
 (§3.1); the AWS API Gateway profile is post-MVP and not tested. No new ACs; AC-INST-10 rewritten
-(one MVP profile, no longer split); §10 item 12 revised.
+(one MVP profile, no longer split); §10 item 12 revised. *(2026-12-12, docs baseline, inputs
+§22.3:* the MVP is installed on a fresh cluster, not on the spike cluster
+`agent-dev-console-dev`; "dev cluster" in §3.1 and AC-INST-10 is to be read accordingly.)*
 **Round 9, secrets via ESO only (2026-12-12, inputs §21.2):** the MVP secret provider is Vault in
 the same kind cluster (§3.1); ESO is the console's only interface to it (FR-240); one PushSecret
 and one Vault path per Credential with `deletionPolicy: Delete`. No new ACs; revised AC-CRED-01,
@@ -3826,7 +3828,9 @@ release candidate (chart version and image digests, incl. the harness image, rec
 11. **Runtime neutrality and storage**: AC-NEUT-01, AC-NEUT-02, AC-GITOPS-01, -10 and -11 pass.
 12. **MVP ingress profile**: AC-INST-10 passes on the local kind dev cluster behind the
     Cloudflare tunnel (*revised 2026-12-12 r9, inputs §21.1; was "on AWS API Gateway →
-    agentgateway on EC2/kind", now post-MVP*).
+    agentgateway on EC2/kind", now post-MVP*). *(2026-12-12, docs baseline, inputs §22.3:* the
+    MVP is installed on a fresh cluster, not on the spike cluster `agent-dev-console-dev`
+    that §3.1 and AC-INST-10 name; for the MVP `10` §7 replaces this section.)*
 13. **No open defects** of severity 1 (security, data loss, secret exposure) or severity 2
     (MVP-must function broken without workaround).
 14. **Traceability**: §7 shows every active UC/FR/NFR/UI of `02` covered by at least one active AC
