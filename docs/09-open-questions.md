@@ -5,7 +5,9 @@ Status: **Draft — pending product-owner review.** Rewritten in the round-7 con
 (`00` §19.6): every group-A question of the previous version is answered or closed with a design
 default (see "Closed in r7"); the one question that followed from the Q-50 answer (Q-58) is
 answered by `00` §19.7. *Updated 2026-12-12 r8 (`00` §20):* SP-39 added (GitRepository Basic
-scheme, `00` §20.12; `02` Q-59).
+scheme, `00` §20.12; `02` Q-59). *Updated 2026-12-12 r9 (`00` §21):* MVP spike set = 25 (SP-06,
+SP-37, SP-38 deferred to post-MVP, `00` §21.7–§21.10); SP-24 run against Vault, SP-29 / SP-30 on
+the dev cluster, SP-34 Anthropic only; V-35 recorded as an MVP setup task (no SP number).
 
 This register is the single list of what is still open across `01`–`08`. It decides nothing and
 proposes no design (`00` §19.1). Every row cites the **source IDs** of the other documents; the
@@ -27,9 +29,13 @@ spike **SP-39** in group B; the product owner decides only if the spike shows it
 ## B. Spike register
 
 One row per spike. The canonical spike IDs are those of `07` §6; `04` §10.3 uses the same SP IDs
-(checked in this pass: SP-01/02, SP-05, SP-15/24, SP-32, SP-35, SP-38); `06` GAP-/V- items and
-the former register rows (B-nn) are aliases. No spike has a pre-chosen fallback: the decisions
-listed wait for its result. Abbreviations in the last column: tests of `07`, ACs of `08`.
+(checked in this pass: SP-01/02, SP-05, SP-15/24, SP-32, SP-35, SP-38 — SP-38 is post-MVP since
+r9); `06` GAP-/V- items and the former register rows (B-nn) are aliases. No spike has a pre-chosen
+fallback: the decisions listed wait for its result. Abbreviations in the last column: tests of
+`07`, ACs of `08`. *(2026-12-12 r9, `00` §21.6, §21.10, §21.11:)* spikes run on T3 or, where
+they need the real edge, DNS, TLS or Vault, on the **dev cluster** `agent-dev-console-dev` (kind
+on the owner's host, Cloudflare tunnel, Vault, BIND9, MetalLB, Calico; `00` §21.6), with the
+resources of `00` §21.11. Rows marked **post-MVP** are not run for the MVP.
 
 | ID | Aliases | What must be found out | Questions / decisions waiting on it | Items blocked on it |
 |---|---|---|---|---|
@@ -37,7 +43,7 @@ listed wait for its result. Abbreviations in the last column: tests of `07`, ACs
 | SP-02 | GAP-07, V-3; B-07 | What kagent EgressPolicy does with the placeholder header `X-ADC-Gateway-Token` (with, without, wrong value). | `04` D-Q-03; generated prompt-section text; R-01, R-02. | FR-106; IT-EGW-15; AC-EGRESS-07 |
 | SP-03 | GAP-17, V-13; B-14 | Whether a Runtime Agent with `egressPolicyRefs` still reaches its Model's API endpoint. | How inference egress is allowed for Workers with Connections (FR-053, FR-058, A-30). | FR-053; IT-EGW-17; AC-MODEL-07 |
 | SP-05 | GAP-18, V-9, V-10; B-04 | Which header and JWT claims kagent `trusted-proxy` mode accepts through agentgateway's `a2a` backend; kagent A2A Service name/port. | `inbound.proxy.identityHeader` and forwarded claims (`04` §10.3); R-03. | IT-IDF-02, IT-PROXY-23, IT-IGW-11 (identity part) |
-| SP-06 | GAP-19; B-23 | Whether agentgateway `backend.auth.aws` signs with a per-Connection credential. | Whether SigV4 Connections are offered, and their binding fields. | IT-EGW-09 (SigV4) |
+| SP-06 — **post-MVP** (deferred 2026-12-12 r9, `00` §21.9) | GAP-19; B-23 | Whether agentgateway `backend.auth.aws` signs with a per-Connection credential. | Whether SigV4 Connections are offered, and their binding fields (post-MVP). | IT-EGW-09 (SigV4 variant, post-MVP), IT-CC-12 (post-MVP) |
 | SP-07 | GAP-20; B-10 | Whether kagent, agentgateway and the proxy use a changed Secret value without restart. | FR-044 (anything needed after a value write); R-09. | FR-044; IT-EGW-10, IT-ESO-05, IT-PROXY-11 (value part), IT-PROXY-41, IT-CTRL-17; AC-CRED-07, -08, AC-PERM-24 |
 | SP-11 | GAP-23; B-11 | Whether one trace id survives side ingress → proxy → `adc-ingress` → kagent → egress → origin. | How correlation across the egress hop is achieved (NFR-020, `00` §8). | IT-TEL-05, -06 |
 | SP-12 | GAP-24; B-25 | Which attribute carries the agent name on kagent spans/logs. | Correlation attribute (GAP-24). | — |
@@ -49,20 +55,24 @@ listed wait for its result. Abbreviations in the last column: tests of `07`, ACs
 | SP-19 | GAP-13, V-7; B-27 | The query-parameter credential-injection field of agentgateway `backend.auth`. | Whether `in: query` bindings are offered (GAP-13). | IT-RA-07 (query), IT-EGW-09 (query) |
 | SP-21 | GAP-27 (resolved), V-28; B-08 | Whether this project's harness image runs as UID 65532 with the installed kagent and lets agents use `curl` / `git` as generated. | None (confirms the image, `00` §15.5); R-23. | IT-HIMG-01…04 |
 | SP-23 | GAP-30, V-19; B-03 | Whether inbound A2A 1.0 through side ingress → proxy → `adc-ingress` → kagent streams SSE unbuffered and passes the identity header. | Whether sync-streaming works end to end per side (GAP-30). | IT-PROXY-18 (T3) |
-| SP-24 | GAP-29, V-1, V-23; B-09 | PushSecret create/update of a console-managed value in a store outside Kubernetes, and whether deletion removes the entry. | PushSecret field shapes for remote stores (D-Q-48 answered); FR-045 / DM-INV-24 for remote stores; `04` §3.5, §5.9; R-15. | IT-SW-04, -06, -13, IT-ESO-02, -08, IT-API-14, IT-FI-09 |
+| SP-24 | GAP-29, V-1, V-23 (r9: `deletionPolicy: Delete`; edge cases only); B-09 | PushSecret create/update of a console-managed value in a store outside Kubernetes, and how deletion behaves. *Revised 2026-12-12 r9 (`00` §21.2, §21.10):* run against Vault (KV v2) in the kind cluster (`07` T3 variant V) with one PushSecret and one Vault path per Credential; deletion is by `deletionPolicy: Delete` (documented by ESO); remaining checks: the value Secret deleted first, finalizers, removing one `spec.data` entry, KV v2 soft delete vs. metadata delete, status conditions. | PushSecret field shapes for remote stores (D-Q-48 answered); FR-045 / FR-240 / DM-INV-24 for remote stores; `04` §3.5, §5.9; R-15. | IT-SW-04, -06, -13, IT-ESO-01 (variant V), IT-ESO-02, -08, IT-API-14, IT-FI-09; AC-DEL-05 |
 | SP-27 | GAP-28; B-18 | Whether default-template Skills / MCP tools that need egress reach their targets for Workers with Connections. | GAP-28. | IT-RAG-34 (T3 part) |
-| SP-29 | GAP-33, V-26; B-12 | Whether external-dns (HTTPRoute source) publishes one record per side hostname and removes it with the last route. | FR-176 DNS mechanism; `inbound.<side>.dns` shape (`04` D-Q-34); R-22. | IT-RA-25, IT-RAG-42, IT-EDGE-02, -03, IT-FI-28 |
-| SP-30 | GAP-30, GAP-33, V-27; B-13 | Whether side Gateways, the dev tunnel and the MVP API Gateway preserve path and query and do not buffer SSE. | Usability of external sync-streaming (post-MVP note A-34, `04` D-Q-15); R-08, R-22. | IT-EDGE-06, IT-PROXY-18 (T3) |
+| SP-29 | GAP-33, V-26, V-36 *(r9)*; B-12 | Whether external-dns (HTTPRoute source) publishes one record per side hostname and removes it with the last route. *Extended 2026-12-12 r9 (`00` §21.3, §21.4):* on the dev cluster, the external side's Cloudflare record is a CNAME to the tunnel (where the target annotation sits; proxied or not), and the internal side's record reaches BIND9 by TSIG-signed RFC 2136 update with the MetalLB address and resolves from a pod through the CoreDNS forward (V-36). | FR-176 DNS mechanism; `inbound.<side>.dns` shape (`04` D-Q-34); R-22. | IT-RA-25, IT-RAG-42, IT-EDGE-02, -03, IT-FI-28 |
+| SP-30 | GAP-30, GAP-33, V-27; B-13 | Whether side Gateways and the Cloudflare tunnel (on the dev cluster) preserve path and query and do not buffer SSE, and whether a long `sync` call or an idle SSE stream is cut by the Cloudflare response timeout (`04` ASM-23). *Revised 2026-12-12 r9 (`00` §21.1, §21.10):* the AWS API Gateway part is dropped (post-MVP). | Usability of external sync-streaming (`04` D-Q-15; A-34 post-MVP note, now covering the whole AWS profile); R-08, R-22. | IT-EDGE-06, IT-PROXY-18 (T3) |
 | SP-31 | V-24; B-02 | Whether the path remainder and query reach agentgateway byte for byte through side ingress and proxy, and what kagent receives. | Confirms FR-187 (`00` §18.3). | FR-187; IT-PROXY-17, -46 (T3), IT-IGW-01, IT-IPG-01, IT-RAG-47, IT-EDGE-01; AC-ENDPOINT-15, -31 |
 | SP-32 | GAP-35, V-25; B-01 | Whether kagent returns immediately for `SendMessage` + `returnImmediately: true`, returns the result for plain `SendMessage`, streams for `SendStreamingMessage`; what a webhook sender receives. | All webhook-response decisions waiting since A-40 (status codes are design-owned, `00` §19.6 Q-55); confirmation of `00` §17 (Q-41); R-19. | FR-180, FR-186; IT-PROXY-19, IT-IGW-02…06, -08, -09, IT-IPG-02…04, IT-RAG-48; AC-ENDPOINT-13, -14, -34, AC-INVOKE-15…17, AC-NFR-10 |
-| SP-34 | V-31 (CRD side); B-33 | Whether every shipped `models.providers.<p>.fields[]` entry exists in the installed ModelConfig CRD with the same type and values. | FR-056 shipped field set incl. the common ModelConfig fields (`00` §19.6 Q-53). | IT-MCAT-06 |
+| SP-34 | V-31 (CRD side); B-33 | *(Narrowed 2026-12-12 r9, `00` §21.10: Anthropic provider fields and `models.commonFields` only.)* Whether every shipped `models.providers.<p>.fields[]` entry exists in the installed ModelConfig CRD with the same type and values. | FR-056 shipped field set incl. the common ModelConfig fields (`00` §19.6 Q-53). | IT-MCAT-06 |
 | SP-35 | GAP-38, V-32; B-31 | Whether an agentgateway policy can wrap any webhook body (incl. A2A bodies, A-41) into a new A2A 1.0 `SendMessage`, how non-POST is answered, and what is returned to the sender. | Where the wrap runs (`06` I-06-26, `04` D-Q-30); the `202` body and task-id source (`07` I-59); non-UTF-8 bodies (`07` I-62); `405` (`06` I-06-29); whether agentgateway buffers bodies above 2 MiB now that no payload limit exists (`06` V-32, `00` §19.6); R-24. | FR-088; IT-IPG-02…04, -08, IT-IGW-03…06, -08, -09, IT-RAG-48, IT-RA-30 (webhook part), IT-FI-32; AC-ENDPOINT-10, -36, -37 |
 | SP-36 | V-30; B-32 | Whether the `:path` transformation of `<a>-inbound-rewrite` replaces path **and** query on the `a2a` backend, and its order relative to `URLRewrite`. | How the query is kept from kagent if it does not (V-30); R-26. | FR-088, FR-187; IT-IPG-01, IT-IGW-01, IT-RAG-47, IT-RA-30 (rewrite part), IT-PROXY-17, -46 (T3); AC-ENDPOINT-15, -31, AC-INVOKE-15, -17 |
-| SP-37 | V-31; B-34 | Which `openAI.*` fields (incl. `reasoningEffort`, `apiFormat`) reach the provider and under which wire name. | FR-054 for OpenAI; R-25. | IT-RAG-51 |
-| SP-38 | GAP-39, V-33 | How kagent authenticates to Bedrock (`apiKeySecret` vs AWS credentials) and whether a custom endpoint URL can be set for `BedrockConfig`. | The Bedrock mapping in ModelSync (`04` §10.3) — Bedrock fields are shown, provider-required fields get values-file defaults (`00` §19.6 Q-52). | IT-RA-05 (Bedrock), IT-RAG-57 |
+| SP-37 — **post-MVP** (deferred 2026-12-12 r9, `00` §21.8) | V-31; B-34 | Which `openAI.*` fields (incl. `reasoningEffort`, `apiFormat`) reach the provider and under which wire name. | FR-054 for OpenAI (post-MVP). | IT-RAG-51 (post-MVP) |
+| SP-38 — **post-MVP** (deferred 2026-12-12 r9, `00` §21.7) | GAP-39, V-33 | How kagent authenticates to Bedrock (`apiKeySecret` vs AWS credentials) and whether a custom endpoint URL can be set for `BedrockConfig`. | The Bedrock mapping in ModelSync (`04` §10.3) — Bedrock fields are shown, provider-required fields get values-file defaults (`00` §19.6 Q-52). | IT-RA-05 (Bedrock part, post-MVP), IT-RAG-57 (post-MVP) |
 | SP-39 | `02` Q-59; GAP-40, V-34 *(new 2026-12-12 r8, `00` §20.12)* | Whether agentgateway can build `Authorization: Basic base64(<username>:<token>)` from a stored token (Secret value) and the GitRepository's username. | The `auth.scheme: basic` mapping of a GitRepository (`06` §3.5; `04` §10.3); what happens to the Basic scheme if it cannot (product owner; the console computes no encodings, `05` DM-Q-24). | FR-217; IT-EGW-18 (Basic part), IT-RAG-12 (Basic part); AC-GITREPO-09, -10, -13, -15 |
 
-**28 spikes** (SP-39 added 2026-12-12 r8). Not spikes (no investigation planned): GAP-01 (Anthropic thinking/effort fields —
+**28 spikes** (SP-39 added 2026-12-12 r8); **25 for the MVP** (*2026-12-12 r9, `00` §21.10*):
+all rows except the **post-MVP** spikes SP-06 (`00` §21.9), SP-37 (§21.8) and SP-38 (§21.7),
+which are deferred, not withdrawn. **MVP setup task without an SP number** (*r9*, `00` §21.5):
+V-35 — obtaining the wildcard Let's Encrypt certificate for the internal zone by DNS-01 through
+Cloudflare on the dev cluster (`06` V-35, `04` ASM-22); it blocks no test row. Not spikes (no investigation planned): GAP-01 (Anthropic thinking/effort fields —
 external dependency on the product owner's upstream kagent PR; former B-36); GAP-31 (kro /
 Crossplane backends — post-MVP; SP-25 withdrawn); known runtime limitations of `06` §10 (GAP-03,
 GAP-04, GAP-06, GAP-09, GAP-10, GAP-11, GAP-12, GAP-14, GAP-32); platform assumptions of `04` §12
@@ -82,7 +92,7 @@ Canonical risk IDs are `04` §10.2 (mitigations there).
 | R-04 | C-16 | GitOps latency; the console shows no runtime status (A-28). | — |
 | R-05 | C-04 | kagent API churn (alpha). | — |
 | R-06 | C-03 | Prompt injection via webhook payloads or fetched content. | — |
-| R-08 | C-15 | API Gateway timeouts break streaming / long sync calls on the external side. | SP-30; A-34 |
+| R-08 | C-15 | API Gateway timeouts break streaming / long sync calls on the external side. *(r9, `00` §21.1:* AWS API Gateway is post-MVP; for the MVP the risk is the Cloudflare tunnel's response timeout, `04` ASM-23.) | SP-30; A-34 |
 | R-09 | C-17 | Changed Secret values not picked up without restart. | SP-07 |
 | R-10 | C-21 | Single-replica console (setup downtime only). | — |
 | R-13 | C-14 | A malformed console object reaches git through a direct commit. | — |
@@ -94,7 +104,7 @@ Canonical risk IDs are `04` §10.2 (mitigations there).
 | R-22 | C-11 | Side ingress / DNS mechanics unverified. | SP-29, SP-30 |
 | R-23 | C-12 | Own harness image must be rebuilt for every kagent release. | SP-21 |
 | R-24 | C-22 | The webhook body wrap cannot be generated in agentgateway as assumed. | SP-35 |
-| R-25 | C-23 | Helm `models.providers` lists a model id or field value a provider rejects. | SP-37 |
+| R-25 | C-23 | Helm `models.providers` lists a model id or field value a provider rejects. | SP-34 and the smoke test per listed model (MVP, Anthropic); SP-37 (post-MVP, deferred r9) |
 | R-26 | C-24 | The `:path` transformation does not drop the query on the `a2a` backend. | SP-36 |
 | R-27 | — | With one console namespace, the proxy's Secret read access covers every Secret in it (noted by the product owner as not an MVP concern, `00` §19.6). | — |
 

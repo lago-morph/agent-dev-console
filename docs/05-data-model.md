@@ -113,6 +113,13 @@ GitRepository `auth.adminRelate`. A locked relation cannot be changed or removed
 locked chain item can be moved; a credential lock covers only the credential and how it is sent
 (§1.2, §1.3, §2.2, §2.2.1, §3, §6, DM-INV-10, DM-INV-12, DM-INV-13, DM-Q-12, DM-Q-14).
 
+*Revised 2026-12-12 r9 (`00` §21.2, §21.7–§21.9):* ESO is the console's only interface to the
+secret provider; one PushSecret and one store entry (property `value`) per Credential, with
+`deletionPolicy: Delete`, so ESO deletes the entry (§3.1, DM-INV-24; `02` FR-240); the provider
+enum keeps `anthropic` | `bedrock` | `openai`, but the MVP configures `anthropic` only and
+DM-INV-41 rejects the others (`00` §21.7, §21.8); AWS SigV4 signing is not a binding option
+(comment in §3.3 only, `00` §21.9). §21.1, §21.3–§21.6 (MVP deployment) change nothing here.
+
 **Storage (ADR-001, rewritten 2026-12-10, `00` §13.11).** Each console object is stored as a
 **ConfigMap** in the GitOps repo (envelope in §2.0); the console kind is carried in an
 annotation and the spec is typed YAML in data key `spec.yaml`. The Go types in §3 are the

@@ -13,8 +13,8 @@ the **Endpoint** kind (§3.8), ConfigMap storage envelope,
 `StorageBackend`/`ObjectCodec` and invariants (**DM-INV-01…42**), per-kind defaults (§2.2.1) and the
 models list (§3.2.1): `05-data-model.md`. Runtime
 mapping incl. the inbound path (§6), generated object names, the canonical runtime gap list
-(**GAP-01…GAP-39**, 06 §10; GAP-02, GAP-05, GAP-08, GAP-16, GAP-22 withdrawn, GAP-27 and GAP-34
-resolved, GAP-36 closed) and verification items (**V-1…V-33**, 06 §12; V-8, V-16, V-17, V-18
+(**GAP-01…GAP-40**, 06 §10; GAP-02, GAP-05, GAP-08, GAP-16, GAP-22 withdrawn, GAP-27 and GAP-34
+resolved, GAP-36 closed) and verification items (**V-1…V-36**, 06 §12; V-8, V-16, V-17, V-18
 withdrawn, V-14 resolved, V-29 closed):
 `06-runtime-mapping.md`. System-level acceptance criteria (AC-…), stubs (08 §3.3, incl.
 `stub-dns` and `agent-recorder`) and fixtures (08 §4): `08-acceptance-criteria.md`. Harness facts:
@@ -24,6 +24,29 @@ the platform; they are exercised here only as neighbours of console components.
 
 This plan **does not repeat** system ACs. Where a component test checks a lower-level cause of a
 system behaviour it cites the AC in "Traces-to"; the AC remains the acceptance evidence.
+
+**Revision 2026-12-12 round 9 — MVP deployment, DNS and TLS (`00` §21.1, §21.3–§21.6,
+§21.10).** The MVP profile is the local kind dev cluster (`agent-dev-console-dev`) behind a
+Cloudflare tunnel; AWS API Gateway is post-MVP and in no tier. T3 keeps `stub-dns` and a
+cert-manager test CA; BIND9, MetalLB-backed internal DNS, the Cloudflare zone and the Let's
+Encrypt certificate run only on the dev cluster (§1.2, A7-11). No new IDs; SP-29 extended
+(V-36), SP-30 revised (Cloudflare timeout, `04` ASM-23). Inventory counts unchanged.
+
+**Revision 2026-12-12 round 9 — secrets via ESO only (`00` §21.2).** The MVP secret provider is
+Vault in the same kind cluster; T3 gains install variant **V** (Vault) for SP-24 and, after it
+reports, the remote-store parts of IT-SW-04, -06, -13, IT-ESO-01, -02, -08, IT-API-14,
+IT-FI-09; one PushSecret per Credential with `deletionPolicy: Delete` (`02` FR-240). No new IDs;
+rows revised: IT-SW-04, IT-SW-13, IT-ESO-02, IT-ESO-08, IT-ESO-10; SP-24. Inventory counts
+unchanged.
+
+**Revision 2026-12-12 round 9 — Anthropic only for the MVP (`00` §21.7, §21.8).** The MVP
+Models fixture is `anthropic` only (§1.5); IT-RAG-49, -50, -51, -57 and IT-UI-32 are
+**Post-MVP**; post-MVP parts in IT-RA-01, IT-RA-05, IT-RAG-54, IT-EGW-17, IT-MCAT-02,
+IT-HELM-16; rows revised also IT-MCAT-04, IT-UI-19, IT-HELM-19; SP-34 narrowed, SP-37 and SP-38
+deferred. No new IDs; inventory §0 (Post-MVP column).
+
+**Revision 2026-12-12 round 9 — SigV4 post-MVP (`00` §21.9).** The SigV4 variant of IT-EGW-09
+and IT-CC-12 are post-MVP; SP-06 deferred. No new IDs; inventory counts unchanged.
 
 **Revision 2026-12-12 round 8 — form and field rules (`00` §20.4, §20.13–§20.15, §20.20).** URL
 fields behind a fixed `https://` label (IT-UI-36) and `http://` rejected for the Model API
@@ -212,65 +235,67 @@ where older text in this document still mentions them or the D-Q-39 fallback, it
 
 ---
 
-## 0. IT inventory (after the 2026-12-11 r7 revision)
+## 0. IT inventory (after the 2026-12-11 r7 revision; recounted 2026-12-12 r9)
 
 "Total IDs" includes withdrawn IDs (kept for traceability). "Withdrawn" is cumulative; "Withdrawn
 r7", "Added r7" and "Revised r7" count only this revision. "Blocked" = active rows whose expected
 result (or part of it) waits for a spike (§6); "On hold" = active rows waiting for an open
 question of `02` (none after the r7 third set). Both are included in "Active" but are not CI gates until un-blocked.
+"Post-MVP" (*new 2026-12-12 r9*) = active rows that test only a post-MVP item (`00` §21.7–§21.9);
+they are included in "Active", kept for later and not run for the MVP.
 Counts are computed from the rows of this document (*recomputed for the r7 third set; "Revised r7" not recounted*).
 
-| Suite | Section | Component / interface | Total IDs | Withdrawn | Withdrawn r7 | Added r7 | Revised r7 | Blocked | On hold | Active |
-|---|---|---|---|---|---|---|---|---|---|---|
-| IT-AUTHN | §2.1 | Authenticator (C3) | 12 | 10 | 10 | 0 | 2 | 0 | 0 | 2 |
-| IT-PE | §2.2 | PolicyEngine (C3) | 33 | 5 | 3 | 2 | 3 | 0 | 0 | 28 |
-| IT-OS | §2.3 | ObjectStore (C4) | 25 | 14 | 14 | 1 | 5 | 0 | 0 | 11 |
-| IT-GOW | §2.4 | GitOpsWriter (C4) | 13 | 4 | 4 | 0 | 4 | 0 | 0 | 9 |
-| IT-CR | §2.5.1 | ClusterReader | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-CODEC | §2.5.2 | ObjectCodec (configmap) | 12 | 0 | 0 | 0 | 6 | 0 | 0 | 12 |
-| IT-SB | §2.5.3 | StorageBackend (selection only) | 8 | 7 | 7 | 0 | 1 | 0 | 0 | 1 |
-| IT-SS | §2.5.4 | StatusStore (configmap) — withdrawn r7 | 11 | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
-| IT-ARGO | §2.5.5 | ArgoStatusReader — withdrawn r7 | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
-| IT-SW | §2.6 | CredentialStore (C5) | 24 | 14 | 13 | 1 | 7 | 1 | 0 | 10 |
-| IT-PR | §2.7 | PromptRenderer (C13) | 7 | 2 | 2 | 0 | 1 | 0 | 0 | 5 |
-| IT-RA | §2.8 | RuntimeAdapter (C7) | 31 | 12 | 8 | 1 | 16 | 1 | 0 | 19 |
-| IT-RC | §2.9 | RuntimeClient (C10) | 16 | 16 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-CAT | §2.10 | ConnectorCatalog (C12) — withdrawn | 8 | 8 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-WV | §2.11 | WebhookVerifier (C17) | 8 | 4 | 3 | 0 | 3 | 0 | 0 | 4 |
-| IT-AUD | §2.12 | AuditLogger (C14) — withdrawn r7 | 6 | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
-| IT-INV | §2.13 | InvocationService (C9) | 14 | 14 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-RT | §2.14.1 | RouteTable (C17) | 14 | 1 | 1 | 0 | 1 | 0 | 0 | 13 |
-| IT-CAUTH | §2.14.2 | CallerAuthenticator (C17) | 6 | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-IDF | §2.14.3 | IdentityForwarder (C17) | 6 | 1 | 1 | 0 | 1 | 1 | 0 | 5 |
-| IT-EAUTH | §2.14.4 | EndpointAuthenticator (C17) | 8 | 2 | 2 | 0 | 0 | 0 | 0 | 6 |
-| IT-MODE | §2.14.5 | ModeClassifier (C17) — withdrawn | 7 | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
-| IT-WCONV | §2.14.6 | WebhookConverter (C17) — withdrawn | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
-| IT-EP | §2.15 | EndpointResolver (C18) | 12 | 2 | 1 | 0 | 3 | 0 | 0 | 10 |
-| IT-IPG | §2.16 | InboundPolicyGenerator (C18) | 8 | 0 | 0 | 0 | 5 | 5 | 0 | 8 |
-| IT-MCAT | §2.17 | ModelCatalog (models.providers) | 7 | 1 | 1 | 1 | 5 | 1 | 0 | 6 |
-| IT-PM | §3.1.1 | API ↔ PolicyEngine matrix | 16 | 1 | 0 | 0 | 6 | 0 | 0 | 15 |
-| IT-API | §3.1.2 | Mutation pipeline / REST | 57 | 17 | 15 | 11 | 19 | 1 | 0 | 40 |
-| IT-GIT | §3.2 | API ↔ GitOpsWriter ↔ git | 19 | 5 | 5 | 2 | 7 | 0 | 0 | 14 |
-| IT-ESO | §3.3 | CredentialStore ↔ ESO | 17 | 9 | 8 | 2 | 6 | 2 | 0 | 8 |
-| IT-RAG | §3.4 | Adapter goldens | 57 | 15 | 8 | 5 | 22 | 7 | 0 | 42 |
-| IT-CTRL | §3.5 | Change propagation (former C6) | 20 | 15 | 15 | 0 | 5 | 1 | 0 | 5 |
-| IT-SWAP | §3.5.1 | Storage-backend swap | 7 | 2 | 2 | 0 | 2 | 0 | 0 | 5 |
-| IT-ADM | §3.6 | Admission (C8) — withdrawn r7 | 18 | 18 | 17 | 0 | 0 | 0 | 0 | 0 |
-| IT-EGW | §3.7 | agentgateway egress traffic | 18 | 3 | 3 | 0 | 7 | 6 | 0 | 15 |
-| IT-LLM | §3.7.1 | Per-Model LLM route traffic — withdrawn | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-A2A | §3.8 | InvocationService ↔ kagent | 15 | 15 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-WR | §3.9 | Webhook Receiver (C11) | 16 | 16 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-PROXY | §3.9.1 | Inbound Auth Proxy (C17) — auth only | 60 | 26 | 13 | 0 | 13 | 3 | 0 | 34 |
-| IT-EDGE | §3.9.2 | Side ingress, DNS, edge | 8 | 1 | 1 | 0 | 6 | 3 | 0 | 7 |
-| IT-IGW | §3.9.3 | agentgateway inbound rewrite / webhook policy traffic | 12 | 1 | 1 | 0 | 10 | 8 | 0 | 11 |
-| IT-CC | §3.10 | Connector catalog — withdrawn | 13 | 13 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-PRS | §3.11 | Prompt rendering integration | 12 | 6 | 4 | 0 | 2 | 0 | 0 | 6 |
-| IT-TEL | §3.12 | Telemetry (C15) | 17 | 13 | 10 | 0 | 3 | 2 | 0 | 4 |
-| IT-UI | §3.13 | UI components (C1) | 40 | 3 | 2 | 6 | 9 | 0 | 0 | 37 |
-| IT-HELM | §3.14 | Helm values validation | 22 | 2 | 2 | 4 | 7 | 0 | 0 | 20 |
-| IT-HIMG | §3.15 | Harness image | 5 | 1 | 1 | 0 | 1 | 0 | 0 | 4 |
-| IT-FI | §5 | Fault injection | 33 | 17 | 16 | 0 | 13 | 2 | 0 | 16 |
-| **Total** | | | **805** | **373** | **227** | **36** | **201** | **44** | **0** | **432** |
+| Suite | Section | Component / interface | Total IDs | Withdrawn | Withdrawn r7 | Added r7 | Revised r7 | Blocked | On hold | Active | Post-MVP |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| IT-AUTHN | §2.1 | Authenticator (C3) | 12 | 10 | 10 | 0 | 2 | 0 | 0 | 2 | 0 |
+| IT-PE | §2.2 | PolicyEngine (C3) | 33 | 5 | 3 | 2 | 3 | 0 | 0 | 28 | 0 |
+| IT-OS | §2.3 | ObjectStore (C4) | 25 | 14 | 14 | 1 | 5 | 0 | 0 | 11 | 0 |
+| IT-GOW | §2.4 | GitOpsWriter (C4) | 13 | 4 | 4 | 0 | 4 | 0 | 0 | 9 | 0 |
+| IT-CR | §2.5.1 | ClusterReader | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-CODEC | §2.5.2 | ObjectCodec (configmap) | 12 | 0 | 0 | 0 | 6 | 0 | 0 | 12 | 0 |
+| IT-SB | §2.5.3 | StorageBackend (selection only) | 8 | 7 | 7 | 0 | 1 | 0 | 0 | 1 | 0 |
+| IT-SS | §2.5.4 | StatusStore (configmap) — withdrawn r7 | 11 | 11 | 11 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-ARGO | §2.5.5 | ArgoStatusReader — withdrawn r7 | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-SW | §2.6 | CredentialStore (C5) | 24 | 14 | 13 | 1 | 7 | 1 | 0 | 10 | 0 |
+| IT-PR | §2.7 | PromptRenderer (C13) | 7 | 2 | 2 | 0 | 1 | 0 | 0 | 5 | 0 |
+| IT-RA | §2.8 | RuntimeAdapter (C7) | 31 | 12 | 8 | 1 | 16 | 1 | 0 | 19 | 0 |
+| IT-RC | §2.9 | RuntimeClient (C10) | 16 | 16 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-CAT | §2.10 | ConnectorCatalog (C12) — withdrawn | 8 | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-WV | §2.11 | WebhookVerifier (C17) | 10 | 4 | 3 | 2 | 3 | 0 | 0 | 6 | 0 |
+| IT-AUD | §2.12 | AuditLogger (C14) — withdrawn r7 | 6 | 6 | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-INV | §2.13 | InvocationService (C9) | 14 | 14 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-RT | §2.14.1 | RouteTable (C17) | 14 | 1 | 1 | 0 | 1 | 0 | 0 | 13 | 0 |
+| IT-CAUTH | §2.14.2 | CallerAuthenticator (C17) | 6 | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-IDF | §2.14.3 | IdentityForwarder (C17) | 6 | 1 | 1 | 0 | 1 | 1 | 0 | 5 | 0 |
+| IT-EAUTH | §2.14.4 | EndpointAuthenticator (C17) | 8 | 2 | 2 | 0 | 0 | 0 | 0 | 6 | 0 |
+| IT-MODE | §2.14.5 | ModeClassifier (C17) — withdrawn | 7 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-WCONV | §2.14.6 | WebhookConverter (C17) — withdrawn | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-EP | §2.15 | EndpointResolver (C18) | 12 | 2 | 1 | 0 | 3 | 0 | 0 | 10 | 0 |
+| IT-IPG | §2.16 | InboundPolicyGenerator (C18) | 8 | 0 | 0 | 0 | 5 | 5 | 0 | 8 | 0 |
+| IT-MCAT | §2.17 | ModelCatalog (models.providers) | 7 | 1 | 1 | 1 | 5 | 1 | 0 | 6 | 0 |
+| IT-PM | §3.1.1 | API ↔ PolicyEngine matrix | 16 | 1 | 0 | 0 | 6 | 0 | 0 | 15 | 0 |
+| IT-API | §3.1.2 | Mutation pipeline / REST | 57 | 17 | 15 | 11 | 19 | 1 | 0 | 40 | 0 |
+| IT-GIT | §3.2 | API ↔ GitOpsWriter ↔ git | 19 | 5 | 5 | 2 | 7 | 0 | 0 | 14 | 0 |
+| IT-ESO | §3.3 | CredentialStore ↔ ESO | 17 | 9 | 8 | 2 | 6 | 2 | 0 | 8 | 0 |
+| IT-RAG | §3.4 | Adapter goldens | 57 | 15 | 8 | 5 | 22 | 7 | 0 | 42 | 4 |
+| IT-CTRL | §3.5 | Change propagation (former C6) | 20 | 15 | 15 | 0 | 5 | 1 | 0 | 5 | 0 |
+| IT-SWAP | §3.5.1 | Storage-backend swap | 7 | 2 | 2 | 0 | 2 | 0 | 0 | 5 | 0 |
+| IT-ADM | §3.6 | Admission (C8) — withdrawn r7 | 18 | 18 | 17 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-EGW | §3.7 | agentgateway egress traffic | 18 | 3 | 3 | 0 | 7 | 6 | 0 | 15 | 0 |
+| IT-LLM | §3.7.1 | Per-Model LLM route traffic — withdrawn | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-A2A | §3.8 | InvocationService ↔ kagent | 15 | 15 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-WR | §3.9 | Webhook Receiver (C11) | 16 | 16 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-PROXY | §3.9.1 | Inbound Auth Proxy (C17) — auth only | 60 | 26 | 13 | 0 | 13 | 3 | 0 | 34 | 0 |
+| IT-EDGE | §3.9.2 | Side ingress, DNS, edge | 8 | 1 | 1 | 0 | 6 | 3 | 0 | 7 | 0 |
+| IT-IGW | §3.9.3 | agentgateway inbound rewrite / webhook policy traffic | 12 | 1 | 1 | 0 | 10 | 8 | 0 | 11 | 0 |
+| IT-CC | §3.10 | Connector catalog — withdrawn | 13 | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| IT-PRS | §3.11 | Prompt rendering integration | 12 | 6 | 4 | 0 | 2 | 0 | 0 | 6 | 0 |
+| IT-TEL | §3.12 | Telemetry (C15) | 17 | 13 | 10 | 0 | 3 | 2 | 0 | 4 | 0 |
+| IT-UI | §3.13 | UI components (C1) | 40 | 3 | 2 | 6 | 9 | 0 | 0 | 37 | 1 |
+| IT-HELM | §3.14 | Helm values validation | 22 | 2 | 2 | 4 | 7 | 0 | 0 | 20 | 0 |
+| IT-HIMG | §3.15 | Harness image | 5 | 1 | 1 | 0 | 1 | 0 | 0 | 4 | 0 |
+| IT-FI | §5 | Fault injection | 33 | 17 | 16 | 0 | 13 | 2 | 0 | 16 | 0 |
+| **Total** | | | **807** | **373** | **227** | **38** | **201** | **44** | **0** | **434** | **5** |
 
 Before the r7 revision the plan had 762 IDs (145 withdrawn, 602 active incl. 15 Conditional).
 *Round 8 (2026-12-12, `00` §20):* the r7 columns are not re-based; Total IDs and Active include
@@ -283,8 +308,20 @@ IT-UI-18, IT-API-45, IT-CODEC-12, IT-HELM-06 revised; SP-39 added. Admin relate 
 relationship (§20.1, §20.2, §20.17): IT-PE-19 withdrawn (−1 active; Withdrawn and Active above
 include it); IT-PE-02/03/06/07/09/11/16/18/20/21/22/24/25/28/32, IT-OS-11, IT-PM-02/06/13/14 and
 the §3.1.1 "change contained lists" row, IT-CODEC-12, IT-UI-01/04/07/24, IT-HELM-17 revised.
+*Round 9 (2026-12-12, `00` §21; recounted from the rows):* no IT ID added or withdrawn, no
+"Blocked" count changed. Post-MVP rows (§21.7, §21.8): IT-RAG-49, IT-RAG-50, IT-RAG-51,
+IT-RAG-57, IT-UI-32 (5, still counted in "Active"); post-MVP parts in IT-RA-01, IT-RA-05,
+IT-RAG-54, IT-EGW-17, IT-MCAT-02, IT-HELM-16; the MVP Models fixture is Anthropic only (§1.5).
+SigV4 (§21.9): the SigV4 variant of IT-EGW-09 and IT-CC-12 are post-MVP. Secrets (§21.2): T3
+install variant V (Vault) for SP-24 and the remote-store parts of IT-SW-04, -06, -13,
+IT-ESO-01, -02, -08, IT-API-14, IT-FI-09; IT-SW-13, IT-ESO-02, -08, -10 revised. MVP deployment
+(§21.1, §21.3–§21.6): T3 keeps `stub-dns` and a test CA; BIND9, Cloudflare and Let's Encrypt
+only on the dev cluster (§1.2, A7-11); SP-29 and SP-30 revised. Correction (r9 recount): IT-WV
+counted 8 IDs, but IT-WV-09 and IT-WV-10 (`00` §19.7, r7) exist — IT-WV is 10 IDs, 2 added r7,
+6 active, and the totals rise by 2 (was 805 / 36 / 432).
 Spikes: SP-01…SP-39 (§6; SP-38 added r7; SP-39 added r8; SP-04, SP-08, SP-09, SP-10, SP-14, SP-20, SP-22, SP-25,
-SP-28 withdrawn; SP-33 closed).
+SP-28 withdrawn; SP-33 closed; *r9:* SP-06, SP-37, SP-38 deferred to post-MVP — 25 spikes for
+the MVP, `00` §21.10).
 
 ---
 
@@ -1999,7 +2036,7 @@ Every test that depends on a spike is marked **Blocked on SP-nn** in its row and
 result until the spike reports; the spike result is then taken to the product owner / 04 / 06
 and the blocked rows are written. Withdrawn r7: SP-08 (token usage, FR-153), SP-14 (ArgoCD
 status, `00` §19.5), SP-20 (accept timeout via the API Gateway, A-40), SP-25 (post-MVP composing
-backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), SP-26 (V-20, V-21 withdrawn); SP-34 re-scoped; **SP-38 added** for V-33 / GAP-39 (Bedrock). **SP-39 added 2026-12-12 r8** for V-34 / GAP-40 (GitRepository Basic scheme, `00` §20.12).
+backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), SP-26 (V-20, V-21 withdrawn); SP-34 re-scoped; **SP-38 added** for V-33 / GAP-39 (Bedrock). **SP-39 added 2026-12-12 r8** for V-34 / GAP-40 (GitRepository Basic scheme, `00` §20.12). **SP-06 deferred to post-MVP 2026-12-12 r9 (`00` §21.9)**, and SP-37, SP-38 likewise (`00` §21.8, §21.7): not run for the MVP, which runs the other 25 spikes (`00` §21.10); SP-24, SP-29, SP-30 and SP-34 revised r9.
 
 | Spike | Source item | Must prove (as test cases) | Blocked tests | Open questions / decisions waiting on the result |
 |---|---|---|---|---|

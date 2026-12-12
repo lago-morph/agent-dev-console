@@ -53,6 +53,13 @@ a GitRepository is a single-remote Connection with derived egress, a credential 
 clone root from the Helm values (§20.6–§20.12; ADR-014 is new in r8); Admin relate is a flag on
 each relationship, not on an object, and on a credential relationship locks only the credential
 and how it is sent (§20.1, §20.2, §20.17; ADR-012 is new in r8).
+Notes marked **Revised 2026-12-12 r9** apply `00` §21 (MVP deployment, providers, spikes), cited
+as §21.N: the MVP runs on a local kind cluster behind a Cloudflare tunnel, with DNS and TLS as
+platform prerequisites, and the AWS profile is post-MVP (§21.1, §21.3–§21.5; ADR-015 is new in
+r9); ESO is the console's only interface to the secret provider, one PushSecret and one store
+entry per Credential with `deletionPolicy: Delete` (§21.2; ADR-005 amended, `02` FR-240);
+Anthropic is the only MVP Model provider (§21.7, §21.8). §21.9 (AWS SigV4-signed Connections
+post-MVP) changes no ADR.
 
 ## ADR-001 Console objects are ConfigMaps in the GitOps repo, behind a modular StorageBackend
 

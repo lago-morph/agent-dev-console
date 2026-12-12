@@ -5,8 +5,8 @@ Status: **draft, proposed**. Every design choice here is a proposal that impleme
 "Decisions of 2026-12-11", round 7, supersede anything earlier — §19 supersedes everything above
 it), `02-spec.md` (FR/UC/NFR/UI/Q IDs),
 `05-data-model.md` (console object model and storage), `06-runtime-mapping.md` (generated
-runtime objects, Helm keys it introduced, canonical GAP-01…GAP-39 and V-1…V-33 lists) and the
-proposed ADRs (ADR-001…ADR-011) in
+runtime objects, Helm keys it introduced, canonical GAP-01…GAP-40 and V-1…V-36 lists) and the
+proposed ADRs (ADR-001…ADR-015) in
 `03-architecture-decisions.md`. Terminology follows `01-glossary.md` exactly. Runtime facts are
 taken only from `docs/research/kagent.md` (kagent `main` @ a7a377f2, `api.kagent.dev/v1alpha3`),
 `docs/research/kagent-harness.md` (kagent @ 573be104), `docs/research/agentgateway.md`
@@ -205,6 +205,15 @@ the credential and its sending fields only, never origins, rules or the remote U
 shows an Admin relate checkbox per relationship (C1; `02` UI-6, UI-36, UI-37); §5.8 and the 403
 example are updated. No per-kind default for adminRelate (§3.2 `default` step).
 
+*Revised (2026-12-12 r9, `00` §21 — MVP deployment, providers, spikes; supersedes everything
+above where they conflict):* the MVP deployment is a local kind cluster behind a Cloudflare tunnel
+with external-dns, BIND9, MetalLB and cert-manager as platform prerequisites; the former MVP
+topology (AWS API Gateway) is post-MVP (§9.3, §9.4; ADR-015; ASM-18–ASM-23; `06` V-35, V-36;
+`00` §21.1, §21.3–§21.6). C5 never calls the secret provider: ESO is its only interface, one
+PushSecret and one store entry per Credential with `deletionPolicy: Delete` (`02` FR-240; `00`
+§21.2). The MVP chart ships the `anthropic` provider only; `bedrock` and `openai` are post-MVP
+(`00` §21.7, §21.8). AWS SigV4-signed Connections are post-MVP, SP-06 deferred (`00` §21.9).
+
 Withdrawn components, interfaces, endpoints and questions keep their IDs with the marker
 **Withdrawn (2026-12-10)**, **Withdrawn (2026-12-10 rN: reason)** (N = 2…6) or **Withdrawn
 (2026-12-11 r7: not requested)**; new items get new IDs.
@@ -228,7 +237,7 @@ Markers used in this document:
 | Marker | Meaning |
 |---|---|
 | **(proposed)** | Design choice not decided by inputs; needs confirmation. |
-| **06 GAP-xx** / **06 V-n** | Runtime gap or verification item, numbered canonically in `06-runtime-mapping.md` §10 (GAP-01…GAP-39) and §12 (V-1…V-33); spikes SP-xx in `07` §6. Must be verified by spike before implementation of the dependent part. Former IDs of this document are mapped in §12. |
+| **06 GAP-xx** / **06 V-n** | Runtime gap or verification item, numbered canonically in `06-runtime-mapping.md` §10 (GAP-01…GAP-40) and §12 (V-1…V-36); spikes SP-xx in `07` §6. Must be verified by spike before implementation of the dependent part. Former IDs of this document are mapped in §12. |
 | **ASM-nn** | Assumption about an external system not covered by the research (e.g. ArgoCD, ESO, IdP, external-dns behaviour). |
 | **D-Q-nn** | Open design question (§10). |
 | **Withdrawn (2026-12-10)** / **Withdrawn (2026-12-10 rN: …)** | Item removed by the 2026-12-10 decisions (round N = 2…6 given); ID kept for traceability. |
@@ -4280,8 +4289,8 @@ renames of this revision (CRD → console-object ConfigMap, SecretWriter → Cre
 
 ## 12. Gaps and assumptions register
 
-Runtime gaps are numbered **only** in `06-runtime-mapping.md` §10 (canonical GAP-01…GAP-39) and
-its verification items §12 (V-1…V-33); spikes are `07` §6 (SP-xx). This document refers to them as
+Runtime gaps are numbered **only** in `06-runtime-mapping.md` §10 (canonical GAP-01…GAP-40) and
+its verification items §12 (V-1…V-36); spikes are `07` §6 (SP-xx). This document refers to them as
 "06 GAP-xx" / "06 V-xx". Gaps this design depends on (revised 2026-12-11 r7): GAP-06 (webhook and
 bearer tokens → proxy, authentication only), GAP-07 (per-agent egress authz, SP-01/SP-02),
 GAP-11 (push callbacks — not a console concern),

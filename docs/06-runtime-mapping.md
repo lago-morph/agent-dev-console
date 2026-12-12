@@ -24,6 +24,16 @@ input-only (no result retrieval); open Endpoints sharing one identity is accepte
 closed); inbound payload ≤ 1 MiB; A2A 1.0 names only; the proposed defaults A-01…A-13 of `09`
 are accepted except where `00` §18 changes them, marked "(accepted 2026-12-10 r6)".
 
+*Revised 2026-12-12 r9 (`00` §21; supersedes everything below where they conflict):* the MVP
+deployment is a local kind cluster behind a Cloudflare tunnel; the external side's DNS record is a
+CNAME to the tunnel and the internal side uses BIND9 / MetalLB / cert-manager, all platform
+prerequisites the console does not generate (§6.2, GAP-33, V-26, V-27, new V-35, V-36; `00`
+§21.1, §21.3–§21.6); the AWS API Gateway is post-MVP. One PushSecret and one store entry per
+Credential with `deletionPolicy: Delete`; ESO is the console's only interface to the secret
+provider (§3.1.1, GAP-29, V-23; `02` FR-240; `00` §21.2). The MVP ships the `anthropic` provider
+only; `bedrock` and `openai` mappings stay as post-MVP (§3.2, GAP-39, V-31, V-33; `00` §21.7,
+§21.8). AWS SigV4-signed Connections are post-MVP, SP-06 deferred (GAP-19; `00` §21.9).
+
 *Revised 2026-12-12 round 8 (`00` §20.16, §20.19):* the Prompt's `spec.format` is withdrawn
 (§3.3); the shipped Anthropic `maxTokens` field definition has no chart default, so a Model
 without a value writes no `maxTokens` to the ModelConfig and the provider decides (§3.2, §9).
@@ -1759,7 +1769,7 @@ and which decisions wait for the result. Fallbacks designed ahead of the result 
 | V-36 | *(New 2026-12-12 r9, `00` §21.4.)* Internal DNS chain: external-dns (HTTPRoute source, RFC 2136 provider, TSIG) writes the internal-side hostnames into BIND9 and removes them with the last route; CoreDNS forwards the internal zone to BIND9 so pods resolve it; MetalLB addresses of the internal Gateway appear in its status and are used as record targets (GAP-33). | MVP deployment on the dev cluster (SP-29). | None in the console (platform prerequisites, `04` ASM-20, ASM-21); internal base URL of the MVP deployment. |
 
 GAP numbering: §10 and this section are the **canonical** runtime GAP / V lists for all documents
-(`GAP-01`…`GAP-40`, `V-1`…`V-34`; GAP-40 / V-34 new 2026-12-12 r8). Withdrawn: GAP-02, GAP-05, GAP-08, GAP-16, GAP-22, GAP-37 (r7);
+(`GAP-01`…`GAP-40`, `V-1`…`V-36`; GAP-40 / V-34 new 2026-12-12 r8; V-35, V-36 new 2026-12-12 r9). Withdrawn: GAP-02, GAP-05, GAP-08, GAP-16, GAP-22, GAP-37 (r7);
 V-5, V-6, V-20, V-22 (r7), V-8, V-16…V-18; resolved / closed: GAP-27, GAP-34, GAP-36, V-14, V-29.
 `04` refers to these IDs; `07` spikes (SP-xx) reference them.
 

@@ -10,7 +10,8 @@ Conventions:
   glossary. "Claude" means the Anthropic provider; "Codex" means the OpenAI provider (inputs
   §19.1.4).
 * Decisions are cited by round: `00-inputs.md` §14 = "r2", §15 = "r3", §16 = "r4", §17 = "r5",
-  §18 = "r6", §19 = "r7", §20 = "r8". Later rounds supersede earlier ones where they conflict.
+  §18 = "r6", §19 = "r7", §20 = "r8", §21 = "r9". Later rounds supersede earlier ones where they
+  conflict.
 * **Scope discipline (inputs §19.1).** This document specifies only what the product owner asked
   for. Anything else that seems necessary is listed as an open question in §10, without a design.
   Requirements removed are kept with their IDs as a one-line "Withdrawn (date rN: reason)" so IDs
@@ -1839,7 +1840,6 @@ status (inputs §19.5).
 | §19.3 A-41 A2A bodies on webhook Endpoints encapsulated | FR-180, FR-186, UC-10 |
 | §19.3 A-42 Helm upgrade fails if a used model/option is removed | FR-056 |
 | §19.4 Model-specific fields | FR-050, FR-054, FR-056, FR-057, UC-3, UI-19, NFR-010 |
-| §21.7, §21.8 Anthropic only for the MVP; Bedrock and OpenAI (Codex) post-MVP (narrows §19.4 and §19.6 Q-52, not withdrawn) | §1.2, §1.5, FR-050, FR-054, FR-056, FR-057, UC-3, UI-19, Q-33, Q-52 |
 | §19.6 Round-6 items stay; console namespace = Helm release namespace; console cluster access | FR-171, FR-173, FR-181; FR-141; FR-138 |
 | §19.6 Q-46 in-use objects not deletable; Q-47 stable identifier, rename | FR-037, FR-183; FR-036, FR-175 |
 | §19.6 Q-48 newline; Q-49 most specific rule; Q-50 Standard Webhooks | FR-063; FR-092; FR-172, FR-043, FR-191 |
@@ -1858,6 +1858,9 @@ status (inputs §19.5).
 | §20.6–§20.12, §20.21 GitRepository: one remote URL, derived GET/POST egress, `.git` optional, clone root + console name, name independent of the remote, push decided by token scopes, credential scheme (Bearer / Basic + username / custom header) with provider hint | FR-110, FR-112, FR-113, FR-213–FR-217, FR-049, UC-5, UI-18, Q-23, Q-59 |
 | §20.5, §20.21 Connection origins, optional prefix rules (default allow), hidden rule ids, one credential per Connection | FR-090, FR-092, FR-094, FR-206, UI-43, UC-4, NFR-003, Q-49, Q-15 |
 | §21.1, §21.3–§21.6 MVP on a local kind cluster behind a Cloudflare tunnel; AWS profile post-MVP; external and internal DNS, internal TLS and the dev cluster are platform prerequisites | §1.5, FR-143, FR-185 (A-34 extended) |
+| §21.2 ESO is the only interface to the secret provider; PushSecret deletionPolicy Delete; one PushSecret / store entry per Credential | FR-240, FR-045, FR-046, FR-138 |
+| §21.7, §21.8 Anthropic only for the MVP; Bedrock and OpenAI (Codex) post-MVP (narrows §19.4 and §19.6 Q-52, not withdrawn) | §1.2, §1.5, FR-050, FR-054, FR-056, FR-057, UC-3, UI-19, Q-33, Q-52 |
+| §21.9 AWS SigV4-signed Connections post-MVP (SP-06 deferred) | §1.5, §4.11 |
 
 ---
 
