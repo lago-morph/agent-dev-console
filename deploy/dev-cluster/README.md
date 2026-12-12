@@ -25,6 +25,23 @@ No secret is in this directory or printed by its scripts. Secrets live on the ho
 
 Vault 2.x also shows a built-in `agent-registry/` mount; it is Vault's own, not ours.
 
+## Spike environment (platform/)
+
+`up.sh` also installs the spike environment (bead adc-6qj.2). Each area has its own
+`install.sh` (idempotent), `smoke.sh` (PASS/FAIL per check) and README with versions and names:
+
+| Area | Contents | README |
+|---|---|---|
+| net | MetalLB (pool 172.18.250.0/26), BIND9 for int.shareplay.com (TSIG), CoreDNS forward, external-dns internal (RFC 2136) and external (Cloudflare), cert-manager with ClusterIssuers adc-private-ca, letsencrypt-cloudflare(-staging) | [platform/net](platform/net/README.md) |
+| gateway | Gateway API v1.7.0, agentgateway v1.8.1 (Gateways adc-edge, adc-internal, adc-ingress, adc-egress in adc-system), kagent v1.1.0-beta1 (trusted-proxy, watching adc-runtime) | [platform/gateway](platform/gateway/README.md) |
+| eso | External Secrets Operator 2.15.0, ClusterSecretStore adc-store -> Vault KV v2 (Kubernetes auth role eso), Vault file audit device, Anthropic key at adc/platform/anthropic | [platform/eso](platform/eso/README.md) |
+| otel | OpenTelemetry Collector (otel-collector.otel.svc:4317/4318) with file exporters | [platform/otel](platform/otel/README.md) |
+| stubs | echo-origin, stub-llm, agent-recorder, a2a-caller, hook-sender, stub-mcp in adc-stubs (sources in test/stubs/) | [platform/stubs](platform/stubs/README.md) |
+
+Smoke all areas: `for a in net gateway eso otel stubs; do deploy/dev-cluster/platform/$a/smoke.sh; done`.
+Known platform findings are in each area's README (e.g. the external-dns tunnel target
+annotation is read from the Gateway only; Substrate needs a namespace policy for adc-runtime).
+
 ## Versions
 
 | Component | Version |
