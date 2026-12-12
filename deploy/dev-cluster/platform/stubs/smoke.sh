@@ -13,7 +13,9 @@ fail() { printf 'FAIL %s\n' "$*"; FAILS=$((FAILS + 1)); }
 check() { local name="$1"; shift; if "$@"; then pass "$name"; else fail "$name"; fi; }
 caller() { k -n "$NS" exec deploy/a2a-caller -- "$@"; }
 hook() { k -n "$NS" exec deploy/hook-sender -- "$@"; }
-records() { caller curl -s "http://$1.$NS.svc:9090/_requests"; }   # admin port, from inside adc-stubs
+# admin port, from inside adc-stubs; only records newer than this run's baseline (records are shared)
+declare -A BASE
+records() { caller curl -s "http://$1.$NS.svc:9090/_requests?since=${BASE[$1]:-0}"; }
 nonce="$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
 
 # 1. Deployments
@@ -21,7 +23,10 @@ available() { k -n "$NS" wait --for=condition=Available "deploy/$1" --timeout=12
 for d in echo-origin stub-llm agent-recorder a2a-caller hook-sender stub-mcp; do
   check "deploy/$d Available" available "$d"
 done
-for s in echo-origin stub-llm agent-recorder stub-mcp; do caller curl -s -X DELETE "http://$s.$NS.svc:9090/_requests" >/dev/null; done
+# Records are shared with running spikes: never DELETE them; read only those after this baseline.
+for s in echo-origin stub-llm agent-recorder stub-mcp; do
+  BASE[$s]="$(caller curl -s "http://$s.$NS.svc:9090/_requests" | jq '[.requests[].seq] | max // 0')"
+done
 
 # 2. echo-origin over HTTP: raw target byte for byte, header recorded, nothing reflected
 tgt="/smoke/x/%2F//y?b=2&a=1&c=%20&d"
@@ -55,7 +60,7 @@ out="$(caller a2a-caller --no-a2a-version -H 'x-api-key: smoke-key' --data "$bod
 check "stub-llm: SSE stream, 3 text deltas >= 300 ms apart" \
   bash -c 'jq -s -e "[.[] | select(.event==\"sse\" and .json.type==\"content_block_delta\") | .t_ms] | length==3 and (.[1]-.[0])>=300 and (.[2]-.[1])>=300" <<<"$1" >/dev/null' _ "$out"
 check "stub-llm: recorded body members, system prompt, x-api-key only as hash" \
-  bash -c 'jq -e ".requests[0] | .llm.members==[\"max_tokens\",\"messages\",\"model\",\"system\",\"temperature\"] and .llm.system==\"SMOKE-SYS\" and (.headers|any(.[0]==\"x-api-key\" and (.[1]|startswith(\"redacted:sha256=\"))))" <<<"$1" >/dev/null' _ "$(records stub-llm)"
+  bash -c 'jq -e "[.requests[] | select(.llm.system==\"SMOKE-SYS\")] | length==1 and (.[0] | .llm.members==[\"max_tokens\",\"messages\",\"model\",\"system\",\"temperature\"] and .llm.system==\"SMOKE-SYS\" and (.headers|any(.[0]==\"x-api-key\" and (.[1]|startswith(\"redacted:sha256=\")))))" <<<"$1" >/dev/null' _ "$(records stub-llm)"
 
 # 5. agent-recorder: SendMessage with path remainder + query, SendStreamingMessage
 tgt="/agents/adc-runtime/smoke/x/%2F?b=2&a=1"
