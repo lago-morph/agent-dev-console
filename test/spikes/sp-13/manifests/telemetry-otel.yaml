@@ -1,0 +1,15 @@
+# Phase "otel": built-in OTel-aligned access-log field set (preset Otel); tracing unchanged.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: sp13-telemetry, namespace: spike-sp13}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: Gateway, name: sp13-egress}]
+  frontend:
+    tracing:
+      protocol: GRPC
+      randomSampling: "true"
+      url: http://otel-collector.otel.svc.cluster.local:4317
+      resources:
+      - {name: service.name, expression: '"sp13-agentgateway"'}
+    accessLog:
+      preset: Otel
