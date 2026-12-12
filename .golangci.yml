@@ -36,6 +36,15 @@ linters:
           deny:
             - pkg: github.com/lago-morph/agent-dev-console/pkg/storage/configmap
               desc: ConfigMap specifics stay in pkg/storage/configmap; use the interfaces of pkg/storage
+        contract-tests:
+          # Suites, fakes and test servers are for tests only (bead adc-4jv).
+          files:
+            - "$all"
+            - "!$test"
+            - "!**/pkg/contracttest/**"
+          deny:
+            - pkg: github.com/lago-morph/agent-dev-console/pkg/contracttest
+              desc: pkg/contracttest (suites, fakes, test servers) may be imported only by _test.go files
         inbound-proxy:
           files:
             - "**/pkg/inbound/**"
