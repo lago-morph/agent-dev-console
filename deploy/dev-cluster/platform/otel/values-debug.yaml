@@ -1,0 +1,7 @@
+# Overlay: also print everything to the collector's log (debug exporter). DEBUG=1 ./install.sh
+config:
+  service:
+    pipelines:
+      traces: {exporters: [file/traces, debug]}
+      metrics: {exporters: [file/metrics, debug]}
+      logs: {exporters: [file/logs, debug]}
