@@ -130,3 +130,22 @@ another option. Order of authority: `docs/00-inputs.md` > `04` > `05`.
     `DeepCopyObject` copies the stored object as a `storage.Record` with the spec copied
     through its JSON form (the v1alpha1 types have no generated DeepCopy). Cost to change:
     small.
+
+## Cross-object validation (adc-5fz.6)
+
+20. **Field codes the docs do not name.** `NameTaken` (DM-INV-04), `ReferenceNotFound`
+    (DM-INV-06, -38), `RuntimeAgentIdInvalid` (DM-INV-02), `RuntimeAgentIdTaken` (DM-INV-05),
+    declared in `pkg/storage/validate` (not in the F0 file `pkg/core/errs`); DM-INV-14 / -34
+    use the existing `CredentialTypeMismatch`. If the owner names other codes: rename the
+    constants. Cost: trivial.
+21. **Which violations a save reports, and their paths.** `validate.Tree(objs, changed...)`
+    checks the whole tree after the change; with `changed` given it reports only violations
+    involving a changed object (on the object itself, or a Runtime Agent id whose Worker or
+    Model changed, so a Model rename that breaks a Worker's id is caught). This keeps a save
+    from failing on unrelated out-of-band damage. Paths are plain (`spec.modelRefs[0].id`) for
+    `changed[0]` (the primary object) and `<Kind>/<name>.<path>` for any other object.
+    Alternative: report everything (a tree broken out-of-band blocks every save) or only the
+    primary object (misses a rename's effect on Workers). Cost to change: small.
+22. **DM-INV-04 reports every holder of a duplicated name**, each naming the other's id;
+    a reference to an id of another kind is `ReferenceNotFound` with the message naming what
+    the id is.
