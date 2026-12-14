@@ -108,3 +108,32 @@ choice, why, what changes if the owner picks otherwise, cost of rework.
     with the configured runtime namespace filled in. The adapter `Config` holds the two
     namespaces once and copies them into the sub-package configurations. Cost to change:
     trivial.
+
+## Golden dry-run stage (adc-6yi.6, with F0 adc-xq7.3)
+
+13. ACCEPTED: **Where the envtest starter lives.** C12 (adc-pyd.2) needs the same API server,
+    but `depguard` forbids `pkg/credentials` from importing `pkg/runtime/kagent/**`. Choice: the
+    generic starter is `pkg/contracttest/envtest` (F0 path, done under adc-xq7.3; test-only like
+    the rest of `pkg/contracttest`), built on `sigs.k8s.io/controller-runtime/pkg/envtest`
+    v0.25.3 (the release for k8s.io v0.37); the dry-run (`kagenttest.DryRunner`) and the CRDs stay
+    in `pkg/runtime/kagent/kagenttest`. The binaries are the controller-tools envtest release
+    1.37.0 (= `kubernetes.version`), pinned by sha512 in the `Makefile` (`make envtest-assets`,
+    into `.cache/envtest/`); `make golden` runs `go test -tags envtest` on
+    `./pkg/runtime/kagent/... ./pkg/credentials/...`. Cost to change: moving one file.
+14. ACCEPTED: **CRDs are vendored, not fetched at test time.** `kagenttest/crds/fetch.sh` reads
+    the pins of `platform/versions.yaml` and writes the CRDs (about 2.8 MB YAML, marked
+    `linguist-generated`). Kept: all Gateway API standard, agentgateway and kagent CRDs; of ESO
+    only ExternalSecret and PushSecret (the store and generator schemas are most of the bundle and
+    the adapter generates neither). `platform/versions.yaml` has no repository for the kagent CRD
+    chart; the script uses `oci://ghcr.io/kagent-dev/kagent/helm/kagent-crds` (where the pinned
+    `kagent install` takes it from). Cost to change: rerun the script.
+15. ACCEPTED: **Strict dry-run.** Server-side apply, `dryRun=All`, `fieldValidation=Strict`: an
+    unknown field fails, not only a type or enum error. This made the `worker-template-merge`
+    fixture change: its default-template `futureField` (not in the CRD) is now
+    `outputSchemaStrict` (a CRD field the adapter does not name), and its `tools` / `skills` /
+    `plugins` use the v1alpha3 shapes (`mcp.server`, `source.oci`). The merge rule is unchanged.
+16. ACCEPTED: **The golden CI job also triggers on its harness:** `pkg/contracttest/envtest/`,
+    `Makefile`, `go.mod`, `go.sum`, besides the `10` §3 paths.
+17. ACCEPTED: **IT-MCAT-06** is covered for the generated ModelConfigs (every golden, including
+    `model-every-type`, is accepted by the pinned CRD). Comparing the chart's shipped Anthropic
+    field list with the CRD waits for that list (`09` A-68 / A-69, C9).

@@ -109,6 +109,7 @@ make build      # go build ./... and bin/ binaries; web build
 make lint       # golangci-lint (incl. import rules); oxlint + tsc; helm lint of both charts; lint of api/openapi.yaml
 make test       # go test ./...; vitest; chart render tests (go test ./charts/... with helm)
 make generate   # code generated from api/openapi.yaml (checked in): Go server stubs, web/ types
+make golden     # golden / envtest stage: go test -tags envtest (API server from pinned envtest binaries)
 make            # build lint test
 make harness-check  # build images/harness from the pinned base and run its structure check (needs Docker)
 make clean      # removes bin/, web/dist, web/node_modules, api/node_modules, .cache/

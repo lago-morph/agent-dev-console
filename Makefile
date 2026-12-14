@@ -14,6 +14,13 @@ NODE_VERSION          := 22.22.0
 NODE_IMAGE            := node:22.22.0-bookworm-slim@sha256:dd9d21971ec4395903fa6143c2b9267d048ae01ca6d3ea96f16cb30df6187d94
 HELM_VERSION          := 3.16.4
 HELM_IMAGE            := alpine/helm:3.16.4@sha256:9b25e60ae264940b276e32866d37e3088e70c4e2d1784b964dc3f90346281a74
+# envtest binaries (kube-apiserver, etcd) of the golden / envtest stage: the
+# controller-tools release for kubernetes.version of platform/versions.yaml,
+# checked against the sha512 of its envtest-releases.yaml. Keep
+# KubernetesVersion in pkg/contracttest/envtest in step.
+ENVTEST_K8S_VERSION   := 1.37.0
+ENVTEST_SHA512_amd64  := 1d1c453633b72c161a5d5a886cde7ac850be1a2ac796a9e1d4ffacacc64868295bdd2d57aa66cd0c158f5ce510f5dfe3fbc61ac21bd3dcfb875bd70658aa663a
+ENVTEST_SHA512_arm64  := ae6a670502988200b0131c943758cfd3d3a58cf4e6247ef7f0e6a6467f1cd9a333c802e86101f0446b1b92a0e327387224e1e44fe1a4693da0929c6e529cfe9a
 
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -44,7 +51,7 @@ GOLANGCI_LINT := $(call tool,golangci-lint,$(GOLANGCI_LINT_IMAGE))
 NPM           := $(call tool,npm,$(NODE_IMAGE))
 HELM          := $(call tool,helm,$(HELM_IMAGE))
 
-.PHONY: all build lint test generate go-generate api-generate go-build go-lint go-test web-deps web-build web-lint web-test chart-lint chart-test api-deps api-lint harness-image harness-check clean
+.PHONY: all build lint test golden envtest-assets generate go-generate api-generate go-build go-lint go-test web-deps web-build web-lint web-test chart-lint chart-test api-deps api-lint harness-image harness-check clean
 
 all: build lint test
 
@@ -117,6 +124,26 @@ $(CACHE)/helm-$(HELM_VERSION)/helm: | $(CACHE)
 	@mkdir -p $(dir $@)
 	docker run --rm --entrypoint cat $(HELM_IMAGE) /usr/bin/helm >$@.tmp
 	chmod +x $@.tmp && mv $@.tmp $@
+
+# Golden / envtest stage (docs/10 §3; CI job "Golden / envtest"): the tests
+# with build tag envtest, against a local API server started from the pinned
+# envtest binaries. Not part of `all`.
+ENVTEST_ARCH   := $(patsubst x86_64,amd64,$(patsubst aarch64,arm64,$(shell uname -m)))
+ENVTEST_ASSETS := $(CACHE)/envtest/$(ENVTEST_K8S_VERSION)-linux-$(ENVTEST_ARCH)
+ENVTEST_PKGS   := ./pkg/runtime/kagent/... ./pkg/credentials/...
+
+envtest-assets: $(ENVTEST_ASSETS)/kube-apiserver
+
+$(ENVTEST_ASSETS)/kube-apiserver: | $(CACHE)
+	@test -n "$(ENVTEST_SHA512_$(ENVTEST_ARCH))" || { echo "no envtest pin for linux-$(ENVTEST_ARCH)"; exit 1; }
+	@mkdir -p $(ENVTEST_ASSETS)
+	curl -fsSL -o $(ENVTEST_ASSETS).tar.gz https://github.com/kubernetes-sigs/controller-tools/releases/download/envtest-v$(ENVTEST_K8S_VERSION)/envtest-v$(ENVTEST_K8S_VERSION)-linux-$(ENVTEST_ARCH).tar.gz
+	echo "$(ENVTEST_SHA512_$(ENVTEST_ARCH))  $(ENVTEST_ASSETS).tar.gz" | sha512sum -c --quiet
+	tar -xzf $(ENVTEST_ASSETS).tar.gz -C $(ENVTEST_ASSETS) --strip-components=2
+	rm -f $(ENVTEST_ASSETS).tar.gz
+
+golden: envtest-assets
+	$(GO) test -count=1 -tags envtest $(ENVTEST_PKGS)
 
 api/node_modules/.package-lock.json: api/package.json api/package-lock.json | $(CACHE)
 	$(NPM) --prefix api ci --no-audit --no-fund

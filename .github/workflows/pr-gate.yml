@@ -37,9 +37,10 @@ jobs:
           # gate: anything but docs (docs/** and Markdown files).
           gate=false
           if grep -qvE '^docs/|\.md$' <<<"$files"; then gate=true; fi
-          # golden: the paths of the golden / envtest stage (docs/10 §3).
+          # golden: the paths of the golden / envtest stage (docs/10 §3), plus
+          # its harness (pkg/contracttest/envtest, the Makefile, go.mod / go.sum).
           golden=false
-          if grep -qE '^(pkg/runtime|pkg/credentials|charts|test/fixtures/golden)/' <<<"$files"; then golden=true; fi
+          if grep -qE '^((pkg/runtime|pkg/credentials|pkg/contracttest/envtest|charts|test/fixtures/golden)/|Makefile$|go\.(mod|sum)$)' <<<"$files"; then golden=true; fi
           # harness: the harness image and its base pin (epic C8).
           harness=false
           if grep -qE '^(images/harness/|platform/versions\.yaml$)' <<<"$files"; then harness=true; fi
@@ -83,8 +84,11 @@ jobs:
             echo "Budget: about 5 min (docs/10-mvp-test-plan.md §3)."
           } >>"$GITHUB_STEP_SUMMARY"
 
-  # Slot for the golden / envtest stage (docs/10-mvp-test-plan.md §3). The
-  # epics that need it (C9, C12-C15) replace the placeholder step.
+  # Golden / envtest stage (docs/10-mvp-test-plan.md §3, budget about 10 min):
+  # the tests with build tag envtest (`make golden`) against an API server from
+  # the pinned envtest binaries: the server-side dry-run of every kagent
+  # adapter golden against the pinned CRDs (pkg/runtime/kagent/kagenttest) and
+  # the CredentialStore envtest rows (pkg/credentials).
   golden:
     name: Golden / envtest
     needs: changes
@@ -92,8 +96,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Placeholder
-        run: echo "No golden / envtest suites yet."
+      - name: make golden
+        run: |
+          t0=$(date +%s)
+          DOCKER=1 make golden
+          echo "### Golden / envtest: $(( $(date +%s) - t0 )) s (budget about 10 min)" >>"$GITHUB_STEP_SUMMARY"
 
   # Harness image (images/harness, epic C8): build from the pinned base and run
   # the structure check. Own job, so it does not add to the gate's budget.

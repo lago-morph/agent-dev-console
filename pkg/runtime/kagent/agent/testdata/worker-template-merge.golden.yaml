@@ -25,14 +25,16 @@ metadata:
   namespace: adc-runtime
 spec:
   description: Platform default description
-  futureField:
-    enabled: true
   modelConfig:
     name: adc-model-alpha
   outputSchema:
     type: object
+  outputSchemaStrict: true
   plugins:
-  - ref: oci://registry.example.com/plugins/lint@sha256:4567
+  - skills:
+    - lint
+    source:
+      oci: registry.example.com/plugins/lint@sha256:0000000000000000000000000000000000000000000000000000000000000002
   promptTemplate:
     dataSources:
     - alias: guides
@@ -44,17 +46,19 @@ spec:
     - alias: adc-worker-review
       name: adc-worker-review
   skills:
-  - ref: oci://registry.example.com/skills/review@sha256:0123
+  - name: review
+    source:
+      oci: registry.example.com/skills/review@sha256:0000000000000000000000000000000000000000000000000000000000000001
   systemPrompt: |
     {{include "adc-prompt-p-base/prompt"}}
     {{include "adc-worker-review/inline-2"}}
     {{include "adc-prompt-p-style/prompt"}}
     {{include "adc-prompt-p-base/prompt"}}
   tools:
-  - mcpServer:
-      kind: RemoteMCPServer
-      name: platform-mcp
-    type: McpServer
+  - mcp:
+      server:
+        kind: RemoteMCPServer
+        name: platform-mcp
 ---
 apiVersion: api.kagent.dev/v1alpha3
 kind: Agent
