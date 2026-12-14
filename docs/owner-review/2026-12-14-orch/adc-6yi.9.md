@@ -9,8 +9,8 @@ The owner decided agents need a git commit identity (Review C item 5). Implement
    cannot carry a per-Worker name. Chosen: 09 A-73 option (a): the `git.<c>` section
    (06 §5.2, `pkg/prompt/templates/git.tmpl`) ends with
    `git -C <dir> config user.name "<worker>" && git -C <dir> config user.email "<worker>@noreply.invalid"`
-   (new template variable `.WorkerName`). Repo-local config lives in `/data/workspace`, so it
-   survives turns with the clone. If kagent gains per-agent env: move the two values to the
+   (new template variable `.WorkerName`). Repo-local config persists with the
+   clone. If kagent gains per-agent env: move the two values to the
    AgentTemplate and drop the line (small: one template line, one generator field, goldens).
 2. **ACCEPTED: email domain fixed `noreply.invalid`, no new Helm value** (same domain as the
    default `gitops.commitAuthor.email`). An operator who wants another address overrides
