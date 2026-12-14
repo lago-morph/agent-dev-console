@@ -804,7 +804,7 @@ image (§5.2.1): the stock image has neither.
 rendered from the GitRepository's clone-instructions template (Helm default
 `gitRepositories.cloneInstructionsTemplate` below; overridable per GitRepository, `05` §3.4).
 Variables: `.Name .CloneURL .Directory .GatewayHeaderName .GatewayHeaderPlaceholder`
-(*revised 2026-12-10 r2:* `.DefaultBranch`, `.AccessMode`, `.BranchPrefix` withdrawn). The
+(*2026-12-14, `09` A-73, bead adc-6yi.9:* and `.WorkerName`) (*revised 2026-12-10 r2:* `.DefaultBranch`, `.AccessMode`, `.BranchPrefix` withdrawn). The
 clone follows the remote's default branch (`origin/HEAD`). *Revised 2026-12-12 r8 (`00`
 §20.9):* the template comes only from the Helm values (the per-GitRepository override is
 withdrawn with `cloneInstructions`); `.Directory` = `<gitRepositories.cloneRoot>/<GitRepository
@@ -819,7 +819,16 @@ Before working on this repository, make sure you have an up-to-date clone in {{.
     git -c http.extraHeader="{{.GatewayHeaderName}}: {{.GatewayHeaderPlaceholder}}" clone {{.CloneURL}} {{.Directory}}
     git -C {{.Directory}} config http.extraHeader "{{.GatewayHeaderName}}: {{.GatewayHeaderPlaceholder}}"
   fi
+  git -C {{.Directory}} config user.name "{{.WorkerName}}" && git -C {{.Directory}} config user.email "{{.WorkerName}}@noreply.invalid"
 ```
+
+*(2026-12-14, owner decision `09` A-73, bead adc-6yi.9:)* agents commit as their Worker: the last
+line sets the clone's `user.name` to the Worker name and `user.email` to
+`<worker>@noreply.invalid` (author and committer). It is in the clone template because kagent
+v1alpha3 has no per-agent environment (`AgentTemplate` and `Agent` have no `env`; only the one
+shared `Harness`), so `GIT_AUTHOR_*` / `GIT_COMMITTER_*` cannot be set per Worker. The setting is
+in the clone's `.git/config` under `/data/workspace`, so it survives turns like the clone. Another
+address: override `gitRepositories.cloneInstructionsTemplate`.
 
 This template is evaluated by the **console** (Go `text/template`) when generating the
 ConfigMap; the output contains no template syntax and is included verbatim by kagent. Whether
@@ -865,7 +874,7 @@ image is accepted, the `bash` tool runs as UID/GID 65532 (`HOME=/home/kagent`, c
 `python3` or `openssl`; packages cannot be installed at run time. The §5.2 connection text and git
 template work verbatim (clone, fetch, push). `/tmp` and `$HOME` are emptied after every turn; only
 `/data/workspace` survives between turns of one context, nothing survives into a new context
-(`cloneRoot` default: `09` A-74). No git commit identity is set (`09` A-73). The image must be
+(`cloneRoot` default: `09` A-74). No git commit identity is set (`09` A-73; *2026-12-14:* set by the clone template, §5.2). The image must be
 served from a registry atelet can pull (digest reference; `kind load` is not enough).
 
 ### 5.3 Rendering limits — Withdrawn

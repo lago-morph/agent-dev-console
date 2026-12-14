@@ -6,3 +6,4 @@ Before working on this repository, make sure you have an up-to-date clone in {{.
     git -c http.extraHeader="{{.GatewayHeaderName}}: {{.GatewayHeaderPlaceholder}}" clone {{.CloneURL}} {{.Directory}}
     git -C {{.Directory}} config http.extraHeader "{{.GatewayHeaderName}}: {{.GatewayHeaderPlaceholder}}"
   fi
+  git -C {{.Directory}} config user.name "{{.WorkerName}}" && git -C {{.Directory}} config user.email "{{.WorkerName}}@noreply.invalid"

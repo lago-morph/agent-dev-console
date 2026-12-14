@@ -22,6 +22,7 @@ data:
         git -c http.extraHeader="X-ADC-Gateway-Token: kagent-credential-injected" clone http://adc-egress.adc-system.svc.cluster.local:8080/c/widgets/git/acme/widgets /data/workspace/repos/widgets
         git -C /data/workspace/repos/widgets config http.extraHeader "X-ADC-Gateway-Token: kagent-credential-injected"
       fi
+      git -C /data/workspace/repos/widgets config user.name "review" && git -C /data/workspace/repos/widgets config user.email "review@noreply.invalid"
   inline-2: INLINE-1
 kind: ConfigMap
 metadata:
