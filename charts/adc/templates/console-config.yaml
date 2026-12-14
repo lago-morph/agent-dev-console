@@ -1,0 +1,27 @@
+{{- /* Console configuration (IT-HELM-18) and the admin subject list (adc-w0t C-3; pkg/authz/oidc AdminsConfigMap / AdminsKey). */ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: adc-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "adc.labels" . | nindent 4 }}
+    app.kubernetes.io/name: adc-console
+data:
+  values.yaml: |
+    {{- include "adc.consoleConfig" . | nindent 4 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: adc-admins
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "adc.labels" . | nindent 4 }}
+    app.kubernetes.io/name: adc-console
+{{- $subjects := "" }}
+{{- range .Values.auth.adminSubjects }}
+{{- $subjects = printf "%s%s\n" $subjects . }}
+{{- end }}
+data:
+  subjects: {{ $subjects | quote }}

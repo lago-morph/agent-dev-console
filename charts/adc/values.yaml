@@ -180,3 +180,10 @@ telemetry:
 # ---- Component deployment -----------------------------------------------------
 console:
   replicas: 1
+  image:
+    # <global.imageRegistry>/<repository>:<tag>; tag defaults to the chart's
+    # appVersion.
+    repository: adc-console
+    tag: ""
+    pullPolicy: IfNotPresent
+  resources: {}

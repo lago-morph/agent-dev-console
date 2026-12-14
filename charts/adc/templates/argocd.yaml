@@ -1,0 +1,73 @@
+{{- /* ArgoCD sync of console/ incl. console/generated/ into both namespaces (docs/04 §3.16, §9.1; docs/05 §8.1; ASM-17). */ -}}
+{{- with .Values.gitops.argocd }}
+{{- if .createProject }}
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ .project }}
+  namespace: {{ .namespace }}
+  labels:
+    {{- include "adc.labels" $ | nindent 4 }}
+spec:
+  description: Agent Dev Console objects and generated manifests
+  sourceRepos: [{{ $.Values.gitops.repoUrl | quote }}]
+  destinations:
+    - {server: https://kubernetes.default.svc, namespace: {{ $.Release.Namespace }}}
+    - {server: https://kubernetes.default.svc, namespace: {{ $.Values.namespaces.runtime }}}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "*", kind: "*"}
+{{- end }}
+{{- if .createApplication }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ .applicationName }}
+  namespace: {{ .namespace }}
+  labels:
+    {{- include "adc.labels" $ | nindent 4 }}
+spec:
+  project: {{ .project }}
+  source:
+    repoURL: {{ $.Values.gitops.repoUrl | quote }}
+    targetRevision: {{ $.Values.gitops.branch }}
+    path: {{ $.Values.gitops.path }}
+    directory: {recurse: true}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ $.Release.Namespace }}
+  {{- with .syncPolicy }}
+  syncPolicy: {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- if and .repoCredentialSecret.create $.Values.gitops.credential.externalSecret.enabled }}
+{{- with $.Values.gitops.credential.externalSecret }}
+---
+{{- /* ArgoCD repository Secret with the git token (as platform/argocd/smoke.sh). */}}
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: adc-gitops-repo
+  namespace: {{ $.Values.gitops.argocd.namespace }}
+  labels:
+    {{- include "adc.labels" $ | nindent 4 }}
+spec:
+  secretStoreRef: {kind: {{ .storeRef.kind }}, name: {{ .storeRef.name }}}
+  target:
+    name: adc-gitops-repo
+    creationPolicy: Owner
+    template:
+      metadata:
+        labels: {argocd.argoproj.io/secret-type: repository}
+      data:
+        type: git
+        url: {{ $.Values.gitops.repoUrl | quote }}
+        username: x-access-token
+        password: "{{ "{{ .token }}" }}"
+  data:
+    - secretKey: token
+      remoteRef: {key: {{ .remoteKey }}, property: {{ .property }}}
+{{- end }}
+{{- end }}
+{{- end }}
