@@ -5,7 +5,6 @@ import (
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
-	"github.com/lago-morph/agent-dev-console/pkg/credentials"
 	"github.com/lago-morph/agent-dev-console/pkg/inbound"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/agent"
@@ -62,7 +61,7 @@ type ingressGenerator interface {
 }
 
 // Adapter is the kagent implementation of runtime.RuntimeAdapter. It is safe
-// for concurrent use if the CredentialStore is.
+// for concurrent use.
 type Adapter struct {
 	cfg     Config
 	caps    runtime.Capabilities
@@ -73,8 +72,8 @@ type Adapter struct {
 
 var _ runtime.RuntimeAdapter = (*Adapter)(nil)
 
-// New returns the kagent Runtime Adapter; store writes the gateway tokens.
-func New(cfg Config, store credentials.CredentialStore) *Adapter {
+// New returns the kagent Runtime Adapter.
+func New(cfg Config) *Adapter {
 	cfg.Agent.ConsoleNamespace, cfg.Agent.RuntimeNamespace = cfg.ConsoleNamespace, cfg.RuntimeNamespace
 	cfg.Egress.ConsoleNamespace, cfg.Egress.RuntimeNamespace = cfg.ConsoleNamespace, cfg.RuntimeNamespace
 	cfg.Ingress.ConsoleNamespace, cfg.Ingress.RuntimeNamespace = cfg.ConsoleNamespace, cfg.RuntimeNamespace
@@ -82,7 +81,7 @@ func New(cfg Config, store credentials.CredentialStore) *Adapter {
 		cfg:     cfg,
 		caps:    capabilities(cfg),
 		agent:   agent.New(cfg.Agent),
-		egress:  egress.New(cfg.Egress, store),
+		egress:  egress.New(cfg.Egress),
 		ingress: ingress.New(cfg.Ingress),
 	}
 }
@@ -138,7 +137,7 @@ func (a *Adapter) GenerateConnection(c runtime.ConnectionDesired) ([]runtime.Man
 
 // GenerateWorker returns the objects of package agent, then package egress,
 // then package ingress for the same Worker (docs/04 §3.7 WorkerSync,
-// GatewayToken, InboundSync).
+// EgressGrant, InboundSync).
 func (a *Adapter) GenerateWorker(ctx context.Context, w runtime.WorkerDesired) ([]runtime.Manifest, error) {
 	out, err := a.agent.Worker(w)
 	if err != nil {

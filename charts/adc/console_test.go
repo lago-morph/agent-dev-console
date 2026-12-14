@@ -99,8 +99,8 @@ func TestConfigDelivery(t *testing.T) {
 	if ns := str(cfg, "consoleNamespace"); ns != "adc-system" {
 		t.Errorf("consoleNamespace %q", ns)
 	}
-	if u := str(cfg, "runtime", "egressGateway", "baseUrl"); u != "http://adc-egress.adc-system.svc.cluster.local:8080" {
-		t.Errorf("egress baseUrl %q", u)
+	if n := str(cfg, "runtime", "egressGateway", "name"); n != "adc-egress" {
+		t.Errorf("egress name %q", n)
 	}
 	if get(cfg, "gitops", "credential") != nil || get(cfg, "auth", "oidc", "clientSecret") != nil {
 		t.Error("adc-config carries secret references it does not need")

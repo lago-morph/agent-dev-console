@@ -133,12 +133,10 @@ namespaces:
 runtime:
   adapter: kagent
   egressGateway:
-    baseUrl: http://adc-egress.adc-system.svc.cluster.local:8080
     create: true
     gatewayClassName: agentgateway
     listenerPort: 8080
     name: adc-egress
-    tokenHeader: X-ADC-Gateway-Token
   kagent:
     a2aHost: kagent-controller.kagent.svc.cluster.local
     a2aPort: 8083

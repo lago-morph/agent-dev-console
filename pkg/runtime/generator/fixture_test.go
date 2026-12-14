@@ -141,14 +141,17 @@ func gEndpoint() *builder {
 const (
 	consoleNS = "adc-system"
 	runtimeNS = "adc-runtime"
-	egress    = "http://adc-egress.adc-system.svc.cluster.local:8080"
 )
+
+// egress is the agent-facing origin of Connection c in the tests (the kagent
+// shape, docs/06 §2.3).
+func egress(c string) string { return "http://adc-egress-" + c + ".adc-system.svc.cluster.local:8080" }
 
 func testConfig() Config {
 	return Config{
 		ConsoleNamespace: consoleNS,
 		RuntimeNamespace: runtimeNS,
-		EgressBaseURL:    egress,
+		EgressURL:        egress,
 		CloneRoot:        "/data/adc/repos/",
 		Sides: map[endpoints.Side]SideConfig{
 			endpoints.SideExternal: {

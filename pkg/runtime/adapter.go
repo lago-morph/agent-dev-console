@@ -99,8 +99,8 @@ type ConnectionDesired struct {
 	// in the object.
 	Credential *SecretKeyRef
 	// RuntimeAgents are the Runtime Agents (<worker>-<model>) of every Worker
-	// attached to the object, sorted: the keys of ExternalSecret
-	// adc-gwkeys-<c> (docs/06 §2.4 item 3).
+	// attached to the object, sorted (the objects are generated only when
+	// there is at least one, docs/06 §3.4).
 	RuntimeAgents []string
 }
 
@@ -163,8 +163,7 @@ type TemplateSummary struct {
 // manifests for the GitOps commit; it applies nothing to the cluster, reads
 // no cluster state and reports no status (A-28). Removal of a runtime object
 // = its manifest is no longer generated. Generation is deterministic: the
-// same tree and Helm values produce byte-identical manifests, except
-// gateway-token values, which live only in secret/ESO.
+// same tree and Helm values produce byte-identical manifests.
 //
 // The kagent implementation is package runtime/kagent; nothing outside it
 // (and cmd/**) uses runtime types.

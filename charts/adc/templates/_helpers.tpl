@@ -33,7 +33,6 @@ reads, the release namespace and the paths of the mounted files; no secret.
 {{- define "adc.consoleConfig" -}}
 {{- $m := include "adc.mounts" . | fromYaml -}}
 {{- $runtime := deepCopy .Values.runtime -}}
-{{- $_ := set $runtime.egressGateway "baseUrl" (include "adc.egressBaseUrl" .) -}}
 {{- $gitops := omit .Values.gitops "credential" "argocd" -}}
 {{- $oidc := omit .Values.auth.oidc "clientSecret" -}}
 {{- $cfg := dict

@@ -11,7 +11,6 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kagenttest"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kobj"
 )
 
 const (
@@ -22,8 +21,6 @@ const (
 func testConfig() Config {
 	return Config{
 		ConsoleNamespace: testConsoleNS, RuntimeNamespace: testRuntimeNS,
-		TokenStore:      kobj.StoreRef{Kind: "ClusterSecretStore", Name: "adc-store"},
-		RemoteKeyPrefix: "adc/",
 	}
 }
 
@@ -42,7 +39,7 @@ var agents = []string{"review-alpha", "review-beta"}
 
 func generate(t *testing.T, cfg Config, d runtime.ConnectionDesired, golden string) {
 	t.Helper()
-	out, err := New(cfg, nil).Connection(d)
+	out, err := New(cfg).Connection(d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,8 +47,8 @@ func generate(t *testing.T, cfg Config, d runtime.ConnectionDesired, golden stri
 }
 
 // IT-RAG-09: one origin with rules: one route rule <r-id>-<method> per
-// method (G1 SP-39), URLRewrite hostname + ReplacePrefixMatch, token header
-// strip, access policy on adc-gwkeys-<c> with one key per Runtime Agent.
+// method (G1 SP-39) below /<o> on the hostname of Service <gw>-<c> (G1
+// SP-A6), URLRewrite hostname + ReplacePrefixMatch.
 func TestConnectionSingleOrigin(t *testing.T) {
 	c := connection("echo-a-items", v1alpha1.EgressOrigin{
 		Name: "main", Origin: "https://echo-a.example.com",
@@ -64,7 +61,7 @@ func TestConnectionSingleOrigin(t *testing.T) {
 	generate(t, testConfig(), runtime.ConnectionDesired{Connection: c, RuntimeAgents: agents}, "connection-single-origin")
 }
 
-// IT-RAG-10: one Backend / HTTPRoute / access policy per origin; an origin
+// IT-RAG-10: one Service per Connection, one Backend / HTTPRoute per origin; an origin
 // without rules has the one rule "all" without method; a non-default port.
 func TestConnectionMultiOriginNoRules(t *testing.T) {
 	c := connection("observability",
@@ -76,7 +73,7 @@ func TestConnectionMultiOriginNoRules(t *testing.T) {
 
 // IT-RAG-11: two Connections to the same origin get separate objects.
 func TestConnectionSameOrigin(t *testing.T) {
-	g := New(testConfig(), nil)
+	g := New(testConfig())
 	o := v1alpha1.EgressOrigin{Name: "api", Origin: "https://echo-a.example.com"}
 	a, err := g.Connection(runtime.ConnectionDesired{Connection: connection("echo-a-items", o), RuntimeAgents: agents})
 	if err != nil {
@@ -95,26 +92,24 @@ func TestConnectionSameOrigin(t *testing.T) {
 		names[key] = true
 	}
 	for _, want := range []string{"HTTPRoute/echo-a-items-api", "HTTPRoute/echo-a-admin-api",
-		"ExternalSecret/adc-gwkeys-echo-a-items", "ExternalSecret/adc-gwkeys-echo-a-admin"} {
+		"Service/adc-egress-echo-a-items", "Service/adc-egress-echo-a-admin"} {
 		if !names[want] {
 			t.Errorf("missing %s", want)
 		}
 	}
 }
 
-// A Kubernetes-backed token store: adc-gwkeys-<c> reads the token value
-// Secrets adc-sys-adc-gateway-tokens-<a> (G1 SP-15); Helm values override the defaults.
-func TestConnectionKubernetesStore(t *testing.T) {
+// Helm values override the defaults: Gateway name (route parent, Service
+// name and selector) and listener port (Service port).
+func TestConnectionHelmValues(t *testing.T) {
 	cfg := testConfig()
-	cfg.TokenStoreInKubernetes = true
-	cfg.TokenStore = kobj.StoreRef{Kind: "ClusterSecretStore", Name: "adc-k8s"}
-	cfg.GatewayName, cfg.TokenHeader = "egress-gw", "X-Token"
+	cfg.GatewayName, cfg.ListenerPort = "egress-gw", 9080
 	c := connection("echo", v1alpha1.EgressOrigin{Name: "api", Origin: "https://echo.example.com"})
-	generate(t, cfg, runtime.ConnectionDesired{Connection: c, RuntimeAgents: agents}, "connection-kubernetes-store")
+	generate(t, cfg, runtime.ConnectionDesired{Connection: c, RuntimeAgents: agents}, "connection-helm-values")
 }
 
 func TestConnectionInvalid(t *testing.T) {
-	g := New(testConfig(), nil)
+	g := New(testConfig())
 	if _, err := g.Connection(runtime.ConnectionDesired{}); err == nil {
 		t.Error("empty ConnectionDesired: no error")
 	}
@@ -166,14 +161,14 @@ func TestConnectionCredentialHeader(t *testing.T) {
 func TestConnectionCredentialSecretRef(t *testing.T) {
 	c := withCredential(connection("ext", v1alpha1.EgressOrigin{Name: "api", Origin: "https://ext.example.com"}),
 		"X-Api-Key", "ApiKey {{value}}")
-	out, err := New(testConfig(), nil).Connection(runtime.ConnectionDesired{
+	out, err := New(testConfig()).Connection(runtime.ConnectionDesired{
 		Connection: c, Credential: &runtime.SecretKeyRef{Name: "ext-token", Key: "token"}, RuntimeAgents: agents[:1]})
 	if err != nil {
 		t.Fatal(err)
 	}
 	kagenttest.Golden(t, "connection-credential-secretref", out)
 	for _, m := range out {
-		if m.Kind == "ExternalSecret" && m.Name != GatewayKeysName("ext") {
+		if m.Kind == "ExternalSecret" {
 			t.Errorf("unexpected ExternalSecret %s", m.Name)
 		}
 	}
@@ -182,7 +177,7 @@ func TestConnectionCredentialSecretRef(t *testing.T) {
 // Without credential no policy <c>-<o>-cred is generated (IT-RAG-10
 // variant).
 func TestConnectionNoCredential(t *testing.T) {
-	out, err := New(testConfig(), nil).Connection(runtime.ConnectionDesired{
+	out, err := New(testConfig()).Connection(runtime.ConnectionDesired{
 		Connection: connection("open", v1alpha1.EgressOrigin{Name: "api", Origin: "https://open.example.com"}), RuntimeAgents: agents})
 	if err != nil {
 		t.Fatal(err)
@@ -208,7 +203,7 @@ func TestConnectionCredentialQuery(t *testing.T) {
 func TestConnectionCredentialQueryPrefixUnsupported(t *testing.T) {
 	c := withCredential(connection("q", v1alpha1.EgressOrigin{Name: "api", Origin: "https://q.example.com"}), "key", "Bearer {{value}}")
 	c.Spec.Credential.In = "query"
-	_, err := New(testConfig(), nil).Connection(runtime.ConnectionDesired{Connection: c, Credential: &runtime.SecretKeyRef{Name: "s", Key: "k"}})
+	_, err := New(testConfig()).Connection(runtime.ConnectionDesired{Connection: c, Credential: &runtime.SecretKeyRef{Name: "s", Key: "k"}})
 	var ue *errs.UnsupportedError
 	if !errors.As(err, &ue) {
 		t.Errorf("got %v, want UnsupportedError", err)

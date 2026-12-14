@@ -52,10 +52,10 @@ func chainInput(model string) prompt.RenderInput {
 func withEgress(t *testing.T, model string) prompt.RenderInput {
 	in := chainInput(model)
 	in.Connections = []prompt.ConnectionInfo{{Name: "github-api", Description: "GitHub API",
-		Origins: []prompt.OriginInfo{{BaseURL: "http://adc-egress.adc-system.svc.cluster.local:8080/c/github-api/api", Origin: "https://api.github.com",
+		Origins: []prompt.OriginInfo{{BaseURL: "http://adc-egress-github-api.adc-system.svc.cluster.local:8080/api", Origin: "https://api.github.com",
 			Rules: []prompt.RuleInfo{{Methods: []string{"GET"}, Path: "/repos"}}}}}}
 	in.GitRepos = []prompt.GitRepoInfo{{Name: "widgets", RemoteURL: "https://github.com/acme/widgets",
-		GatewayURL: "http://adc-egress.adc-system.svc.cluster.local:8080/c/widgets/git/acme/widgets", CloneDirectory: "/data/adc/repos/widgets"}}
+		GatewayURL: "http://adc-egress-widgets.adc-system.svc.cluster.local:8080/git/acme/widgets", CloneDirectory: "/data/adc/repos/widgets"}}
 	return in
 }
 

@@ -4,32 +4,29 @@ Review pull requests of acme/widgets.
 Look for bugs first.
 Then style.
 ## Available connections (system-generated)
-You can reach external systems ONLY through the URLs below. Send the header
-"X-ADC-Gateway-Token: kagent-credential-injected" on every request to these URLs; the
-platform replaces it with your gateway token. Never add credentials yourself: they are
-injected by the gateway. If a response contains an absolute URL for the same system
+You can reach external systems ONLY through the URLs below. Never add credentials yourself:
+they are injected by the gateway. If a response contains an absolute URL for the same system
 (for example a pagination Link header), replace its origin with the base URL listed here.
 Use curl for HTTP requests (jq is available for JSON, git for repositories).
 
 - github-api-ro: Read-only GitHub REST API for acme/widgets (issues, PRs, contents)
-  Base URL: http://adc-egress.adc-system.svc.cluster.local:8080/c/github-api-ro/api  (= https://api.github.com)
+  Base URL: http://adc-egress-github-api-ro.adc-system.svc.cluster.local:8080/api  (= https://api.github.com)
   Allowed: GET, HEAD /repos/acme/widgets/…; GET /rate_limit/…
 - status-page
-  Base URL: http://adc-egress.adc-system.svc.cluster.local:8080/c/status-page/www  (= https://status.example.com)
+  Base URL: http://adc-egress-status-page.adc-system.svc.cluster.local:8080/www  (= https://status.example.com)
   Allowed: any method, any path
 - widgets: The widgets repository
-  Base URL: http://adc-egress.adc-system.svc.cluster.local:8080/c/widgets/git  (= https://github.com)
+  Base URL: http://adc-egress-widgets.adc-system.svc.cluster.local:8080/git  (= https://github.com)
   Allowed: GET, POST /acme/widgets.git/…
 - widgets-fork
-  Base URL: http://adc-egress.adc-system.svc.cluster.local:8080/c/widgets-fork/git  (= https://gitlab.example.com)
+  Base URL: http://adc-egress-widgets-fork.adc-system.svc.cluster.local:8080/git  (= https://gitlab.example.com)
   Allowed: GET, POST /team/widgets.git/…
 ## Git repository widgets (system-generated)
 Before working on this repository, make sure you have an up-to-date clone in /data/adc/repos/widgets:
   if [ -d /data/adc/repos/widgets/.git ]; then
     git -C /data/adc/repos/widgets fetch origin && git -C /data/adc/repos/widgets remote set-head origin --auto && git -C /data/adc/repos/widgets checkout --detach origin/HEAD
   else
-    git -c http.extraHeader="X-ADC-Gateway-Token: kagent-credential-injected" clone http://adc-egress.adc-system.svc.cluster.local:8080/c/widgets/git/acme/widgets.git /data/adc/repos/widgets
-    git -C /data/adc/repos/widgets config http.extraHeader "X-ADC-Gateway-Token: kagent-credential-injected"
+    git clone http://adc-egress-widgets.adc-system.svc.cluster.local:8080/git/acme/widgets.git /data/adc/repos/widgets
   fi
   git -C /data/adc/repos/widgets config user.name "review" && git -C /data/adc/repos/widgets config user.email "review@noreply.invalid"
 ## Git repository widgets-fork (system-generated)
@@ -37,7 +34,6 @@ Before working on this repository, make sure you have an up-to-date clone in /da
   if [ -d /data/adc/repos/widgets-fork/.git ]; then
     git -C /data/adc/repos/widgets-fork fetch origin && git -C /data/adc/repos/widgets-fork remote set-head origin --auto && git -C /data/adc/repos/widgets-fork checkout --detach origin/HEAD
   else
-    git -c http.extraHeader="X-ADC-Gateway-Token: kagent-credential-injected" clone http://adc-egress.adc-system.svc.cluster.local:8080/c/widgets-fork/git/team/widgets.git /data/adc/repos/widgets-fork
-    git -C /data/adc/repos/widgets-fork config http.extraHeader "X-ADC-Gateway-Token: kagent-credential-injected"
+    git clone http://adc-egress-widgets-fork.adc-system.svc.cluster.local:8080/git/team/widgets.git /data/adc/repos/widgets-fork
   fi
   git -C /data/adc/repos/widgets-fork config user.name "review" && git -C /data/adc/repos/widgets-fork config user.email "review@noreply.invalid"

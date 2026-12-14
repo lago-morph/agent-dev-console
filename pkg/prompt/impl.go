@@ -14,23 +14,17 @@ import (
 
 // DefaultCloneInstructionsTemplate is the built-in clone-instructions template
 // (docs/06 §5.2), used when Helm gitRepositories.cloneInstructionsTemplate is
-// "". Variables: .Name .CloneURL .Directory .GatewayHeaderName
-// .GatewayHeaderPlaceholder .WorkerName. The built-in template sets the
-// clone's git identity to the Worker: user.name <worker>, user.email
-// <worker>@noreply.invalid (docs/09 A-73; bead adc-6yi.9).
+// "". Variables: .Name .CloneURL .Directory .WorkerName. The built-in
+// template sets the clone's git identity to the Worker: user.name <worker>,
+// user.email <worker>@noreply.invalid (docs/09 A-73; bead adc-6yi.9).
+// .GatewayHeaderName and .GatewayHeaderPlaceholder are withdrawn (owner
+// decision A6): a template that still uses them fails in New.
 //
 //go:embed templates/git.tmpl
 var DefaultCloneInstructionsTemplate string
 
 //go:embed templates/connections.tmpl
 var connectionsTemplate string
-
-// Defaults of Config (docs/04 §9.1 runtime.egressGateway.tokenHeader; docs/06
-// §5.2 placeholder value).
-const (
-	DefaultGatewayHeaderName        = "X-ADC-Gateway-Token"
-	DefaultGatewayHeaderPlaceholder = "kagent-credential-injected"
-)
 
 // Generated section ids (Segment.Name of generated segments). They equal the
 // keys of the Worker ConfigMap (docs/06 §5.1, §5.2).
@@ -51,13 +45,6 @@ type Config struct {
 	// CloneInstructionsTemplate is Helm gitRepositories.cloneInstructionsTemplate
 	// ("" = DefaultCloneInstructionsTemplate).
 	CloneInstructionsTemplate string
-	// GatewayHeaderName is Helm runtime.egressGateway.tokenHeader ("" =
-	// DefaultGatewayHeaderName).
-	GatewayHeaderName string
-	// GatewayHeaderPlaceholder is the value agents send in that header; the
-	// gateway replaces it ("" = DefaultGatewayHeaderPlaceholder; docs/06 §5.2,
-	// SP-02: any value works).
-	GatewayHeaderPlaceholder string
 }
 
 type renderer struct {
@@ -73,12 +60,6 @@ var _ PromptRenderer = (*renderer)(nil)
 func New(cfg Config) (PromptRenderer, error) {
 	if cfg.CloneInstructionsTemplate == "" {
 		cfg.CloneInstructionsTemplate = DefaultCloneInstructionsTemplate
-	}
-	if cfg.GatewayHeaderName == "" {
-		cfg.GatewayHeaderName = DefaultGatewayHeaderName
-	}
-	if cfg.GatewayHeaderPlaceholder == "" {
-		cfg.GatewayHeaderPlaceholder = DefaultGatewayHeaderPlaceholder
 	}
 	git, err := template.New("git").Option("missingkey=error").Parse(cfg.CloneInstructionsTemplate)
 	if err != nil {
@@ -146,7 +127,6 @@ func (r *renderer) Render(_ context.Context, in RenderInput) (Rendered, error) {
 	for _, g := range in.GitRepos {
 		text, err := r.execute(r.git, gitData{
 			Name: g.Name, CloneURL: g.GatewayURL, Directory: g.CloneDirectory, WorkerName: in.WorkerName,
-			GatewayHeaderName: r.cfg.GatewayHeaderName, GatewayHeaderPlaceholder: r.cfg.GatewayHeaderPlaceholder,
 		})
 		if err != nil {
 			return Rendered{}, err
@@ -178,13 +158,11 @@ func (r *renderer) execute(t *template.Template, data any) (string, error) {
 }
 
 type gitData struct {
-	Name, CloneURL, Directory, WorkerName       string
-	GatewayHeaderName, GatewayHeaderPlaceholder string
+	Name, CloneURL, Directory, WorkerName string
 }
 
 type connectionsData struct {
-	GatewayHeaderName, GatewayHeaderPlaceholder string
-	Connections                                 []connectionData
+	Connections []connectionData
 }
 
 type connectionData struct {
@@ -195,7 +173,7 @@ type connectionData struct {
 type originData struct{ BaseURL, Origin, Allowed string }
 
 func (r *renderer) connectionsData(conns []ConnectionInfo) connectionsData {
-	d := connectionsData{GatewayHeaderName: r.cfg.GatewayHeaderName, GatewayHeaderPlaceholder: r.cfg.GatewayHeaderPlaceholder}
+	var d connectionsData
 	for _, c := range conns {
 		cd := connectionData{Name: c.Name, Description: inert(c.Description)}
 		for _, o := range c.Origins {

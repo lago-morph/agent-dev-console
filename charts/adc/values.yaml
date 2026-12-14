@@ -99,11 +99,10 @@ runtime:
     create: true
     name: adc-egress
     gatewayClassName: agentgateway
+    # Agent-facing URL of Connection/GitRepository <c> (one Service per
+    # Connection, owner decision A6, docs/06 §2.3):
+    # http://<name>-<c>.<namespaces.console>.svc.cluster.local:<listenerPort>
     listenerPort: 8080
-    # Agent-facing Connection base URL; "" = http://<name>.<release
-    # namespace>.svc.cluster.local:<listenerPort> (docs/06 V-2).
-    baseUrl: ""
-    tokenHeader: X-ADC-Gateway-Token
 
 # ---- Console URL (FR-141) -------------------------------------------------------
 endpoints:

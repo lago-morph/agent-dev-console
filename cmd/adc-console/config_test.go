@@ -17,7 +17,7 @@ func TestChartConfig(t *testing.T) {
 		{"namespaces.runtime", cfg.Namespaces.Runtime, "adc-runtime"},
 		{"auth.adminGroup", cfg.Auth.AdminGroup, "adc-admins"},
 		{"gitops.path", cfg.GitOps.Path, "console"},
-		{"runtime.egressGateway.baseUrl", cfg.Runtime.EgressGateway.BaseURL, "http://adc-egress.adc-system.svc.cluster.local:8080"},
+		{"runtime.egressGateway.name", cfg.Runtime.EgressGateway.Name, "adc-egress"},
 		{"runtime.kagent.harness.name", cfg.Runtime.Kagent.Harness.Name, "adc-kagent"},
 		{"inbound.internal.baseUrl", cfg.Inbound.Internal.BaseURL, "https://adc-api.mvp.int.shareplay.com"},
 		{"inbound.external.ingress.hostname", cfg.Inbound.External.Ingress.Hostname, "adc-api.shareplay.com"},

@@ -37,9 +37,12 @@ const (
 type Config struct {
 	ConsoleNamespace string // the console namespace (<console-ns>)
 	RuntimeNamespace string // namespaces.runtime (<runtime-ns>)
-	// EgressBaseURL is runtime.egressGateway.baseUrl: the agent-facing base of
-	// every Connection origin, <EgressBaseURL>/c/<c>/<o> (docs/06 §2.3).
-	EgressBaseURL string
+	// EgressURL returns the agent-facing origin of Connection or
+	// GitRepository c; the base URL of origin <o> is EgressURL(c)/<o>
+	// (docs/06 §2.3). It comes from the Runtime Adapter's configuration
+	// (kagent: egress.Config.ConnectionURL, the per-Connection Service of
+	// the egress Gateway, owner decision A6).
+	EgressURL func(c string) string
 	// CloneRoot is gitRepositories.cloneRoot (docs/00 §20.9).
 	CloneRoot string
 	// Sides holds inbound.<side>.ingress and .dns per side.
@@ -66,7 +69,6 @@ type Generator struct {
 
 // New returns a generator core.
 func New(cfg Config, renderer prompt.PromptRenderer, resolver endpoints.EndpointResolver, adapter runtime.RuntimeAdapter) *Generator {
-	cfg.EgressBaseURL = strings.TrimRight(cfg.EgressBaseURL, "/")
 	cfg.CloneRoot = strings.TrimRight(cfg.CloneRoot, "/")
 	return &Generator{cfg: cfg, renderer: renderer, resolver: resolver, adapter: adapter}
 }
@@ -429,7 +431,7 @@ func (g *Generator) renderInput(r *refResolver, w *v1alpha1.Worker) (prompt.Rend
 const GitOriginName = "git"
 
 func (g *Generator) egressBase(c, o string) string {
-	return g.cfg.EgressBaseURL + "/c/" + c + "/" + o
+	return strings.TrimRight(g.cfg.EgressURL(c), "/") + "/" + o
 }
 
 // splitURL splits an https URL into its origin (scheme://host[:port]) and its

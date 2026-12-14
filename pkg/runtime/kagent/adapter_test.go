@@ -26,7 +26,7 @@ func testConfig() Config {
 }
 
 func TestCapabilities(t *testing.T) {
-	c := New(testConfig(), nil).Capabilities()
+	c := New(testConfig()).Capabilities()
 	want := runtime.Capabilities{
 		Name: "kagent", MaxRuntimeAgentName: 63, Providers: []string{"anthropic"},
 		SupportedInjection: []string{"bearer", "header", "basic", "query"},
@@ -44,7 +44,7 @@ func TestCapabilities(t *testing.T) {
 }
 
 func TestPlatformTemplate(t *testing.T) {
-	got := New(testConfig(), nil).PlatformTemplate()
+	got := New(testConfig()).PlatformTemplate()
 	want := runtime.TemplateSummary{Harness: "adc-kagent",
 		HarnessImage: "registry.example.com/adc/kagent-harness@sha256:0123", Template: "adc-default-kagent"}
 	if got != want {
@@ -81,7 +81,7 @@ func (f fakeEgress) Worker(_ context.Context, w runtime.WorkerDesired) ([]core.M
 }
 
 func TestGenerateWorkerComposes(t *testing.T) {
-	a := New(testConfig(), nil)
+	a := New(testConfig())
 	eg, in := &fakePart{name: "egress"}, &fakePart{name: "ingress"}
 	a.egress, a.ingress = fakeEgress{eg}, in
 	w := runtime.WorkerDesired{Worker: "review", RuntimeAgents: []runtime.RuntimeAgentDesired{{
@@ -112,7 +112,7 @@ func TestGenerateWorkerComposes(t *testing.T) {
 }
 
 func TestDelegation(t *testing.T) {
-	a := New(testConfig(), nil)
+	a := New(testConfig())
 	a.egress, a.ingress = fakeEgress{&fakePart{name: "egress"}}, &fakePart{name: "ingress"}
 	for name, call := range map[string]func() ([]core.Manifest, error){
 		"egress":  func() ([]core.Manifest, error) { return a.GenerateConnection(runtime.ConnectionDesired{}) },

@@ -1,4 +1,24 @@
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Connection
+    console.adc.dev/owner-name: echo-a-items
+  name: adc-egress-echo-a-items
+  namespace: adc-system
+spec:
+  ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    gateway.networking.k8s.io/gateway-name: adc-egress
+  type: ClusterIP
+---
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayBackend
 metadata:
@@ -28,6 +48,8 @@ metadata:
   name: echo-a-items-main
   namespace: adc-system
 spec:
+  hostnames:
+  - adc-egress-echo-a-items.adc-system.svc.cluster.local
   parentRefs:
   - name: adc-egress
     sectionName: http
@@ -43,15 +65,11 @@ spec:
         path:
           replacePrefixMatch: /items
           type: ReplacePrefixMatch
-    - requestHeaderModifier:
-        remove:
-        - X-ADC-Gateway-Token
-      type: RequestHeaderModifier
     matches:
     - method: GET
       path:
         type: PathPrefix
-        value: /c/echo-a-items/main/items
+        value: /main/items
     name: r-7f3a9c-get
   - backendRefs:
     - group: agentgateway.dev
@@ -64,15 +82,11 @@ spec:
         path:
           replacePrefixMatch: /items
           type: ReplacePrefixMatch
-    - requestHeaderModifier:
-        remove:
-        - X-ADC-Gateway-Token
-      type: RequestHeaderModifier
     matches:
     - method: HEAD
       path:
         type: PathPrefix
-        value: /c/echo-a-items/main/items
+        value: /main/items
     name: r-7f3a9c-head
   - backendRefs:
     - group: agentgateway.dev
@@ -85,15 +99,11 @@ spec:
         path:
           replacePrefixMatch: /rate_limit
           type: ReplacePrefixMatch
-    - requestHeaderModifier:
-        remove:
-        - X-ADC-Gateway-Token
-      type: RequestHeaderModifier
     matches:
     - method: GET
       path:
         type: PathPrefix
-        value: /c/echo-a-items/main/rate_limit
+        value: /main/rate_limit
     name: r-2b81d0-get
   - backendRefs:
     - group: agentgateway.dev
@@ -106,63 +116,9 @@ spec:
         path:
           replacePrefixMatch: /
           type: ReplacePrefixMatch
-    - requestHeaderModifier:
-        remove:
-        - X-ADC-Gateway-Token
-      type: RequestHeaderModifier
     matches:
     - method: POST
       path:
         type: PathPrefix
-        value: /c/echo-a-items/main
+        value: /main
     name: r-0a0a0a-post
----
-apiVersion: agentgateway.dev/v1alpha1
-kind: AgentgatewayPolicy
-metadata:
-  labels:
-    app.kubernetes.io/managed-by: adc-runtime-adapter
-    console.adc.dev/adapter-version: "1"
-    console.adc.dev/owner-kind: Connection
-    console.adc.dev/owner-name: echo-a-items
-  name: echo-a-items-main-access
-  namespace: adc-system
-spec:
-  targetRefs:
-  - group: gateway.networking.k8s.io
-    kind: HTTPRoute
-    name: echo-a-items-main
-  traffic:
-    apiKeyAuthentication:
-      location:
-        header:
-          name: X-ADC-Gateway-Token
-      secretRef:
-        name: adc-gwkeys-echo-a-items
----
-apiVersion: external-secrets.io/v1
-kind: ExternalSecret
-metadata:
-  labels:
-    app.kubernetes.io/managed-by: adc-runtime-adapter
-    console.adc.dev/adapter-version: "1"
-    console.adc.dev/owner-kind: Connection
-    console.adc.dev/owner-name: echo-a-items
-  name: adc-gwkeys-echo-a-items
-  namespace: adc-system
-spec:
-  data:
-  - remoteRef:
-      key: adc/gateway-tokens/review-alpha
-      property: token
-    secretKey: review-alpha
-  - remoteRef:
-      key: adc/gateway-tokens/review-beta
-      property: token
-    secretKey: review-beta
-  secretStoreRef:
-    kind: ClusterSecretStore
-    name: adc-store
-  target:
-    creationPolicy: Owner
-    name: adc-gwkeys-echo-a-items

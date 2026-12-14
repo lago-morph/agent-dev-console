@@ -17,7 +17,7 @@ import (
 // kind (lower case), name and apiVersion. It serves as the Generated set of
 // objectstore.Mutation.Build and as Mutation.Revalidate on the merged tree
 // (R0 decision 20a, bead adc-mee). Equal trees and configuration give equal
-// output, except gateway-token values written by the adapter.
+// output.
 //
 // Errors: *errs.ValidationError (references, Runtime Agent ids, prompt
 // rendering) and the adapter's errors (*errs.UnsupportedError,

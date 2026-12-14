@@ -1,4 +1,24 @@
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Connection
+    console.adc.dev/owner-name: observability
+  name: adc-egress-observability
+  namespace: adc-system
+spec:
+  ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    gateway.networking.k8s.io/gateway-name: adc-egress
+  type: ClusterIP
+---
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayBackend
 metadata:
@@ -28,6 +48,8 @@ metadata:
   name: observability-loki
   namespace: adc-system
 spec:
+  hostnames:
+  - adc-egress-observability.adc-system.svc.cluster.local
   parentRefs:
   - name: adc-egress
     sectionName: http
@@ -43,39 +65,12 @@ spec:
         path:
           replacePrefixMatch: /loki/api/v1/query
           type: ReplacePrefixMatch
-    - requestHeaderModifier:
-        remove:
-        - X-ADC-Gateway-Token
-      type: RequestHeaderModifier
     matches:
     - method: GET
       path:
         type: PathPrefix
-        value: /c/observability/loki/loki/api/v1/query
+        value: /loki/loki/api/v1/query
     name: r-1-get
----
-apiVersion: agentgateway.dev/v1alpha1
-kind: AgentgatewayPolicy
-metadata:
-  labels:
-    app.kubernetes.io/managed-by: adc-runtime-adapter
-    console.adc.dev/adapter-version: "1"
-    console.adc.dev/owner-kind: Connection
-    console.adc.dev/owner-name: observability
-  name: observability-loki-access
-  namespace: adc-system
-spec:
-  targetRefs:
-  - group: gateway.networking.k8s.io
-    kind: HTTPRoute
-    name: observability-loki
-  traffic:
-    apiKeyAuthentication:
-      location:
-        header:
-          name: X-ADC-Gateway-Token
-      secretRef:
-        name: adc-gwkeys-observability
 ---
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayBackend
@@ -106,6 +101,8 @@ metadata:
   name: observability-alertmanager
   namespace: adc-system
 spec:
+  hostnames:
+  - adc-egress-observability.adc-system.svc.cluster.local
   parentRefs:
   - name: adc-egress
     sectionName: http
@@ -121,58 +118,8 @@ spec:
         path:
           replacePrefixMatch: /
           type: ReplacePrefixMatch
-    - requestHeaderModifier:
-        remove:
-        - X-ADC-Gateway-Token
-      type: RequestHeaderModifier
     matches:
     - path:
         type: PathPrefix
-        value: /c/observability/alertmanager
+        value: /alertmanager
     name: all
----
-apiVersion: agentgateway.dev/v1alpha1
-kind: AgentgatewayPolicy
-metadata:
-  labels:
-    app.kubernetes.io/managed-by: adc-runtime-adapter
-    console.adc.dev/adapter-version: "1"
-    console.adc.dev/owner-kind: Connection
-    console.adc.dev/owner-name: observability
-  name: observability-alertmanager-access
-  namespace: adc-system
-spec:
-  targetRefs:
-  - group: gateway.networking.k8s.io
-    kind: HTTPRoute
-    name: observability-alertmanager
-  traffic:
-    apiKeyAuthentication:
-      location:
-        header:
-          name: X-ADC-Gateway-Token
-      secretRef:
-        name: adc-gwkeys-observability
----
-apiVersion: external-secrets.io/v1
-kind: ExternalSecret
-metadata:
-  labels:
-    app.kubernetes.io/managed-by: adc-runtime-adapter
-    console.adc.dev/adapter-version: "1"
-    console.adc.dev/owner-kind: Connection
-    console.adc.dev/owner-name: observability
-  name: adc-gwkeys-observability
-  namespace: adc-system
-spec:
-  data:
-  - remoteRef:
-      key: adc/gateway-tokens/review-alpha
-      property: token
-    secretKey: review-alpha
-  secretStoreRef:
-    kind: ClusterSecretStore
-    name: adc-store
-  target:
-    creationPolicy: Owner
-    name: adc-gwkeys-observability
