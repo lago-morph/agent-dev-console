@@ -75,6 +75,11 @@ ingress:
   cloudflareTunnel:
     enabled: false
 
+# Credential values go to the platform's Vault store (docs/07 §1.x: Vault is
+# the MVP's provider); the chart's Kubernetes-backed store is not created.
+secrets:
+  storeRef: {kind: ClusterSecretStore, name: platform-store, create: false}
+
 telemetry:
   otlp:
     endpoint: http://otel-collector.observability.svc:4317

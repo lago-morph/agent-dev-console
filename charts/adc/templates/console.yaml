@@ -1,0 +1,122 @@
+{{- $m := include "adc.mounts" . | fromYaml -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: adc-console
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "adc.labels" . | nindent 4 }}
+    app.kubernetes.io/name: adc-console
+---
+{{- /* docs/04 §7.5, docs/00 §19.6: Credential values and gateway tokens in the console namespace; nothing else. */}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: adc-console
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "adc.labels" . | nindent 4 }}
+    app.kubernetes.io/name: adc-console
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, create, update, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: adc-console
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "adc.labels" . | nindent 4 }}
+    app.kubernetes.io/name: adc-console
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: adc-console}
+subjects:
+  - {kind: ServiceAccount, name: adc-console, namespace: {{ .Release.Namespace }}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: adc-console
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "adc.labels" . | nindent 4 }}
+    app.kubernetes.io/name: adc-console
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: adc-console}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+    - {name: metrics, port: 9090, targetPort: metrics}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: adc-console
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "adc.labels" . | nindent 4 }}
+    app.kubernetes.io/name: adc-console
+spec:
+  replicas: {{ .Values.console.replicas }}
+  selector:
+    matchLabels: {app.kubernetes.io/name: adc-console}
+  template:
+    metadata:
+      labels:
+        {{- include "adc.labels" . | nindent 8 }}
+        app.kubernetes.io/name: adc-console
+      annotations:
+        {{- /* A change of the configuration or the admin list restarts the console (IT-HELM-18). */}}
+        adc.dev/config-checksum: {{ include "adc.consoleConfig" . | sha256sum }}
+        adc.dev/admins-checksum: {{ toJson .Values.auth.adminSubjects | sha256sum }}
+    spec:
+      serviceAccountName: adc-console
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: console
+          image: {{ include "adc.consoleImage" . }}
+          imagePullPolicy: {{ .Values.console.image.pullPolicy }}
+          args: [--config={{ $m.config }}/values.yaml]
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: health, containerPort: 8081}
+            - {name: metrics, containerPort: 9090}
+          livenessProbe:
+            httpGet: {path: /healthz, port: health}
+          readinessProbe:
+            httpGet: {path: /readyz, port: health}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          {{- with .Values.console.resources }}
+          resources: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - {name: config, mountPath: {{ $m.config }}, readOnly: true}
+            - {name: admins, mountPath: {{ $m.admins }}, readOnly: true}
+            - {name: gitops-token, mountPath: {{ $m.gitopsToken }}, readOnly: true}
+            - {name: oidc-client-secret, mountPath: {{ $m.oidcClientSecret }}, readOnly: true}
+            - {name: work, mountPath: {{ $m.workDir }}}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap: {name: adc-config}
+        - name: admins
+          configMap: {name: adc-admins}
+        - name: gitops-token
+          secret:
+            secretName: {{ .Values.gitops.credential.secretName }}
+            items: [{key: token, path: token}]
+        - name: oidc-client-secret
+          secret:
+            secretName: {{ .Values.auth.oidc.clientSecret.secretName }}
+            items: [{key: clientSecret, path: clientSecret}]
+        - {name: work, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}

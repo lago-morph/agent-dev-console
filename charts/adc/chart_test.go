@@ -33,15 +33,15 @@ func str(v any, path ...string) string {
 
 // get walks maps along path.
 func get(v any, path ...string) any {
+	if o, ok := v.(object); ok {
+		v = map[string]any(o)
+	}
 	for _, p := range path {
 		m, ok := v.(map[string]any)
 		if !ok {
 			return nil
 		}
 		v = m[p]
-	}
-	if o, ok := v.(object); ok {
-		return map[string]any(o)
 	}
 	return v
 }

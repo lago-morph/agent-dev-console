@@ -46,3 +46,27 @@ Items marked OWNER need a review; ACCEPTED items are recorded only.
     `10.96.200.10:5000/adc-harness@sha256:7582…7338`, the digest recorded in
     `images/harness/README.md`, pushed to the platform registry. Update it with each harness
     rebuild.
+
+## adc-b82.3 console objects
+
+11. ACCEPTED: **Console configuration file.** ConfigMap `adc-config`, key `values.yaml`, mounted
+    at `/etc/adc/config`; the console gets `--config=/etc/adc/config/values.yaml`. It holds the
+    `04` §9.1 keys the console reads (no ArgoCD or ExternalSecret settings), plus
+    `consoleNamespace` (the release namespace) and `mounts` (paths of the admin list
+    `/etc/adc/admins/subjects`, the git token `/etc/adc/secrets/gitops/token`, the OIDC client
+    secret `/etc/adc/secrets/oidc/clientSecret`, and the writable work dir `/var/lib/adc`). The
+    pod-template annotation `adc.dev/config-checksum` restarts the console on a change
+    (IT-HELM-18). C5 (adc-b1y.9) reads this file. Change: the template and C5's loader.
+12. ACCEPTED: **Console ports** per `04` §3.2: 8080 http, 8081 health (`/healthz`, `/readyz`
+    probes), 9090 metrics; Service `adc-console` exposes 8080 and 9090. Root filesystem read-only
+    with emptyDirs for `/var/lib/adc` and `/tmp`.
+13. ACCEPTED: **Secrets store in the MVP.** `ci/values-mvp.yaml` sets `secrets.storeRef` to the
+    platform's Vault store `platform-store` with `create: false` (Vault is the MVP's provider,
+    `07` IT-ESO-02 variant V). With `create: true` the chart renders a Kubernetes-backed
+    ClusterSecretStore (ESO kubernetes provider, ServiceAccount `adc-store` with Secret access
+    in the release namespace only).
+14. ACCEPTED: **ArgoCD objects in the ArgoCD namespace.** AppProject `adc` (destinations: the
+    release and runtime namespaces, no cluster-scoped kinds), Application `adc-objects` (path
+    `console`, recursive) and the repository-credential ExternalSecret `adc-gitops-repo` (as
+    `platform/argocd/smoke.sh`) live in `gitops.argocd.namespace`; ArgoCD requires that. These
+    are the only objects outside the two namespaces.
