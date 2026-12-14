@@ -24,6 +24,7 @@ const (
 	codeUnauthenticated        ProblemCode = "unauthenticated"
 	codeForbidden              ProblemCode = "forbidden"
 	codeNotFound               ProblemCode = "notFound"
+	codeMethodNotAllowed       ProblemCode = "methodNotAllowed"
 	codeAlreadyExists          ProblemCode = "alreadyExists"
 	codeMergeConflict          ProblemCode = "mergeConflict"
 	codeInUse                  ProblemCode = "inUse"
@@ -84,9 +85,8 @@ func problemFor(err error) (Problem, bool) {
 	case errors.As(err, &notFound):
 		return Problem{Status: http.StatusNotFound, Code: codeNotFound, Detail: ptr(notFound.Error())}, true
 	case errors.As(err, &notAllowed):
-		// No Problem code names a 405; there is no operation for the method
-		// (provisional, docs/owner-review/2026-12-14-orch/adc-b1y.md item 1).
-		return Problem{Status: http.StatusMethodNotAllowed, Code: codeNotFound, Detail: ptr(notAllowed.Error())}, true
+		// There is no operation for the method (adc-b1y.md item 1).
+		return Problem{Status: http.StatusMethodNotAllowed, Code: codeMethodNotAllowed, Detail: ptr(notAllowed.Error())}, true
 	case errors.As(err, &exists):
 		return Problem{Status: http.StatusConflict, Code: codeAlreadyExists, Detail: ptr(exists.Error())}, true
 	case errors.As(err, &conflict):

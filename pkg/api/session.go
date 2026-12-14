@@ -19,8 +19,12 @@ func (s *Server) GetMe(w http.ResponseWriter, r *http.Request) {
 // AuthLogin implements E36 GET /auth/login: redirect to the IdP. The query
 // parameter returnTo (a path of the console) is where the callback sends
 // the browser after the login (authz.Authenticator.BeginLogin).
-func (s *Server) AuthLogin(w http.ResponseWriter, r *http.Request) {
-	u, err := s.d.Authenticator.BeginLogin(r.Context(), w, localPath(r.URL.Query().Get("returnTo")))
+func (s *Server) AuthLogin(w http.ResponseWriter, r *http.Request, p AuthLoginParams) {
+	returnTo := ""
+	if p.ReturnTo != nil {
+		returnTo = *p.ReturnTo
+	}
+	u, err := s.d.Authenticator.BeginLogin(r.Context(), w, localPath(returnTo))
 	if err != nil {
 		s.writeError(w, r, err)
 		return

@@ -246,6 +246,7 @@ const (
 	ProblemCodeInternal               ProblemCode = "internal"
 	ProblemCodeKubernetesUnavailable  ProblemCode = "kubernetesUnavailable"
 	ProblemCodeMergeConflict          ProblemCode = "mergeConflict"
+	ProblemCodeMethodNotAllowed       ProblemCode = "methodNotAllowed"
 	ProblemCodeNotFound               ProblemCode = "notFound"
 	ProblemCodePreconditionRequired   ProblemCode = "preconditionRequired"
 	ProblemCodeSecretStoreUnavailable ProblemCode = "secretStoreUnavailable"
@@ -273,6 +274,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeKubernetesUnavailable:
 		return true
 	case ProblemCodeMergeConflict:
+		return true
+	case ProblemCodeMethodNotAllowed:
 		return true
 	case ProblemCodeNotFound:
 		return true
@@ -700,11 +703,49 @@ type EndpointFlagsResult struct {
 	// Modes Derived from the type (FR-186), never stored (E40, UI-7).
 	Modes *[]Mode `json:"modes,omitempty"`
 
-	// Spec `webhook` and `bearer-token`: exactly one of `credentialRef` / `secretRef`; `open`: neither.
-	Spec EndpointSpec `json:"spec"`
+	// Spec In a response both side flags are always present.
+	Spec struct {
+		// CredentialAdminRelate Admin relate on the credential relationship - locks `credentialRef` / `secretRef` for users.
+		CredentialAdminRelate *bool `json:"credentialAdminRelate,omitempty"`
+
+		// CredentialRef A console Credential: type `webhook-shared-secret` for `webhook`, `bearer-token` for `bearer-token`.
+		CredentialRef *NameRef `json:"credentialRef,omitempty"`
+		Description   *string  `json:"description,omitempty"`
+
+		// External Exposed under the external base URL. As `internal`.
+		External bool `json:"external"`
+
+		// Internal Exposed under the internal base URL. Omitted in a request: the configured default. Always present in a response. Neither side set = disabled.
+		Internal bool `json:"internal"`
+
+		// Permissions The two object permission flags (00 §20.1). Only an admin may change them. Admin relate is not an object flag: it is on each relationship (`adminRelate`, `credentialAdminRelate` in the specs).
+		Permissions *Flags `json:"permissions,omitempty"`
+
+		// SecretRef A Secret in the console namespace.
+		SecretRef *SecretKeyRef `json:"secretRef,omitempty"`
+		Type      EndpointType  `json:"type"`
+
+		// Webhook Only for type `webhook`.
+		Webhook *WebhookSettings `json:"webhook,omitempty"`
+	} `json:"spec"`
 
 	// UsedBy From git. For an Endpoint, `count` is the number of subscribing Workers.
 	UsedBy *UsedBy `json:"usedBy,omitempty"`
+}
+
+// EndpointKindDefault Configured defaults of Endpoints (Helm `defaults.endpoint`, 05 §2.2.1).
+type EndpointKindDefault struct {
+	// AdminOnlyCreate Only an admin can create objects of the kind (true iff `permissions.adminEdit`).
+	AdminOnlyCreate bool `json:"adminOnlyCreate"`
+
+	// Other The side flags preselected on create (Helm `defaults.endpoint.internal` / `.external`); absent when not configured.
+	Other *struct {
+		External *bool `json:"external,omitempty"`
+		Internal *bool `json:"internal,omitempty"`
+	} `json:"other,omitempty"`
+
+	// Permissions Flags a new object gets; a user must create with exactly these.
+	Permissions Flags `json:"permissions"`
 }
 
 // EndpointList defines model for EndpointList.
@@ -730,8 +771,31 @@ type EndpointResource struct {
 	// Modes Derived from the type (FR-186), never stored (E40, UI-7).
 	Modes *[]Mode `json:"modes,omitempty"`
 
-	// Spec `webhook` and `bearer-token`: exactly one of `credentialRef` / `secretRef`; `open`: neither.
-	Spec EndpointSpec `json:"spec"`
+	// Spec In a response both side flags are always present.
+	Spec struct {
+		// CredentialAdminRelate Admin relate on the credential relationship - locks `credentialRef` / `secretRef` for users.
+		CredentialAdminRelate *bool `json:"credentialAdminRelate,omitempty"`
+
+		// CredentialRef A console Credential: type `webhook-shared-secret` for `webhook`, `bearer-token` for `bearer-token`.
+		CredentialRef *NameRef `json:"credentialRef,omitempty"`
+		Description   *string  `json:"description,omitempty"`
+
+		// External Exposed under the external base URL. As `internal`.
+		External bool `json:"external"`
+
+		// Internal Exposed under the internal base URL. Omitted in a request: the configured default. Always present in a response. Neither side set = disabled.
+		Internal bool `json:"internal"`
+
+		// Permissions The two object permission flags (00 §20.1). Only an admin may change them. Admin relate is not an object flag: it is on each relationship (`adminRelate`, `credentialAdminRelate` in the specs).
+		Permissions *Flags `json:"permissions,omitempty"`
+
+		// SecretRef A Secret in the console namespace.
+		SecretRef *SecretKeyRef `json:"secretRef,omitempty"`
+		Type      EndpointType  `json:"type"`
+
+		// Webhook Only for type `webhook`.
+		Webhook *WebhookSettings `json:"webhook,omitempty"`
+	} `json:"spec"`
 
 	// UsedBy From git. For an Endpoint, `count` is the number of subscribing Workers.
 	UsedBy *UsedBy `json:"usedBy,omitempty"`
@@ -821,6 +885,7 @@ type EndpointWriteRequest struct {
 
 // FieldError defines model for FieldError.
 type FieldError struct {
+	// Code The rule that failed. Known values: `InvalidSpec` (a per-object rule without a specific code), `InvalidName`, `InvalidParameter`, `Required`, `FlagsMismatch`, `LabelsUnsupported`, `ReservedName`, `NameTaken`, `ReferenceNotFound`, `RuntimeAgentNameInvalid`, `RuntimeAgentNameCollision`, `CredentialSlotInvalid`, `CredentialRequired`, `CredentialForbidden`, `CredentialTypeMismatch`, `AuthHeaderNotForwardable`, `PromptTooLarge`, `BaseUrlRequired`, `ModelNotAvailable`, `FieldNotAvailable`, `UnknownCommit`, `mergeValidationFailed` (the change was valid on its base but not on the merged tree; see `Problem.mergeConflict`). The list may grow; clients show `message` for a code they do not know.
 	Code    *string `json:"code,omitempty"`
 	Message *string `json:"message,omitempty"`
 	Path    *string `json:"path,omitempty"`
@@ -941,13 +1006,10 @@ type InboundSide struct {
 // Kind defines model for Kind.
 type Kind string
 
-// KindDefault Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1).
+// KindDefault Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1). Only Endpoints have other create-time defaults (`EndpointKindDefault`).
 type KindDefault struct {
 	// AdminOnlyCreate Only an admin can create objects of the kind (true iff `permissions.adminEdit`).
 	AdminOnlyCreate bool `json:"adminOnlyCreate"`
-
-	// Other The kind's other create-time defaults, as a fragment of its spec (Endpoint `internal`, `external`).
-	Other *map[string]any `json:"other,omitempty"`
 
 	// Permissions Flags a new object gets; a user must create with exactly these.
 	Permissions Flags `json:"permissions"`
@@ -955,25 +1017,25 @@ type KindDefault struct {
 
 // KindDefaults One entry per kind, keyed by the lowercase kind.
 type KindDefaults struct {
-	// Connection Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1).
+	// Connection Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1). Only Endpoints have other create-time defaults (`EndpointKindDefault`).
 	Connection KindDefault `json:"connection"`
 
-	// Credential Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1).
+	// Credential Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1). Only Endpoints have other create-time defaults (`EndpointKindDefault`).
 	Credential KindDefault `json:"credential"`
 
-	// Endpoint Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1).
-	Endpoint KindDefault `json:"endpoint"`
+	// Endpoint Configured defaults of Endpoints (Helm `defaults.endpoint`, 05 §2.2.1).
+	Endpoint EndpointKindDefault `json:"endpoint"`
 
-	// Gitrepository Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1).
+	// Gitrepository Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1). Only Endpoints have other create-time defaults (`EndpointKindDefault`).
 	Gitrepository KindDefault `json:"gitrepository"`
 
-	// Model Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1).
+	// Model Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1). Only Endpoints have other create-time defaults (`EndpointKindDefault`).
 	Model KindDefault `json:"model"`
 
-	// Prompt Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1).
+	// Prompt Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1). Only Endpoints have other create-time defaults (`EndpointKindDefault`).
 	Prompt KindDefault `json:"prompt"`
 
-	// Worker Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1).
+	// Worker Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1). Only Endpoints have other create-time defaults (`EndpointKindDefault`).
 	Worker KindDefault `json:"worker"`
 }
 
@@ -1115,7 +1177,7 @@ type ModelSpec struct {
 	CredentialRef *NameRef `json:"credentialRef,omitempty"`
 	Description   *string  `json:"description,omitempty"`
 
-	// Fields Model-specific field values keyed by field name (`listModelProviders`). Only non-empty values are stored. Value types follow the field definition; a `decimal` is a string.
+	// Fields Model-specific field values keyed by field name (`listModelProviders`). Only non-empty values are stored. Value types follow the field definition: `string` and `enum` a string, `integer` a JSON integer, `decimal` a string holding a decimal number (e.g. "0.2"), `boolean` a JSON boolean, `json` a JSON object given as is (not a string holding JSON).
 	Fields *map[string]any `json:"fields,omitempty"`
 
 	// ModelId One of the model ids configured for the provider.
@@ -1762,6 +1824,12 @@ type SetWorkerFlagsParams struct {
 	XADCBaseCommit BaseCommit `json:"X-ADC-Base-Commit"`
 }
 
+// AuthLoginParams defines parameters for AuthLogin.
+type AuthLoginParams struct {
+	// ReturnTo Path of the console to return to after the login, e.g. `/workers/review`. Only a local path is accepted (no scheme, no host, not `//`); anything else returns to `/` (provisional decision 2, docs/owner-review/2026-12-14-orch/adc-b1y.md).
+	ReturnTo *string `form:"returnTo,omitempty" json:"returnTo,omitempty"`
+}
+
 // CreateConnectionJSONRequestBody defines body for CreateConnection for application/json ContentType.
 type CreateConnectionJSONRequestBody = ConnectionWriteRequest
 
@@ -2051,7 +2119,7 @@ type ServerInterface interface {
 	AuthCallback(w http.ResponseWriter, r *http.Request)
 	// AuthLogin Start the OIDC login (E36)
 	// (GET /auth/login)
-	AuthLogin(w http.ResponseWriter, r *http.Request)
+	AuthLogin(w http.ResponseWriter, r *http.Request, params AuthLoginParams)
 	// AuthLogout Log out (E36)
 	// (POST /auth/logout)
 	AuthLogout(w http.ResponseWriter, r *http.Request)
@@ -4901,8 +4969,27 @@ func (siw *ServerInterfaceWrapper) AuthCallback(w http.ResponseWriter, r *http.R
 // AuthLogin operation middleware
 func (siw *ServerInterfaceWrapper) AuthLogin(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AuthLoginParams
+
+	// ------------- Optional query parameter "returnTo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "returnTo", r.URL.Query(), &params.ReturnTo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "returnTo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "returnTo", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AuthLogin(w, r)
+		siw.Handler.AuthLogin(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {

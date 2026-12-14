@@ -70,7 +70,7 @@ func (s *Server) GetConfig(w http.ResponseWriter, _ *http.Request) {
 		Gitrepository: s.kindDefault(core.KindGitRepository),
 		Prompt:        s.kindDefault(core.KindPrompt),
 		Credential:    s.kindDefault(core.KindCredential),
-		Endpoint:      s.kindDefault(core.KindEndpoint),
+		Endpoint:      s.endpointKindDefault(),
 	}
 	writeJSON(w, http.StatusOK, c)
 }
@@ -95,15 +95,27 @@ func (s *Server) sideBaseURL(side endpoints.Side) (string, bool) {
 // kind missing from KindDefaults is admin-only (authz.KindDefaults).
 func (s *Server) kindDefault(k core.Kind) KindDefault {
 	kd := s.d.KindDefaults[k]
-	out := KindDefault{
+	return KindDefault{
 		Permissions:     Flags{AdminEdit: kd.Permissions.AdminEdit, AdminConnect: kd.Permissions.AdminConnect},
 		AdminOnlyCreate: s.d.KindDefaults.AdminOnlyCreate(k),
 	}
-	if len(kd.Other) > 0 {
-		var other map[string]any
-		if err := json.Unmarshal(kd.Other, &other); err == nil && len(other) > 0 {
-			out.Other = &other
-		}
+}
+
+// endpointKindDefault is kindDefault for Endpoints, with the side flags
+// preselected on create (Helm defaults.endpoint.internal / .external).
+func (s *Server) endpointKindDefault() EndpointKindDefault {
+	kd := s.kindDefault(core.KindEndpoint)
+	out := EndpointKindDefault{Permissions: kd.Permissions, AdminOnlyCreate: kd.AdminOnlyCreate}
+	var other struct {
+		Internal *bool `json:"internal"`
+		External *bool `json:"external"`
+	}
+	if raw := s.d.KindDefaults[core.KindEndpoint].Other; len(raw) > 0 && json.Unmarshal(raw, &other) == nil &&
+		(other.Internal != nil || other.External != nil) {
+		out.Other = &struct {
+			External *bool `json:"external,omitempty"`
+			Internal *bool `json:"internal,omitempty"`
+		}{External: other.External, Internal: other.Internal}
 	}
 	return out
 }

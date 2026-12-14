@@ -248,7 +248,9 @@ func TestMethodNotAllowed(t *testing.T) {
 	if !strings.Contains(r.Header.Get("Allow"), "GET") {
 		t.Errorf("Allow %q", r.Header.Get("Allow"))
 	}
-	r.problem(t)
+	if p := r.problem(t); p.Code != codeMethodNotAllowed {
+		t.Errorf("code %q", p.Code)
+	}
 }
 
 func TestLoginLogout(t *testing.T) {

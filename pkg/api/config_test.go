@@ -89,16 +89,14 @@ func TestConfig(t *testing.T) {
 	if kd.Worker.AdminOnlyCreate || kd.Prompt.AdminOnlyCreate || kd.Worker.Permissions.AdminEdit {
 		t.Errorf("worker/prompt defaults %+v %+v", kd.Worker, kd.Prompt)
 	}
-	for name, d := range map[string]KindDefault{"model": kd.Model, "connection": kd.Connection, "gitrepository": kd.Gitrepository, "credential": kd.Credential, "endpoint": kd.Endpoint} {
+	for name, d := range map[string]KindDefault{"model": kd.Model, "connection": kd.Connection, "gitrepository": kd.Gitrepository, "credential": kd.Credential,
+		"endpoint": {Permissions: kd.Endpoint.Permissions, AdminOnlyCreate: kd.Endpoint.AdminOnlyCreate}} {
 		if !d.AdminOnlyCreate || !d.Permissions.AdminEdit || d.Permissions.AdminConnect {
 			t.Errorf("%s defaults %+v", name, d)
 		}
 	}
-	if kd.Endpoint.Other == nil || !reflect.DeepEqual(*kd.Endpoint.Other, map[string]any{"internal": true, "external": false}) {
-		t.Errorf("endpoint other %v", kd.Endpoint.Other)
-	}
-	if kd.Worker.Other != nil {
-		t.Errorf("worker other %v", *kd.Worker.Other)
+	if o := kd.Endpoint.Other; o == nil || o.Internal == nil || !*o.Internal || o.External == nil || *o.External {
+		t.Errorf("endpoint other %s", mustJSON(t, kd.Endpoint.Other))
 	}
 
 	// A side without a base URL is absent.

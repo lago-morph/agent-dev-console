@@ -954,6 +954,7 @@ export interface components {
         };
         FieldError: {
             path?: string;
+            /** @description The rule that failed. Known values: `InvalidSpec` (a per-object rule without a specific code), `InvalidName`, `InvalidParameter`, `Required`, `FlagsMismatch`, `LabelsUnsupported`, `ReservedName`, `NameTaken`, `ReferenceNotFound`, `RuntimeAgentNameInvalid`, `RuntimeAgentNameCollision`, `CredentialSlotInvalid`, `CredentialRequired`, `CredentialForbidden`, `CredentialTypeMismatch`, `AuthHeaderNotForwardable`, `PromptTooLarge`, `BaseUrlRequired`, `ModelNotAvailable`, `FieldNotAvailable`, `UnknownCommit`, `mergeValidationFailed` (the change was valid on its base but not on the merged tree; see `Problem.mergeConflict`). The list may grow; clients show `message` for a code they do not know. */
             code?: string;
             message?: string;
         };
@@ -975,7 +976,7 @@ export interface components {
             detail?: string;
             instance?: string;
             /** @enum {string} */
-            code: "unauthenticated" | "forbidden" | "notFound" | "alreadyExists" | "mergeConflict" | "inUse" | "preconditionRequired" | "validation" | "unsupportedByRuntime" | "gitUnavailable" | "kubernetesUnavailable" | "secretStoreUnavailable" | "idpUnavailable" | "timeout" | "internal";
+            code: "unauthenticated" | "forbidden" | "notFound" | "methodNotAllowed" | "alreadyExists" | "mergeConflict" | "inUse" | "preconditionRequired" | "validation" | "unsupportedByRuntime" | "gitUnavailable" | "kubernetesUnavailable" | "secretStoreUnavailable" | "idpUnavailable" | "timeout" | "internal";
             traceId: string;
             /** @description Reasons of a 403. */
             violations?: components["schemas"]["Violation"][];
@@ -1039,15 +1040,23 @@ export interface components {
             sync: string;
             "sync-streaming": string;
         };
-        /** @description Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1). */
+        /** @description Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1). Only Endpoints have other create-time defaults (`EndpointKindDefault`). */
         KindDefault: {
             /** @description Flags a new object gets; a user must create with exactly these. */
             permissions: components["schemas"]["Flags"];
             /** @description Only an admin can create objects of the kind (true iff `permissions.adminEdit`). */
             adminOnlyCreate: boolean;
-            /** @description The kind's other create-time defaults, as a fragment of its spec (Endpoint `internal`, `external`). */
+        };
+        /** @description Configured defaults of Endpoints (Helm `defaults.endpoint`, 05 §2.2.1). */
+        EndpointKindDefault: {
+            /** @description Flags a new object gets; a user must create with exactly these. */
+            permissions: components["schemas"]["Flags"];
+            /** @description Only an admin can create objects of the kind (true iff `permissions.adminEdit`). */
+            adminOnlyCreate: boolean;
+            /** @description The side flags preselected on create (Helm `defaults.endpoint.internal` / `.external`); absent when not configured. */
             other?: {
-                [key: string]: unknown;
+                internal?: boolean;
+                external?: boolean;
             };
         };
         /** @description One entry per kind, keyed by the lowercase kind. */
@@ -1058,7 +1067,7 @@ export interface components {
             gitrepository: components["schemas"]["KindDefault"];
             prompt: components["schemas"]["KindDefault"];
             credential: components["schemas"]["KindDefault"];
-            endpoint: components["schemas"]["KindDefault"];
+            endpoint: components["schemas"]["EndpointKindDefault"];
         };
         /** @description Read-only view of the platform harness, from the Helm values (FR-077). */
         Platform: {
@@ -1143,7 +1152,7 @@ export interface components {
             secretRef?: components["schemas"]["SecretKeyRef"];
             /** @description Admin relate on the credential relationship - locks `credentialRef` / `secretRef` for users. */
             credentialAdminRelate?: boolean;
-            /** @description Model-specific field values keyed by field name (`listModelProviders`). Only non-empty values are stored. Value types follow the field definition; a `decimal` is a string. */
+            /** @description Model-specific field values keyed by field name (`listModelProviders`). Only non-empty values are stored. Value types follow the field definition: `string` and `enum` a string, `integer` a JSON integer, `decimal` a string holding a decimal number (e.g. "0.2"), `boolean` a JSON boolean, `json` a JSON object given as is (not a string holding JSON). */
             fields?: {
                 [key: string]: unknown;
             };
@@ -1492,7 +1501,8 @@ export interface components {
             metadata: components["schemas"]["Metadata"];
             /** @description Mirrors `spec.permissions`. */
             flags: components["schemas"]["Flags"];
-            spec: components["schemas"]["EndpointSpec"];
+            /** @description In a response both side flags are always present. */
+            spec: components["schemas"]["EndpointSpec"] & unknown;
             /** @description Derived from the type (FR-186), never stored (E40, UI-7). */
             readonly modes: components["schemas"]["Mode"][];
             /** @description `spec.internal || spec.external` (E40, UI-7). */
@@ -1548,7 +1558,10 @@ export type $defs = Record<string, never>;
 export interface operations {
     authLogin: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Path of the console to return to after the login, e.g. `/workers/review`. Only a local path is accepted (no scheme, no host, not `//`); anything else returns to `/` (provisional decision 2, docs/owner-review/2026-12-14-orch/adc-b1y.md). */
+                returnTo?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
