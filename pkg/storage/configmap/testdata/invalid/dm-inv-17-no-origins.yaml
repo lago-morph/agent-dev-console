@@ -1,0 +1,19 @@
+# path: spec.egress.origins
+# code: InvalidSpec
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: connection.0b0c1d2e-0000-4000-8000-0000000000ff
+  namespace: adc-system
+  labels:
+    console.adc.dev/managed: "true"
+    console.adc.dev/kind: connection
+    console.adc.dev/id: 0b0c1d2e-0000-4000-8000-0000000000ff
+    console.adc.dev/name: gh
+  annotations:
+    console.adc.dev/kind: Connection
+    console.adc.dev/schema-version: v1alpha1
+data:
+  spec.yaml: |
+    permissions: {adminEdit: true, adminConnect: false}
+    egress: {origins: []}

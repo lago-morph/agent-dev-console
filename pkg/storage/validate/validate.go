@@ -60,8 +60,12 @@ func Object(obj storage.Object) []errs.FieldError {
 		model(&f, obj.GetName(), s)
 	case *v1alpha1.EndpointSpec:
 		endpoint(&f, obj.GetName(), s)
-	case *v1alpha1.ConnectionSpec, *v1alpha1.GitRepositorySpec, *v1alpha1.WorkerSpec:
-		// Rules of bead adc-5fz.5.
+	case *v1alpha1.ConnectionSpec:
+		connection(&f, s)
+	case *v1alpha1.GitRepositorySpec:
+		gitRepository(&f, s)
+	case *v1alpha1.WorkerSpec:
+		worker(&f, s)
 	}
 	if len(f) == 0 {
 		return nil

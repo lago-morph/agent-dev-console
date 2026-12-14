@@ -160,7 +160,7 @@ func mapping(kv ...any) *yaml.Node {
 // schema version is UnsupportedSchemaVersion; an unknown or withdrawn spec
 // field or a type error is InvalidSpec naming the field (IT-CODEC-12).
 // Defaults: a missing permission flag is read with the configured default of
-// the kind (A-43), a Credential's valueVersion with its schema default 1.
+// the kind (A-43), other fields with their schema defaults (applyDefaults).
 func (c *Codec) Decode(manifest []byte) (storage.Object, error) {
 	env := func(path, format string, args ...any) (storage.Object, error) {
 		return nil, invalid(errs.CodeEnvelopeInvalid, path, format, args...)
@@ -414,7 +414,8 @@ func jsonFields(t reflect.Type) map[string]reflect.Type {
 
 // applyDefaults fills what Decode defaults (docs/04 §4.2.5): missing
 // permission flags from the configured kind defaults (A-43, IT-CODEC-04) and
-// the schema default of Credential valueVersion. Nothing else.
+// the schema defaults (kubebuilder:default) of Credential valueVersion and of
+// the Connection credential binding's in, name and format. Nothing else.
 func (c *Codec) applyDefaults(kind core.Kind, spec any) {
 	d := c.opts.Flags[kind]
 	p := permissionsOf(spec)
@@ -424,8 +425,24 @@ func (c *Codec) applyDefaults(kind core.Kind, spec any) {
 	if p.AdminConnect == nil {
 		p.AdminConnect = ptr(d.AdminConnect)
 	}
-	if cs, ok := spec.(*v1alpha1.CredentialSpec); ok && cs.ValueVersion == 0 {
-		cs.ValueVersion = 1
+	switch s := spec.(type) {
+	case *v1alpha1.CredentialSpec:
+		if s.ValueVersion == 0 {
+			s.ValueVersion = 1
+		}
+	case *v1alpha1.ConnectionSpec:
+		// The kubebuilder:default markers of CredentialBinding.
+		if b := s.Credential; b != nil {
+			if b.In == "" {
+				b.In = "header"
+			}
+			if b.Name == "" {
+				b.Name = "Authorization"
+			}
+			if b.Format == "" {
+				b.Format = "Bearer {{value}}"
+			}
+		}
 	}
 }
 
