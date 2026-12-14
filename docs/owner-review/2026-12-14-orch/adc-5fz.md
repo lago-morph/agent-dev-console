@@ -149,3 +149,19 @@ another option. Order of authority: `docs/00-inputs.md` > `04` > `05`.
 22. **DM-INV-04 reports every holder of a duplicated name**, each naming the other's id;
     a reference to an id of another kind is `ReferenceNotFound` with the message naming what
     the id is.
+
+## Per-kind defaults (adc-5fz.7)
+
+23. **Every kind and both flags are required in `defaults`.** `defaults.Parse` fails at
+    start-up when a kind, `permissions`, `adminEdit` or `adminConnect` is missing (the chart
+    ships all of them and Helm merges user values over them). The `authz.KindDefaults` doc
+    comment mentions "a kind missing from the Helm values gets the chart's shipped default",
+    but `05` §2.2.1 forbids hard-coded kind defaults, and the codec and PolicyEngine refuse to
+    start without every kind. Cost to relax: small.
+24. **`ApplyCreate` works on the JSON object of the spec** (`map[string]any`), not on the
+    v1alpha1 struct: Endpoint `internal` / `external` are plain `bool` there, so "absent" is
+    only visible in the request. Other defaults are `KindDefault.Other` (a spec fragment, as
+    OpenAPI `KindDefault.other`), merged key by key where absent. Cost to change: small.
+25. **Allowed other entries:** only `endpoint.internal` / `endpoint.external` (booleans);
+    any other key under `defaults.<kind>` (e.g. the withdrawn `maxBodyBytes`) is a start-up
+    error naming the key. All errors are reported at once, sorted.
