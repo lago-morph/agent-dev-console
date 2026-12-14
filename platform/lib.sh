@@ -16,7 +16,7 @@ SECRETS_DIR="${HOME}/.secrets/agent-dev-console-mvp"
 # install.sh files after cluster.sh; smoke.sh runs cluster-smoke.sh and then each smoke.sh.
 # The full order is fixed here up front so parallel beads don't all edit this line; an area
 # whose install.sh / smoke.sh does not exist yet is skipped by up.sh and smoke.sh.
-AREAS=(tunnel net gateway vault eso telemetry/backends telemetry/collector argocd idp netpol)
+AREAS=(namespaces tunnel net gateway vault eso telemetry/backends telemetry/collector argocd idp netpol)
 
 # Every kubectl call names the context; no script ever switches the current context.
 k() { kubectl --context "$CTX" "$@"; }
