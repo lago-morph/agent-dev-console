@@ -188,3 +188,18 @@ options, choice, why, what changes if the owner picks otherwise, cost of rework.
     (`--oidc-client-secret-file`, `--session-key-file`, `--admin-subjects-file`). Without a session
     key, a random key is used per process, so every restart ends all logins. `auth.oidc.issuerURL`
     and `clientID` are required at start-up. Cost to change: flags only.
+## adc-b1y.8 OpenAPI refinements
+
+35. ACCEPTED: **Contract refinements left by R0.**
+    - `FieldError.code` lists the known codes in its description and in `x-known-values`. It stays
+      an open string, so new rules do not break clients.
+    - `KindDefaults.endpoint` is now `EndpointKindDefault`, whose `other` holds the typed booleans
+      `internal` / `external`. The other kinds' `KindDefault` has no `other`.
+    - `EndpointResource.spec` requires `internal` / `external` (allOf over `EndpointSpec`).
+    - The `ModelSpec.fields` description states each value form. A `json` field is a JSON object,
+      not a string.
+    - `GET /auth/login` documents `returnTo` (item 2).
+    - Item 1 is revised: a 405 now has Problem code `methodNotAllowed`.
+    - `UsedBy.referrers` and `Provider.label` are **not** added, because no doc section asks for
+      them (04 §4.3.2 `ProviderDTO` has no label, and E9 is the referrer list).
+    Cost to change: one schema each, plus `make generate`.

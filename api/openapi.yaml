@@ -62,6 +62,15 @@ paths:
       operationId: authLogin
       tags: [session]
       summary: Start the OIDC login (E36)
+      parameters:
+        - name: returnTo
+          in: query
+          required: false
+          description: >-
+            Path of the console to return to after the login, e.g. `/workers/review`.
+            Only a local path is accepted (no scheme, no host, not `//`); anything
+            else returns to `/` (provisional decision 2, docs/owner-review/2026-12-14-orch/adc-b1y.md).
+          schema: {type: string}
       responses:
         default: {$ref: "#/components/responses/Problem"}
         "302":
@@ -1827,7 +1836,25 @@ components:
       type: object
       properties:
         path: {type: string}
-        code: {type: string}
+        code:
+          description: >-
+            The rule that failed. Known values: `InvalidSpec` (a per-object rule
+            without a specific code), `InvalidName`, `InvalidParameter`, `Required`,
+            `FlagsMismatch`, `LabelsUnsupported`, `ReservedName`, `NameTaken`,
+            `ReferenceNotFound`, `RuntimeAgentNameInvalid`,
+            `RuntimeAgentNameCollision`, `CredentialSlotInvalid`,
+            `CredentialRequired`, `CredentialForbidden`, `CredentialTypeMismatch`,
+            `AuthHeaderNotForwardable`, `PromptTooLarge`, `BaseUrlRequired`,
+            `ModelNotAvailable`, `FieldNotAvailable`, `UnknownCommit`,
+            `mergeValidationFailed` (the change was valid on its base but not on
+            the merged tree; see `Problem.mergeConflict`). The list may grow;
+            clients show `message` for a code they do not know.
+          type: string
+          x-known-values: [InvalidSpec, InvalidName, InvalidParameter, Required, FlagsMismatch, LabelsUnsupported,
+            ReservedName, NameTaken, ReferenceNotFound, RuntimeAgentNameInvalid, RuntimeAgentNameCollision,
+            CredentialSlotInvalid, CredentialRequired, CredentialForbidden, CredentialTypeMismatch,
+            AuthHeaderNotForwardable, PromptTooLarge, BaseUrlRequired, ModelNotAvailable, FieldNotAvailable,
+            UnknownCommit, mergeValidationFailed]
         message: {type: string}
     MergeConflict:
       description: Details of a 409 `mergeConflict` (00 §19.5).
@@ -1855,6 +1882,7 @@ components:
             - unauthenticated
             - forbidden
             - notFound
+            - methodNotAllowed
             - alreadyExists
             - mergeConflict
             - inUse
@@ -1970,7 +1998,20 @@ components:
         sync: {type: string}
         sync-streaming: {type: string}
     KindDefault:
-      description: Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1).
+      type: object
+      required: [permissions, adminOnlyCreate]
+      properties:
+        permissions:
+          description: Flags a new object gets; a user must create with exactly these.
+          $ref: "#/components/schemas/Flags"
+        adminOnlyCreate:
+          description: Only an admin can create objects of the kind (true iff `permissions.adminEdit`).
+          type: boolean
+      description: >-
+        Configured defaults of one kind (Helm `defaults.<kind>`, 05 §2.2.1). Only
+        Endpoints have other create-time defaults (`EndpointKindDefault`).
+    EndpointKindDefault:
+      description: Configured defaults of Endpoints (Helm `defaults.endpoint`, 05 §2.2.1).
       type: object
       required: [permissions, adminOnlyCreate]
       properties:
@@ -1981,9 +2022,12 @@ components:
           description: Only an admin can create objects of the kind (true iff `permissions.adminEdit`).
           type: boolean
         other:
-          description: The kind's other create-time defaults, as a fragment of its spec (Endpoint `internal`, `external`).
+          description: The side flags preselected on create (Helm `defaults.endpoint.internal` / `.external`); absent when not configured.
           type: object
-          additionalProperties: true
+          additionalProperties: false
+          properties:
+            internal: {type: boolean}
+            external: {type: boolean}
     KindDefaults:
       description: One entry per kind, keyed by the lowercase kind.
       type: object
@@ -1995,7 +2039,7 @@ components:
         gitrepository: {$ref: "#/components/schemas/KindDefault"}
         prompt: {$ref: "#/components/schemas/KindDefault"}
         credential: {$ref: "#/components/schemas/KindDefault"}
-        endpoint: {$ref: "#/components/schemas/KindDefault"}
+        endpoint: {$ref: "#/components/schemas/EndpointKindDefault"}
     Platform:
       description: Read-only view of the platform harness, from the Helm values (FR-077).
       type: object
@@ -2148,7 +2192,10 @@ components:
           description: >-
             Model-specific field values keyed by field name (`listModelProviders`).
             Only non-empty values are stored. Value types follow the field
-            definition; a `decimal` is a string.
+            definition: `string` and `enum` a string, `integer` a JSON integer,
+            `decimal` a string holding a decimal number (e.g. "0.2"), `boolean`
+            a JSON boolean, `json` a JSON object given as is (not a string
+            holding JSON).
           type: object
           additionalProperties: true
 
@@ -2730,7 +2777,11 @@ components:
         flags:
           description: Mirrors `spec.permissions`.
           $ref: "#/components/schemas/Flags"
-        spec: {$ref: "#/components/schemas/EndpointSpec"}
+        spec:
+          description: In a response both side flags are always present.
+          allOf:
+            - {$ref: "#/components/schemas/EndpointSpec"}
+            - {required: [internal, external]}
         modes:
           description: Derived from the type (FR-186), never stored (E40, UI-7).
           type: array
