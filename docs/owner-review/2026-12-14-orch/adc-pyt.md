@@ -102,3 +102,20 @@ another option.
     (shown when `allowedActions.displayValue`) fills it from E16; a typed or generated value is
     written with E13 after any spec change, at the commit of that change. The field is a plain
     text field (UI-12), not a password field. Cost to change: minutes.
+
+## adc-pyt.5 Model form
+
+16. **Provider-change confirmation (FR-057).** UI-19 marks it post-MVP (00 §21.7, §21.8: one
+    provider). Not built: changing the provider (only possible with more than one in E45)
+    resets the model and the fields to the new provider's defaults without asking. Cost to add:
+    an hour.
+
+17. **API endpoint default.** No document gives a default base URL; the prototype pre-filled
+    `https://api.anthropic.com`. Choice: the field starts empty with the placeholder "host and
+    path, e.g. api.anthropic.com". Cost to pre-fill: minutes (better as a Helm value in E45).
+
+18. **Field values.** Each field is typed as text and converted on save by its definition:
+    `integer` → number, `boolean` → true/false, `json` → parsed object (sent as typed text if it
+    does not parse, so the server's 422 names it), `decimal`/`string`/`enum` → string. Empty
+    fields are not sent; a `required` field starts with its chart default and an emptied one is
+    sent with the default. Cost to change: minutes.

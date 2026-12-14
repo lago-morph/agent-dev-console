@@ -11,6 +11,6 @@ export default defineConfig({
     environmentOptions: { jsdom: { url: 'http://console.test/' } },
     setupFiles: ['./src/test/setup.ts'],
     // Several agents share the host: keep the worker count small.
-    maxWorkers: 3,
+    maxWorkers: 2,
   },
 })

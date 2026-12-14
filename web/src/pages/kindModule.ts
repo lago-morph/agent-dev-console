@@ -22,6 +22,8 @@ export interface FormContext<K extends Kind> {
   /** The name currently typed in the form. */
   readonly name: string
   readonly lists: Lists
+  /** What loadExtra returned (undefined without it). */
+  readonly extra: unknown
 }
 
 export interface KindFormProps<K extends Kind, S> {
@@ -34,8 +36,10 @@ export interface KindModule<K extends Kind, S> {
   readonly kind: K
   /** Lists of other kinds the form needs. */
   readonly needs?: readonly Kind[]
+  /** Other data the form needs (e.g. the model catalog, E45); passed to init and the form as `extra`. */
+  loadExtra?(): Promise<unknown>
   /** Form state from the stored object, or the create defaults. */
-  init(resource: ResourceMap[K] | null, config: Config): S
+  init(resource: ResourceMap[K] | null, config: Config, extra: unknown): S
   /** The kind-specific spec; the frame adds `description`. */
   toSpec(state: S): Omit<SpecMap[K], 'description' | 'permissions'>
   /** Console objects the spec holds a relationship to (UI-40). */
