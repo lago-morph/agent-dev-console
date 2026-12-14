@@ -52,3 +52,18 @@ another option.
    an answer, or a 502/503/504, shows a banner and the current page reloads after 1 s, 2 s,
    4 s ... (capped at 30 s), plus a "Retry now" button; the banner disappears on the next
    answer.
+
+## adc-pyt.2 shared form controls
+
+8. **Who may attach an adminConnect object.** `04` §3.1 says the UI never computes
+   authorization itself (FR-005), but the API has no per-item "may connect" field: list items
+   carry only their `flags`. Choice: pickers grey out an item when `flags.adminConnect` is set
+   and the principal's role is `user` (FR-015), except an item already attached when the form
+   was loaded (a user may keep or remove it). The server still decides on save (403
+   `adminConnect`). If the owner wants the server to say it: an `allowedActions.connect` field
+   in the list response (F0 OpenAPI bead) and a one-line change in
+   `web/src/components/flags.ts`. Cost: small.
+
+9. **Credential slot switching.** IT-UI-30 "switching clears the other": switching between
+   "Console Credential" and "Kubernetes Secret" empties the slot; the entered values of the
+   other choice are not kept for switching back. Cost to change: minutes.
