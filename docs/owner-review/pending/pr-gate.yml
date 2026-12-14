@@ -1,0 +1,91 @@
+# PR gate (docs/10-mvp-test-plan.md §3): Go lint and tests, web lint and unit
+# tests, chart lint. Budget: about 5 minutes; the job summary shows the
+# measured duration.
+#
+# The tools run in the pinned Docker images of the Makefile (DOCKER=1), so the
+# gate uses the same versions as `make` on a developer's machine.
+#
+# Path filters are evaluated in the `changes` job, not with `on.paths`, so that
+# a filtered-out job is reported as skipped (a skipped job does not block a
+# required check; a workflow that never starts does).
+name: PR gate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    outputs:
+      gate: ${{ steps.filter.outputs.gate }}
+      golden: ${{ steps.filter.outputs.golden }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit and its parents: HEAD^1 is the base branch.
+          fetch-depth: 2
+      - id: filter
+        name: Evaluate path filters
+        run: |
+          files="$(git diff --name-only HEAD^1 HEAD)"
+          echo "$files"
+          # gate: anything but docs (docs/** and Markdown files).
+          gate=false
+          if grep -qvE '^docs/|\.md$' <<<"$files"; then gate=true; fi
+          # golden: the paths of the golden / envtest stage (docs/10 §3).
+          golden=false
+          if grep -qE '^(pkg/runtime|pkg/credentials|charts|test/fixtures/golden)/' <<<"$files"; then golden=true; fi
+          echo "gate=$gate" >>"$GITHUB_OUTPUT"
+          echo "golden=$golden" >>"$GITHUB_OUTPUT"
+          echo "gate=$gate golden=$golden"
+
+  gate:
+    name: Lint and unit tests
+    needs: changes
+    if: needs.changes.outputs.gate == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the clock
+        run: echo "GATE_START=$(date +%s)" >>"$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: make lint
+        run: |
+          t0=$(date +%s)
+          DOCKER=1 make lint
+          echo "LINT_SECONDS=$(( $(date +%s) - t0 ))" >>"$GITHUB_ENV"
+      - name: make test
+        run: |
+          t0=$(date +%s)
+          DOCKER=1 make test
+          echo "TEST_SECONDS=$(( $(date +%s) - t0 ))" >>"$GITHUB_ENV"
+      - name: Duration
+        if: always()
+        run: |
+          total=$(( $(date +%s) - GATE_START ))
+          {
+            echo "### PR gate duration"
+            echo
+            echo "| Part | Duration |"
+            echo "|---|---|"
+            echo "| make lint | ${LINT_SECONDS:-not finished} s |"
+            echo "| make test | ${TEST_SECONDS:-not finished} s |"
+            echo "| **Job, from its first step** | **$(( total / 60 )) min $(( total % 60 )) s** |"
+            echo
+            echo "Budget: about 5 min (docs/10-mvp-test-plan.md §3)."
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  # Slot for the golden / envtest stage (docs/10-mvp-test-plan.md §3). The
+  # epics that need it (C9, C12-C15) replace the placeholder step.
+  golden:
+    name: Golden / envtest
+    needs: changes
+    if: needs.changes.outputs.golden == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Placeholder
+        run: echo "No golden / envtest suites yet."
