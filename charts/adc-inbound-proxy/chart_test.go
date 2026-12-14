@@ -92,6 +92,14 @@ func TestChartRender(t *testing.T) {
 	if tpl["app.kubernetes.io/name"] != "adc-inbound-proxy" {
 		t.Errorf("pod labels %v", tpl)
 	}
+	// SSE streaming flags (adc-vg1.6, adc-vg1.9).
+	args := map[string]bool{}
+	for _, a := range dep.Spec["template"].(map[string]any)["spec"].(map[string]any)["containers"].([]any)[0].(map[string]any)["args"].([]any) {
+		args[a.(string)] = true
+	}
+	if !args["-stream-idle-timeout=300s"] || !args["-stream-keepalive-interval=30s"] {
+		t.Errorf("streaming args missing: %v", args)
+	}
 	role := find(objs, "Role", "adc-inbound-proxy")
 	if role == nil || len(role.Rules) != 2 {
 		t.Fatalf("role %+v", role)

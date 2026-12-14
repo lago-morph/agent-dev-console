@@ -55,7 +55,7 @@ func withEgress(t *testing.T, model string) prompt.RenderInput {
 		Origins: []prompt.OriginInfo{{BaseURL: "http://adc-egress-github-api.adc-system.svc.cluster.local:8080/api", Origin: "https://api.github.com",
 			Rules: []prompt.RuleInfo{{Methods: []string{"GET"}, Path: "/repos"}}}}}}
 	in.GitRepos = []prompt.GitRepoInfo{{Name: "widgets", RemoteURL: "https://github.com/acme/widgets",
-		GatewayURL: "http://adc-egress-widgets.adc-system.svc.cluster.local:8080/git/acme/widgets", CloneDirectory: "/data/workspace/repos/widgets"}}
+		GatewayURL: "http://adc-egress-widgets.adc-system.svc.cluster.local:8080/git/acme/widgets", CloneDirectory: "/data/adc/repos/widgets"}}
 	return in
 }
 

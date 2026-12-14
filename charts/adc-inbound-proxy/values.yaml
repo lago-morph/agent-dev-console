@@ -1,12 +1,7 @@
 # Values of the Inbound Auth Proxy sub-chart = the parent chart's
 # inbound.proxy.* keys (docs/04 §9.1). The proxy is installed in the console
-# namespace (value namespace below), where the routing table and the Endpoint
+# namespace (the release namespace), where the routing table and the Endpoint
 # credential Secrets live.
-
-# Namespace of the proxy objects; "" = the release namespace. The parent chart
-# sets it to its namespaces.console (the chart creates that namespace, so it
-# differs from the release namespace).
-namespace: ""
 
 image:
   repository: adc-inbound-proxy
@@ -42,6 +37,14 @@ identityJwt:
 
 # Bounded wait for newly referenced Secrets before a table swap (A-06).
 configSecretWait: 10s
+
+# SSE responses (docs/04 §9.1). idleTimeout: close a stream whose upstream
+# sent nothing for this long. keepAliveInterval: send the comment line
+# ": keep-alive" on a stream silent for this long (Cloudflare resets streams
+# silent ~125 s; owner decision on 09 Q-61). "0s" turns either off.
+streaming:
+  idleTimeout: 300s
+  keepAliveInterval: 30s
 
 telemetry:
   # OTLP gRPC endpoint, http(s)://host:port (required).

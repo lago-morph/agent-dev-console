@@ -173,7 +173,9 @@ options, choice, why, what changes if the owner picks otherwise, cost of rework.
 32. ACCEPTED: **The git user name for HTTPS** is `x-access-token` and the token file is the
     password (this works with GitHub tokens). Cost: one line.
 
-33. OWNER: **`--dev-fakes`.** Until C3/C12/C13 are wired (.10-.12), the binary starts only with
+33. ACCEPTED (downgraded 2026-12-14 under the owner's question bar: a temporary internal
+    start-up switch, removed once the wiring beads land; items 34 and 36 already narrowed it):
+    **`--dev-fakes`.** Until C3/C12/C13 are wired (.10-.12), the binary starts only with
     `--dev-fakes`. That flag makes every request the admin `dev`, keeps credential values in
     memory, and generates one placeholder ConfigMap per Runtime Agent. Without the flag, start-up
     fails and names the flag. This is a security-relevant switch: the chart must never set it.
@@ -216,3 +218,32 @@ options, choice, why, what changes if the owner picks otherwise, cost of rework.
 37. ACCEPTED: **Bead dependency.** adc-b1y.11 depended on epic adc-pyd, which stays open only for
     its envtest bead. The dependency now points to adc-pyd.1 (closed), the bead that delivered
     `pkg/credentials/kubesecret` (PR #109).
+
+## adc-b1y.13 models-check
+
+38. ACCEPTED: **`adc-console models-check` behaviour.** The subcommand takes the flags the chart's hook
+    Job passes. It reads only `models`, `inbound` and `defaults` from both files and requires no other
+    key. The console-object ConfigMaps are listed with the label `console.adc.dev/managed=true`. Only
+    the Model and Endpoint ConfigMaps are decoded, through the configmap codec, with the envelope
+    labels and annotations alone, so the metadata the cluster and Argo CD add is ignored.
+    - A Model or Endpoint that does not decode fails the check with an error naming the ConfigMap,
+      because it cannot be verified.
+    - Output is one line per blocking object, `<Kind> <name> uses <what>, which the new values
+      remove`, on stdout, with exit code 1.
+    - The subcommand follows the global flags, because the image's entrypoint puts `--ui-dir` before
+      the container args.
+    Cost to change: one file in `cmd/adc-console`.
+
+## adc-console reads the adc-config shape of charts/adc
+
+39. ACCEPTED: **Configuration file as the chart renders it (C9 comment on adc-b1y.9, adc-b82.md
+    item 11).**
+    - The chart starts the console with only `--config=/etc/adc/config/values.yaml`. The console now
+      reads `consoleNamespace` and `mounts.{adminSubjects, gitopsToken, oidcClientSecret, workDir}`
+      from that file.
+    - A flag that is set still wins. The namespace falls back to `$POD_NAMESPACE`.
+    - The GitOps clone is `<mounts.workDir>/repo`.
+    - The default of `--config` is the chart's path.
+    - `TestChartConfig` reads `cmd/adc-console/testdata/adc-config.yaml`, which charts/adc renders
+      with `ci/values-mvp.yaml`. Re-render it when the chart's configuration changes.
+    Cost to change: one function in `cmd/adc-console`.

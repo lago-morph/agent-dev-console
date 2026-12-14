@@ -9,9 +9,11 @@ review; "ACCEPTED:" items are recorded only.
 1. **ACCEPTED: no "prompt section" bead in C14.** The epic's suggested split has one, but the
    `connections` and `git.<c>` sections are already rendered by the Prompt Renderer (C4,
    `pkg/prompt/templates`, closed) and written into `adc-worker-<w>` by C13; the clone root
-   default `/data/workspace/repos` (adc-w0t C-6) is a C9 Helm value. Cost if wanted: none.
+   default (`/data/adc/repos` since the owner decision of 2026-12-14, `00` §24.2) is a C9 Helm value. Cost if wanted: none.
 
-2. **OWNER: how a gateway token is written "once".** `06` §2.4 item 1 generates the token "on the
+2. **ACCEPTED (downgraded 2026-12-14 under the owner's question bar: internal code structure;
+   also superseded by the owner's Review A6 answer, which drops the per-agent gateway-key
+   mechanism): how a gateway token is written "once".** `06` §2.4 item 1 generates the token "on the
    save that first needs it", but generation runs on every save (and on revalidation), and the
    `CredentialStore` has no read for system values; the C12 store (`pkg/credentials/kubesecret`)
    overwrites, so a new token on each save would rotate it every time (401s for up to ~5 min,
@@ -34,7 +36,9 @@ review; "ACCEPTED:" items are recorded only.
 4. **ACCEPTED: Helm defaults applied by the generator.** Empty `runtime.egressGateway.name`,
    `.baseUrl`, `.tokenHeader` get the documented defaults (`04` §9.1). Cost: trivial.
 
-5. **OWNER (finding, nothing decided): HTTPRoute rule limit.** Gateway API caps an HTTPRoute at
+5. **ACCEPTED (finding, nothing built; downgraded 2026-12-14 under the owner's question bar:
+   a runtime limit of generated objects, revisit with the A6 per-Connection egress redesign):
+   HTTPRoute rule limit.** Gateway API caps an HTTPRoute at
    16 rules. With one route rule per (rule, method) (SP-39), an origin whose rules list more
    than 16 method entries generates an HTTPRoute the API server rejects when ArgoCD applies it;
    the console does not check it (`06` §1.2: invalid generated objects are not checked, A-28).

@@ -46,7 +46,7 @@ describe('GitRepository form (UI-18)', () => {
     serve(alice)
     renderAt('#/new/GitRepository')
     await userEvent.type(await screen.findByRole('textbox', { name: /^Name/ }), 'docs-repo')
-    expect(screen.getByLabelText('Clone directory').textContent).toBe('/workspace/repos/docs-repo')
+    expect(screen.getByLabelText('Clone directory').textContent).toBe('/data/adc/repos/docs-repo')
     expect(screen.getByText(BRANCH_REMINDER)).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Add origin' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Add rule' })).toBeNull()

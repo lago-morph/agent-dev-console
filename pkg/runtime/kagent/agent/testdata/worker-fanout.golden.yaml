@@ -13,12 +13,13 @@ data:
       Allowed: GET /repos/…
   git.widgets: |-
     ## Git repository widgets (system-generated)
-    Before working on this repository, make sure you have an up-to-date clone in /data/workspace/repos/widgets:
-      if [ -d /data/workspace/repos/widgets/.git ]; then
-        git -C /data/workspace/repos/widgets fetch origin && git -C /data/workspace/repos/widgets remote set-head origin --auto && git -C /data/workspace/repos/widgets checkout --detach origin/HEAD
+    Before working on this repository, make sure you have an up-to-date clone in /data/adc/repos/widgets:
+      if [ -d /data/adc/repos/widgets/.git ]; then
+        git -C /data/adc/repos/widgets fetch origin && git -C /data/adc/repos/widgets remote set-head origin --auto && git -C /data/adc/repos/widgets checkout --detach origin/HEAD
       else
-        git clone http://adc-egress-widgets.adc-system.svc.cluster.local:8080/git/acme/widgets /data/workspace/repos/widgets
+        git clone http://adc-egress-widgets.adc-system.svc.cluster.local:8080/git/acme/widgets /data/adc/repos/widgets
       fi
+      git -C /data/adc/repos/widgets config user.name "review" && git -C /data/adc/repos/widgets config user.email "review@noreply.invalid"
   inline-2: INLINE-1
 kind: ConfigMap
 metadata:

@@ -23,7 +23,7 @@ func anthropic(fields ...map[string]any) string {
 func TestModelsSchema(t *testing.T) {
 	objs := wantOK(t)
 	cfg := consoleConfig(t, objs)
-	if fs := list(get(cfg, "models", "providers", "anthropic", "fields")); len(fs) != 6 {
+	if fs := list(get(cfg, "models", "providers", "anthropic", "fields")); len(fs) != 3 {
 		t.Errorf("shipped anthropic fields %v", fs)
 	}
 	cases := map[string]struct{ values, want string }{
@@ -87,7 +87,7 @@ func TestShippedValuesParse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewModelCatalog: %v", err)
 	}
-	if p := cat.Providers(); len(p) != 1 || p[0].Name != "anthropic" || len(p[0].Models) != 4 || len(p[0].Fields) != 9 {
+	if p := cat.Providers(); len(p) != 1 || p[0].Name != "anthropic" || len(p[0].Models) != 4 || len(p[0].Fields) != 5 {
 		t.Errorf("catalogue %+v", p)
 	}
 	if _, err := defaults.Parse(v.Defaults); err != nil {

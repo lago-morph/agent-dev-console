@@ -43,7 +43,8 @@ func podAnnotation(t *testing.T, objs []object, key string) string {
 }
 
 // IT-HELM-08 (console part), docs/04 §7.5: the console objects live in the
-// console namespace; its only permission is Secrets there; no ClusterRole.
+// release namespace; its only permission is Secrets there; no ClusterRole,
+// no Namespace.
 func TestConsoleObjects(t *testing.T) {
 	objs := wantOK(t)
 	for _, n := range []struct{ kind, name string }{
@@ -55,7 +56,7 @@ func TestConsoleObjects(t *testing.T) {
 		}
 	}
 	for _, o := range objs {
-		if k := o.kind(); k == "ClusterRole" || k == "ClusterRoleBinding" {
+		if k := o.kind(); k == "ClusterRole" || k == "ClusterRoleBinding" || (k == "Namespace" && str(o, "metadata", "name") != "adc-runtime") {
 			t.Errorf("%s %s rendered", k, str(o, "metadata", "name"))
 		}
 	}

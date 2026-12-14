@@ -87,6 +87,11 @@ Recorded runs, context `kind-agent-dev-console-mvp`:
   `failures: 0`.
 * 2026-12-14 (adc-tiy.5), on the ai-sandbox host: `STUBS=stub-llm install.sh`, then `smoke.sh`:
   30 of 30 PASS, `failures: 0`.
+* 2026-12-14 (adc-njl.13), on the ai-sandbox host after the MVP cluster was rebuilt from nothing:
+  `install.sh` into a new `adc-stubs` (36 s), then `smoke.sh` at once: 30 of 30 PASS,
+  `failures: 0`. The first try failed the two echo-origin https checks: `install.sh` returned
+  before echo-origin's https listener was up (the certificate Secret reaches the pod some
+  seconds after it starts); `install.sh` now waits for that listener.
 
 ## Checked against `docs/08` §3.3 (bead adc-tiy.4)
 

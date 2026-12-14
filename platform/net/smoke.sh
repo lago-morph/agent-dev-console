@@ -274,7 +274,10 @@ check "external-dns-internal: ownership TXT extdns-a-$h (owner adc-mvp-internal)
   "$(dig_bind "extdns-a-$h" TXT | grep -o 'external-dns/owner=[a-z-]*')" "external-dns/owner=adc-mvp-internal"
 # busybox wget hands TLS to ssl_client, which verifies the chain against the image's public CA
 # bundle and the name; any HTTP answer (here 404: the route has no backend) means it verified.
-tls="$(t wget -q -T 10 -O /dev/null "https://$h/" 2>&1 && echo 'HTTP/ 200')"
+# On a fresh cluster the stand-in's https listener can take a while after the A record exists
+# (first run of adc-njl.13's rebuild), so the handshake is retried for up to 90 s.
+tls_ok() { tls="$(t wget -q -T 10 -O /dev/null "https://$h/" 2>&1 && echo 'HTTP/ 200')"; grep -q 'HTTP/' <<<"$tls"; }
+tls=""; poll 90 tls_ok
 check "certificate: TLS handshake with https://$h/ on adc-internal verified from a pod (public CAs)" \
   "$(grep -q 'HTTP/' <<<"$tls" && echo verified)" verified
 k -n "$CONSOLE_NS" delete httproute "mvp-smoke-int-$r" >/dev/null 2>&1

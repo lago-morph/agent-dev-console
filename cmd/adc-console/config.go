@@ -15,6 +15,12 @@ import (
 // under the same keys: the chart renders them into a file mounted into the
 // pod (flag --config). Keys the console does not read are ignored.
 type Config struct {
+	// ConsoleNamespace is the release namespace (the chart renders it).
+	ConsoleNamespace string `json:"consoleNamespace"`
+
+	// Mounts are the paths of the files the chart mounts into the pod.
+	Mounts Mounts `json:"mounts"`
+
 	Namespaces struct {
 		// Runtime is namespaces.runtime (required).
 		Runtime string `json:"runtime"`
@@ -98,6 +104,19 @@ type Config struct {
 		CloneRoot                 string `json:"cloneRoot"`
 		CloneInstructionsTemplate string `json:"cloneInstructionsTemplate"`
 	} `json:"gitRepositories"`
+}
+
+// Mounts are the paths of the mounted files and the writable work
+// directory, as the chart renders them (key mounts).
+type Mounts struct {
+	// AdminSubjects is the admin subject list (ConfigMap adc-admins).
+	AdminSubjects string `json:"adminSubjects"`
+	// GitopsToken is the GitOps token (gitops.credential Secret).
+	GitopsToken string `json:"gitopsToken"`
+	// OIDCClientSecret is auth.oidc.clientSecret.
+	OIDCClientSecret string `json:"oidcClientSecret"`
+	// WorkDir is writable; the GitOps clone is <workDir>/repo.
+	WorkDir string `json:"workDir"`
 }
 
 // InboundSide is inbound.<side>.

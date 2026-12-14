@@ -156,8 +156,8 @@ func TestWorkerDesired(t *testing.T) {
 		"Be concise.\nInline.\n## Available connections (system-generated)\n",
 		"- api: The API\n  Base URL: " + egress("api") + "/main  (= https://api.test)\n  Allowed: GET /items/…\n",
 		"- widgets\n  Base URL: " + egress("widgets") + "/git  (= https://git.test)\n  Allowed: GET, POST /acme/widgets.git/…\n",
-		"## Git repository widgets (system-generated)\nBefore working on this repository, make sure you have an up-to-date clone in /data/workspace/repos/widgets:",
-		"clone " + egress("widgets") + "/git/acme/widgets.git /data/workspace/repos/widgets\n",
+		"## Git repository widgets (system-generated)\nBefore working on this repository, make sure you have an up-to-date clone in /data/adc/repos/widgets:",
+		"clone " + egress("widgets") + "/git/acme/widgets.git /data/adc/repos/widgets\n",
 	} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, txt)

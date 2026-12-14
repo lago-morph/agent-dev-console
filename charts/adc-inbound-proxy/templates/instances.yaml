@@ -28,7 +28,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: {{ $inst.name }}
-  namespace: {{ include "adc-inbound-proxy.namespace" $ }}
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "adc-inbound-proxy.labels" $ | nindent 4 }}
     adc.dev/proxy-instance: {{ $inst.name }}
@@ -51,7 +51,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ $inst.name }}
-  namespace: {{ include "adc-inbound-proxy.namespace" $ }}
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "adc-inbound-proxy.labels" $ | nindent 4 }}
     adc.dev/proxy-instance: {{ $inst.name }}
@@ -83,6 +83,8 @@ spec:
             - -identity-key-file=/var/run/adc-identity/key
             - -identity-ttl={{ $.Values.identityJwt.ttl }}
             - -config-secret-wait={{ $.Values.configSecretWait }}
+            - -stream-idle-timeout={{ $.Values.streaming.idleTimeout }}
+            - -stream-keepalive-interval={{ $.Values.streaming.keepAliveInterval }}
             - -otlp-endpoint={{ $.Values.telemetry.otlpEndpoint }}
             {{- with $.Values.telemetry.resourceAttributes }}
             - -resource-attributes={{ $attrs := list }}{{ range $k, $v := . }}{{ $attrs = append $attrs (printf "%s=%s" $k $v) }}{{ end }}{{ join "," $attrs }}

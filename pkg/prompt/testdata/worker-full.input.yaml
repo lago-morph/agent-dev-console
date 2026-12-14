@@ -42,8 +42,8 @@ GitRepos:
 - Name: widgets
   RemoteURL: https://github.com/acme/widgets.git
   GatewayURL: http://adc-egress-widgets.adc-system.svc.cluster.local:8080/git/acme/widgets.git
-  CloneDirectory: /data/workspace/repos/widgets
+  CloneDirectory: /data/adc/repos/widgets
 - Name: widgets-fork
   RemoteURL: https://gitlab.example.com/team/widgets.git
   GatewayURL: http://adc-egress-widgets-fork.adc-system.svc.cluster.local:8080/git/team/widgets.git
-  CloneDirectory: /data/workspace/repos/widgets-fork
+  CloneDirectory: /data/adc/repos/widgets-fork

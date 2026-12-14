@@ -38,6 +38,11 @@ wait_for() {
   done
 }
 
+# The runtime namespace is the adc chart's (owner decision B7), made by area namespaces.
+need_runtime_ns() {
+  k get namespace "$RUNTIME_NS" >/dev/null 2>&1 || die "namespace $RUNTIME_NS does not exist: run platform/namespaces/install.sh first"
+}
+
 # Prints file $1 with @RUNTIME_NS@, @OTEL_HOST@ and @WORKER_IMAGE@ filled in.
 render() {
   sed -e "s|@RUNTIME_NS@|${RUNTIME_NS}|g" -e "s|@OTEL_HOST@|${OTEL_HOST}|g" \
@@ -96,8 +101,9 @@ kagent_cli() {
 step_kagent() {
   kagent_cli
   log "kagent $KAGENT_VERSION via 'kagent install --profile minimal' (Substrate, PostgreSQL; trusted-proxy; watch $RUNTIME_NS; grant $RUNTIME_NS)"
-  # The runtime namespace must exist for kagent's namespaced Roles.
-  render "$GW_DIR/manifests/runtime-namespace.yaml" | k apply -f - >/dev/null
+  # The runtime namespace must exist for kagent's namespaced Roles: area namespaces makes it
+  # from charts/adc (bead adc-njl.17).
+  need_runtime_ns
   local tmp; tmp="$(mktemp -d)"
   # shellcheck disable=SC2064
   trap "rm -rf '$tmp'" RETURN
@@ -150,8 +156,8 @@ step_kagent() {
 }
 
 step_runtime() {
-  log "runtime namespace $RUNTIME_NS: label ate.dev/api-access=true, ServiceAccount and WorkerPool kagent-default"
-  render "$GW_DIR/manifests/runtime-namespace.yaml" | k apply -f - >/dev/null
+  log "runtime namespace $RUNTIME_NS (from charts/adc): ServiceAccount and WorkerPool kagent-default"
+  need_runtime_ns
   render "$GW_DIR/manifests/runtime.yaml" | k apply -f - >/dev/null
 }
 

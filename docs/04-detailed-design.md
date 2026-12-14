@@ -1369,6 +1369,14 @@ rate limits, the `open`-Endpoint request rate limit, the concurrency limit and t
 
 ## 4. Interfaces
 
+*(2026-12-14, owner B6: R0 contract)* §4.1–§4.3 now match the F0 contract files in `pkg/` and
+`api/openapi.yaml` on `main`. The owner approved (Review B item 6) the provisional R0 contract
+decisions of `docs/owner-review/2026-12-14-orch/adc-mee.md` (items 2, 3, 12, 14, 17, 18, 20,
+R-a, R-b, R-c, R-e) and the later F0 changes adc-xq7.1 (`RenderInput.Connections`), adc-xq7.2
+(`FieldDef.Required`) and adc-xq7.4 (`WorkerDesired.Description`) as the documented contract.
+Changed text is marked "*(2026-12-14, owner B6)*". The doc comments of the Go files carry the
+same rules; `api/openapi.yaml` stays the source of §4.3.
+
 ### 4.1 Common Go types and typed errors
 
 All internal interfaces live in `pkg/...` and use these shared types. Console object *specs* are
@@ -1464,7 +1472,7 @@ type Principal struct {
     Subject     string // IdP subject
     Issuer      string
     DisplayName string // for UI only; never used for authorization
-    Role        Role   // RoleAdmin | RoleUser (admin iff in the Helm-configured admin group, A-23)
+    Role        Role   // RoleAdmin | RoleUser (admin iff in the admin subject list or the admin group, §4.2.1; 00 §23, A-23)
 }
 
 type Role string
@@ -1473,11 +1481,24 @@ const (
     RoleUser  Role = "user"
     RoleAdmin Role = "admin"
 )
+
+// Manifest is one generated object, serialised for the GitOps repo: one file per object under
+// console/generated/<namespace>/<kind-lowercase>/<name>.yaml (05 §8.1; D-Q-44).
+// (2026-12-14, owner B6: moved here from package runtime, adc-mee item 3, so that package
+// objectstore (ChangeSet.Generated) does not import package runtime; runtime.Manifest is an
+// alias of this type, §4.2.8.)
+type Manifest struct {
+    APIVersion, Kind, Namespace, Name string
+    Body                              []byte // canonical YAML
+}
 ```
 
 Typed errors (package `pkg/core/errs`). Every interface method returns either `nil` or an error
 for which `errors.As` matches exactly one of these types; the API layer maps them to RFC 7807
-problems (§4.3.3).
+problems (§4.3.3). *(2026-12-14, owner B6:)* `DenialReason` and `ReasonCode` are declared in
+`errs` (`authz.DenialReason`, `authz.ReasonCode` are aliases, §4.2.2), so that `errs` does not
+import `authz`; `objectstore.MergeConflictError` is an alias of `errs.MergeConflictError`. The
+known field codes are constants `errs.Code…`.
 
 | Error type | Fields | Meaning | HTTP |
 |---|---|---|---|
@@ -1486,15 +1507,15 @@ problems (§4.3.3).
 | `*ConflictError` | — | **Withdrawn (2026-12-11 r7, A-31)** — replaced by `*MergeConflictError` | — |
 | `*MergeConflictError` | `Conflicts, ChangeCommit, TargetCommit` | *New r7 (A-31):* the git merge of the change commit into `gitops.branch` had conflicts | 409 `mergeConflict` (body names the conflict, the change commit and the target commit) |
 | `*NotReadyError` | — | **Withdrawn (2026-12-10)** (was: Runtime Agent not Ready for invocation) | — |
-| `*ValidationError` | `Fields []FieldError` (`path`, `code`, `message`) | Input invalid (FR-030, FR-035, FR-072, DM-INV-xx; Endpoint field codes `CredentialRequired`, `CredentialForbidden` (DM-INV-33), `CredentialTypeMismatch` (DM-INV-34), `ReservedName` (DM-INV-39); `AuthHeaderNotForwardable` (DM-INV-42), `PromptTooLarge` (64 KiB, DM-INV-20); *r7:* `CredentialSlotInvalid` (not exactly one of `credentialRef` / `secretRef`, `00` §19.2), `ModelNotAvailable`, `FieldNotAvailable` (DM-INV-41), `BaseUrlRequired` (A-30), duplicate name / Runtime Agent id (A-22). *Withdrawn r7:* `ExternalBaseUrlNotConfigured` (DM-INV-37), `EffortNotAvailable`, FR-093 rule-ambiguity rejection; `CredentialAlreadyUsedByEndpoint` (DM-INV-35, Q-54) and `PayloadLimitTooHigh` (DM-INV-40, payload limits removed). *New r7 §19.6:* `mergeValidationFailed` (D-Q-47, also names the change and target commits)) | 422 |
-| `*ForbiddenError` | `Reasons []DenialReason` | PolicyEngine denial (FR-023) | 403 |
+| `*ValidationError` | `Fields []FieldError` (`path`, `code`, `message`) | Input invalid (FR-030, FR-035, FR-072, DM-INV-xx; Endpoint field codes `CredentialRequired`, `CredentialForbidden` (DM-INV-33), `CredentialTypeMismatch` (DM-INV-34), `ReservedName` (DM-INV-39); `AuthHeaderNotForwardable` (DM-INV-42), `PromptTooLarge` (64 KiB, DM-INV-20); *r7:* `CredentialSlotInvalid` (not exactly one of `credentialRef` / `secretRef`, `00` §19.2), `ModelNotAvailable`, `FieldNotAvailable` (DM-INV-41), `BaseUrlRequired` (A-30), duplicate name / Runtime Agent id (A-22). *Withdrawn r7:* `ExternalBaseUrlNotConfigured` (DM-INV-37), `EffortNotAvailable`, FR-093 rule-ambiguity rejection; `CredentialAlreadyUsedByEndpoint` (DM-INV-35, Q-54) and `PayloadLimitTooHigh` (DM-INV-40, payload limits removed). *New r7 §19.6:* `mergeValidationFailed` (D-Q-47, also names the change and target commits). *(2026-12-14, owner B6, adc-mee R-c, 20a, 20c:)* fields `ChangeCommit, TargetCommit core.CommitSHA`, set only with `mergeValidationFailed` (validation of the merged tree failed; the API reports them in `Problem.mergeConflict`, §4.3.3); code `UnknownCommit` (field `baseCommit`: `Mutation.BaseCommit` not known to the store); codec codes `EnvelopeInvalid`, `UnsupportedSchemaVersion`, `InvalidSpec` (§4.2.5)) | 422 |
+| `*ForbiddenError` | `Reasons []DenialReason` | PolicyEngine denial (FR-023); `DenialReason` is declared in `errs` *(2026-12-14, owner B6)* | 403 |
 | `*ReferencedError` | — | **Withdrawn (2026-12-11 r7: not requested)** — A-24; replaced by `*InUseError` | — |
 | `*InUseError` | `Contains, Referrers []core.ObjectRef` | *New r7 (`00` §19.6 Q-46, FR-037, DM-INV-44):* delete of an object that another object references. *Revised 2026-12-12 round 8 (`00` §20.3, §20.21; FR-200):* also of an object that holds a relationship; `Contains` = objects it references, `Referrers` = objects referencing it; raised for admins too | 409 `inUse` (body `contains`, `referrers`) |
 | `*ExternallyManagedError` | — | **Withdrawn (2026-12-10)** | — |
 | `*ValueReadOnlyError` | — | **Withdrawn (2026-12-11 r7: not requested)** — version pins withdrawn (DM-INV-32) | — |
 | `*OverwriteRequiredError` | — | **Withdrawn (2026-12-11 r7: not requested)** — no overwrite protection (A-36, UI-20) | — |
 | `*UnavailableError` | `Dependency` (`git`, `kubernetes`, `secretStore`, `idp`, `argocd`; `runtime` only inside C6/C7), `RetryAfter` | Dependency down | 503 |
-| `*TimeoutError` | `Op` | Deadline exceeded | 504 |
+| `*TimeoutError` | `Op` | Deadline exceeded | 504 `timeout` *(code added 2026-12-14, owner B6, adc-mee item 10)* |
 | `*SecretLeakError` | — | **Withdrawn (2026-12-11 r7: not requested)** — commit secret scan (FR-132) | — |
 | `*UnsupportedError` | `Feature` | Runtime lacks a capability (adapter capabilities) | 422 `unsupportedByRuntime` |
 | `*RuntimeRejectedError` | `Code, Message (sanitised)` | Runtime refused an applied object (C7 → C6 only; surfaced as status, never as an API error since 2026-12-10) | — |
@@ -1522,19 +1543,32 @@ cookie, CSRF, token and key-handling details are outside this effort and are not
 *(Withdrawn 2026-12-11 r7: the method table with cookie names / TTLs, sliding renewal, CSRF
 check, bearer-token clients and session-key rotation.)*
 
+*Revised 2026-12-14, owner B6 (adc-mee item 18):* the methods that start, finish and end a
+login get the `http.ResponseWriter`, so that the implementation can set and clear its own
+cookies, and `CompleteLogin` returns the `returnTo` given to `BeginLogin`. Without them the
+interface left no way to keep a login. The package is `authz` (`pkg/authz`).
+
+*Role (2026-12-14, `00` §23):* `Principal.Role` is admin iff the ID token's `sub` is in the
+admin subject list or, when `auth.oidc.groupsClaim` is set, the person is in `auth.adminGroup`
+(FR-002, A-23); otherwise user. The list is ConfigMap `adc-admins` in the console namespace,
+key `subjects`, one `sub` per line, mounted into the console (`adc-mee` item 19). *(2026-12-14:
+confirmed by the owner, `00` §26.1 item 3; `09` A-70 answered; `auth.adminGroup` stays.)*
+
 ```go
-package auth
+package authz
 
 type Authenticator interface {
-    // BeginLogin starts the OIDC login and returns the IdP URL to redirect to.
-    BeginLogin(ctx context.Context, returnTo string) (redirectURL string, err error)
-    // CompleteLogin finishes the OIDC login; Principal.Role is admin iff the person is in
-    // auth.adminGroup (FR-002, A-23).
-    CompleteLogin(ctx context.Context, r *http.Request) (core.Principal, error)
+    // BeginLogin starts the OIDC login and returns the IdP URL to redirect to; it may set
+    // cookies on w (e.g. the login state).
+    BeginLogin(ctx context.Context, w http.ResponseWriter, returnTo string) (redirectURL string, err error)
+    // CompleteLogin finishes the OIDC login from the IdP's redirect r, sets the login on w and
+    // returns the Principal (Role as above) and the returnTo of BeginLogin.
+    CompleteLogin(ctx context.Context, w http.ResponseWriter, r *http.Request) (p core.Principal, returnTo string, err error)
     // Authenticate resolves the Principal of a logged-in request.
     Authenticate(ctx context.Context, r *http.Request) (core.Principal, error)
-    // Logout ends the console login.
-    Logout(ctx context.Context, r *http.Request) error
+    // Logout ends the console login of r; afterwards the cookies of r, as updated by what
+    // Logout set on w, no longer authenticate.
+    Logout(ctx context.Context, w http.ResponseWriter, r *http.Request) error
 }
 ```
 
@@ -1576,11 +1610,13 @@ const (
     ActionDisplayValue   Action = "displayValue"   // r7 (00 §19.2): formerly revealValue
     ActionWriteValue     Action = "writeValue"     // set a typed or generated value
     // ActionRefreshValue — Withdrawn (2026-12-11 r7: not requested; forced ESO refresh)
-    ActionInvoke         Action = "invoke"         // Withdrawn (2026-12-10): the console does not invoke agents
+    // ActionInvoke — Withdrawn (2026-12-10): the console does not invoke agents (not declared, 2026-12-14)
     // ActionInstantiate — Withdrawn (2026-12-10 r2: no Connection templates, 00 §14.2)
 )
 
-type ReasonCode string
+// ReasonCode and DenialReason are declared in package errs (ForbiddenError) and aliased here
+// (2026-12-14, owner B6), so that errs does not import authz.
+type ReasonCode = errs.ReasonCode
 
 const (
     ReasonAdminEdit       ReasonCode = "adminEdit"
@@ -1592,15 +1628,17 @@ const (
     // Harness-selection reason — Withdrawn (2026-12-10 r2: one harness, 00 §14.5; 05 DM-INV-27)
 )
 
-type DenialReason struct {
-    Code        ReasonCode
-    Resource    core.ObjectRef      // resource carrying the flag (for adminRelate: the containing object holding the relationship)
-    Association *core.Association   // set for adminConnect / adminRelate (r8: the locked association) / flagsAdminOnly on an association
-}
+// errs.DenialReason:
+//   Code        ReasonCode
+//   Resource    core.ObjectRef      // resource carrying the flag (for adminRelate: the containing object holding the relationship)
+//   Association *core.Association   // set for adminConnect / adminRelate (r8: the locked association) / flagsAdminOnly on an association
+type DenialReason = errs.DenialReason
 
 type Decision struct {
     Allowed bool
-    Reasons []DenialReason // all violations, not only the first (UI shows all)
+    // Reasons holds all violations, not only the first (UI shows all), sorted by code (byte
+    // order), then resource kind and name, then association role (2026-12-14, adc-mee item 20f).
+    Reasons []DenialReason
 }
 
 // TargetFlags resolves flags of contained objects from the same snapshot.
@@ -1741,7 +1779,7 @@ permission (`02` §5 note 4).
 
 | Method | Preconditions | Postconditions | Errors | Idempotency / concurrency | Timeout |
 |---|---|---|---|---|---|
-| AuthorizeChange | `before`/`after` from the **same snapshot** as `flags`; at least one non-nil; same Ref if both | Deterministic `Decision`; reasons sorted by (code, resource). A violated precondition (both nil, mismatched refs) yields `Allowed=false` (fail-safe deny), never a panic | none (pure); unresolvable contained-object flags are treated as all-set (fail-safe) | pure, goroutine-safe | O(n associations), < 1 ms |
+| AuthorizeChange | `before`/`after` from the **same snapshot** as `flags`; at least one non-nil; same Ref if both | Deterministic `Decision`; reasons sorted by (code, resource kind, resource name, association role) *(2026-12-14)*. A violated precondition (both nil, mismatched refs) yields `Allowed=false` (fail-safe deny), never a panic | none (pure); unresolvable contained-object flags are treated as all-set (fail-safe) | pure, goroutine-safe | O(n associations), < 1 ms |
 | AuthorizeAction | `obj` non-nil | `Decision` | none | pure | < 1 ms |
 | AllowedActions | as above | consistent with the two methods above (property-tested) | none | pure | < 1 ms |
 
@@ -1760,6 +1798,15 @@ commit; writes are a change commit on a branch from the caller's `baseCommit`, m
 `gitops.branch`. **Withdrawn (2026-12-11 r7: not requested):** `Status`, `Watch`,
 `LifecycleStatus` / `LifecycleState`, `IfMatch` / `Version` checks, the `minCommit` wait,
 `Idempotency-Key` handling, the verb `rotate`.
+
+*Revised 2026-12-14, owner B6 (adc-mee items 20a–20e, R-c; D-Q-47):* `Build` runs exactly once,
+on the snapshot at `BaseCommit`; it is never re-run on a newer tree. After a merge without
+conflict (a fast-forward included) the new `Mutation.Revalidate` re-runs the save validation
+(§3.2 step 5) once on the merged tree and returns the complete generated set for it, which
+replaces the one from `Build` in what is pushed. If it fails, nothing is pushed and the error is
+422 with field code `mergeValidationFailed` naming the change commit and the target commit. A
+push rejected because the remote moved is retried (fetch, merge, `Revalidate` again).
+`ChangeSet.Generated` is `[]core.Manifest` (§4.1).
 
 ```go
 package objectstore
@@ -1785,13 +1832,23 @@ type Entry struct {
     Error  error   // decode error of an out-of-band manifest (EnvelopeInvalid | UnsupportedSchemaVersion | InvalidSpec)
 }
 
+// GitMeta (fields 2026-12-14, owner B6): what the git history says about one object file.
+type GitMeta struct {
+    CreatedBy string // IdP subject (Console-Actor trailer) of the commit that created the file
+    CreatedAt time.Time
+    UpdatedBy string // IdP subject of the last change commit touching the file
+    UpdatedAt time.Time
+    LastCommit core.CommitSHA // last change commit (not a merge commit) touching the file (adc-mee item 20e)
+}
+
 type ObjectStore interface {
     // Head returns the snapshot at the current head of gitops.branch.
     Head(ctx context.Context) (Snapshot, error)
     // At returns the snapshot at a commit a page was loaded from (A-31).
     At(ctx context.Context, commit core.CommitSHA) (Snapshot, error)
     // Mutate builds the change against the tree at m.BaseCommit, commits it on a branch from
-    // BaseCommit and merges into gitops.branch (A-31).
+    // BaseCommit, merges into gitops.branch, runs m.Revalidate on the merged tree and pushes
+    // (A-31, D-Q-47; one change commit per mutation, FR-131).
     Mutate(ctx context.Context, m Mutation) (CommitResult, error)
 }
 
@@ -1800,42 +1857,56 @@ type Mutation struct {
     Verb       string // "create" | "update" | "delete" | "set-flags" | "write-value"; 05 §8.3
     Primary    core.ObjectRef
     BaseCommit core.CommitSHA // the commit the page read (A-31)
-    // Build computes the change set from the snapshot at BaseCommit; it calls validation and
-    // the PolicyEngine and returns *ValidationError / *ForbiddenError to abort. The generated
-    // manifests (C6/C7) are added to the change set; after a clean merge they are rebuilt and
-    // validated on the merged tree (D-Q-47, design default r7).
+    // Build computes the change set from the snapshot at BaseCommit, exactly once; it calls
+    // validation and the PolicyEngine and returns *ValidationError / *ForbiddenError /
+    // *AlreadyExistsError to abort. A create of a name that exists at BaseCommit is
+    // *AlreadyExistsError; a name created by another commit after BaseCommit is caught by
+    // Revalidate (07 IT-API-56). ChangeSet.Generated is the complete desired set of generated
+    // manifests (C6/C7) for the tree after the change.
+    // (Superseded 2026-12-14, owner B6: "after a clean merge they are rebuilt and validated on
+    // the merged tree", design default r7.)
     Build      func(s Snapshot) (ChangeSet, error)
+    // Revalidate (new 2026-12-14, owner B6, adc-mee item 20a) re-runs the save validation
+    // (§3.2 step 5) on the merged tree and returns the complete set of generated manifests for
+    // it (D-Q-47). It returns *ValidationError naming the violated rule; the store adds the
+    // field code mergeValidationFailed and the change and target commits. nil: validate
+    // nothing, keep the Generated set of Build (tests and fakes only).
+    Revalidate func(merged Snapshot) ([]core.Manifest, error)
     Summary    string
 }
 
 type ChangeSet struct {
     Upserts   []core.Object
     Deletes   []core.ObjectRef
-    Generated []runtime.Manifest // r7, 00 §19.5
+    // Generated: files under console/generated/ that it does not contain are deleted in the
+    // same commit (r7, 00 §19.5). core.Manifest since 2026-12-14 (was runtime.Manifest).
+    Generated []core.Manifest
 }
 
 type CommitResult struct {
     ChangeCommit core.CommitSHA
-    MergeCommit  core.CommitSHA // new head of gitops.branch
+    // MergeCommit is the new head of gitops.branch (X-ADC-Commit). After a fast-forward it
+    // equals ChangeCommit; callers must not assume they differ (2026-12-14, adc-mee item 20d).
+    MergeCommit  core.CommitSHA
 }
 
-// MergeConflictError (409 mergeConflict, A-31) names what the console reports.
-type MergeConflictError struct {
-    Conflicts    []string       // conflicting paths / hunks as reported by git
-    ChangeCommit core.CommitSHA
-    TargetCommit core.CommitSHA // the commit it attempted to merge into
-}
+// MergeConflictError (409 mergeConflict, A-31) names what the console reports: Conflicts,
+// ChangeCommit, TargetCommit. Since 2026-12-14 an alias of the typed error (§4.1).
+type MergeConflictError = errs.MergeConflictError
 ```
 
 | Method | Preconditions | Postconditions | Errors |
 |---|---|---|---|
 | Head / At | store started (initial clone done) | immutable snapshot | `*NotFoundError` (unknown commit), `*UnavailableError{git}` |
-| Mutate | `Actor` authenticated; `BaseCommit` known; `Build` deterministic | one change commit (FR-131) merged into `gitops.branch` and pushed | from `Build` (`Validation`, `Forbidden`, `AlreadyExists`); `*MergeConflictError` → 409 `mergeConflict` (nothing pushed); `*UnavailableError{git}` |
+| Mutate | `Actor` authenticated; `BaseCommit` known; `Build` and `Revalidate` deterministic | one change commit (FR-131) merged into `gitops.branch`, `Revalidate` passed on the merged tree, pushed | from `Build` (`Validation`, `Forbidden`, `AlreadyExists`, `Unsupported`, `Unavailable`); `*ValidationError{baseCommit: UnknownCommit}` when `BaseCommit` is unknown *(2026-12-14, adc-mee item 20c)*; `*MergeConflictError` → 409 `mergeConflict` (nothing pushed); `*ValidationError{mergeValidationFailed}` with `ChangeCommit` / `TargetCommit` when `Revalidate` fails → 422 (nothing pushed; *2026-12-14, owner B6*); `*UnavailableError{git}` |
 
 #### 4.2.4 GitOpsWriter (C4 internal)
 
+*(2026-12-14:)* the interface is declared in package `objectstore` (internal to it); the
+implementation is `pkg/objectstore/gitops`.
+
 ```go
-package gitops
+package objectstore
 
 type GitOpsWriter interface {
     // Fetch updates the local clone and returns the head of gitops.branch.
@@ -1885,8 +1956,12 @@ live reads (`Get/List/Watch`) by the console, `StatusStore` (status ConfigMaps i
 
 | Interface (`05` §10.1) | Used by | Role in this design |
 |---|---|---|
-| `ObjectCodec` | C4 GitOpsWriter, C2 validation, C6 | `Path` = `<gitops.path>/<kind-plural>/<name>.yaml`; `Encode` = canonical manifest (configmap: `05` §2.0 envelope, `spec.yaml` only); `Decode` returns envelope / object errors. |
-| `StorageBackend` | — | Selected from Helm `storage.backend` (`configmap` in the MVP) only to choose the codec. *(Later backends `crd` / `kro` / `crossplane` are not designed further here.)* |
+| `ObjectCodec` | C4 GitOpsWriter, C2 validation, C6 | `Path(kind, id)` = `<gitops.path>/<kind-plural-lowercase>/<object-id>.yaml` (`05` §8.1; *corrected 2026-12-14: the file is named by the stable id, not the name*); `Encode` = canonical manifest (configmap: `05` §2.0 envelope, `spec.yaml` only); `Decode` returns envelope / object errors; `SupportedSchemaVersions(kind)` lists the readable versions, the last one is written. `05` §10.1 `Schema` is not declared (`adc-mee` item 1: nothing in the MVP calls it). |
+| `StorageBackend` | — | Selected from Helm `storage.backend` (`configmap` in the MVP) only to choose the codec; methods `Name`, `Codec`, `Capabilities` (`BackendCapabilities`), `RequiredClusterObjects`. *(Later backends `crd` / `kro` / `crossplane` are not designed further here.)* |
+
+*(2026-12-14:)* the codec works on `storage.Object` (`05` §10.1), the storage view of a console
+object: `GetKind`, `GetID`, `GetName`, `GetSchemaVersion`, `GetAnnotations` and `SpecAny` (the
+`<Kind>Spec` of `pkg/apis/console/v1alpha1`); the ObjectStore wraps it into `core.Object`.
 
 | Method | Preconditions | Postconditions | Errors |
 |---|---|---|---|
@@ -1912,8 +1987,8 @@ type CredentialRef struct {
     ID        string         // stable id (05 §2.0); names the value Secret adc-push-<id> (r7, Q-47)
     Name      string
     Type      string         // api-key | bearer-token | webhook-shared-secret | generic (basic-auth withdrawn r7, DM-Q-24)
-    StoreRef  SecretStoreRef // remoteRef.storeRef (secrets.storeRef at create time)
-    RemoteKey string         // remoteRef.key
+    StoreRef  v1alpha1.SecretStoreRef // source.remoteRef.storeRef (secrets.storeRef at create time)
+    RemoteKey string                  // source.remoteRef.key
 }
 
 // Value is a console-shaped value: key "value" (r7: username/password withdrawn). Never logged.
@@ -1938,7 +2013,7 @@ type CredentialStore interface {
 
 | Method | Preconditions | Postconditions | Errors |
 |---|---|---|---|
-| Put | PolicyEngine allowed `writeValue` (or create); `v` has exactly the keys required by `c.Type` (`05` §3.1 table) | Secret `adc-push-<name>` holds `v` | `*ValidationError` (keys / type), `*UnavailableError{secretStore\|kubernetes}` |
+| Put | PolicyEngine allowed `writeValue` (or create); `v` has exactly the keys required by `c.Type` (`05` §3.1 table) | Secret `adc-push-<id>` holds `v` *(corrected 2026-12-14: named by the stable id, r7 Q-47)* | `*ValidationError` (keys / type), `*UnavailableError{secretStore\|kubernetes}` |
 | Display | PolicyEngine allowed `displayValue` | value returned; nothing else happens (no audit, no copy, no time limit) | `*NotFoundError`, `*UnavailableError` |
 | Delete | Credential deletion committed (or create compensation) | value Secret absent; PushSecret manifest absent from git; the remote entry is then deleted by ESO (`deletionPolicy: Delete`, r9 `00` §21.2; edge cases V-23 / SP-24) | `*UnavailableError` |
 | ~~WriteSystemValue / DeleteSystemValue~~ | *Withdrawn 2026-12-14 (A6): no gateway tokens* | — | — |
@@ -1947,6 +2022,9 @@ type CredentialStore interface {
 
 *Revised r7:* each item is followed by a newline (`00` §19.6 Q-48); the 256 KiB
 rendered cap, token estimate and FR-064 warnings are withdrawn (not requested).
+*Revised 2026-12-14, owner B6 (adc-xq7.1):* `RenderInput.Connections` carries what the generated
+connections section needs (`06` §5.2, FR-102) — description, agent-facing base URL and real origin
+of every origin, allowed methods / paths — instead of names only.
 
 ```go
 package prompt
@@ -1969,7 +2047,27 @@ type RenderInput struct {
     Chain        []ChainItem
     Prompts      map[string]string // name -> text, from one git tree
     GitRepos     []GitRepoInfo
-    Connections  []string          // for the egress-usage section
+    // Connections (2026-12-14, was []string): every Connection and GitRepository the Worker
+    // uses, in Worker order (connectionRefs, then gitRepositoryRefs).
+    Connections  []ConnectionInfo
+}
+
+type ConnectionInfo struct {
+    Name        string
+    Description string // user text; rendered inert
+    Origins     []OriginInfo
+}
+
+// OriginInfo is one egress origin (a GitRepository has the one derived origin "git", 06 §3.5).
+type OriginInfo struct {
+    BaseURL string // agent-facing base URL, computed by the generator core: in the code on main <runtime.egressGateway.baseUrl>/c/<c>/<o>; A6 (2026-12-14, 00 §25) changes it to http://<gw>-<c>.<console-ns>.svc.cluster.local:<listenerPort>/<o> (§3.13)
+    Origin  string // the real origin, e.g. https://api.github.com
+    Rules   []RuleInfo // empty = any method, any path (00 §20.5); a GitRepository: GET and POST on its url's path
+}
+
+type RuleInfo struct {
+    Methods []string // e.g. GET, HEAD
+    Path    string   // path prefix below the origin
 }
 
 type SegmentSource string // "prompt" | "inline" | "generated"
@@ -2005,20 +2103,25 @@ manifests; `RuntimeStatus`, `RefreshCredential`, `Delete`, `SetupWatches` are wi
 `MaxDistinctPromptRefs` (`18 − D`), `EffortValues`, `AgentCardRouted`, `MaxConcurrency`,
 `UnappliedSettings`, `TemplateSummary.DataSources`.
 
+*Revised 2026-12-14, owner B6 (adc-mee items 2, 3, 17; adc-xq7.4):* `Manifest` is declared in
+`pkg/core` (§4.1) and aliased here; the generator core (§3.6) is package `pkg/runtime/generator`,
+so that it can use `objectstore.Snapshot` without an import cycle. `ConnectionDesired` gets its
+fields; `GenerateCredential` is called for every Credential and also returns the PushSecret;
+`WorkerDesired` carries the Worker's description. `IngressConfig`, `GatewayRef` and `DNSConfig`
+get the fields of their Helm keys.
+
 ```go
 package runtime
 
-// Manifest is one generated object, serialised for the GitOps repo (under `console/generated/`, `05` §8.1; file layout D-Q-44).
-type Manifest struct {
-    APIVersion, Kind, Namespace, Name string
-    Body                              []byte // canonical YAML
-}
+// Manifest is one generated object (under `console/generated/`, `05` §8.1; file layout D-Q-44).
+// 2026-12-14: an alias of core.Manifest (§4.1).
+type Manifest = core.Manifest
 
 type Capabilities struct {
     Name               string   // "kagent"
     MaxRuntimeAgentName int     // 63
     Providers          []string // anthropic (MVP, 00 §21.7, §21.8); post-MVP: bedrock, openai (r7; bedrock mapping incomplete, 06 GAP-39)
-    SupportedInjection []string // "bearer", "header", "basic" ("query" pending 06 V-7, GAP-13)
+    SupportedInjection []string // "bearer", "header", "basic" ("query": open owner question 09 A-56)
     CallerProtocol     string   // "a2a" — documented next to Endpoint URLs (06 §7)
     // RequestForms maps each invocation mode to the A2A 1.0 request form callers use (06 §7):
     // async -> SendMessage + configuration.returnImmediately: true; sync -> SendMessage;
@@ -2031,6 +2134,9 @@ type Capabilities struct {
 // WorkerDesired is the fully-resolved, runtime-neutral desired state of one Worker.
 type WorkerDesired struct {
     Worker        string
+    // Description (new 2026-12-14, owner B6, adc-xq7.4) is the Worker's description: written to
+    // AgentTemplate.spec.description (06 §3.6); empty keeps the default template's (06 §3.6.1).
+    Description   string
     RuntimeAgents []RuntimeAgentDesired // one per Model (FR-071)
     // Subscriptions are the Worker's endpointRefs resolved against the tree (AS-11);
     // disabled Endpoints are included with Enabled=false (no route, URLs "disabled").
@@ -2059,6 +2165,24 @@ type SecretKeyRef struct {
     FromCredential string // console Credential name; "" for a secretRef
 }
 
+// ConnectionDesired (fields 2026-12-14, owner B6, adc-mee item 2) is the fully-resolved desired
+// state of one Connection or GitRepository (egress only). The generator core builds it only for
+// an object attached to at least one Worker with Runtime Agents (06 §3.4).
+type ConnectionDesired struct {
+    // Exactly one of Connection / GitRepository is set; the console name is in metadata.name.
+    Connection    *v1alpha1.Connection
+    GitRepository *v1alpha1.GitRepository
+    // Credential is the resolved slot (Connection spec.credential, GitRepository spec.auth) as a
+    // Secret in <console-ns>: adc-cred-<cred> / value for a credentialRef, the named Secret / key
+    // for a secretRef (06 §3.1); nil without a credential. How it is sent stays in the object.
+    Credential    *SecretKeyRef
+    // RuntimeAgents are the Runtime Agents (<worker>-<model>) of every Worker attached to the
+    // object, sorted: the keys of ExternalSecret adc-gwkeys-<c> (06 §2.4 item 3). (Owner decision
+    // A6, 2026-12-14, `00` §25, withdrew the per-agent gateway keys; this field follows the code
+    // on main until the egress rework changes it.)
+    RuntimeAgents []string
+}
+
 // EndpointDesired is the fully-resolved desired state of one Endpoint (05 §3.8).
 type EndpointDesired struct {
     Endpoint   string
@@ -2076,6 +2200,19 @@ type EndpointSide struct {
     BasePath string // path component of BaseURL
     Ingress  *IngressConfig // inbound.<side>.ingress; nil = no generated route
     DNS      *DNSConfig     // inbound.<side>.dns
+}
+
+// IngressConfig, GatewayRef, DNSConfig: fields 2026-12-14 (the Helm keys, §3.7 EndpointSync, §9.1).
+type IngressConfig struct {
+    Gateway  GatewayRef // inbound.<side>.ingress.gateway: the route's parentRef
+    Hostname string     // inbound.<side>.ingress.hostname
+}
+
+type GatewayRef struct{ Name, Namespace, SectionName string }
+
+type DNSConfig struct {
+    Provider string // e.g. external-dns
+    Zone     string
 }
 
 type Subscriber struct{ Worker, RuntimeAgent string }
@@ -2104,11 +2241,11 @@ type RuntimeAdapter interface {
 | Method | Preconditions | Output (manifests, per `06`) | Errors |
 |---|---|---|---|
 | Capabilities | — | constant per process | — |
-| GenerateCredential | Credential referenced through `credentialRef` by ≥ 1 consumer | `ExternalSecret adc-cred-<name>` per consuming namespace (`<runtime-ns>` for Models, `<console-ns>` for bindings and Endpoints, `06` §3.1); nothing for `secretRef` slots | — |
+| GenerateCredential | *(revised 2026-12-14, owner B6, adc-mee item 17)* called for every Credential of the tree; `consumerNamespaces` may be empty | `ExternalSecret adc-cred-<name>` per consuming namespace (`<runtime-ns>` for Models, `<console-ns>` for bindings and Endpoints, `06` §3.1); nothing for `secretRef` slots; and, when the configured store is outside Kubernetes, `PushSecret adc-push-<cred-id>` in `<console-ns>` (§3.5, D-Q-48; `06` §3.1.1), whether or not the Credential has consumers. The stable id is `c.Labels["console.adc.dev/id"]` (`v1alpha1.LabelID`, `05` §2.0), set by whoever builds the v1alpha1 object. *(Was: precondition "referenced by ≥ 1 consumer", ExternalSecrets only.)* | — |
 | GenerateModel | Model valid (DM-INV-41) | `ModelConfig adc-model-<m>` in `<runtime-ns>` while used by ≥ 1 Runtime Agent (`06` §3.2): provider, `model`, `baseUrl` (Anthropic / OpenAI; **Bedrock unknown**, GAP-39 / V-33; MVP: Anthropic only, OpenAI and Bedrock post-MVP, `00` §21.7, §21.8), `apiKeySecret` / `apiKeySecretKey` from `cred`, every non-empty `fields.<name>` copied by name, `stream: true` | `*UnsupportedError` (Bedrock parts that depend on GAP-39, until SP result) |
 | GeneratePrompt | — | ConfigMap `adc-prompt-<p>` while contained by ≥ 1 Worker with Runtime Agents | — |
 | GenerateConnection | — | Service `<gw>-<c>` (*2026-12-14, A6*), Backend(s), HTTPRoute, credential Policies in `<console-ns>` (`06` §3.4–§3.5); binding credential = `adc-cred-<cred>` or the `secretRef` Secret | `*UnsupportedError` (e.g. injection method) |
-| GenerateWorker | names valid | per Runtime Agent: merged AgentTemplate + Agent (`harnessRef` = the single Harness) + worker CM; EgressPolicy (one destination per Connection/GitRepository hostname, *2026-12-14 A6: no gateway token*) if it has Connections/GitRepositories; `HTTPRoute <a>-inbound` with one rule per subscribed **enabled** Endpoint and the policies of §4.2.16 | `*UnsupportedError` (*`*UnavailableError{secretStore}` for the gateway token: withdrawn 2026-12-14, A6*) |
+| GenerateWorker | names valid | per Runtime Agent: merged AgentTemplate (`description` = `WorkerDesired.Description`, *2026-12-14*) + Agent (`harnessRef` = the single Harness) + worker CM; EgressPolicy (one destination per Connection/GitRepository hostname, *2026-12-14 A6: no gateway token*) if it has Connections/GitRepositories; `HTTPRoute <a>-inbound` with one rule per subscribed **enabled** Endpoint and the policies of §4.2.16 | `*UnsupportedError` (*`*UnavailableError{secretStore}` for the gateway token: withdrawn 2026-12-14, A6*) |
 | GenerateEndpoint | Endpoint valid (DM-INV-33…39) | per enabled side with `Ingress`: `HTTPRoute adc-ep-<e>-<side>` | — |
 | GenerateInbound | table built by C6 from the tree | ConfigMap `adc-inbound-routes` (key `routes.yaml`, `06` §6.5) with content and per-Endpoint hashes; nothing but the subscription pairs (DM-INV-38) | — |
 | PlatformTemplate | — | summary from the Helm values | — |
@@ -2194,7 +2331,7 @@ package inbound
 // RouteTable is serialised as YAML into ConfigMap adc-inbound-routes, key routes.yaml (06 §6.5).
 type RouteTable struct {
     Version      int                 `json:"version"`      // 1
-    Hash         string              `json:"hash"`         // sha256 of everything below
+    Hash         string              `json:"hash"`         // "sha256:<hex>" of everything below, by SetHashes
     Sides        map[string]SideConf `json:"sides"`        // "internal", "external" (only configured sides)
     Upstream     string              `json:"upstream"`     // http://adc-ingress.<console-ns>.svc.cluster.local:8080 (06 V-2 resolved, SP-16)
     // MaxBodyBytes — Withdrawn (2026-12-11 r7: payload limits removed, 00 §19.6)
@@ -2219,11 +2356,20 @@ type EndpointEntry struct {
     // for a credentialRef, the named Secret/key for a secretRef; absent for open.
     // (Replaces the former string CredentialSecret.)
     Credential *SecretKey    `json:"credential,omitempty"`
-    Hash       string        `json:"hash"`  // per-Endpoint hash
+    Hash       string        `json:"hash"`  // per-Endpoint hash, "sha256:<hex>" (SetHashes)
     Webhook    *WebhookEntry `json:"webhook,omitempty"` // webhook only
 }
 
-type SecretKey struct{ Secret, Key string }
+type SecretKey struct {
+    Secret string `json:"secret"`
+    Key    string `json:"key"`
+}
+
+// SetHashes (2026-12-14, adc-mee item 4) fills in the per-Endpoint hashes, then the table hash:
+// sha256 of the compact encoding/json serialisation of the value with its own Hash empty (an
+// Endpoint: its EndpointEntry; the table: the whole RouteTable after the Endpoint hashes are
+// set). Producer (C7) and consumer (C17) both use it.
+func SetHashes(t *RouteTable) error
 
 // WebhookEntry carries only what the proxy needs to authenticate and forward (06 §6.5).
 type WebhookEntry struct {
@@ -2416,10 +2562,13 @@ type FieldDef struct {
     Type    FieldType `json:"type"`
     Values  []string  `json:"values,omitempty"` // enum only
     Default any       `json:"default,omitempty"` // kagent default; UI hint only, never stored or sent
+    // Required (new 2026-12-14, owner B6, adc-xq7.2): the field must be set on every Model of
+    // the provider (05 §3.2.1, 00 §19.6 Q-52); Check rejects a Model without it.
+    Required bool     `json:"required,omitempty"`
 }
 
 type Provider struct {
-    Name   string     `json:"name"`   // anthropic | bedrock | openai
+    Name   string     `json:"name"`   // anthropic (MVP; API enum, §4.3.2); bedrock, openai post-MVP
     Models []string   `json:"models"` // models.providers.<provider>.models
     Fields []FieldDef `json:"fields"` // models.providers.<provider>.fields
 }
@@ -2472,10 +2621,11 @@ keys, no pagination limits, no CSRF / bearer-token design (outside this effort).
 | Media types | Requests `application/json` (strict: unknown fields → 422). Responses `application/json`; errors `application/problem+json`. *(The status watch stream E30: Withdrawn r7, A-28.)* |
 | AuthN | Console login via OIDC (A-23); request authentication details are outside this effort (`00` §19.1.3). Exempt: `/healthz`, `/readyz`. *(Session cookie / `X-CSRF-Token` / bearer-token rules: Withdrawn 2026-12-11 r7.)* |
 | Resource representation | `{kind, metadata, flags, spec, allowedActions}` (*`status`: withdrawn r7, A-28*). **`spec` is exactly the kind's `<Kind>Spec` of `05-data-model.md` §3** (JSON form); the API never returns Credential values outside the display operation (E16). `flags` mirrors `spec.permissions`; a request whose `spec.permissions` differs from `flags` is rejected with 422 `validation`. |
-| Commits (A-31) | Every read response carries `X-ADC-Commit: <commit-sha>` (the commit read). Every write request (`POST`, `PUT`, `PATCH`, `DELETE`, `/flags`, value writes) carries `baseCommit` (header `X-ADC-Base-Commit`, 428 if absent); the server branches from it, commits and merges. A merge conflict → **409 `mergeConflict`** naming the conflict, the change commit and the target commit. Create of an existing name → 409 `alreadyExists`. *(ETag / `If-Match`, read-your-writes waits, `Idempotency-Key`, pagination limits, rate limits: Withdrawn 2026-12-11 r7: not requested.)* |
+| Commits (A-31) | Every read response carries `X-ADC-Commit: <commit-sha>` (the commit read); every successful write response carries the merge commit in it (*2026-12-14*). Every write request (`POST`, `PUT`, `PATCH`, `DELETE`, `/flags`, value writes) carries `baseCommit` (header `X-ADC-Base-Commit`, 428 if absent); the server branches from it, commits and merges. A merge conflict → **409 `mergeConflict`** naming the conflict, the change commit and the target commit. Create of an existing name → 409 `alreadyExists`. *(ETag / `If-Match`, read-your-writes waits, `Idempotency-Key`, pagination limits, rate limits: Withdrawn 2026-12-11 r7: not requested.)* |
 | Filtering / sorting | `?q=` substring on name/description; `?sort=name|updatedAt`; `?usedBy=<kind>/<name>`. *(`?state=`: withdrawn r7, A-28.)* |
 | Tracing | Problem bodies include `traceId`. |
 | Caching | `Cache-Control: no-store` on all API responses. |
+| Errors *(2026-12-14, owner B6; adc-mee item 10)* | Every operation declares `default: Problem`: besides the codes listed per operation it may answer 500 `internal`, 503 (`*Unavailable`) or 504 `timeout`. |
 
 #### 4.3.2 Common schemas (TypeScript, generated from OpenAPI)
 
@@ -2552,14 +2702,17 @@ export interface WriteRequest<S> {
 export interface SecretKeyRef { name: string; key: string; }
 
 // Worker DTO excerpt (spec = 05 WorkerSpec): endpointRefs is the subscription list (AS-11).
+// 2026-12-14 (r8, 00 §20.1, as in api/openapi.yaml): every reference and chain item carries its
+// own adminRelate.
+export interface WorkerRef { name: string; adminRelate?: boolean; }
 export interface WorkerSpecDTO {
   description?: string;
   permissions?: Flags;
-  systemPrompt?: ({ promptRef: { name: string } } | { text: string })[];
-  modelRefs?: { name: string }[];
-  connectionRefs?: { name: string }[];        // egress only
-  gitRepositoryRefs?: { name: string }[];
-  endpointRefs?: { name: string }[];          // unique (DM-INV-38)
+  systemPrompt?: (({ promptRef: { name: string } } | { text: string }) & { adminRelate?: boolean })[];
+  modelRefs?: WorkerRef[];
+  connectionRefs?: WorkerRef[];               // egress only
+  gitRepositoryRefs?: WorkerRef[];
+  endpointRefs?: WorkerRef[];                 // unique (DM-INV-38)
   // maxConcurrentInvocations — Withdrawn (2026-12-11 r7: not requested, A-18); 0..16 count limit withdrawn (DM-Q-5)
 }
 
@@ -2570,7 +2723,8 @@ export interface EndpointSpecDTO {
   type: EndpointType;
   credentialRef?: { name: string };           // (API uses names; stored as {id}, 05 §2.3) webhook / bearer-token: exactly one of credentialRef / secretRef;
   secretRef?: SecretKeyRef;                   //   open: neither (DM-INV-33). secretRef: Secret in <console-ns>
-  internal: boolean;                          // create default from Helm defaults.endpoint.internal
+  credentialAdminRelate?: boolean;            // r8: Admin relate on the credential relationship
+  internal: boolean;                          // create default from Helm defaults.endpoint.internal (optional in a request, always in a response)
   external: boolean;                          // create default from defaults.endpoint.external
   webhook?: {
     // signature, payload.maxBodyBytes — Withdrawn (2026-12-11 r7: Q-50; payload limits removed)
@@ -2580,32 +2734,38 @@ export interface EndpointSpecDTO {
   };
 }
 export type EndpointWriteRequest = WriteRequest<EndpointSpecDTO>;
+// EndpointResource = Resource<EndpointSpecDTO> & { modes: Mode[]; enabled: boolean }: read-only,
+// derived (FR-186; enabled = internal || external) for the list E40 and UI-7
+// (2026-12-14, owner B6, adc-mee R-a).
 // EndpointWriteRequest.generateCredential — Withdrawn (2026-12-10 r6, FR-047).
 
 // Model DTO (spec = 05 ModelSpec; rewritten r7, 00 §19.3 A-30, §19.4).
 export interface ModelSpecDTO {
   description?: string;
   permissions?: Flags;
-  provider: "anthropic" | "bedrock" | "openai";   // MVP: "anthropic" only; bedrock, openai post-MVP (00 §21.7, §21.8)
+  provider: "anthropic";                      // 2026-12-14, owner B6 (adc-mee item 14): API enum [anthropic] (00 §21.7, §21.8); bedrock, openai post-MVP, added later
   modelId: string;                            // one of models.providers.<provider>.models (DM-INV-41)
   baseUrl: string;                            // required API endpoint incl. path (A-30)
   credentialRef?: { name: string };           // exactly one of credentialRef (existing Credential, FR-047)
   secretRef?: SecretKeyRef;                   //   or secretRef (Secret in <runtime-ns>)
+  credentialAdminRelate?: boolean;            // r8: Admin relate on the credential relationship
   fields?: Record<string, string | number | boolean | object>;   // only non-empty values; keys from models.providers.<provider>.fields or models.commonFields (r7, Q-53)
   // effort, maxTokens, parameters, endpoint — Withdrawn (2026-12-11 r7, superseded by 00 §19.4)
 }
 
 // E45 (rewritten r7): configured providers, models and fields (Helm models.providers).
 export interface ProviderDTO {
-  name: "anthropic" | "bedrock" | "openai";
+  name: "anthropic";                          // 2026-12-14, owner B6: as ModelSpecDTO.provider
   models: string[];
-  fields: { name: string; type: "string" | "integer" | "decimal" | "boolean" | "enum" | "json"; values?: string[]; default?: unknown; required?: boolean }[];   // incl. models.commonFields (r7, Q-52, Q-53)
+  fields: { name: string; type: "string" | "integer" | "decimal" | "boolean" | "enum" | "json"; values?: string[]; default?: unknown; required?: boolean }[];   // incl. models.commonFields (r7, Q-52, Q-53); required = models.FieldDef.Required (§4.2.17); the form pre-fills a required field with its default
 }
 // AvailableModel (efforts, defaultEffort) — Withdrawn (2026-12-11 r7).
 
 // E2: configured per-kind defaults (Helm defaults.<kind>, 05 §2.2.1).
+// 2026-12-14 (as in api/openapi.yaml): keyed by the lowercase kind (worker, model, connection,
+// gitrepository, prompt, credential, endpoint); only endpoint has `other`.
 export interface KindDefaultsDTO {
-  [kind: string]: { permissions: Flags; adminOnlyCreate: boolean; other?: Record<string, unknown> };
+  [kind: string]: { permissions: Flags; adminOnlyCreate: boolean; other?: { internal?: boolean; external?: boolean } };
 }
 
 // Connection bindings carry the same slot (05 §3.3): credentialRef?: {name} | secretRef?:
@@ -2613,6 +2773,13 @@ export interface KindDefaultsDTO {
 // binding per Connection, spec.credential — no per-rule binding. Rules are
 // { id?: string; path: string; methods: string[] } (id assigned by the API when absent, never
 // shown, 02 FR-206); an origin's rules may be empty (default allow).
+// 2026-12-14 (adc-mee item 9): binding `in` is the enum [header] only — `query` waits on 09 A-56.
+// The binding and GitRepository `auth` carry their own adminRelate (r8).
+
+// CredentialSpec (2026-12-14, adc-mee items 8, R-g): { description?, permissions?, type,
+// valueVersion (readOnly; a value sent in a write is ignored, not rejected) }. spec.source is
+// not in the API: the server fills it on create from secrets.storeRef /
+// secrets.remoteKeyPrefix; the id is never shown (00 §19.6 Q-47).
 
 // Credential create adds a write-only value input (never echoed back). The value is typed or
 // filled by the UI's Generate button (r7, 00 §19.2); the API receives it like a typed value.
@@ -2642,10 +2809,12 @@ components:
         status:   {type: integer, example: 403}
         detail:   {type: string, example: "Only an admin can attach Model 'fable' (adminConnect)."}
         instance: {type: string, example: "/api/v1/workers/review"}
-        code:     {type: string, enum: [unauthenticated, forbidden, notFound, alreadyExists,
-                   mergeConflict, preconditionRequired, validation, unsupportedByRuntime,
-                   gitUnavailable, kubernetesUnavailable, secretStoreUnavailable, idpUnavailable,
-                   internal]}
+        code:     {type: string, enum: [unauthenticated, forbidden, notFound, methodNotAllowed,
+                   alreadyExists, mergeConflict, inUse, preconditionRequired, validation,
+                   unsupportedByRuntime, gitUnavailable, kubernetesUnavailable,
+                   secretStoreUnavailable, idpUnavailable, timeout, internal]}
+                   # 2026-12-14 (as in api/openapi.yaml): inUse (409, r8), timeout (504,
+                   # adc-mee item 10) and methodNotAllowed (405, an API path without the method)
                    # Withdrawn 2026-12-10: externallyManaged, runtimeAgentNotReady, sessionBusy,
                    # runtimeUnavailable, invocationTimeout, runtimeRejected
                    # Withdrawn 2026-12-11 r7 (not requested / A-31 / 00 §19.1.3): csrf, conflict,
@@ -2664,12 +2833,17 @@ components:
         fieldErrors:           # 422
           type: array
           items: {type: object, properties: {path: {type: string}, code: {type: string}, message: {type: string}}}
-        mergeConflict:         # 409 mergeConflict (A-31, new r7)
+          # code: known values are listed in api/openapi.yaml (x-known-values), incl. UnknownCommit
+          # and mergeValidationFailed (2026-12-14); clients show message for an unknown code
+        mergeConflict:         # 409 mergeConflict (A-31, new r7); 2026-12-14, owner B6 (adc-mee R-c): also
+                               # on a 422 with field code mergeValidationFailed — conflicts empty, both commits named
           type: object
           properties:
             conflicts:    {type: array, items: {type: string}}   # the conflict(s) git detected
             changeCommit: {type: string}                         # the commit of the change
             targetCommit: {type: string}                         # the commit it attempted to merge into
+        valueStored:           # 2026-12-14 (adc-mee R-b): E13 / Credential create only — the value was
+          type: boolean        # stored but the commit failed; the stored value is already the new one
         contains:              # 409 inUse (new 2026-12-12 round 8, 00 §20.3, §20.21; 02 FR-200): objects the deleted object holds a relationship to
           type: array
           items: {$ref: "#/components/schemas/ObjRef"}
@@ -2708,16 +2882,16 @@ E3–E11 apply to every kind including `endpoints`.
 | # | Method & path | Purpose | AuthZ rule | Success | Main errors |
 |---|---|---|---|---|---|
 | E1 | `GET /api/v1/me` | principal and role | auth | 200 | 401 |
-| E2 | `GET /api/v1/config` | UI config: limits (Prompt 64 KiB; *inbound payload limit withdrawn r7*), console external URL, **Endpoint base URLs per side** (or absent) and whether each side manages ingress/DNS, the platform harness name, capabilities (`providers`, `requestForms`), reserved Endpoint names, `kindDefaults` (`KindDefaultsDTO`, FR-145). *(Rendered-prompt limit, telemetry link templates, `effortValues`, `agentCardRouted`: Withdrawn r7.)* | auth | 200 | 401 |
+| E2 | `GET /api/v1/config` | UI config: limits (Prompt 64 KiB; *inbound payload limit withdrawn r7*), console external URL, **Endpoint base URLs per side** (or absent) and whether each side manages ingress/DNS, the platform harness name, capabilities (`providers`, `requestForms`), reserved Endpoint names, `kindDefaults` (`KindDefaultsDTO`, FR-145), *(2026-12-14, adc-mee R-e:)* `gitCloneRoot` (Helm `gitRepositories.cloneRoot`; the GitRepository page shows `<gitCloneRoot>/<name>` read-only, `00` §20.9, §20.21). *(Rendered-prompt limit, telemetry link templates, `effortValues`, `agentCardRouted`: Withdrawn r7.)* | auth | 200 | 401 |
 | E3 | `GET /api/v1/{kindPlural}` | list (from git) | auth (FR-013) | 200 + `X-ADC-Commit` | 401, 503 git |
-| E4 | `POST /api/v1/{kindPlural}` | create | `AuthorizeChange(nil, after)`: users only for kinds whose **configured** `defaults.<kind>.permissions.adminEdit` is false and only with the configured default flags (FR-011/012); adminConnect on each contained object (FR-015, FR-177) | 201 + `Location`, `X-ADC-Commit` | 403, 409 alreadyExists / mergeConflict, 422 (incl. `CredentialSlotInvalid`, `ModelNotAvailable`, `FieldNotAvailable`), 428, 503 |
+| E4 | `POST /api/v1/{kindPlural}` | create | `AuthorizeChange(nil, after)`: users only for kinds whose **configured** `defaults.<kind>.permissions.adminEdit` is false and only with the configured default flags (FR-011/012); adminConnect on each contained object (FR-015, FR-177) | 201 + `Location`, `X-ADC-Commit` | 403, 409 alreadyExists / mergeConflict, 422 (incl. `CredentialSlotInvalid`, `ModelNotAvailable`, `FieldNotAvailable`; *2026-12-14:* `UnknownCommit`, `mergeValidationFailed` with both commits, §4.2.3), 428, 503 |
 | E5 | `GET /api/v1/{kindPlural}/{name}` | read (from git) | auth | 200 + `X-ADC-Commit` | 404 |
 | E6 | `PUT /api/v1/{kindPlural}/{name}` | full replace (metadata.labels, flags?, spec); *r7:* a different `name` in the body renames the object (Q-47, DM-INV-43) | `AuthorizeChange(before, after)`: adminEdit (FR-014; also for any `secretRef` change), flags (FR-010), **container's adminRelate** for any change to its contained lists incl. a Worker's `endpointRefs` and an Endpoint's `credentialRef` (FR-017–FR-020, FR-177, FR-184), contained object's adminConnect for added entries (FR-015) | 200 + `X-ADC-Commit` | 403, 404, 409 mergeConflict, 428, 422, 503 |
 | E7 | `PATCH /api/v1/{kindPlural}/{name}` | JSON Merge Patch — same semantics as E6 after merge | as E6 | 200 | as E6 |
-| E8 | `DELETE /api/v1/{kindPlural}/{name}` | delete (*revised r7 §19.6*: rejected while the object is in use, Q-46; a Credential's value is deleted too, FR-045; *revised 2026-12-12 round 8, `00` §20.3:* rejected for every actor while the object holds or is held by any relationship, FR-037, FR-200) | adminEdit (*round 8:* the adminRelate admin-only rule, FR-021 / DM-INV-23 policy part, is withdrawn) | 200 + `X-ADC-Commit` | 403, 404, 409 inUse / mergeConflict, 428 |
+| E8 | `DELETE /api/v1/{kindPlural}/{name}` | delete (*revised r7 §19.6*: rejected while the object is in use, Q-46; a Credential's value is deleted too, FR-045; *revised 2026-12-12 round 8, `00` §20.3:* rejected for every actor while the object holds or is held by any relationship, FR-037, FR-200) | adminEdit (*round 8:* the adminRelate admin-only rule, FR-021 / DM-INV-23 policy part, is withdrawn) | 200 + `X-ADC-Commit`, no body (*2026-12-14, owner B6, adc-mee item 12:* not 204; `07` IT-API-35 and fixtures follow) | 403, 404, 409 inUse / mergeConflict, 428 |
 | E9 | `GET /api/v1/{kindPlural}/{name}/referrers` | "used by" list from git (containing objects; for an Endpoint: subscribing Workers) — shown as delete blockers with the object's own references (UI-40; *revised 2026-12-12 round 8, `00` §20.3*, was "delete confirmations (UI-15)") | auth | 200 | 404 |
 | E10 | *(lifecycle status)* | **Withdrawn (2026-12-11 r7: not requested, A-28)** | — | — | — |
-| E11 | `PUT /api/v1/{kindPlural}/{name}/flags` | change flags only (UC-11) | admin only (`flagsAdminOnly`) | 200 | 403, 409 mergeConflict, 428 |
+| E11 | `PUT /api/v1/{kindPlural}/{name}/flags` | change flags only (UC-11) | admin only (`flagsAdminOnly`) | 200 + `X-ADC-Commit` | 403, 404, 409 mergeConflict, 422, 428 |
 | E12 | `GET /api/v1/credentials/{name}/value` | value metadata (no value): `valueVersion`, last writer / time from git | auth | 200 | 404 |
 | E13 | `PUT /api/v1/credentials/{name}/value` | set the value (typed, or generated by the UI's Generate button; FR-043, `00` §19.2) | `writeValue`: permitted to set the value (DM-INV-08) | 200 meta | 403, 409 mergeConflict, 428, 503 |
 | E14 | *(server-side generate)* | **Withdrawn (2026-12-11 r7: not requested)** — **Generate** runs in the browser only (`00` §19.6 D-Q-43) | — | — | — |
@@ -2751,7 +2925,7 @@ E3–E11 apply to every kind including `endpoints`.
 | E42 | `PUT` / `PATCH /api/v1/endpoints/{name}` | update type, description, webhook settings, side flags (UC-20), credential slot — E6/E7 | adminEdit; `credentialRef` change additionally the credential relationship's adminRelate (`credentialAdminRelate`; r8, `00` §20.1) + Credential adminConnect (FR-184); `secretRef` change: adminEdit and, r8, the credential relationship's adminRelate (FR-193) | 200 | 403, 404, 409 mergeConflict, 422, 428 |
 | E43 | `DELETE /api/v1/endpoints/{name}` | delete an Endpoint; its Credential is not deleted (FR-183); *revised r7 §19.6:* rejected while Workers subscribe (Q-46); *revised 2026-12-12 round 8, `00` §20.3:* also while it references a console Credential, for every actor (FR-037, FR-200) | adminEdit (*round 8:* "Endpoint adminRelate with a Credential → admin only", FR-021, withdrawn) | 200 | 403, 404, 409 inUse / mergeConflict |
 | E44 | `GET /api/v1/endpoints/{name}/urls` | Endpoint URLs per subscribed Runtime Agent and enabled side (UI-22, FR-175), from git + Helm | auth | 200 | 404 |
-| E45 | `GET /api/v1/models/providers` (*rewritten r7*; was `/models/available`) | configured providers, model ids and fields (`ProviderDTO[]`, §4.3.2; `ModelCatalog.Providers`, §4.2.17) for the Model form (UI-19, FR-056) | auth | 200 | 401 |
+| E45 | `GET /api/v1/models/providers` (*rewritten r7*; was `/models/available`) | configured providers, model ids and fields (`ProviderDTO[]`, §4.3.2; `ModelCatalog.Providers`, §4.2.17) for the Model form (UI-19, FR-056). *(2026-12-14, adc-mee item 11:)* the path shadows a Model named `providers`, so that name is reserved for Models (422 `ReservedName`) | auth | 200 | 401 |
 
 Worker subscriptions are changed with E6/E7 on the Worker (`spec.endpointRefs`); there is no
 separate subscription operation (one commit per Worker change, FR-131).
@@ -2790,12 +2964,14 @@ merged into `gitops.branch` (A-31); responses carry no status (A-28); `Idempoten
         application/json:
           schema: {$ref: "#/components/schemas/WorkerWriteRequest"}   # WriteRequest<WorkerSpec>
     responses:
+      default: {$ref: "#/components/responses/Problem"}   # 500 internal, 503, 504 timeout (2026-12-14)
       "201":
         headers: {Location: {schema: {type: string}}, X-ADC-Commit: {schema: {type: string}}}
         content: {application/json: {schema: {$ref: "#/components/schemas/WorkerResource"}}}
+      "401": {$ref: "#/components/responses/Problem"}
       "403": {$ref: "#/components/responses/Problem"}
       "409": {$ref: "#/components/responses/Problem"}   # alreadyExists | mergeConflict
-      "422": {$ref: "#/components/responses/Problem"}
+      "422": {$ref: "#/components/responses/Problem"}   # incl. mergeValidationFailed (2026-12-14)
       "428": {$ref: "#/components/responses/Problem"}
       "503": {$ref: "#/components/responses/Problem"}
 ```
@@ -2892,7 +3068,8 @@ mechanics outside Kubernetes unknown until SP-15 / SP-24; *2026-12-12 G1:* known
   `CredentialStore.Put` writes `adc-push-<cred-id>` (the PushSecret manifest is in git since the
   Credential's create, D-Q-48); (2) one change commit (verb `write-value`, `05` §8.3) bumps `spec.valueVersion` — the
   only git change of a value write. If step 2 fails (git down or merge conflict) the response
-  says so and the stored value is already the new one; the user retries. *(Separate value ETag,
+  says so (*2026-12-14, adc-mee R-b:* `Problem.valueStored: true`) and the stored value is
+  already the new one; the user retries. *(Separate value ETag,
   version pins / 409 `valueReadOnly`, `existing` entries, `regenerate`, `overlapSeconds` /
   `previous`, audit events, one-time value echo: Withdrawn 2026-12-11 r7: not requested.)*
 * **E16 Display:** Pre: `displayValue` allowed (anyone permitted to set the value, DM-INV-09).
@@ -3159,7 +3336,8 @@ sequenceDiagram
 The agent never sees the GitHub token (FR-094). Trace
 continuity through the Substrate egress hop is **06 GAP-23**. *(2026-12-14 G2, SP-11:)* the
 Substrate egress keeps a `traceparent` it receives, but the agent's tool process (`curl`, `git`)
-sends none, so the egress call is a separate trace; correlation is owner question `09` A-72.
+sends none, so the egress call is a separate trace; correlation was owner question `09` A-72,
+withdrawn 2026-12-14 (`00` §24.1: runtime configuration, not console scope; nothing to build).
 
 ### 5.8 Permission-denied flows (UC-12)
 
@@ -3497,7 +3675,9 @@ captured login, scopes `openid user-details.read`; Google OIDC: documentation on
 that admin roles can come from a whitelist of subjects in a ConfigMap on the cluster (`00` §23).
 Which ConfigMap, its format and writer, and what becomes of `auth.adminGroup` /
 `auth.oidc.groupsClaim` (A-23) are open (`09` A-70); the `auth.adminGroup` text here, in C3 and
-in §9.1 is not rewritten until then.)*
+in §9.1 is not rewritten until then.)* *(2026-12-14, owner review A3, `00` §26.1 item 3:* A-70
+answered — whitelist ConfigMap `adc-admins` (key `subjects`, one `sub` per line, from
+`auth.adminSubjects`) **and** `auth.adminGroup` kept beside it; §4.2.1 "Role".)*
 *(Withdrawn 2026-12-11 r7: the BFF / PKCE sequence, cookie names and contents, session TTLs,
 session keyset, bearer-token API clients, CSRF.)*
 
@@ -3597,19 +3777,19 @@ where a residual risk remains it is listed without a designed mitigation (`00` �
 | T-02 | Session theft / CSRF (S) | Browser session | **Withdrawn (2026-12-11 r7)** — session design outside this effort (`00` §19.1.3) | — |
 | T-03 | Secret value leaks to git (I) | GitOps repo | No value fields in the object model; values only via C5 | Low |
 | T-04 | Secret value leaks via logs/traces (I) | Telemetry | Redaction (FR-155); no body, `Authorization` or signature logging in the proxy | Medium (agent-produced content may contain secrets the agent fetched) |
-| T-05 | Runtime Agent exfiltrates data to arbitrary hosts (I) | Egress | kagent EgressPolicy allows only gateway origins (*2026-12-14 A6:* only the per-Connection gateway hostnames of the agent's Worker); gateway deny-by-default routes | Medium (`06` GAP-17; allowed APIs themselves can be abused) *(2026-12-12 G1, SP-03, SP-27: concretely, tool code can call the Model origin with the Worker's key injected (not readable), `https://api.anthropic.com:443` is reachable for every Anthropic Model, and default-template MCP origins are reachable by any agent code outside `adc-egress`; acceptance is open, `09` A-55)* |
+| T-05 | Runtime Agent exfiltrates data to arbitrary hosts (I) | Egress | kagent EgressPolicy allows only gateway origins (*2026-12-14 A6:* only the per-Connection gateway hostnames of the agent's Worker); gateway deny-by-default routes | Medium (`06` GAP-17; allowed APIs themselves can be abused) *(2026-12-12 G1, SP-03, SP-27: concretely, tool code can call the Model origin with the Worker's key injected (not readable), `https://api.anthropic.com:443` is reachable for every Anthropic Model, and default-template MCP origins are reachable by any agent code outside `adc-egress`; acceptance is open, `09` A-55)* *(2026-12-14: **accepted for the MVP** by the owner, `00` §26.1 item 2; no mitigation built.)* |
 | T-06 | Agent A uses Connection of Worker B (E) | agentgateway | Per-agent gateway token + per-Connection key Secret; token injected outside the agent | Medium until `06` GAP-07/V-4 verified *(2026-12-12 G1: verified by SP-01, SP-02; residual: a route without its access policy is open, `09` A-54)* | *(Revised 2026-12-14, owner decision A6, `00` §25: mitigation is now the per-Connection hostname — the agent's EgressPolicy grants only its Worker's Connection hostnames; Host/target spoofing toward another Connection is denied by Substrate (403), SP-A6. Residual: any in-cluster pod other than an agent that can reach the `adc-egress` pods can use any Connection's credential (no token any more); a NetworkPolicy admitting only Substrate's `atenet-egress` closes it but is not adopted — owner question `09` A-75.)*
 | T-07 | Out-of-band git commit bypasses console authorization (E, R) | GitOps repo | **Withdrawn (2026-12-11 r7)** — what is done to the repo outside the console is not the console's concern (A-33, A-35) | — |
 | T-08 | Forged call to a `webhook` or `bearer-token` Endpoint (S) | Proxy P1/P2 | HMAC-SHA256 / bearer token per Endpoint, constant-time comparison, size limit checked before authentication; one Credential per Endpoint for `credentialRef` (FR-173) | Medium — a replayed valid delivery creates a new task (no replay window or dedupe, A-21 / A-40) |
 | T-09 | Prompt injection via webhook payload or call input (T, E) | Runtime Agent | Payload passed as data in the wrapped message (preamble); least-privilege egress limits blast radius | High inherent (LLM) — documented |
-| T-10 | Forged identity to kagent A2A (S) | kagent | NetworkPolicy (platform): kagent only from `adc-ingress`, `adc-ingress` only from the proxy; proxy strips client identity headers and sets its own JWT (`06` GAP-18, V-9) | Medium |
+| T-10 | Forged identity to kagent A2A (S) | kagent | NetworkPolicy (platform): kagent only from `adc-ingress`, `adc-ingress` only from the proxy; proxy strips client identity headers and sets its own JWT (`06` GAP-18, V-9) | Medium *(2026-12-14, owner A2, `00` §26.1 item 2: a Runtime Agent can still reach kagent's A2A port through Substrate's egress gateway (`atenet-egress` is admitted) and post with a forged JWT (SP-03, SP-05); **accepted for the MVP**, no mitigation built)* |
 | T-11 | Forged push callback | — | **Withdrawn (2026-12-10)** | — |
 | T-12 | Elevation via the console's own credentials (E) | cluster/git/cloud creds | Console SA limited to Secrets in `<console-ns>`; creds only via secret/ESO | Low |
 | T-13 | DoS: call / delivery flood, large bodies (D) | Proxy, kagent | None designed. *(1 MiB body limit: Withdrawn r7, `00` §19.6 — all payload limits removed. Rate / concurrency limits: Withdrawn r7, not requested.)* | High — no limit designed (`00` §19.1.1, §19.6) |
 | T-14 | Repudiation of changes (R) | GitOps history | Commit messages name the acting IdP subject (FR-160, `05` §8.3); calls to Endpoints attributed per Endpoint in proxy telemetry (FR-192) | Low (per Endpoint, not per caller on `open` Endpoints) |
 | T-15 | Admin role spoofing via IdP claim manipulation (S, E) | OIDC | OIDC token validation; admin group from the Helm values (A-23) | Low |
 | T-16 | Public reachability of the MVP cluster bypassing the API Gateway (S) | MVP ingress | Platform network configuration. *(Origin-verify header: Withdrawn r7, not requested; D-Q-15 stays a question.)* *Revised 2026-12-12 r9 (`00` §21.1):* applies to the post-MVP AWS profile; in the MVP the tunnel is outbound-only and the host opens no inbound ports (§9.3). | Medium (post-MVP) |
-| T-17 | Proxy bypass: in-cluster workload calls `adc-ingress` or kagent directly with a self-made identity JWT (S, E) | `adc-ingress`, kagent | NetworkPolicies (platform) | Medium (CNI-dependent, ASM-14) |
+| T-17 | Proxy bypass: in-cluster workload calls `adc-ingress` or kagent directly with a self-made identity JWT (S, E) | `adc-ingress`, kagent | NetworkPolicies (platform) | Medium (CNI-dependent, ASM-14) *(2026-12-14: Runtime Agents reach kagent through Substrate's egress gateway; accepted for the MVP, T-10, `00` §26.1 item 2)* |
 | T-18 | Unauthenticated internal callers via the internal base URL (S) | Proxy internal port | Internal callers are authenticated by the Endpoint type like external ones; only `open` Endpoints accept anyone | Low (`open`: T-22) |
 | T-19 | Plaintext reveal copy | — | **Withdrawn (2026-12-11 r7)** — no reveal copy (A-36) | — |
 | T-20 | Console overwrites an existing provider entry | — | **Withdrawn (2026-12-11 r7)** — no existing entries (`00` §19.2) | — |
@@ -3654,7 +3834,10 @@ flowchart LR
   is `06` GAP-23. *(2026-12-14 G2, SP-11:)* verified from the caller through the side ingress,
   the proxy, `adc-ingress`, kagent and the runtime to the model call (Substrate hops leave parent
   gaps, `09` A-65); **not** across an egress call made by an agent's tool, which starts a new
-  trace at `adc-egress` (no context in the tool process); `09` A-72.
+  trace at `adc-egress` (no context in the tool process); `09` A-72 withdrawn 2026-12-14 (`00`
+  §24.1): how the runtime traces its own egress calls is runtime configuration, not console
+  scope; the console's tests cover the telemetry the console and its own components emit, plus
+  what the runtime emits by default.
 * agentgateway tracing: `AgentgatewayPolicy.spec.frontend.tracing` on the Gateways the chart owns
   (research §7). Inference telemetry comes from kagent only (`06` GAP-21).
 * *(Linking console mutation traces to controller reconcile spans: Withdrawn r7 — no controller,
@@ -3833,7 +4016,7 @@ inbound:
       signingKey:
         externalSecret: {enabled: true, storeRef: {kind: ClusterSecretStore, name: platform-store}, remoteKey: adc/inbound-identity-key}
     configSecretWait: 10s          # bounded wait for newly referenced Secrets before a table swap (A-06)
-    streaming: {idleTimeout: 300s}   # Cloudflare resets an SSE stream silent ~125 s (SP-30, ASM-23); keep-alive comment: 09 Q-61
+    streaming: {idleTimeout: 300s, keepAliveInterval: 30s}   # Cloudflare resets an SSE stream silent ~125 s (SP-30, ASM-23); keepAliveInterval: the proxy sends the comment line ": keep-alive" on an SSE stream silent this long (2026-12-14, owner C3 / 09 Q-61, 00 §26.3 item 3); "0s" turns either off
   ingressGateway:                  # agentgateway Gateway behind the proxy (06 §6.1)
     create: true
     name: adc-ingress
@@ -3851,15 +4034,12 @@ models:
   commonFields:                    # r7 (00 §19.6 Q-53): provider-independent ModelConfig fields (05 §3.2.1)
   - {name: stream,            type: boolean, default: true}
   - {name: defaultHeaders,    type: json}
-  - {name: tls.disableVerify, type: boolean, default: false}
+  # tls.disableVerify, temperature, topP, topK: not shipped (2026-12-14, owner B2, 00 §26.2 item 2; 09 A-68, A-69)
   providers:
     anthropic:
       models: [claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5, claude-fable-5-2]
       fields:
       - {name: maxTokens,     type: integer}   # no default (2026-12-12 round 8, 00 §20.19; was 8192): left blank = not stored or sent, the provider decides
-      - {name: temperature,   type: decimal}
-      - {name: topP,          type: decimal}
-      - {name: topK,          type: integer}
       - {name: promptCaching, type: boolean, default: false}
       - {name: cacheTTL,      type: enum, values: ["5m", "1h"], default: "5m"}
     # Post-MVP (2026-12-12 r9, 00 §21.7, §21.8): the MVP chart ships the anthropic provider only;
@@ -3937,7 +4117,7 @@ secrets:
   remoteKeyPrefix: "adc/"          # remoteRef.key = <prefix>credentials/<name>; (gateway-tokens/: withdrawn 2026-12-14, A6)
 
 gitRepositories:
-  cloneRoot: /tmp/repos            # r8, 00 §20.9: clone into <cloneRoot>/<GitRepository name>; absolute path
+  cloneRoot: /data/adc/repos       # r8, 00 §20.9: clone into <cloneRoot>/<GitRepository name>; absolute path; default 00 §24.2
   cloneInstructionsTemplate: ""    # "" = built-in template (06 §5.2)
 
 # ---- Limits (FR-142) -------------------------------------------------------------
@@ -4252,7 +4432,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 |---|---|---|---|---|
 | R-01 | `06` GAP-07 (V-4) fails: per-agent gateway authorization cannot be expressed as designed. | Weaker isolation between Workers (T-06). | Medium | Spike SP-01 in week 1; design decision waits for it (§10.3). *(2026-12-12 G1: did not materialise — SP-01, SP-02 show the design works; residual ordering hazard (access policy missing → route open) is `09` A-54.)* *(Moot 2026-12-14, A6: no gateway authorization layer.)* |
 | R-02 | Agents do not reliably send the placeholder header / path-prefixed URLs from prompt instructions. *(2026-12-14 A6: no header any more; only the per-Connection base URLs.)* | Egress calls fail (fail-closed). | High | Generated "egress usage" section with examples. *(2026-12-12 G1, SP-02: reduced to "header missing" → deterministic 401; a wrong value is harmless (replaced); a non-exact base URL → 403 `actor egress policy denied`.)* |
-| R-03 | kagent trusted-proxy accepts unverified JWTs; anything that reaches kagent `:8083` or `adc-ingress` without passing the Inbound Auth Proxy can impersonate. **Confirmed by test 2026-12-12 G1 (SP-05):** a forged unsigned (`alg: none`) JWT sent straight to kagent is accepted. | Identity spoofing; proxy bypass. | Medium | NetworkPolicies: kagent A2A only from `adc-ingress`, `adc-ingress` only from the proxy (§7.2, ASM-14); kagent never exposed publicly; the proxy strips `X-Share-Token` too (SP-05). The JWT signing key buys nothing against kagent (`09` A-49). NetworkPolicy enforcement not yet tested (IT-PROXY-25). |
+| R-03 | kagent trusted-proxy accepts unverified JWTs; anything that reaches kagent `:8083` or `adc-ingress` without passing the Inbound Auth Proxy can impersonate. **Confirmed by test 2026-12-12 G1 (SP-05):** a forged unsigned (`alg: none`) JWT sent straight to kagent is accepted. | Identity spoofing; proxy bypass. | Medium | NetworkPolicies: kagent A2A only from `adc-ingress`, `adc-ingress` only from the proxy (§7.2, ASM-14); kagent never exposed publicly; the proxy strips `X-Share-Token` too (SP-05). The JWT signing key buys nothing against kagent (`09` A-49). NetworkPolicy enforcement not yet tested (IT-PROXY-25). *(2026-12-14, owner A2, `00` §26.1 item 2: the path from Runtime Agents through Substrate's egress gateway to kagent `:8083` is accepted for the MVP, T-10.)* |
 | R-04 | GitOps latency (commit → ArgoCD poll → kagent). | Slow effect of a save; the console does not show runtime status (A-28 rejected). | Medium | None in the console. *(Refresh annotation, progress states: Withdrawn r7.)* |
 | R-05 | kagent API churn (alpha). | Generator breakage. | High | Generator isolated (C7); contract tests per kagent version; pin kagent in the platform. |
 | R-06 | Prompt injection via webhook payloads or fetched content (T-09). | Agent misuse of allowed Connections. | High | Least-privilege Connections and GitRepository bindings; repository branch protection by admins. *(Audit: Withdrawn r7.)* |
@@ -4274,7 +4454,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | R-22 | `06` GAP-33 / V-26 / V-27: side ingress and DNS mechanics unverified. **Retired 2026-12-12 G1** (SP-29 DNS, SP-30 path/SSE verified); residual: orphan ownership TXT after a provider refusal (`09` Q-64). | Endpoints unreachable or streaming broken at the edge. | Medium | One DNS record per side hostname; early spike. |
 | R-23 | Own harness image must be rebuilt for every kagent release (`06` V-28). | Agent pods fail after a kagent upgrade. | Medium | CI builds the image per kagent version; upgrade runbook pins kagent and image together. |
 | R-24 | `06` GAP-38 / V-32: webhook body wrap into A2A cannot be generated as assumed. **Does not occur (2026-12-12 G1, SP-35:** the wrap runs in agentgateway with the corrected shape, `06` §6.4). | Webhook deliveries not converted. | Medium | Spike SP-35 (§10.3); T-28. *(Fallback D-Q-39: Withdrawn r7.)* |
-| R-25 | Helm `models.providers` lists a model id or field value a provider rejects (`06` V-31). *(2026-12-14 G1, SP-34: the shipped model ids answer; `temperature`, `topP`, `topK` are rejected for every shipped model id — `09` A-68.)* | Inference errors at runtime. | Low | Smoke test per listed model; removals blocked by the pre-upgrade hook (A-42). |
+| R-25 | Helm `models.providers` lists a model id or field value a provider rejects (`06` V-31). *(2026-12-14 G1, SP-34: the shipped model ids answer; `temperature`, `topP`, `topK` are rejected for every shipped model id — `09` A-68.)* *(2026-12-14, owner B2, `00` §26.2 item 2: the three are no longer shipped.)* | Inference errors at runtime. | Low | Smoke test per listed model; removals blocked by the pre-upgrade hook (A-42). |
 | R-26 | `06` V-30: `:path` transformation does not drop the query on the `a2a` backend. **Does not occur (2026-12-12 G1, SP-36).** | Query strings reach kagent (ignored). | Low | V-30 e2e test; IT-IGW-01 stays as regression guard (the order policy → `URLRewrite` is agentgateway v1.8.1 behaviour, not a contract). |
 | R-27 | *(New r7.)* With one console namespace (`00` §19.5) the Inbound Auth Proxy's Secret read access covers every Secret in it (bindings, gateway keys, value Secrets). | Proxy compromise exposes all console Secrets. | Medium (noted by the product owner; not an MVP concern, `00` §19.6) | NetworkPolicies on the proxy; namespace split withdrawn by product owner. |
 
@@ -4293,7 +4473,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | SP-39 (`06` V-34, GAP-40; *new 2026-12-12 r8*, `00` §20.12) | Whether agentgateway can build `Authorization: Basic base64(<username>:<token>)` from a stored token. | ConnectionSync output for a GitRepository with `auth.scheme: basic` (§3.7); `02` Q-59. **Result 2026-12-12 G1 (`test/spikes/sp-39/RESULTS.md`): yes** — `<c>-git-cred` with `backend.auth` (temporary header) + backend-phase `transformation` (`06` §3.5); `02` Q-59 answered. Open: how the username is written into the policy (design choice, `06` §3.5). |
 | SP-03, SP-19, SP-27, SP-13 egress side (`06` V-13, V-7, GAP-17, GAP-13, GAP-28, GAP-25) *(row added 2026-12-12 G1)* | Model origin with `egressPolicyRefs`; query-parameter injection; default-template tools/skills egress; egress telemetry attributes. | **Results 2026-12-12 G1:** Model origin stays reachable, nothing added by the console (`06` §3.6); `in: query` expressible with limits — whether it is offered is open (`09` A-56); template MCP tools and OCI skills work, git/S3 sources do not — chart rule open (`09` A-57), MCP/model-origin exposure open (`09` A-55); egress spans/logs name gateway, route, rule, status — per-agent attribution open (`09` A-58). |
 | SP-12, SP-17, SP-18, SP-34, SP-40 (`06` GAP-24, V-11, GAP-26 / V-15, §3.2) *(row added 2026-12-14 G1, adc-az3)* | Agent name on kagent telemetry; Agent delete / re-create and Sessions; prompt-library edits; shipped Anthropic fields against the ModelConfig CRD; claims of the MVP OIDC providers. | **Results (`test/spikes/<sp-id>/RESULTS.md`):** the agent is the runtime's OTel resource (`service.namespace` + `service.name`), session / task / principal are span attributes, controller spans join by trace id only (`06` GAP-24) — OTLP logs, `user.id` and the router span open (`09` A-63…A-65). Deleting an Agent stops only new conversations (`06` V-11) — what the console does on removal and the UI-15 / UI-40 wording open (`09` A-66). A Prompt edit needs nothing from `RuntimeAdapter.ApplyPrompt` beyond writing the ConfigMap, for new conversations (`06` GAP-26) — open conversations open (`09` A-67). The shipped field set matches the CRD (`06` §3.2) — `temperature` / `topP` / `topK`, `tls.disableVerify` and the blank-`maxTokens` behaviour open (`09` A-68, A-69, A-71). No group claim was found for either MVP OIDC provider (limits: `09` §B SP-40); admin roles can come from a whitelist of subjects in a ConfigMap (`00` §23) — the ConfigMap, its writer and the relation to `auth.adminGroup` open (`09` A-70; §7.1). Side fact (SP-17, SP-34): inside the runtime sandbox `*.svc` short names do not resolve; in-cluster URLs a runtime calls need `*.svc.cluster.local`. |
-| SP-07 proxy part, SP-11, SP-21, SP-23, SP-31 (`06` GAP-20, GAP-23, GAP-30, V-19, V-24, V-28) *(row added 2026-12-14 G2, adc-knf)* | Proxy picks up a changed credential; one trace id end to end; harness image; SSE and identity header through the proxy; path and query byte for byte. | **Results (`test/spikes/<sp-id>/RESULTS.md`):** the proxy uses a changed credential Secret within about 0.5 s, no restart (`06` GAP-20). The inbound path streams SSE unbuffered and passes exactly one proxy JWT on both sides (`06` V-19, GAP-30); path remainder and query reach `adc-ingress` byte for byte and kagent receives `POST /agents/<runtime-ns>/<a>` (`06` V-24; FR-187 as designed, T-25 holds). One trace id from caller to the runtime's model call; an egress call made by a tool is a separate trace (`06` GAP-23) — correlation open (`09` A-72). The harness image works with kagent 1.1.0-beta1 (`06` V-28, §5.2.1) — agent git identity and the `cloneRoot` default open (`09` A-73, A-74). Side fact: the proxy's span attributes `url.full` / `url.query` are wrong (bead adc-vg1.7). |
+| SP-07 proxy part, SP-11, SP-21, SP-23, SP-31 (`06` GAP-20, GAP-23, GAP-30, V-19, V-24, V-28) *(row added 2026-12-14 G2, adc-knf)* | Proxy picks up a changed credential; one trace id end to end; harness image; SSE and identity header through the proxy; path and query byte for byte. | **Results (`test/spikes/<sp-id>/RESULTS.md`):** the proxy uses a changed credential Secret within about 0.5 s, no restart (`06` GAP-20). The inbound path streams SSE unbuffered and passes exactly one proxy JWT on both sides (`06` V-19, GAP-30); path remainder and query reach `adc-ingress` byte for byte and kagent receives `POST /agents/<runtime-ns>/<a>` (`06` V-24; FR-187 as designed, T-25 holds). One trace id from caller to the runtime's model call; an egress call made by a tool is a separate trace (`06` GAP-23) — correlation not console scope (`09` A-72 withdrawn, `00` §24.1). The harness image works with kagent 1.1.0-beta1 (`06` V-28, §5.2.1) — agent git identity and the `cloneRoot` default open (`09` A-73, A-74; A-74 decided: `/data/adc/repos`, `00` §24.2). Side fact: the proxy's span attributes `url.full` / `url.query` are wrong (bead adc-vg1.7). |
 
 ---
 
@@ -4411,7 +4591,7 @@ SP-12, SP-17, SP-18; the CRD side of the shipped Anthropic fields confirmed by S
 `00` §23 for the admin role; open owner questions `09` A-63…A-71.)
 *(2026-12-14 G2 wave-2 spikes, adc-knf:* GAP-20 (proxy part), GAP-23 (as a fact) and GAP-30
 resolved, V-19, V-24, V-28 verified by SP-07 (proxy part), SP-11, SP-21, SP-23, SP-31; open owner
-questions `09` A-72…A-74.)
+questions `09` A-72…A-74.) *(2026-12-14 owner: A-72 and A-74 withdrawn, `00` §24; A-73 answered.)*
 
 Former IDs of this document map as follows:
 

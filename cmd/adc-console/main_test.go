@@ -82,7 +82,7 @@ defaults:
 secrets:
   storeRef: {kind: ClusterSecretStore, name: adc-store}
   remoteKeyPrefix: "adc/"
-gitRepositories: {cloneRoot: /tmp/repos}
+gitRepositories: {cloneRoot: /data/adc/repos}
 `
 }
 

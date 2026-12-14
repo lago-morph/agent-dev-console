@@ -1,6 +1,6 @@
 # Values of the MVP install (docs/04 §9.3; docs/00 §21): helm install adc
-# charts/adc -n default -f charts/adc/ci/values-mvp.yaml (the chart creates
-# adc-system and adc-runtime, so the release lives in another namespace). Every value that
+# charts/adc -n adc-system --create-namespace -f charts/adc/ci/values-mvp.yaml
+# (the chart creates adc-runtime). Every value that
 # comes from the platform is in the table "Values of the MVP Helm install that
 # come from the platform" of platform/README.md (bead adc-njl.13). make
 # chart-lint lints the chart with this file.
@@ -8,7 +8,6 @@ global:
   environment: mvp
 
 namespaces:
-  console: adc-system
   runtime: adc-runtime
   labels:
     # Substrate lets agents of this namespace reach its API (platform/gateway).
@@ -28,7 +27,7 @@ auth:
   oidc:
     issuerURL: https://dash.cloudflare.com
     # From platform/idp/install.sh; replaced when the OAuth client is recreated.
-    clientID: 007176ef0eb436d1ec009e57dfa04490
+    clientID: 671de67937c609341199c4c0f37be7bd
     clientSecret:
       externalSecret:
         storeRef: {kind: ClusterSecretStore, name: platform-store}

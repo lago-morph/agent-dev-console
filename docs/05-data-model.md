@@ -870,15 +870,12 @@ models:
   commonFields:                      # new 2026-12-11 r7 (00 §19.6 Q-53): provider-independent ModelConfig fields, offered for every provider
   - {name: stream,             type: boolean, default: true}
   - {name: defaultHeaders,     type: json}                     # map of header name → value
-  - {name: tls.disableVerify,  type: boolean, default: false}
+  # tls.disableVerify, and anthropic temperature / topP / topK: not shipped (2026-12-14, owner B2, 00 §26.2 item 2; 09 A-68, A-69)
   providers:
     anthropic:                       # kagent ModelConfig provider Anthropic, block "anthropic"
       models: [claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5, claude-fable-5-2]
       fields:                        # name = field below the provider block; "." = nesting
       - {name: maxTokens,     type: integer}   # no default (2026-12-12 round 8, 00 §20.19; was 8192): left blank, the provider decides
-      - {name: temperature,   type: decimal}
-      - {name: topP,          type: decimal}
-      - {name: topK,          type: integer}
       - {name: promptCaching, type: boolean, default: false}
       - {name: cacheTTL,      type: enum, values: ["5m", "1h"], default: "5m"}
     bedrock:                         # provider Bedrock, block "bedrock" — post-MVP (00 §21.7)
@@ -1248,7 +1245,7 @@ its scheme); it has **no `egress`** and **no `cloneInstructions`**.
   `header` `PRIVATE-TOKEN`; Bitbucket Cloud → `basic` / `x-token-auth`) is UI text only; nothing
   is auto-filled per host.
 * **Clone location** (§20.9): `<clone root>/<name>`, where the clone root is the Helm value
-  `gitRepositories.cloneRoot` (proposed key, `04` §9.1; proposed default `/tmp/repos`, DM-Q-8;
+  `gitRepositories.cloneRoot` (proposed key, `04` §9.1; proposed default `/tmp/repos`, DM-Q-8 — *default `/data/adc/repos` since 2026-12-14, `00` §24.2*;
   the prototype's stand-in is `GIT_CLONE_ROOT=/workspace/repos`). A rename changes the
   directory in the regenerated clone section (DM-INV-43).
 
@@ -2297,7 +2294,7 @@ when a switch is decided.)*
 | DM-Q-5 | Max counts | **Withdrawn (2026-12-11 r7: not requested)** — no list counts or field lengths beyond Kubernetes validity (`00` §19.1). |
 | DM-Q-6 | Rotation overlap | **Withdrawn (2026-12-11 r7: not requested)** — A-15. |
 | DM-Q-7 | Branch prefix default | **Withdrawn (2026-12-10 r2: Workers do not get their own branches; no branch convention, `00` §14.2).** |
-| DM-Q-8 | Clone directory | `/tmp/repos/<gitrepository-name>` default. Depends on the runtime's writable filesystem. *Decided 2026-12-12 r8 (`00` §20.9):* no per-object directory; the clone root is a values-file setting (`gitRepositories.cloneRoot`, proposed default `/tmp/repos`, writable in the harness image, SP-21) and each GitRepository goes into `<clone root>/<name>`. |
+| DM-Q-8 | Clone directory | `/tmp/repos/<gitrepository-name>` default. Depends on the runtime's writable filesystem. *Decided 2026-12-12 r8 (`00` §20.9):* no per-object directory; the clone root is a values-file setting (`gitRepositories.cloneRoot`, proposed default `/tmp/repos`, writable in the harness image, SP-21) and each GitRepository goes into `<clone root>/<name>`. *2026-12-14 owner decision (`00` §24.2):* default `/data/adc/repos` (all of `/data` persists between turns; `/data/workspace` is kagent's). |
 | DM-Q-9 | Profiles | **Withdrawn (2026-12-10 r2: no harness profiles or override; one harness set in the Helm values, `00` §14.5).** |
 | DM-Q-10 | Audit annotations | **Withdrawn (2026-12-11 r7: not requested)** — A-29; annotations removed (§2.1). |
 | DM-Q-11 | ConfigMap envelope keys | Name `<kind>.<name>` (*revised 2026-12-11 r7:* `<kind>.<id>`, plus label `console.adc.dev/id`, `00` §19.6 Q-47); annotations `console.adc.dev/kind`, `console.adc.dev/schema-version`; labels `console.adc.dev/managed`, `console.adc.dev/kind`, `console.adc.dev/name`; data key `spec.yaml` (§2.0). **Accepted 2026-12-11 r7** (A-31; group placeholder `console.adc.dev`). |
