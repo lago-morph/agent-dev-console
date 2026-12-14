@@ -1,0 +1,122 @@
+{{- /*
+agentgateway objects of the console namespace (docs/04 §3.16, §9.3; docs/06
+§2.2, §6.1, §6.2): egress and ingress Gateways (ClusterIP through
+AgentgatewayParameters, SP-16), the kagent A2A backend, the edge Gateway with
+the console route, side Gateways and the tracing policy. Listeners admit
+routes from the same namespace only (Q-63 a).
+*/ -}}
+{{- $ns := .Release.Namespace -}}
+{{- $gateways := list -}}
+{{- $clusterIP := or .Values.runtime.egressGateway.create .Values.inbound.ingressGateway.create -}}
+{{- if $clusterIP }}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata:
+  name: adc-clusterip
+  namespace: {{ $ns }}
+  labels: {{- include "adc.labels" . | nindent 4 }}
+spec:
+  service:
+    spec: {type: ClusterIP}
+{{- end }}
+{{- range $g := list .Values.runtime.egressGateway .Values.inbound.ingressGateway }}
+{{- if $g.create }}
+{{- $gateways = append $gateways $g.name }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ $g.name }}
+  namespace: {{ $ns }}
+  labels: {{- include "adc.labels" $ | nindent 4 }}
+spec:
+  gatewayClassName: {{ $g.gatewayClassName | default "agentgateway" }}
+  infrastructure:
+    parametersRef: {group: agentgateway.dev, kind: AgentgatewayParameters, name: adc-clusterip}
+  listeners:
+    - {name: http, protocol: HTTP, port: {{ $g.listenerPort }}, allowedRoutes: {namespaces: {from: Same}}}
+{{- end }}
+{{- end }}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  name: {{ .Values.inbound.kagentBackend.name }}
+  namespace: {{ $ns }}
+  labels: {{- include "adc.labels" . | nindent 4 }}
+spec:
+  a2a: {host: {{ .Values.runtime.kagent.a2aHost }}, port: {{ .Values.runtime.kagent.a2aPort }}}
+{{- /* Edge and side Gateways: one Gateway per distinct name. */}}
+{{- $side := list }}
+{{- $edge := .Values.ingress.gateway }}
+{{- if and (ne .Values.ingress.profile "none") $edge.create }}
+{{- $side = append $side (dict "name" $edge.name "listenerPort" $edge.listenerPort "tls" $edge.tls "annotations" $edge.annotations) }}
+{{- end }}
+{{- range $s := list "internal" "external" }}
+{{- $i := (index $.Values.inbound $s).ingress }}
+{{- if and $i $i.create (ne $i.gateway.name $edge.name) }}
+{{- $side = append $side $i.gateway }}
+{{- end }}
+{{- end }}
+{{- range $g := $side }}
+{{- $gateways = append $gateways $g.name }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ $g.name }}
+  namespace: {{ $ns }}
+  labels: {{- include "adc.labels" $ | nindent 4 }}
+  {{- with $g.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  gatewayClassName: agentgateway
+  listeners:
+    {{- if and $g.tls $g.tls.secretName }}
+    - name: {{ $g.sectionName | default "https" }}
+      protocol: HTTPS
+      port: {{ $g.listenerPort }}
+      tls: {mode: Terminate, certificateRefs: [{kind: Secret, name: {{ $g.tls.secretName }}}]}
+      allowedRoutes: {namespaces: {from: Same}}
+    {{- else }}
+    - {name: {{ $g.sectionName | default "http" }}, protocol: HTTP, port: {{ $g.listenerPort }}, allowedRoutes: {namespaces: {from: Same}}}
+    {{- end }}
+{{- end }}
+{{- if and (ne .Values.ingress.profile "none") $edge.create }}
+---
+{{- /* The console host on the edge Gateway (docs/04 §3.16). */}}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: adc-console
+  namespace: {{ $ns }}
+  labels: {{- include "adc.labels" . | nindent 4 }}
+spec:
+  parentRefs: [{name: {{ $edge.name }}, sectionName: {{ include "adc.edgeListener" . }}}]
+  hostnames: [{{ (urlParse .Values.endpoints.external.url).hostname | quote }}]
+  rules:
+    - backendRefs: [{name: adc-console, port: 8080}]
+{{- end }}
+{{- if and .Values.telemetry.agentgateway.configureTracing $gateways }}
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: adc-gateways-tracing
+  namespace: {{ $ns }}
+  labels: {{- include "adc.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    {{- range $gateways }}
+    - {group: gateway.networking.k8s.io, kind: Gateway, name: {{ . }}}
+    {{- end }}
+  frontend:
+    tracing:
+      protocol: {{ upper .Values.telemetry.otlp.protocol }}
+      randomSampling: "true"
+      url: {{ .Values.telemetry.otlp.endpoint }}
+      resources:
+        - {name: service.name, expression: '"agentgateway"'}
+{{- end }}
