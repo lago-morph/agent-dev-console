@@ -79,6 +79,18 @@ What carries over and what is new after a rebuild:
 | Vault | New keys and root token (step 3); KV entries written again by the install scripts (git token, OAuth client secret) |
 | GitOps repo `lago-morph/adc-gitops-mvp` | Unchanged (on GitHub) |
 
+**Recorded rebuild from nothing (2026-12-14, host, bead adc-njl.13)**: steps 1-4 above with
+`agent-dev-console-mvp` deleted and the old master-secrets file moved to `vault.<timestamp>`.
+
+| Run | Result |
+| --- | --- |
+| `up.sh` #1 (from nothing) | exit 0, **17m53s** (1073 s); kagent's install retried once by `gateway/install.sh` (PostgreSQL "shutting down" during its first start); tunnel id unchanged (`e0ca3b1c-...`); a third Let's Encrypt production certificate for `*.mvp.int.shareplay.com` this week; OAuth client replaced (new id `671de67937c609341199c4c0f37be7bd`) |
+| `smoke.sh` #1 | 8m47s, 212 PASS, **2 FAIL** (net): ConfigMap `adc-runtime/adc-private-ca` missing (area net runs before gateway creates `adc-runtime`; fixed: `gateway/install.sh` step `runtime` writes it when missing), and the TLS handshake on the fresh stand-in `adc-internal` tried once before its https listener was up (fixed: `net/smoke.sh` retries it for up to 90 s); `net/smoke.sh` alone then ALL PASS |
+| `up.sh` #2 | exit 0, 2m30s, changed nothing (ConfigMaps re-applied unchanged) |
+| `smoke.sh` #2 | 7m37s, **`PLATFORM PASS`, 214 PASS, 0 FAIL, 0 SKIP**: cluster 8, tunnel 14, net 46, gateway 31, vault 11, eso 16, telemetry/backends 11, telemetry/collector 16, argocd 24, idp 13, netpol 24 |
+| restart check | `vault-0` deleted: the host timer `adc-vault-unseal` (runs `platform/vault/unseal.sh` of the main checkout every 2 min) unsealed it with the new keys file 1m42s later |
+| test stubs | `test/stubs/deploy/install.sh kind-agent-dev-console-mvp` (36 s), then `smoke.sh`: 30 of 30 PASS (`install.sh` now waits for echo-origin's https listener) |
+
 Only one cluster at a time may run external-dns with owner ids `adc-mvp-external` /
 `adc-mvp-internal` (see DNS): with policy `sync` two clusters delete each other's records.
 
@@ -100,7 +112,7 @@ external-dns-internal within a minute). Then `platform/smoke.sh`.
 | private CA | ClusterIssuer `adc-private-ca`; root in ConfigMap `adc-private-ca` (key `ca.crt`) in `adc-system`, `adc-runtime`, `agentgateway-system` | net |
 | ClusterSecretStore | `platform-store` (Vault KV v2 at `adc/`) | eso |
 | `gitops.*` | repo `https://github.com/lago-morph/adc-gitops-mvp.git`, branch `main`, path `console`, author `adc-console-bot <adc-console-bot@noreply.invalid>`, remote key `adc/gitops-token` property `token`, ArgoCD namespace `argocd` | argocd |
-| `auth.oidc.*` | issuer `https://dash.cloudflare.com`, client id from `idp/install.sh` (2026-12-14: `007176ef0eb436d1ec009e57dfa04490`), remote key `adc/oidc-client-secret` property `clientSecret` | idp |
+| `auth.oidc.*` | issuer `https://dash.cloudflare.com`, client id from `idp/install.sh` (since the rebuild of 2026-12-14: `671de67937c609341199c4c0f37be7bd`; before: `007176ef0eb436d1ec009e57dfa04490`), remote key `adc/oidc-client-secret` property `clientSecret` | idp |
 | telemetry | OpenTelemetry Collector `otel-collector.observability.svc:4317` (gRPC), `:4318` (HTTP) | telemetry/collector |
 | harness registry | `10.96.200.10:5000` (Service `adc-registry/registry`) | gateway/registry |
 | `runtime.kagent.namespace`, `a2aHost` | `kagent`, `kagent-controller.kagent.svc.cluster.local` | gateway |
@@ -403,7 +415,7 @@ cluster's `deploy/dev-cluster/vault-oidc.sh` registers Vault's (branch `claude/s
 
 Values for the MVP Helm install (C9): `auth.oidc.issuerURL: https://dash.cloudflare.com`,
 `auth.oidc.clientID`: the id `idp/install.sh` logs (also `vault kv get -field=clientId
-adc/oidc-client-secret`; 2026-12-14: `007176ef0eb436d1ec009e57dfa04490`), `auth.oidc.clientSecret.externalSecret.remoteKey:
+adc/oidc-client-secret`; since the rebuild of 2026-12-14: `671de67937c609341199c4c0f37be7bd`), `auth.oidc.clientSecret.externalSecret.remoteKey:
 adc/oidc-client-secret` with property `clientSecret`. The property name is a provisional decision
 (`docs/owner-review/2026-12-14-orch/adc-njl.9.md`).
 
@@ -1026,6 +1038,28 @@ the policies, the kagent A2A 401 through `kubectl port-forward` included; its on
 sandbox's WorkerPool line (below). Because no Agent runs in the sandbox, the `atenet-egress`
 rule of `adc-kagent-a2a` is not exercised: on the owner's host run an Agent (a model call and an
 A2A answer) with the policies applied.
+
+### Spike suites as platform checks (bead adc-njl.14)
+
+docs/10 §5: SP-15, SP-24, SP-16, SP-29 and SP-30 re-run against `kind-agent-dev-console-mvp`
+after the rebuild of 2026-12-14 (host). The suites hard-code the dev cluster (context
+`kind-agent-dev-console-dev`, `~/.secrets/agent-dev-console/vault`, store `adc-store`, dev
+hostnames and tunnel); making them take other values is bead **adc-6qj.30** (spike epic). SP-15
+and SP-24 need only ESO and Vault, so they ran **unchanged** with the cluster given by the
+environment: `KUBECONFIG` = a file holding only the MVP cluster under the context name
+`kind-agent-dev-console-dev` (so no call can reach the dev cluster), `HOME` = a directory whose
+`.secrets/agent-dev-console/vault` links to this cluster's keys file, and a temporary
+ClusterSecretStore `adc-store` (copy of `platform-store`) deleted after the runs.
+
+| Suite | Verdict on the MVP cluster | Compared with the dev cluster |
+| --- | --- | --- |
+| SP-15 (ESO fields, key mapping) | **29 PASS, 0 FAIL**, 16 OBSERVED, 182 s | Same: 0 failures, the observed behaviours of `RESULTS.md` again (C03b missing property, C06d/e any metadata change re-reads, C07b `/` refused by the Kubernetes provider, C08e no push without a bump, C08g ExternalSecret-first bump leaves the consumer stale, C08h PushSecret-first not, C09 delete) |
+| SP-24 (PushSecret -> Vault KV v2) | **15 PASS, 0 FAIL**, 59 OBSERVED, 703 s | Same PASS lines as `run-output.txt` (646 s, 0 FAIL); same number of OBSERVED lines; timings differ by tenths of a second |
+| SP-16 (Service names, ports) | not run | needs the chart's Gateways `adc-egress` / `adc-ingress` and `adc-system/adc-ingress` (on the MVP cluster from charts/adc, 04 §9.5 step 2) and a context parameter: adc-6qj.30, after the chart install (S1, adc-cy3) |
+| SP-29 (DNS per side) | not run | creates records with the dev names (`int.shareplay.com`, owner ids of the dev external-dns, checks `vault.shareplay.com` / `dev-console.shareplay.com`) and needs the chart's `adc-edge` / `adc-internal`: adc-6qj.30 |
+| SP-30 (side Gateways, tunnel) | not run | edits the ingress rules of the dev tunnel `agent-dev-console-dev` and uses fixed Gateway addresses: adc-6qj.30, after the chart install |
+
+No difference from the dev-cluster results was found in the two suites that ran.
 
 ## Cloud sandbox
 

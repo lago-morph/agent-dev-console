@@ -28,7 +28,7 @@ auth:
   oidc:
     issuerURL: https://dash.cloudflare.com
     # From platform/idp/install.sh; replaced when the OAuth client is recreated.
-    clientID: 007176ef0eb436d1ec009e57dfa04490
+    clientID: 671de67937c609341199c4c0f37be7bd
     clientSecret:
       externalSecret:
         storeRef: {kind: ClusterSecretStore, name: platform-store}

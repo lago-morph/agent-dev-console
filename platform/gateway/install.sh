@@ -153,6 +153,9 @@ step_runtime() {
   log "runtime namespace $RUNTIME_NS: label ate.dev/api-access=true, ServiceAccount and WorkerPool kagent-default"
   render "$GW_DIR/manifests/runtime-namespace.yaml" | k apply -f - >/dev/null
   render "$GW_DIR/manifests/runtime.yaml" | k apply -f - >/dev/null
+  # Area net runs before this one, so net/export-ca.sh found no runtime namespace then: write
+  # the private CA ConfigMap here when it is missing (found on the rebuild, bead adc-njl.13).
+  k -n "$RUNTIME_NS" get configmap adc-private-ca >/dev/null 2>&1 || "$PLATFORM_DIR/net/export-ca.sh" "$RUNTIME_NS"
 }
 
 step_registry() {
