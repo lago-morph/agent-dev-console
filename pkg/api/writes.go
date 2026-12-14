@@ -72,7 +72,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request, kind core.Kind, 
 	ctx, p, name := r.Context(), principal(r.Context()), bodyName(body)
 	t, ok := s.mutate(w, r, objectstore.Mutation{
 		Verb: "create", Primary: core.ObjectRef{Kind: kind, Name: name}, BaseCommit: core.CommitSHA(base),
-		Build: s.save(ctx, p, kind, "", newStableID(), body, false), Revalidate: s.revalidate(ctx),
+		Build: s.save(ctx, p, kind, "", newStableID(), body, false), Revalidate: s.revalidate(ctx, core.ObjectRef{Kind: kind, Name: name}),
 	})
 	if ok {
 		s.respond(w, r, t, core.ObjectRef{Kind: kind, Name: name}, http.StatusCreated)
@@ -103,7 +103,7 @@ func (s *Server) update(w http.ResponseWriter, r *http.Request, kind core.Kind, 
 	}
 	t, ok := s.mutate(w, r, objectstore.Mutation{
 		Verb: "update", Primary: core.ObjectRef{Kind: kind, Name: newName}, BaseCommit: core.CommitSHA(base),
-		Build: s.save(ctx, p, kind, name, "", body, patch), Revalidate: s.revalidate(ctx),
+		Build: s.save(ctx, p, kind, name, "", body, patch), Revalidate: s.revalidate(ctx, core.ObjectRef{Kind: kind, Name: newName}),
 	})
 	if ok {
 		s.respond(w, r, t, core.ObjectRef{Kind: kind, Name: newName}, http.StatusOK)
@@ -164,7 +164,7 @@ func (s *Server) flags(w http.ResponseWriter, r *http.Request, kind core.Kind, n
 	}
 	m := objectstore.Mutation{
 		Verb: "set-flags", Primary: ref, BaseCommit: core.CommitSHA(base), Summary: summary,
-		Build: s.setFlags(ctx, principal(ctx), ref, nf), Revalidate: s.revalidate(ctx),
+		Build: s.setFlags(ctx, principal(ctx), ref, nf), Revalidate: s.revalidate(ctx, ref),
 	}
 	t, ok := s.mutate(w, r, m)
 	if !ok {

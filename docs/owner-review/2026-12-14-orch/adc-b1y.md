@@ -146,3 +146,17 @@ options, choice, why, what changes if the owner picks otherwise, cost of rework.
 
 28. ACCEPTED: **PUT / PATCH / DELETE on `/api/v1/models/providers`** are 405 (`Allow: GET`), not
     Model operations on the reserved name `providers` (IT-API-41). Cost: trivial.
+
+## adc-b1y.5 Per-kind save rules
+
+29. ACCEPTED: **Field codes of C1's cross-object rules.** `pkg/storage/validate` reports Runtime Agent
+    ids as `RuntimeAgentIdTaken` / `RuntimeAgentIdInvalid`; docs/04 §4.3.3 and IT-API-50 name
+    `RuntimeAgentNameCollision`, so the API maps both to the generator's documented codes
+    (`RuntimeAgentNameCollision` / `RuntimeAgentNameInvalid`). Duplicate names are now C1's
+    `NameTaken` (was the API's own `DuplicateName`; neither is documented). Cost to change: one
+    switch.
+
+30. ACCEPTED: **Which violations block a save.** `validate.Tree` is called with the changed object
+    (by its name after the change) so a save is refused only for violations that involve it, not
+    for older out-of-band problems elsewhere in the tree; the same on the merged tree. A delete
+    passes the deleted ref (nothing to report; the in-use rule covers references). Cost: trivial.

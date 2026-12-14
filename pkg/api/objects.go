@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/lago-morph/agent-dev-console/pkg/core"
-	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
 	"github.com/lago-morph/agent-dev-console/pkg/objectstore"
 	"github.com/lago-morph/agent-dev-console/pkg/storage"
 	"github.com/lago-morph/agent-dev-console/pkg/storage/graph"
@@ -127,23 +126,6 @@ func (t *tree) with(upsert *storage.Record, del *core.ObjectRef) *tree {
 		out.objs = append(out.objs, upsert)
 	}
 	out.g = graph.New(out.objs)
-	return out
-}
-
-// duplicateNames reports objects of a kind that share a name (DM-INV-04),
-// e.g. two creates of one name merged from different commits (docs/07
-// IT-API-56).
-func (t *tree) duplicateNames() []errs.FieldError {
-	seen := map[core.ObjectRef]string{}
-	var out []errs.FieldError
-	for _, o := range t.objs {
-		ref := core.ObjectRef{Kind: o.GetKind(), Name: o.GetName()}
-		if id, dup := seen[ref]; dup && id != o.GetID() {
-			out = append(out, errs.FieldError{Path: string(ref.Kind) + "/" + ref.Name, Code: CodeDuplicateName,
-				Message: fmt.Sprintf("two %s objects are named %q", ref.Kind, ref.Name)})
-		}
-		seen[ref] = o.GetID()
-	}
 	return out
 }
 

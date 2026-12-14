@@ -10,6 +10,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
 	"github.com/lago-morph/agent-dev-console/pkg/storage"
+	"github.com/lago-morph/agent-dev-console/pkg/storage/validate"
 )
 
 // headCommit is the head of the store, the X-ADC-Commit a page would have.
@@ -320,7 +321,7 @@ func TestRename(t *testing.T) {
 	expect(t, h.do("GET", "/api/v1/models/alpha", nil, asAlice), 404, codeNotFound)
 	expect(t, h.write("POST", "/api/v1/prompts", `{"metadata":{"name":"other"},"spec":{"text":"y"}}`, "", asBob), 201, "")
 	pr := expect(t, h.write("PUT", "/api/v1/prompts/other", `{"metadata":{"name":"base"},"spec":{"text":"y"}}`, "", asBob), 422, codeValidation)
-	if !hasFieldCode(pr, CodeDuplicateName, "metadata.name") {
+	if !hasFieldCode(pr, validate.CodeNameTaken, "metadata.name") {
 		t.Errorf("%s", mustJSON(t, pr.FieldErrors))
 	}
 }
@@ -464,7 +465,7 @@ func TestMergeValidationFailed(t *testing.T) {
 	base := h.headCommit()
 	expect(t, h.write("POST", "/api/v1/prompts", `{"metadata":{"name":"dup"},"spec":{"text":"a"}}`, base, asBob), 201, "")
 	p := expect(t, h.write("POST", "/api/v1/prompts", `{"metadata":{"name":"dup"},"spec":{"text":"b"}}`, base, asBob), 422, codeValidation)
-	if !hasFieldCode(p, errs.CodeMergeValidationFailed, "") || !hasFieldCode(p, CodeDuplicateName, "") ||
+	if !hasFieldCode(p, errs.CodeMergeValidationFailed, "") || !hasFieldCode(p, validate.CodeNameTaken, "") ||
 		p.MergeConflict == nil || *p.MergeConflict.TargetCommit == "" {
 		t.Errorf("%s", mustJSON(t, p))
 	}

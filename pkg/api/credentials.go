@@ -114,7 +114,7 @@ func (s *Server) CreateCredential(w http.ResponseWriter, r *http.Request, params
 	}
 	t, err := s.mutateTree(ctx, objectstore.Mutation{
 		Actor: p, Verb: "create", Primary: ref, BaseCommit: core.CommitSHA(params.XADCBaseCommit),
-		Build: build, Revalidate: s.revalidate(ctx),
+		Build: build, Revalidate: s.revalidate(ctx, ref),
 	}, w)
 	if err != nil {
 		if derr := s.d.Credentials.Delete(context.WithoutCancel(ctx), cref); derr != nil {
@@ -268,7 +268,7 @@ func (s *Server) SetCredentialValue(w http.ResponseWriter, r *http.Request, name
 			rec.Spec.(*v1alpha1.CredentialSpec).ValueVersion++
 			after := t.with(rec, nil)
 			var f fieldErrors
-			gen, err := s.validateTree(ctx, &f, after)
+			gen, err := s.validateTree(ctx, &f, after, ref)
 			if err != nil {
 				return cs, err
 			}
@@ -282,7 +282,7 @@ func (s *Server) SetCredentialValue(w http.ResponseWriter, r *http.Request, name
 			cs.Upserts, cs.Generated = []core.Object{o}, gen
 			return cs, nil
 		},
-		Revalidate: s.revalidate(ctx),
+		Revalidate: s.revalidate(ctx, ref),
 	}, w)
 	if err != nil {
 		s.writeValueError(w, r, err)
