@@ -85,7 +85,7 @@ What carries over and what is new after a rebuild:
 | Run | Result |
 | --- | --- |
 | `up.sh` #1 (from nothing) | exit 0, **17m53s** (1073 s); kagent's install retried once by `gateway/install.sh` (PostgreSQL "shutting down" during its first start); tunnel id unchanged (`e0ca3b1c-...`); a third Let's Encrypt production certificate for `*.mvp.int.shareplay.com` this week; OAuth client replaced (new id `671de67937c609341199c4c0f37be7bd`) |
-| `smoke.sh` #1 | 8m47s, 212 PASS, **2 FAIL** (net): ConfigMap `adc-runtime/adc-private-ca` missing (area net runs before gateway creates `adc-runtime`; fixed: `gateway/install.sh` step `runtime` writes it when missing), and the TLS handshake on the fresh stand-in `adc-internal` tried once before its https listener was up (fixed: `net/smoke.sh` retries it for up to 90 s); `net/smoke.sh` alone then ALL PASS |
+| `smoke.sh` #1 | 8m47s, 212 PASS, **2 FAIL** (net): ConfigMap `adc-runtime/adc-private-ca` missing (area net runs before gateway creates `adc-runtime`; fixed then in `gateway/install.sh`; since adc-njl.17 area namespaces makes `adc-runtime` before net), and the TLS handshake on the fresh stand-in `adc-internal` tried once before its https listener was up (fixed: `net/smoke.sh` retries it for up to 90 s); `net/smoke.sh` alone then ALL PASS |
 | `up.sh` #2 | exit 0, 2m30s, changed nothing (ConfigMaps re-applied unchanged) |
 | `smoke.sh` #2 | 7m37s, **`PLATFORM PASS`, 214 PASS, 0 FAIL, 0 SKIP**: cluster 8, tunnel 14, net 46, gateway 31, vault 11, eso 16, telemetry/backends 11, telemetry/collector 16, argocd 24, idp 13, netpol 24 |
 | restart check | `vault-0` deleted: the host timer `adc-vault-unseal` (runs `platform/vault/unseal.sh` of the main checkout every 2 min) unsealed it with the new keys file 1m42s later |
@@ -104,7 +104,8 @@ external-dns-internal within a minute). Then `platform/smoke.sh`.
 | --- | --- | --- |
 | console host, `endpoints.external.url` | `https://adc.shareplay.com` | adc-njl.1, tunnel rule |
 | `inbound.external.baseUrl` | `https://adc-api.shareplay.com` | adc-njl.1, tunnel rule |
-| `<console-ns>`, `<runtime-ns>` | `adc-system`, `adc-runtime` (both already exist: netpol / gateway create them) | adc-njl.1 |
+| `namespaces.console`, `namespaces.runtime` | `adc-system`, `adc-runtime`: the chart's (owner decision B7); area `namespaces` applies them from the chart first with Helm ownership for release `adc` in `default`, so the install adopts them | namespaces (adc-njl.17) |
+| release | `helm install adc charts/adc -n default -f charts/adc/ci/values-mvp.yaml` (name and namespace must match `ADC_RELEASE` / `ADC_RELEASE_NS` of area namespaces, defaults `adc` / `default`) | namespaces |
 | annotation on Gateway `adc-edge` | `external-dns.kubernetes.io/target: <id>.cfargotunnel.com`, id from ConfigMap `cloudflared/tunnel-info` key `id` (2026-12-14: `e0ca3b1c-b233-46ec-98af-bc551995c1f6`) | tunnel |
 | tunnel origin | `adc-edge` Service port 80 in `adc-system` (`http://adc-edge.adc-system.svc.cluster.local:80`) | tunnel |
 | `ingress.cloudflareTunnel.enabled` | `false` (cloudflared is the platform's, namespace `cloudflared`) | tunnel |
@@ -117,6 +118,34 @@ external-dns-internal within a minute). Then `platform/smoke.sh`.
 | harness registry | `10.96.200.10:5000` (Service `adc-registry/registry`) | gateway/registry |
 | `runtime.kagent.namespace`, `a2aHost` | `kagent`, `kagent-controller.kagent.svc.cluster.local` | gateway |
 | Inbound Auth Proxy | pods labelled `app.kubernetes.io/name=adc-inbound-proxy`, external port 8081 (the NetworkPolicies select by these) | netpol |
+
+## namespaces (`namespaces/`, bead adc-njl.17)
+
+Owner decision 2026-12-14 (review B7): the console and runtime namespaces `adc-system` and
+`adc-runtime` belong to the adc chart (`charts/adc/templates/namespaces.yaml`, values
+`namespaces.console` / `namespaces.runtime` / `namespaces.labels`); only what a production
+cluster would already have is outside the chart. The platform puts objects into them before
+the chart is installed (Certificate `adc-internal-tls`, ConfigMaps `adc-private-ca`, kagent's
+Roles, the WorkerPool, the NetworkPolicies), so this area runs **first**:
+
+* `namespaces/install.sh` renders the two Namespaces from the chart itself (`helm template ...
+  --show-only templates/namespaces.yaml` with `charts/adc/ci/values-mvp.yaml`), adds Helm's
+  ownership annotations `meta.helm.sh/release-name: adc`, `meta.helm.sh/release-namespace:
+  default` (the chart sets `app.kubernetes.io/managed-by: Helm`) and applies them. `helm
+  install adc charts/adc -n default -f charts/adc/ci/values-mvp.yaml` then adopts them instead
+  of failing with "exists and cannot be imported" (checked with `helm install --dry-run=server`;
+  without the metadata it fails). It also adopts namespaces made by the platform before this
+  bead. Settings: `ADC_RELEASE`, `ADC_RELEASE_NS`, `ADC_VALUES`.
+* No other area creates them: `net`, `gateway` and `netpol` stop with an error if they are
+  missing.
+* `namespaces/smoke.sh` (9 checks): the chart renders two Namespaces; each exists, carries the
+  chart's labels, `helm.sh/resource-policy: keep` and the ownership of release `adc` in `default`.
+
+Recorded 2026-12-14 (host): on the rebuilt cluster `install.sh` adopted the existing namespaces;
+then `adc-runtime` was deleted and `up.sh` (3m45s, exit 0) made it again through this area
+before kagent (Roles, ServiceAccount, WorkerPool and CA ConfigMap back); `platform/smoke.sh`
+PLATFORM PASS, 223 PASS, 0 FAIL (214 + 9 of this area). `adc-system` was not deleted: that
+would issue a fourth Let's Encrypt certificate this week.
 
 ## Net (`net/`, bead adc-njl.4)
 
@@ -140,7 +169,7 @@ external-dns-internal within a minute). Then `platform/smoke.sh`.
 | `bind` | BIND `bind.version` (image `bind.images.bind`, by digest), Deployment + Service `bind` with the fixed ClusterIP **10.96.0.53** (53/UDP+TCP), authoritative for the internal zone **`mvp.int.shareplay.com`** (SOA/NS `ns.mvp.int.shareplay.com`), no recursion, no forwarders (`bind.yaml`). The zone is private to this cluster (not delegated in public DNS). Dynamic updates and zone transfers only with the TSIG key `adc-external-dns` (hmac-sha256), generated once by `install.sh` into Secret `bind/bind-tsig` (keys `secret`, `tsig.conf`, `keyname`, `algorithm`; never printed; `install.sh` refuses to run under `set -x`). BIND and both external-dns pods carry the annotation `adc.shareplay.com/secret-checksum` (SHA-256 of their Secret's data), so a changed key or token replaces them. The zone lives on an emptyDir: after a restart of the BIND pod external-dns-internal writes its records again within one interval (1 min) |
 | `kube-system/coredns` | One server block at the end of the Corefile, between the lines `# adc-net begin` / `# adc-net end`: `mvp.int.shareplay.com:53 { errors; cache 10; forward . 10.96.0.53 }`. Nothing else in the Corefile is changed; CoreDNS's `reload` plugin applies it within about a minute. To undo: delete the lines from `# adc-net begin` to `# adc-net end` (`kubectl --context kind-agent-dev-console-mvp -n kube-system edit configmap coredns`) |
 | `external-dns` | external-dns chart `externalDNS.chart.version`, two releases. **`external-dns-internal`** (`external-dns-internal-values.yaml`): source `gateway-httproute`, only routes on Gateway `adc-system/adc-internal`; provider `rfc2136` to 10.96.0.53 with TSIG (Secret `rfc2136-tsig`, copied from `bind/bind-tsig`) and AXFR; zone `mvp.int.shareplay.com`; owner id **`adc-mvp-internal`**. **`external-dns-external`** (`external-dns-external-values.yaml`): only routes on Gateway `adc-system/adc-edge`; provider `cloudflare` (Secret `cloudflare-api-token` from `~/.secrets/cloudflare`), domain filter `shareplay.com` excluding `int.shareplay.com`, `--cloudflare-proxied`; owner id **`adc-mvp-external`**. Both: policy `sync`, txt registry with prefix `extdns-%{record_type}-`, interval 1 min plus event trigger, no `--events-emit` and no orphan-TXT cleanup job (09 Q-64 open) |
-| `adc-system` | Certificate **`adc-internal-tls`** (`certificates.yaml`): `*.mvp.int.shareplay.com` from ClusterIssuer `letsencrypt-cloudflare` (Let's Encrypt production, DNS-01 through the public zone: the challenge record is `_acme-challenge.mvp.int.shareplay.com` in Cloudflare, removed after the issue). `install.sh` creates the namespace if it is missing and waits up to 10 min for Ready (first issue: 1-3 min). **Secret `adc-system/adc-internal-tls`** is the one for the `https` listener of the console chart's Gateway `adc-internal` (C9 adc-b82) |
+| `adc-system` | Certificate **`adc-internal-tls`** (`certificates.yaml`): `*.mvp.int.shareplay.com` from ClusterIssuer `letsencrypt-cloudflare` (Let's Encrypt production, DNS-01 through the public zone: the challenge record is `_acme-challenge.mvp.int.shareplay.com` in Cloudflare, removed after the issue). `install.sh` needs the namespace (area namespaces) and waits up to 10 min for Ready (first issue: 1-3 min). **Secret `adc-system/adc-internal-tls`** is the one for the `https` listener of the console chart's Gateway `adc-internal` (C9 adc-b82) |
 
 What the console chart (C9) must bring for records to appear, and what this area does not create:
 
@@ -191,7 +220,7 @@ about 4 min from nothing, 30 s to converge) installs what 04 §9.5 step 1 asks o
 | cluster | Gateway API CRDs `gatewayAPI.install` (standard, server-side apply); `agentgateway-crds`; GatewayClass `agentgateway`; kagent and Substrate CRDs |
 | `agentgateway-system` | agentgateway controller `agentgateway.version`, 1 replica (`agentgateway-values.yaml`, oci charts) |
 | `kagent`, `ate-system`, `podcertificate-controller-system` | `kagent --config kagent-cli.yaml install --profile minimal` with the CLI `kagent.cli` (SHA-256 checked, cached in `~/.cache/agent-dev-console/kagent-<version>/`): kagent controller, bundled PostgreSQL, Substrate, pod-certificate controller. `kagent-values.yaml`: `config.server.auth.mode: trusted-proxy`, `global.watchNamespaces: [kagent, <runtime-ns>]`, controller OTLP gRPC to `<otel>:4317`, agent runtimes OTLP HTTP to `<otel>.cluster.local:4318`, no ModelConfig key, no UI, examples, tools or codex/claude Harnesses. `substrate-values.yaml`: `credentialProvider.namespacePolicies` grants atespace `<runtime-ns>` the Secrets in `<runtime-ns>` (without it every model call fails with `403 actor egress policy denied`) and keeps the CLI's `kagent` grant |
-| `<runtime-ns>` | Namespace with `ate.dev/api-access=true`, ServiceAccount and WorkerPool `kagent-default` (worker `substrate.images.worker`) (`manifests/runtime-namespace.yaml`, `manifests/runtime.yaml`) |
+| `<runtime-ns>` | ServiceAccount and WorkerPool `kagent-default` (worker `substrate.images.worker`) (`manifests/runtime.yaml`). The namespace itself (label `ate.dev/api-access=true`) is the chart's, made by area namespaces before kagent so kagent's Roles can be created in it |
 | `adc-registry` | The harness image registry: `registry/install.sh` applies C8's `images/harness/registry.yaml` unchanged, from the checkout once it is merged, else from git ref `HARNESS_REF` (default `origin/claude/harness-image`). Service ClusterIP `10.96.200.10:5000`. No image is pushed here |
 
 Settings (`gateway/settings.sh`): `<runtime-ns>` = `ADC_RUNTIME_NS`, default `adc-runtime` until
@@ -460,11 +489,9 @@ namespace, only this setting changes. The proxy's external port = `ADC_PROXY_EXT
 default 8081: it must match the chart value `inbound.proxy.instances[].ports.external` (04 §9.1);
 with another chart value, set it and rerun `install.sh`.
 
-`install.sh` creates `<console-ns>` if it does not exist (the policies must be there before the
-chart's pods are) and runs `net/export-ca.sh` for it whenever ConfigMap `adc-private-ca` is
-missing there. Open point for C9 and the owner (comment on adc-b82): 04 §9.5 step 2 has
-`helm install adc` create the console namespace too, so the chart must accept an existing one
-(as it must for `<runtime-ns>`, which area gateway creates), or this step moves to the chart.
+`install.sh` needs `<console-ns>` (area namespaces makes it from the chart, so the policies are
+there before the chart's pods are; it stops if the namespace is missing) and runs
+`net/export-ca.sh` for it whenever ConfigMap `adc-private-ca` is missing there.
 
 Not here: an egress default policy on `adc-egress` (09 A-54 option b is a Gateway policy of the
 chart). Remove the policies: `kubectl --context kind-agent-dev-console-mvp delete networkpolicy -A -l app.kubernetes.io/part-of=adc-netpol`.

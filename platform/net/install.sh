@@ -213,15 +213,15 @@ edns external cloudflare-api-token ${ext_extra[@]+"${ext_extra[@]}"}
 
 # -------- 3d. wildcard certificate of the internal zone
 log "Certificate $CONSOLE_NS/adc-internal-tls: *.$INT_ZONE from letsencrypt-cloudflare"
-k get namespace "$CONSOLE_NS" >/dev/null 2>&1 || k create namespace "$CONSOLE_NS" >/dev/null
+k get namespace "$CONSOLE_NS" >/dev/null 2>&1 || die "namespace $CONSOLE_NS does not exist: run platform/namespaces/install.sh first (charts/adc owns it)"
 retry k apply -f "$NET/certificates.yaml" >/dev/null
 # The first issue takes 1-3 min (DNS-01 through Cloudflare); later runs find it Ready.
 k -n "$CONSOLE_NS" wait --for=condition=Ready certificate/adc-internal-tls --timeout=600s >/dev/null \
   || die "Certificate $CONSOLE_NS/adc-internal-tls is not Ready: kubectl --context $CTX -n $CONSOLE_NS describe certificate adc-internal-tls"
 
 # ---------------------------------------------------------------- private CA into the consumers
-# Last, because sections 3c and 3d create consumer namespaces on a fresh cluster
-# (agentgateway-system by gateway/install.sh crds, adc-system for the certificate).
+# Last, because section 3c creates agentgateway-system on a fresh cluster (gateway/install.sh
+# crds); adc-system and adc-runtime come from area namespaces, which runs first.
 "$NET/export-ca.sh"
 
 log "net: done"
