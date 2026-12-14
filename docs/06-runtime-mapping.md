@@ -71,8 +71,9 @@ query byte for byte to `adc-ingress`, kagent receives `POST /agents/<runtime-ns>
 proxy part closes GAP-20 (the proxy uses a new Secret value within about 0.5 s, no restart).
 SP-21 verifies the harness image (V-28; §5.2.1). SP-11 resolves GAP-23 as a fact: trace context
 survives the Substrate egress, but an agent's tool call carries none, so an egress call is its
-own trace — owner question `09` A-72. Also open: `09` A-73 (agent git identity), A-74
-(`cloneRoot` default).
+own trace — `09` A-72, withdrawn 2026-12-14 by the owner (runtime concern, not console scope;
+`00` §24.1). `09` A-73 (agent git identity) answered (bead adc-6yi.9); A-74 (`cloneRoot` default)
+withdrawn, default `/data/adc/repos` (`00` §24.2).
 
 *Revised 2026-12-12 round 8 (`00` §20.16, §20.19):* the Prompt's `spec.format` is withdrawn
 (§3.3); the shipped Anthropic `maxTokens` field definition has no chart default, so a Model
@@ -932,7 +933,12 @@ image is accepted, the `bash` tool runs as UID/GID 65532 (`HOME=/home/kagent`, c
 `python3` or `openssl`; packages cannot be installed at run time. The §5.2 connection text and git
 template work verbatim (clone, fetch, push). `/tmp` and `$HOME` are emptied after every turn; only
 `/data/workspace` survives between turns of one context, nothing survives into a new context
-(`cloneRoot` default: `09` A-74). No git commit identity is set (`09` A-73). The image must be
+(`cloneRoot` default: `09` A-74). No git commit identity is set (`09` A-73). *(2026-12-14 owner
+decision, `00` §24.2:)* all of `/data` (the actor's durable mount, kagent
+`actor_template.go` `durableDataMount`) persists between turns; `/data/workspace` belongs to
+kagent's workspace feature, so the console clones into its own directory: `cloneRoot` default
+`/data/adc/repos` (A-74 withdrawn). SP-21 observed persistence only for `/data/workspace`; the
+first S2 run confirms `/data/adc`. The image must be
 served from a registry atelet can pull (digest reference; `kind load` is not enough).
 
 ### 5.3 Rendering limits — Withdrawn
@@ -1598,7 +1604,7 @@ inbound:                                                     # §6.1
   proxy:
     instances: [{name: adc-inbound, sides: [internal, external], replicas: 2, ports: {internal: 8080, external: 8081, ops: 9090}}]
 gitRepositories:
-  cloneRoot: /tmp/repos                                      # r8, 00 §20.9: <cloneRoot>/<GitRepository name>
+  cloneRoot: /data/adc/repos                                 # r8, 00 §20.9: <cloneRoot>/<GitRepository name>; default 00 §24.2
   cloneInstructionsTemplate: <default of §5.2>
 models:                                                      # r7, 05 §3.2.1 (fields abbreviated)
   providers:
@@ -1687,11 +1693,11 @@ data:
       Allowed: git clone/fetch/push (what succeeds depends on the token's scopes)
   git.widgets-repo: |-
     ## Git repository widgets-repo (system-generated)
-    Before working on this repository, make sure you have an up-to-date clone in /tmp/repos/widgets-repo:
-      if [ -d /tmp/repos/widgets-repo/.git ]; then
-        git -C /tmp/repos/widgets-repo fetch origin && git -C /tmp/repos/widgets-repo remote set-head origin --auto && git -C /tmp/repos/widgets-repo checkout --detach origin/HEAD
+    Before working on this repository, make sure you have an up-to-date clone in /data/adc/repos/widgets-repo:
+      if [ -d /data/adc/repos/widgets-repo/.git ]; then
+        git -C /data/adc/repos/widgets-repo fetch origin && git -C /data/adc/repos/widgets-repo remote set-head origin --auto && git -C /data/adc/repos/widgets-repo checkout --detach origin/HEAD
       else
-        git clone http://adc-egress-widgets-repo.<console-ns>.svc.cluster.local:8080/git/acme/widgets /tmp/repos/widgets-repo
+        git clone http://adc-egress-widgets-repo.<console-ns>.svc.cluster.local:8080/git/acme/widgets /data/adc/repos/widgets-repo
       fi
 ---
 # --- Per Runtime Agent (review-beta identical except names and modelConfig adc-model-beta) ---
@@ -1952,7 +1958,7 @@ which decisions wait for the result. Known limitations that need no spike say so
 | GAP-20 | Changed credential values reach consumers without restart (UC-14) | **Unknown:** whether kagent (ModelConfig key, EgressPolicy-injected gateway token), agentgateway (`backend.auth`, `apiKeyAuthentication`) and the proxy pick up changed Secret data without restart ([K] §3 `secretHash` suggests yes for models; [K] §4 "live updates" refers to policy changes). | Waits for SP-07: whether anything must be done after a value write besides `force-sync`. *(Pre-made fallback "bump an Agent annotation": Withdrawn (2026-12-11 r7: not requested).)* **RESOLVED for kagent and agentgateway (2026-12-12 G1, SP-07, `test/spikes/sp-07/RESULTS.md`):** nothing besides the `force-sync` bump — no restart, no Agent change (kagent only updates `ModelConfig.status.secretHash`). No Secret is mounted into the agent: the Substrate egress gateway injects the Model key and the gateway token. Delays: ESO Secret under 1 s after the bump; agentgateway about 1 s; kagent new A2A contexts about 4–10 s; running contexts up to about 5 min (per-session credential cache; whether configurable is unknown) — owner decision `09` A-61. With one gateway key per agent (§2.4), changing `adc-gwkeys-<c>` and `<a>-gw-token` at once gave 401 for about 5–8 s on new contexts and up to about 5 min on running ones (gateway-token rotation is withdrawn, item 5). **Proxy RESOLVED (2026-12-14 G2, SP-07 proxy part, `test/spikes/sp-07/proxy/RESULTS.md`):** the proxy watches its Secrets; a new value is accepted and the old one rejected (`401`) within about 0.5 s of the Secret write, no overlap, no restart; a deleted value Secret gives `503` for that Endpoint (`04` A-06). |
 | GAP-21 | Token usage per Model/Runtime Agent | **Withdrawn (2026-12-11 r7: not requested — token-usage metric FR-153 withdrawn; SP-08 withdrawn).** | — |
 | GAP-22 | ~~Invocation history~~ | — | **Withdrawn (2026-12-10, `00` §13.6).** |
-| GAP-23 | End-to-end trace (`00` §8) through the Substrate egress hop | **Unknown:** whether W3C trace context survives kagent's Substrate HTTPS interception to agentgateway ([K] §1, §7). | Waits for SP-11: how correlation across that hop is achieved. *(Pre-made fallback: Withdrawn (2026-12-11 r7: not requested).)* **RESOLVED as a fact (2026-12-14 G2, SP-11, `test/spikes/sp-11/RESULTS.md`):** W3C context **survives** the Substrate egress (it keeps the trace id and adds an unexported span) and `adc-egress` continues it to the origin — **when the request carries one**. The agent's tool process (`bash` → `curl`/`git`) gets no trace context, so an egress call made by a tool starts a new trace at `adc-egress`. Inbound, one trace id runs from the caller to the runtime and its model call. How (whether) an egress call is correlated with its inbound call: owner question `09` A-72. |
+| GAP-23 | End-to-end trace (`00` §8) through the Substrate egress hop | **Unknown:** whether W3C trace context survives kagent's Substrate HTTPS interception to agentgateway ([K] §1, §7). | Waits for SP-11: how correlation across that hop is achieved. *(Pre-made fallback: Withdrawn (2026-12-11 r7: not requested).)* **RESOLVED as a fact (2026-12-14 G2, SP-11, `test/spikes/sp-11/RESULTS.md`):** W3C context **survives** the Substrate egress (it keeps the trace id and adds an unexported span) and `adc-egress` continues it to the origin — **when the request carries one**. The agent's tool process (`bash` → `curl`/`git`) gets no trace context, so an egress call made by a tool starts a new trace at `adc-egress`. Inbound, one trace id runs from the caller to the runtime and its model call. How (whether) an egress call is correlated with its inbound call: owner question `09` A-72 — *withdrawn 2026-12-14 (owner, `00` §24.1): runtime configuration, not console scope; nothing to build in the console.* |
 | GAP-24 | Agent name on kagent spans/logs | **Unknown:** the attribute carrying the agent name ([K] §7 lists `gen_ai.conversation.id`, `a2a.task.id`, `user.id`). | Waits for SP-12: the attribute used for correlation. *(Pre-made fallback: Withdrawn (2026-12-11 r7: not requested).)* **Resolved 2026-12-14 G1 (SP-12, `test/spikes/sp-12/RESULTS.md`, kagent v1.1.0-beta1, `adk-go` runtime only):** the agent is the OTel **resource** of the runtime — `service.name` = Agent name, `service.namespace` = Agent namespace, `service.version` = revision[:12], also `gen_ai.main_agent.name` and `gen_ai.main_agent.id` (`<ns>/<name>`) — on every runtime span and metric; the correlation key is `service.namespace` + `service.name`. Session = `gen_ai.conversation.id` (A2A `contextId`), task = `a2a.task.id`, principal = `user.id` (`b64url("trusted-proxy:<iss>").b64url(<sub>)`): span attributes, never on resources or metrics. `gen_ai.agent.name` is not a key: the ADK `invoke_agent` span writes the name with `-` as `_`. Controller spans have no agent, task, session or user attribute (only `url.path` `/agents/<ns>/<name>`); the controller continues the caller's `traceparent`, so they join by trace id. Substrate's `atenet-router` exports no span (`09` A-65). Logs: no OTLP logs with the platform configuration; stdout lines join by `trace_id`, runtime lines come from the shared worker pod with labels `ate.template.name` (`<agent>-<rev12>`), `ate.atespace`, `ate.actor.name` (`session-<contextId>`) (`09` A-63). `user.id` encoding: `09` A-64. |
 | GAP-25 | Egress telemetry per Connection | **Unknown:** agentgateway tracing/access-log attribute names (route name, rule `sectionName`) ([A] §7). | Waits for SP-13: how egress telemetry is attributed to a Connection. *(Pre-made fallback: Withdrawn (2026-12-11 r7: not requested).)* **Resolved 2026-12-12 G1, egress side (SP-13, `test/spikes/sp-13/RESULTS.md`, agentgateway v1.8.1):** server span and default access log carry `gateway` (`<console-ns>/adc-egress`), `listener`, `route` (`<console-ns>/<c>-<o>`), `route_rule` (the route rule name; absent if unnamed), `endpoint`, status (`http.response.status_code` / `http.status`), `error.type` / `reason` (e.g. `APIKeyAuth`, `NotFound`, `UpstreamFailure`), `url.path` / `http.path`; `traceparent` is continued and propagated upstream. Connection and origin are unambiguous from the path `/c/<c>/<o>/…` (also on 404s, which have no `route`); parsing `<c>-<o>` is ambiguous. The calling Runtime Agent is in no built-in field (the gateway-key entry name is dropped); it would need JSON key values with metadata plus a CEL attribute `apiKey.agent` — whether per-agent attribution is wanted: open (`09` A-58). |
 | GAP-26 | Prompt edit propagation (FR-066, UC-17) | **Unknown:** whether editing an included prompt-library ConfigMap creates a new kagent Agent revision (or is read per request) ([K] §5). | Waits for SP-18 (V-15): whether the adapter must do anything to make Prompt edits take effect. *(Pre-made fallback "content-hash annotation": Withdrawn (2026-12-11 r7: not requested).)* **Resolved 2026-12-14 G1 (SP-18, `test/spikes/sp-18/RESULTS.md`):** the adapter does nothing beyond writing the ConfigMap (§3.3). The edit gives a new kagent revision for every Agent whose resolved prompt changed: `status.desiredRevision` changes after 0.3–0.7 s, `latestSuccessfulRevision` equals it with `Ready=True` after 12.9–18.2 s; Agent and AgentTemplate generation unchanged, no pod restart. Revision ids follow the resolved prompt: a key no `include` uses gives no revision, a revert brings the original id back. New conversations use the new text; a conversation already open stays pinned to its revision until `SessionService/UpgradeSession` — whether edits must reach open conversations: `09` A-67. Not measured: a failing revision; whether the `prompt-library` label is needed. |
@@ -2077,7 +2083,7 @@ V-32, V-36 resolved; V-37 new (still open after SP-32);
 *2026-12-12 G1 (egress spikes):* GAP-07, GAP-13, GAP-17, GAP-25, GAP-28, GAP-40 resolved; V-3, V-4, V-7, V-13, V-34 answered.
 *2026-12-12 G1 (secrets spikes; listed in the G1 consistency pass):* V-1, V-23 resolved; GAP-20 resolved for kagent and agentgateway (proxy part open, SP-07); GAP-29 partly resolved (value update and value-Secret deletion open, `09` A-59, A-60, A-62). V-38 and V-39 are not assigned.
 *2026-12-14 G1 (runtime-object spikes, adc-az3):* GAP-24, GAP-26 resolved; V-11, V-15 answered; open `09` A-63…A-69, A-71.
-*2026-12-14 G2 (wave-2 spikes, adc-knf):* GAP-20 (proxy part), GAP-23 (as a fact), GAP-30 resolved; V-19, V-24, V-28 verified; open `09` A-72…A-74.
+*2026-12-14 G2 (wave-2 spikes, adc-knf):* GAP-20 (proxy part), GAP-23 (as a fact), GAP-30 resolved; V-19, V-24, V-28 verified; open `09` A-72…A-74 (*2026-12-14 owner: A-72 and A-74 withdrawn, `00` §24; A-73 answered*).
 `04` refers to these IDs; `07` spikes (SP-xx) reference them.
 
 ---

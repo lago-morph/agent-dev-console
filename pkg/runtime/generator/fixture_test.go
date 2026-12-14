@@ -149,7 +149,7 @@ func testConfig() Config {
 		ConsoleNamespace: consoleNS,
 		RuntimeNamespace: runtimeNS,
 		EgressBaseURL:    egress,
-		CloneRoot:        "/data/workspace/repos/",
+		CloneRoot:        "/data/adc/repos/",
 		Sides: map[endpoints.Side]SideConfig{
 			endpoints.SideExternal: {
 				Ingress: &runtime.IngressConfig{Gateway: runtime.GatewayRef{Name: "adc-edge", Namespace: consoleNS, SectionName: "https"}, Hostname: "api.adc.test"},

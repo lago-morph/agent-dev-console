@@ -255,8 +255,8 @@ func TestRender_IT_PRS_12(t *testing.T) {
 		}
 	}
 	in.GitRepos[0].Name = "renamed"
-	in.GitRepos[0].CloneDirectory = "/data/workspace/repos/renamed"
-	if txt := render(t, in).Text; !strings.Contains(txt, "## Git repository renamed (system-generated)\nBefore working on this repository, make sure you have an up-to-date clone in /data/workspace/repos/renamed:") {
+	in.GitRepos[0].CloneDirectory = "/data/adc/repos/renamed"
+	if txt := render(t, in).Text; !strings.Contains(txt, "## Git repository renamed (system-generated)\nBefore working on this repository, make sure you have an up-to-date clone in /data/adc/repos/renamed:") {
 		t.Errorf("rename not reflected:\n%s", txt)
 	}
 }

@@ -628,6 +628,9 @@ receipt of AC-ENDPOINT-15 / -31; SP-23 confirmed AC-INVOKE-17's streaming throug
 **Pending owner decision: 5 → 6** — added AC-OBS-01 (the egress span and `echo-origin`'s
 `traceparent` in trace `T`: SP-11 found the agent's tool egress call is a separate trace, `09`
 A-72).
+*2026-12-14 owner decision (`00` §24.1; `09` A-72 withdrawn):* **Pending owner decision: 6 → 5**
+— AC-OBS-01 no longer waits: its egress clauses are removed (how the runtime traces its own
+egress calls is runtime configuration, not console scope).
 
 ### 5.1 Installation and bootstrap via Helm (AC-INST)
 
@@ -2598,20 +2601,22 @@ Withdrawn (2026-12-10 r2: no catalog of Connection templates, inputs §14.2.)
 
 ### 5.15 Observability (AC-OBS)
 
-#### AC-OBS-01 One agent call, one correlated trace across Inbound Auth Proxy → agentgateway → Runtime Agent → egress
+#### AC-OBS-01 One agent call, one correlated trace across Inbound Auth Proxy → agentgateway → Runtime Agent
 *Trace:* FR-150, FR-151, NFR-020, G-6 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (metric clause removed, FR-153; UC-15 withdrawn).* *Pending owner decision
-(2026-12-14 G2, SP-11):* `09` A-72 — SP-11 found one trace id from the caller to the Runtime
-Agent's model call, but the tool's egress call starts a new trace at agentgateway (egress); the
-clauses for agentgateway (egress) and `echo-origin` wait for the owner's answer.
-- **Given** `at-beta` (Connection `echo-a-items`, Model `stub-a`, subscribed to `ep-bearer`)
-- **When** `a2a-caller` makes an agent call with `#script:http GET echo-a-items /items/7`, sending
-  `traceparent` with trace id `T`
-- **Then** Tempo returns trace `T` containing spans from the Inbound Auth Proxy, agentgateway
-  (inbound route), the Runtime Agent (incl. its model call to `stub-llm`) and agentgateway
-  (egress), all in one trace tree; `echo-origin` and `stub-llm` each recorded a `traceparent` whose
-  trace id is `T`; Loki returns log lines with trace id `T` from the proxy, the Runtime Agent and
-  agentgateway.
+*Revised 2026-12-11 r7 (metric clause removed, FR-153; UC-15 withdrawn).* *Revised 2026-12-14
+(owner decision, `00` §24.1; `09` A-72 withdrawn):* the console's acceptance covers the telemetry
+the console and its own components (console, Inbound Auth Proxy) emit, plus what the runtime
+emits by default; one trace across the agent's egress call is not required (SP-11: a tool's
+egress call is its own trace — runtime configuration, not console scope). The egress clauses
+(agentgateway egress span, `echo-origin`'s `traceparent`) are removed.
+- **Given** `at-beta` (Model `stub-a`, subscribed to `ep-bearer`)
+- **When** `a2a-caller` makes an agent call through `ep-bearer`, sending `traceparent` with trace
+  id `T`
+- **Then** Tempo returns trace `T` containing spans from the Inbound Auth Proxy and agentgateway
+  (inbound route), and the spans the Runtime Agent emits by default for the call (SP-11: kagent
+  controller, runtime, model call to `stub-llm`); Loki returns log lines with trace id `T` from
+  the proxy, and the Runtime Agent's and agentgateway's log lines for the call as they emit them
+  by default.
 
 #### AC-OBS-02 Webhook delivery correlation
 *Trace:* FR-151, UC-10 (postcondition) · *Priority:* MVP-must · *Verify:* automated e2e

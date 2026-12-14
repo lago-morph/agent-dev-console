@@ -67,7 +67,7 @@ func TestConfig(t *testing.T) {
 	if c.Limits.PromptBytes != 65536 {
 		t.Errorf("promptBytes %d", c.Limits.PromptBytes)
 	}
-	if c.ConsoleUrl != "https://console.example.com" || c.GitCloneRoot != "/data/workspace/repos" || c.Harness != "fake-harness" {
+	if c.ConsoleUrl != "https://console.example.com" || c.GitCloneRoot != "/data/adc/repos" || c.Harness != "fake-harness" {
 		t.Errorf("consoleUrl %q gitCloneRoot %q harness %q", c.ConsoleUrl, c.GitCloneRoot, c.Harness)
 	}
 	if c.Inbound.Internal == nil || *c.Inbound.Internal != (InboundSide{BaseUrl: "https://int.example.com"}) {
