@@ -623,6 +623,11 @@ kagent and agentgateway; how a changed value reaches Vault is the owner's decisi
 *2026-12-14 G1 runtime and identity (adc-az3; no new or withdrawn ACs):* **Pending spike 1 → 0**
 — AC-PROMPT-04: SP-18 answered FR-066 for new conversations. **Pending owner decision: 3 → 5**
 — added AC-PROMPT-04 (`09` A-67) and AC-AUTH-03 (`09` A-70; `00` §23).
+*2026-12-14 G2 wave-2 spikes (adc-knf; no new or withdrawn ACs):* SP-31 confirmed the kagent
+receipt of AC-ENDPOINT-15 / -31; SP-23 confirmed AC-INVOKE-17's streaming through the proxy.
+**Pending owner decision: 5 → 6** — added AC-OBS-01 (the egress span and `echo-origin`'s
+`traceparent` in trace `T`: SP-11 found the agent's tool egress call is a separate trace, `09`
+A-72).
 
 ### 5.1 Installation and bootstrap via Helm (AC-INST)
 
@@ -2591,7 +2596,10 @@ Withdrawn (2026-12-10 r2: no catalog of Connection templates, inputs §14.2.)
 
 #### AC-OBS-01 One agent call, one correlated trace across Inbound Auth Proxy → agentgateway → Runtime Agent → egress
 *Trace:* FR-150, FR-151, NFR-020, G-6 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (metric clause removed, FR-153; UC-15 withdrawn).*
+*Revised 2026-12-11 r7 (metric clause removed, FR-153; UC-15 withdrawn).* *Pending owner decision
+(2026-12-14 G2, SP-11):* `09` A-72 — SP-11 found one trace id from the caller to the Runtime
+Agent's model call, but the tool's egress call starts a new trace at agentgateway (egress); the
+clauses for agentgateway (egress) and `echo-origin` wait for the owner's answer.
 - **Given** `at-beta` (Connection `echo-a-items`, Model `stub-a`, subscribed to `ep-bearer`)
 - **When** `a2a-caller` makes an agent call with `#script:http GET echo-a-items /items/7`, sending
   `traceparent` with trace id `T`
@@ -3074,7 +3082,7 @@ codes and their check order are those of §2.4 (FR-179). Examples follow the spe
   only; A2A bodies on `webhook` Endpoints: AC-ENDPOINT-36).
 
 #### AC-ENDPOINT-15 Path remainder and query string reach agentgateway verbatim; kagent receives a plain A2A 1.0 request
-*Trace:* FR-187, FR-088, FR-175, FR-189, UC-10 (step 3, 4), UC-18 (step 1), UC-22 (step 2), UC-23 (step 2), inputs §15.3, inputs §18.3 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-088 (agentgateway rewrite)~~ — *resolved 2026-12-12 G1 (SP-36); the kagent receipt is still confirmed by SP-31 (V-24, `09` group B)*
+*Trace:* FR-187, FR-088, FR-175, FR-189, UC-10 (step 3, 4), UC-18 (step 1), UC-22 (step 2), UC-23 (step 2), inputs §15.3, inputs §18.3 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-088 (agentgateway rewrite)~~ — *resolved 2026-12-12 G1 (SP-36); the kagent receipt is still confirmed by SP-31 (V-24, `09` group B)* — *confirmed 2026-12-14 G2 (SP-31): kagent receives `POST /agents/<runtime-ns>/<a>`, no rest, no query*
 *Revised 2026-12-11 r7 (agent-card request removed, A-39; trailing slash asserted as verbatim, FR-187).*
 - **Given** install variant R (`agent-recorder` as agentgateway's A2A backend, §3.3) and the
   standard install; Worker `review` (Models `alpha`, `beta`) subscribed to `ep-open` and
@@ -3257,7 +3265,7 @@ Withdrawn (2026-12-11 r7: not requested — authentication-failure and `open` ra
   `HOOK-RESULT` or other result content.
 
 #### AC-ENDPOINT-31 Every call, internal and external, takes the path proxy → agentgateway → kagent
-*Trace:* FR-088, FR-188, FR-187, FR-172, NFR-003, UC-10 (step 2–4), UC-22 (step 2), UC-23 (step 2), G-6, inputs §18.3 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-088 (agentgateway rewrite)~~ — *resolved 2026-12-12 G1 (SP-36); the kagent receipt is still confirmed by SP-31 (V-24, `09` group B)*
+*Trace:* FR-088, FR-188, FR-187, FR-172, NFR-003, UC-10 (step 2–4), UC-22 (step 2), UC-23 (step 2), G-6, inputs §18.3 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-088 (agentgateway rewrite)~~ — *resolved 2026-12-12 G1 (SP-36); the kagent receipt is still confirmed by SP-31 (V-24, `09` group B)* — *confirmed 2026-12-14 G2 (SP-31): kagent receives `POST /agents/<runtime-ns>/<a>`, no rest, no query*
 - **Given** install variant R and the standard install; `at-beta` subscribed to `ep-bearer` and
   `ep-open`; `at-hook` subscribed to `ep-hook`
 - **When** `a2a-caller` sends one sync `SendMessage` each through the internal base URL (from a
