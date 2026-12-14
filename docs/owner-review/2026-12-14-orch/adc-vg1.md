@@ -55,3 +55,30 @@ function in `pkg/inbound`.
    step 4a. Choice: the Secret lookup happens first in step 4a, so an Endpoint whose Secret
    is not cached answers 503 to every caller, authenticated or not (after the 404 of steps
    1-2). Why: there is nothing to authenticate against. Cost if changed: none (one branch).
+
+## adc-vg1.4 binary and live configuration
+
+7. **`k8s.io/client-go` added to `go.mod`** (an F0 path). The proxy must watch a ConfigMap
+   and Secrets through the API (`04` §3.17, A-06); client-go informers are the standard way.
+   Version v0.37.0, matching `k8s.io/apimachinery`. Alternative: a hand-written REST
+   list/watch (more code to maintain). Cost if the owner objects: replace `source.go`, a day.
+
+8. **RBAC on Secrets is namespace-wide** (`06` §6.1 says "the credential Secrets of
+   Endpoints only"). The Secrets are named by the routing table at run time (`adc-cred-*` or
+   any `secretRef` name), and Kubernetes RBAC cannot grant list/watch by name prefix, so the
+   Role grants get/list/watch on all Secrets of the console namespace; the informer caches
+   them in memory and the proxy reads only the ones the table names. The ConfigMap rule is
+   restricted to `adc-inbound-routes` by `resourceNames` (the watch uses a
+   `metadata.name` field selector). Alternative: one watch per named Secret (same RBAC, less
+   memory) or a label every credential Secret must carry (needs C12/C15 and the `secretRef`
+   rules to change). Cost if changed: source code only, half a day.
+
+9. **No `/metrics` endpoint on the ops port** (`04` §3.17 lists `/healthz`, `/readyz`,
+   `/metrics`). The project's telemetry library (`pkg/telemetry`, F0) exports metrics over
+   OTLP only; a Prometheus endpoint would need a new exporter dependency and a decision in
+   F0. The one metric the proxy records, `adc_inbound_routes_load_errors_total`
+   (IT-RT-02), goes over OTLP. Cost if wanted: an F0 bead for the exporter plus one line here.
+
+10. **Deleting the routing-table ConfigMap keeps the last good table** (the docs say only
+    what happens on a parse error). Why: same rule as a broken table — the proxy keeps
+    serving; disabling Endpoints is done by a new table. Cost if changed: one event handler.

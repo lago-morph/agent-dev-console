@@ -113,14 +113,14 @@ out="$(llm '{"model":"stub","max_tokens":16,"messages":[{"role":"user","content"
 check "stub-llm: fail directive answers HTTP 500" jqe 'select(.event=="end") | .status==500 and .json.error.type=="api_error"' <<<"$out"
 tools='[{"name":"read_file","input_schema":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}},{"name":"bash","input_schema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}}]'
 # shellcheck disable=SC2329  # called through check
-tool_turns() { # directive, expected command: turn 1 is one call of the tool bash, turn 2 answers with the tool result
-  local d="$1" want="$2" o1 o2 id
-  o1="$(llm "$(jq -nc --arg d "$d" --argjson t "$tools" '{model:"stub",max_tokens:16,tools:$t,messages:[{role:"user",content:$d}]}')")"
+tool_turns() { # directive, expected command[, system prompt]: turn 1 is one call of the tool bash, turn 2 answers with the tool result
+  local d="$1" want="$2" s="${3-}" o1 o2 id
+  o1="$(llm "$(jq -nc --arg d "$d" --arg s "$s" --argjson t "$tools" '{model:"stub",max_tokens:16,tools:$t,messages:[{role:"user",content:$d}]} + (if $s == "" then {} else {system:$s} end)')")"
   jq -e --arg c "$want" 'select(.event=="end") | .json | .stop_reason=="tool_use" and (.content|length)==1
     and (.content[0] | .type=="tool_use" and .name=="bash" and .input=={command:$c})' <<<"$o1" >/dev/null || return 1
   id="$(jq -r 'select(.event=="end") | .json.content[0].id' <<<"$o1")"
   o2="$(llm "$(jq -nc --arg d "$d" --arg id "$id" --arg r "result-$nonce" --argjson t "$tools" --argjson a "$(jq -c 'select(.event=="end") | .json.content' <<<"$o1")" \
-    '{model:"stub",max_tokens:16,tools:$t,messages:[{role:"user",content:$d},{role:"assistant",content:$a},{role:"user",content:[{type:"tool_result",tool_use_id:$id,content:$r}]}]}')")"
+    --arg s "$s" '{model:"stub",max_tokens:16,tools:$t,messages:[{role:"user",content:$d},{role:"assistant",content:$a},{role:"user",content:[{type:"tool_result",tool_use_id:$id,content:$r}]}]} + (if $s == "" then {} else {system:$s} end)')")"
   [ "$(answer <<<"$o2")" = "result-$nonce" ]
 }
 gw="http://adc-egress.example.svc.cluster.local:8080/c/echo-a-items/echo"
@@ -130,6 +130,27 @@ check "stub-llm: http directive calls the tool bash with one curl (address and h
 check "stub-llm: sh directive calls the tool bash with the command, answers the tool result" \
   tool_turns "#script:sh 'curl -s -H \"X: y\" $gw/items/1 | jq .id'" \
   "sh -c 'curl -s -H \"X: y\" $gw/items/1 | jq .id'; echo \"exit=\$?\""
+# The git section as the console renders it (06 §5.2 template, Helm default), for GitRepository widgets.
+gdir="/data/workspace/repos/widgets"
+ghdr="X-ADC-Gateway-Token: kagent-credential-injected"
+gsteps="if [ -d $gdir/.git ]; then
+  git -C $gdir fetch origin && git -C $gdir remote set-head origin --auto && git -C $gdir checkout --detach origin/HEAD
+else
+  git -c http.extraHeader=\"$ghdr\" clone http://adc-egress.example.svc.cluster.local:8080/c/widgets/git/acme/widgets.git $gdir
+  git -C $gdir config http.extraHeader \"$ghdr\"
+fi"
+gsys="SYS-$nonce
+
+## Git repository widgets (system-generated)
+Before working on this repository, make sure you have an up-to-date clone in $gdir:
+  ${gsteps//$'\n'/$'\n  '}
+
+## Available connections (system-generated)"
+gend="; rc=\$?; echo \"exit=\$rc head=\$(git -C $gdir rev-parse HEAD 2>/dev/null)\""
+check "stub-llm: git clone directive calls the tool bash with the generated clone instructions, answers the tool result" \
+  tool_turns "#script:git clone widgets" "{"$'\n'"$gsteps"$'\n'"}$gend" "$gsys"
+check "stub-llm: git push directive runs the clone instructions, then pushes HEAD to the branch" \
+  tool_turns "#script:git push widgets at-$nonce-1" "{"$'\n'"$gsteps"$'\n'"} && git -C $gdir push origin HEAD:refs/heads/at-$nonce-1$gend" "$gsys"
 
 # 4c. a2a-caller: the A2A 1.0 request forms as echo-origin receives them
 a2a() { caller env "SMOKE_TOKEN=tok-$nonce" a2a-caller --bearer-env SMOKE_TOKEN "$@"; }

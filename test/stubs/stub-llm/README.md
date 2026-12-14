@@ -31,7 +31,7 @@ waits 30 s, then answers the input), on each request of the call.
 | `#script:echo-input` | full text of the last user message |
 | `#script:echo-tools` | offered tool names, comma-separated |
 | `#script:http <METHOD> <connection> <path> [Header=value…]` | turn 1: `tool_use` of the shell tool with `curl -s -o /dev/null -w '%{http_code}' -X <METHOD> [-H …] <base><path>` (`<base>` = `<connection>` if it contains `://`, else `http://<connection>`); turn 2 (last user message has a `tool_result`): the tool output (= status code) |
-| `#script:git <clone\|fetch\|push> <repo> [branch]` | as above with `git …; echo "exit=<rc> head=<sha>"` in `/tmp/stub-llm-git` |
+| `#script:git <clone\|fetch\|push> <gitrepository> [branch]` | as above with the clone instructions of the system prompt's section `## Git repository <gitrepository> (system-generated)` (`06` §5.2, run as written: header, URL and directory are the console's); `fetch` then runs `git -C <dir> fetch origin <branch>` (if given), `push` runs `git -C <dir> push origin HEAD:refs/heads/<branch>` (branch required, no new commit, SP-21 g6); then `echo "exit=<rc> head=<sha>"`. No such section: the answer says so |
 | `#script:sh <command>` | as above with `sh -c '<command>'; echo "exit=<rc>"` |
 | `#script:delay <s>` | alone: waits, then `delayed <s>s`; with another directive: waits, then that directive's answer |
 | `#script:stream <n> <ms>` | `tok0 … tok<n-1>`, streamed as n deltas `<ms>` apart (non-streaming: waits n·ms) |
@@ -56,10 +56,9 @@ What SP-21 and SP-02 recorded about the address of `#script:http` and `#script:g
   `#script:http GET http://adc-egress.<console-ns>.svc.cluster.local:8080/c/echo-a-items/<origin> /items/42 X-ADC-Gateway-Token=kagent-credential-injected`.
   The stub does not resolve a Connection name and does not add the header by itself (asked of
   the owner, adc-tiy.4).
-* `#script:git` as built cannot pass the gateway: it sends no `http.extraHeader`, `/tmp` is empty
-  again in the next turn (only `/data/workspace` survives, within one context), and
-  `git push origin <branch>` fails for a branch that does not exist in the clone (bead adc-tiy.5).
-  SP-21 ran git with `#script:sh` and the rendered instructions.
+* `#script:git` runs the generated instructions, so the header, the clone URL and the directory
+  are whatever the console rendered (bead adc-tiy.5). Clone and push can be two turns of one
+  context or one: push runs the clone instructions first (they fetch when the clone exists).
 * `#script:sh` takes one line; the command is one quoted shell word
   (`#script:sh 'curl -s -H "X: y" <url> | jq .id'`), quotes outside it are removed. A multi-line
   script is sent base64-encoded.
