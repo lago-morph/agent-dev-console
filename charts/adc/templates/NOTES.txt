@@ -1,1 +1,2 @@
-Agent Dev Console chart skeleton: no objects are installed yet.
+Agent Dev Console {{ .Chart.AppVersion }} in namespace {{ .Release.Namespace }} (runtime namespace {{ .Values.namespaces.runtime }}).
+{{ include "adc.harnessDigestWarning" . }}

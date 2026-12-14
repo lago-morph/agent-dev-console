@@ -1,0 +1,2 @@
+{{- /* Renders nothing; fails the render on invalid values (templates/_validate.tpl). */ -}}
+{{- include "adc.validate" . -}}

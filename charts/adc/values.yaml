@@ -1,3 +1,182 @@
-# Values of the adc chart. Skeleton: epic C9 defines the values and generates
-# values.schema.json from the comments (docs/04 §3.16, §9.1).
-{}
+# Values of the adc chart (docs/04 §9.1; §3.16). values.schema.json rejects
+# unknown keys; withdrawn keys fail with a message naming the replacement
+# (templates/_validate.tpl). The MVP install values are in ci/values-mvp.yaml.
+#
+# Namespaces: the chart renders no Namespace object. The console namespace is
+# the release namespace (helm --namespace, docs/00 §19.6); the runtime
+# namespace is namespaces.runtime. The platform creates both (provisional,
+# docs/owner-review/2026-12-14-orch/adc-w0t.md C-5).
+
+# ---- Global -------------------------------------------------------------------
+global:
+  # dev | mvp: strictness (harness image digest, kagent authMode).
+  environment: dev
+  imageRegistry: ""
+  imagePullSecrets: []
+
+namespaces:
+  # REQUIRED: the runtime namespace (kagent objects, Model credential Secrets).
+  runtime: ""
+
+# ---- Storage backend (ADR-001) -------------------------------------------------
+storage:
+  backend: configmap
+
+# ---- GitOps (FR-131, FR-141; docs/00 §19.5) ------------------------------------
+gitops:
+  # REQUIRED: the GitOps repository (https).
+  repoUrl: ""
+  branch: main
+  path: console
+  commitAuthor: {name: adc-console-bot, email: adc-console-bot@noreply.invalid}
+  fetchInterval: 30s
+  credential:
+    # Secret holding the git token with push rights (key "token"). With
+    # externalSecret enabled the chart renders an ExternalSecret that creates it.
+    secretName: adc-gitops-token
+    externalSecret:
+      enabled: true
+      storeRef: {kind: ClusterSecretStore, name: platform-store}
+      remoteKey: adc/gitops-token
+      property: token
+  argocd:
+    namespace: argocd
+    createApplication: true
+    applicationName: adc-objects
+    project: adc
+    createProject: true
+    syncPolicy: {automated: {prune: true, selfHeal: true}}
+    repoCredentialSecret: {create: true}
+
+# ---- Authentication (docs/00 §19.3 A-23, §23; FR-001, FR-002) -------------------
+auth:
+  oidc:
+    # REQUIRED: OIDC issuer and client of the console login.
+    issuerURL: ""
+    clientID: ""
+    clientSecret:
+      secretName: adc-oidc-client-secret
+      externalSecret:
+        enabled: true
+        storeRef: {kind: ClusterSecretStore, name: platform-store}
+        remoteKey: adc/oidc-client-secret
+        property: clientSecret
+    groupsClaim: groups
+  # A-23: members of this group (in groupsClaim) are admins.
+  adminGroup: adc-admins
+  # ID token subjects (sub) that are admins; rendered into ConfigMap adc-admins
+  # (provisional A-70 default, adc-w0t.md C-3).
+  adminSubjects: []
+
+# ---- Runtime (ADR-002; docs/06 §3.6, §5.2.1, §6.1) ------------------------------
+runtime:
+  adapter: kagent
+  kagent:
+    namespace: kagent
+    a2aHost: kagent-controller.kagent.svc.cluster.local
+    a2aPort: 8083
+    # trusted-proxy | insecure (insecure refused when global.environment=mvp)
+    authMode: trusted-proxy
+    harness:
+      name: adc-kagent
+      # REQUIRED: this project's harness image; digest-pinned
+      # (<repo>@sha256:<digest>) in mvp.
+      image: ""
+    defaultTemplate:
+      name: adc-default-kagent
+      spec: {}
+  egressGateway:
+    create: true
+    name: adc-egress
+    gatewayClassName: agentgateway
+    listenerPort: 8080
+    # Agent-facing Connection base URL; "" = http://<name>.<release
+    # namespace>.svc.cluster.local:<listenerPort> (docs/06 V-2).
+    baseUrl: ""
+    tokenHeader: X-ADC-Gateway-Token
+
+# ---- Console URL (FR-141) -------------------------------------------------------
+endpoints:
+  external:
+    # REQUIRED: the console's external URL.
+    url: ""
+
+# ---- Endpoint sides (ADR-004; docs/06 §6.1, §6.2) --------------------------------
+# Endpoint URL = <baseUrl>/<endpoint>/<worker>-<model>. "" baseUrl = the side
+# has no URLs. A side's ingress: optional; absent or create: false = no side
+# Gateway rendered by the chart.
+inbound:
+  internal:
+    baseUrl: ""
+    ingress:
+      create: false
+      # The side Gateway rendered in the release namespace; a gateway with the
+      # name of ingress.gateway is the edge Gateway (no second one rendered).
+      gateway:
+        name: adc-internal
+        sectionName: https
+        listenerPort: 443
+        tls: {secretName: adc-internal-tls}
+        annotations: {}
+      hostname: ""
+    # dns: {provider: external-dns, zone: internal.example.com}
+  external:
+    baseUrl: ""
+    ingress:
+      create: false
+      gateway: {name: adc-edge, sectionName: https}
+      hostname: ""
+    # dns: {provider: external-dns, zone: example.com}
+  # agentgateway Gateway behind the proxy (docs/06 §6.1).
+  ingressGateway:
+    create: true
+    name: adc-ingress
+    listenerPort: 8080
+  kagentBackend: {name: adc-kagent-a2a}
+
+# ---- Ingress edge (FR-143; docs/04 §9.3) ------------------------------------------
+ingress:
+  # cloudflare-tunnel (MVP) | none
+  profile: cloudflare-tunnel
+  gateway:
+    create: true
+    name: adc-edge
+    listenerPort: 8443
+    # TLS Secret of the listener; "" = plain http listener.
+    tls: {secretName: adc-edge-tls}
+    annotations: {}
+  cloudflareTunnel:
+    # cloudflared is the platform's (adc-w0t.md C-5): only false is accepted.
+    enabled: false
+
+# ---- secret/ESO for Credentials (ADR-005; docs/05 §3.1) ---------------------------
+secrets:
+  storeRef:
+    kind: ClusterSecretStore
+    name: adc-store
+    create: true
+  remoteKeyPrefix: "adc/"
+
+gitRepositories:
+  # Agents clone into <cloneRoot>/<GitRepository name>; only /data/workspace
+  # survives a turn (SP-21, adc-w0t.md C-6).
+  cloneRoot: /data/workspace/repos
+  # "" = built-in template (docs/06 §5.2).
+  cloneInstructionsTemplate: ""
+
+# ---- Limits (FR-142) ----------------------------------------------------------
+limits:
+  promptBytes: 65536
+
+# ---- Telemetry (FR-150) -------------------------------------------------------
+telemetry:
+  otlp:
+    endpoint: http://otel-collector.observability.svc:4317
+    protocol: grpc
+  resourceAttributes: {deployment.environment: dev}
+  agentgateway:
+    configureTracing: true
+
+# ---- Component deployment -----------------------------------------------------
+console:
+  replicas: 1
