@@ -173,7 +173,9 @@ options, choice, why, what changes if the owner picks otherwise, cost of rework.
 32. ACCEPTED: **The git user name for HTTPS** is `x-access-token` and the token file is the
     password (this works with GitHub tokens). Cost: one line.
 
-33. OWNER: **`--dev-fakes`.** Until C3/C12/C13 are wired (.10-.12), the binary starts only with
+33. ACCEPTED (downgraded 2026-12-14 under the owner's question bar: a temporary internal
+    start-up switch, removed once the wiring beads land; items 34 and 36 already narrowed it):
+    **`--dev-fakes`.** Until C3/C12/C13 are wired (.10-.12), the binary starts only with
     `--dev-fakes`. That flag makes every request the admin `dev`, keeps credential values in
     memory, and generates one placeholder ConfigMap per Runtime Agent. Without the flag, start-up
     fails and names the flag. This is a security-relevant switch: the chart must never set it.

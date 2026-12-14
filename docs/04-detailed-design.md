@@ -3149,7 +3149,8 @@ sequenceDiagram
 The agent never sees the GitHub token (FR-094) nor any other agent's gateway token. Trace
 continuity through the Substrate egress hop is **06 GAP-23**. *(2026-12-14 G2, SP-11:)* the
 Substrate egress keeps a `traceparent` it receives, but the agent's tool process (`curl`, `git`)
-sends none, so the egress call is a separate trace; correlation is owner question `09` A-72.
+sends none, so the egress call is a separate trace; correlation was owner question `09` A-72,
+withdrawn 2026-12-14 (`00` §24.1: runtime configuration, not console scope; nothing to build).
 
 ### 5.8 Permission-denied flows (UC-12)
 
@@ -3640,7 +3641,10 @@ flowchart LR
   is `06` GAP-23. *(2026-12-14 G2, SP-11:)* verified from the caller through the side ingress,
   the proxy, `adc-ingress`, kagent and the runtime to the model call (Substrate hops leave parent
   gaps, `09` A-65); **not** across an egress call made by an agent's tool, which starts a new
-  trace at `adc-egress` (no context in the tool process); `09` A-72.
+  trace at `adc-egress` (no context in the tool process); `09` A-72 withdrawn 2026-12-14 (`00`
+  §24.1): how the runtime traces its own egress calls is runtime configuration, not console
+  scope; the console's tests cover the telemetry the console and its own components emit, plus
+  what the runtime emits by default.
 * agentgateway tracing: `AgentgatewayPolicy.spec.frontend.tracing` on the Gateways the chart owns
   (research §7). Inference telemetry comes from kagent only (`06` GAP-21).
 * *(Linking console mutation traces to controller reconcile spans: Withdrawn r7 — no controller,
@@ -3923,7 +3927,7 @@ secrets:
   remoteKeyPrefix: "adc/"          # remoteRef.key = <prefix>credentials/<name>; system values under <prefix>gateway-tokens/
 
 gitRepositories:
-  cloneRoot: /tmp/repos            # r8, 00 §20.9: clone into <cloneRoot>/<GitRepository name>; absolute path
+  cloneRoot: /data/adc/repos       # r8, 00 §20.9: clone into <cloneRoot>/<GitRepository name>; absolute path; default 00 §24.2
   cloneInstructionsTemplate: ""    # "" = built-in template (06 §5.2)
 
 # ---- Limits (FR-142) -------------------------------------------------------------
@@ -4278,7 +4282,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | SP-39 (`06` V-34, GAP-40; *new 2026-12-12 r8*, `00` §20.12) | Whether agentgateway can build `Authorization: Basic base64(<username>:<token>)` from a stored token. | ConnectionSync output for a GitRepository with `auth.scheme: basic` (§3.7); `02` Q-59. **Result 2026-12-12 G1 (`test/spikes/sp-39/RESULTS.md`): yes** — `<c>-git-cred` with `backend.auth` (temporary header) + backend-phase `transformation` (`06` §3.5); `02` Q-59 answered. Open: how the username is written into the policy (design choice, `06` §3.5). |
 | SP-03, SP-19, SP-27, SP-13 egress side (`06` V-13, V-7, GAP-17, GAP-13, GAP-28, GAP-25) *(row added 2026-12-12 G1)* | Model origin with `egressPolicyRefs`; query-parameter injection; default-template tools/skills egress; egress telemetry attributes. | **Results 2026-12-12 G1:** Model origin stays reachable, nothing added by the console (`06` §3.6); `in: query` expressible with limits — whether it is offered is open (`09` A-56); template MCP tools and OCI skills work, git/S3 sources do not — chart rule open (`09` A-57), MCP/model-origin exposure open (`09` A-55); egress spans/logs name gateway, route, rule, status — per-agent attribution open (`09` A-58). |
 | SP-12, SP-17, SP-18, SP-34, SP-40 (`06` GAP-24, V-11, GAP-26 / V-15, §3.2) *(row added 2026-12-14 G1, adc-az3)* | Agent name on kagent telemetry; Agent delete / re-create and Sessions; prompt-library edits; shipped Anthropic fields against the ModelConfig CRD; claims of the MVP OIDC providers. | **Results (`test/spikes/<sp-id>/RESULTS.md`):** the agent is the runtime's OTel resource (`service.namespace` + `service.name`), session / task / principal are span attributes, controller spans join by trace id only (`06` GAP-24) — OTLP logs, `user.id` and the router span open (`09` A-63…A-65). Deleting an Agent stops only new conversations (`06` V-11) — what the console does on removal and the UI-15 / UI-40 wording open (`09` A-66). A Prompt edit needs nothing from `RuntimeAdapter.ApplyPrompt` beyond writing the ConfigMap, for new conversations (`06` GAP-26) — open conversations open (`09` A-67). The shipped field set matches the CRD (`06` §3.2) — `temperature` / `topP` / `topK`, `tls.disableVerify` and the blank-`maxTokens` behaviour open (`09` A-68, A-69, A-71). No group claim was found for either MVP OIDC provider (limits: `09` §B SP-40); admin roles can come from a whitelist of subjects in a ConfigMap (`00` §23) — the ConfigMap, its writer and the relation to `auth.adminGroup` open (`09` A-70; §7.1). Side fact (SP-17, SP-34): inside the runtime sandbox `*.svc` short names do not resolve; in-cluster URLs a runtime calls need `*.svc.cluster.local`. |
-| SP-07 proxy part, SP-11, SP-21, SP-23, SP-31 (`06` GAP-20, GAP-23, GAP-30, V-19, V-24, V-28) *(row added 2026-12-14 G2, adc-knf)* | Proxy picks up a changed credential; one trace id end to end; harness image; SSE and identity header through the proxy; path and query byte for byte. | **Results (`test/spikes/<sp-id>/RESULTS.md`):** the proxy uses a changed credential Secret within about 0.5 s, no restart (`06` GAP-20). The inbound path streams SSE unbuffered and passes exactly one proxy JWT on both sides (`06` V-19, GAP-30); path remainder and query reach `adc-ingress` byte for byte and kagent receives `POST /agents/<runtime-ns>/<a>` (`06` V-24; FR-187 as designed, T-25 holds). One trace id from caller to the runtime's model call; an egress call made by a tool is a separate trace (`06` GAP-23) — correlation open (`09` A-72). The harness image works with kagent 1.1.0-beta1 (`06` V-28, §5.2.1) — agent git identity and the `cloneRoot` default open (`09` A-73, A-74). Side fact: the proxy's span attributes `url.full` / `url.query` are wrong (bead adc-vg1.7). |
+| SP-07 proxy part, SP-11, SP-21, SP-23, SP-31 (`06` GAP-20, GAP-23, GAP-30, V-19, V-24, V-28) *(row added 2026-12-14 G2, adc-knf)* | Proxy picks up a changed credential; one trace id end to end; harness image; SSE and identity header through the proxy; path and query byte for byte. | **Results (`test/spikes/<sp-id>/RESULTS.md`):** the proxy uses a changed credential Secret within about 0.5 s, no restart (`06` GAP-20). The inbound path streams SSE unbuffered and passes exactly one proxy JWT on both sides (`06` V-19, GAP-30); path remainder and query reach `adc-ingress` byte for byte and kagent receives `POST /agents/<runtime-ns>/<a>` (`06` V-24; FR-187 as designed, T-25 holds). One trace id from caller to the runtime's model call; an egress call made by a tool is a separate trace (`06` GAP-23) — correlation not console scope (`09` A-72 withdrawn, `00` §24.1). The harness image works with kagent 1.1.0-beta1 (`06` V-28, §5.2.1) — agent git identity and the `cloneRoot` default open (`09` A-73, A-74; A-74 decided: `/data/adc/repos`, `00` §24.2). Side fact: the proxy's span attributes `url.full` / `url.query` are wrong (bead adc-vg1.7). |
 
 ---
 
@@ -4396,7 +4400,7 @@ SP-12, SP-17, SP-18; the CRD side of the shipped Anthropic fields confirmed by S
 `00` §23 for the admin role; open owner questions `09` A-63…A-71.)
 *(2026-12-14 G2 wave-2 spikes, adc-knf:* GAP-20 (proxy part), GAP-23 (as a fact) and GAP-30
 resolved, V-19, V-24, V-28 verified by SP-07 (proxy part), SP-11, SP-21, SP-23, SP-31; open owner
-questions `09` A-72…A-74.)
+questions `09` A-72…A-74.) *(2026-12-14 owner: A-72 and A-74 withdrawn, `00` §24; A-73 answered.)*
 
 Former IDs of this document map as follows:
 

@@ -699,3 +699,29 @@ work (bead adc-az3).
    * *Recording note (not decided by these words; open in `09` §A, A-70):* which ConfigMap it
      is, its name, namespace and format; who writes it; and how it relates to "the group that
      grants admin is set in the Helm values file" (§19.3 A-23).
+
+## 24. Decisions of 2026-12-14 — runtime scope and the agents' clone root (supersede anything above that conflicts)
+
+Decisions of the product owner on 2026-12-14, relayed by the orchestrator after the G2 spike
+results (bead adc-knf; recorded on bead adc-f2v.3.46). They answer the owner questions `09`
+A-72 and A-74, which the owner said should not have been asked: the console is a **static
+configuration console**; how the runtime behaves (its traces, its filesystem) is kagent/runtime
+configuration, not console scope.
+
+1. **Egress trace correlation (`09` A-72) — withdrawn, not a console question.** How runtime
+   traces are handled is kagent/runtime configuration. The console's tests cover only the
+   telemetry the console and its own components (console, Inbound Auth Proxy) emit, plus
+   whatever the runtime emits by default; there is **no requirement for one trace across the
+   egress hop** (SP-11: an egress call made by an agent's tool is its own trace). Applied to
+   `08` AC-OBS-01, `07` IT-TEL-05 and the S4 smoke set of `10` (the egress clauses are removed)
+   and to the S4 epic (adc-bvw).
+2. **Agents' git clone root (`09` A-74) — default `/data/adc/repos`.** In agent-substrate all of
+   `/data` persists between turns. `/data/workspace` belongs to another feature (kagent's
+   workspace checkout) and is not used. The console uses its own directory under `/data`: the
+   Helm default of `gitRepositories.cloneRoot` is **`/data/adc/repos`** (supersedes the
+   `/tmp/repos` of §20.9 and the prototype's `/workspace/repos`; the key itself is unchanged).
+   * *Recording note (research, not the owner's words):* in the kagent source, `/data` is the
+     actor's durable mount (`go/core/internal/substrate/actor_template.go`, `durableDataMount`);
+     the names kagent and its harnesses use under it are `workspace`, `.kagent-workspace`,
+     `kagent`, `plugins`, `guest-logs`, `sessions.db`, `adapter`, `codex` and `generated`;
+     nothing uses `adc`.
