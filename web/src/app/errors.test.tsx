@@ -98,11 +98,13 @@ describe('error messages (UI-14)', () => {
 })
 
 describe('errors on the object page', () => {
+  let saved: (typeof KIND_MODULES)['Prompt']
   beforeEach(() => {
+    saved = KIND_MODULES.Prompt
     KIND_MODULES.Prompt = testPromptModule
   })
   afterEach(() => {
-    delete KIND_MODULES.Prompt
+    KIND_MODULES.Prompt = saved
     vi.restoreAllMocks()
   })
 

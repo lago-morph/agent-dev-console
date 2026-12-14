@@ -79,11 +79,13 @@ function serve(obj: Schemas['PromptResource'], referrers: Schemas['ObjRef'][] = 
   return seen
 }
 
+let saved: (typeof KIND_MODULES)['Prompt']
 beforeEach(() => {
+  saved = KIND_MODULES.Prompt
   KIND_MODULES.Prompt = testPromptModule
 })
 afterEach(() => {
-  delete KIND_MODULES.Prompt
+  KIND_MODULES.Prompt = saved
   vi.restoreAllMocks()
 })
 
