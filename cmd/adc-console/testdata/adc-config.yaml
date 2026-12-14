@@ -1,0 +1,178 @@
+auth:
+  adminGroup: adc-admins
+  oidc:
+    clientID: 007176ef0eb436d1ec009e57dfa04490
+    groupsClaim: groups
+    issuerURL: https://dash.cloudflare.com
+consoleNamespace: adc-system
+defaults:
+  connection:
+    permissions:
+      adminConnect: false
+      adminEdit: true
+  credential:
+    permissions:
+      adminConnect: false
+      adminEdit: true
+  endpoint:
+    external: false
+    internal: true
+    permissions:
+      adminConnect: false
+      adminEdit: true
+  gitrepository:
+    permissions:
+      adminConnect: false
+      adminEdit: true
+  model:
+    permissions:
+      adminConnect: false
+      adminEdit: true
+  prompt:
+    permissions:
+      adminConnect: false
+      adminEdit: false
+  worker:
+    permissions:
+      adminConnect: false
+      adminEdit: false
+endpoints:
+  external:
+    url: https://adc.shareplay.com
+gitRepositories:
+  cloneInstructionsTemplate: ""
+  cloneRoot: /data/workspace/repos
+gitops:
+  branch: main
+  commitAuthor:
+    email: adc-console-bot@noreply.invalid
+    name: adc-console-bot
+  fetchInterval: 30s
+  path: console
+  repoUrl: https://github.com/lago-morph/adc-gitops-mvp.git
+inbound:
+  external:
+    baseUrl: https://adc-api.shareplay.com
+    ingress:
+      create: true
+      gateway:
+        name: adc-edge
+        sectionName: http
+      hostname: adc-api.shareplay.com
+  ingressGateway:
+    create: true
+    listenerPort: 8080
+    name: adc-ingress
+  internal:
+    baseUrl: https://adc-api.mvp.int.shareplay.com
+    ingress:
+      create: true
+      gateway:
+        annotations: {}
+        listenerPort: 443
+        name: adc-internal
+        sectionName: https
+        tls:
+          secretName: adc-internal-tls
+      hostname: adc-api.mvp.int.shareplay.com
+  kagentBackend:
+    name: adc-kagent-a2a
+  proxy:
+    enabled: true
+    instances:
+    - name: adc-inbound
+      ports:
+        external: 8081
+        internal: 8080
+        ops: 9090
+      replicas: 2
+      sides:
+      - internal
+      - external
+    routesConfigMap: adc-inbound-routes
+limits:
+  promptBytes: 65536
+models:
+  commonFields:
+  - default: true
+    name: stream
+    type: boolean
+  - name: defaultHeaders
+    type: json
+  - default: false
+    name: tls.disableVerify
+    type: boolean
+  providers:
+    anthropic:
+      fields:
+      - name: maxTokens
+        type: integer
+      - name: temperature
+        type: decimal
+      - name: topP
+        type: decimal
+      - name: topK
+        type: integer
+      - default: false
+        name: promptCaching
+        type: boolean
+      - default: 5m
+        name: cacheTTL
+        type: enum
+        values:
+        - 5m
+        - 1h
+      models:
+      - claude-haiku-5-5
+      - claude-sonnet-5-5
+      - claude-opus-5-5
+      - claude-fable-5-2
+mounts:
+  adminSubjects: /etc/adc/admins/subjects
+  gitopsToken: /etc/adc/secrets/gitops/token
+  oidcClientSecret: /etc/adc/secrets/oidc/clientSecret
+  workDir: /var/lib/adc
+namespaces:
+  console: adc-system
+  labels:
+    console: {}
+    runtime:
+      ate.dev/api-access: "true"
+  runtime: adc-runtime
+runtime:
+  adapter: kagent
+  egressGateway:
+    baseUrl: http://adc-egress.adc-system.svc.cluster.local:8080
+    create: true
+    gatewayClassName: agentgateway
+    listenerPort: 8080
+    name: adc-egress
+    tokenHeader: X-ADC-Gateway-Token
+  kagent:
+    a2aHost: kagent-controller.kagent.svc.cluster.local
+    a2aPort: 8083
+    authMode: trusted-proxy
+    defaultTemplate:
+      name: adc-default-kagent
+      spec: {}
+    harness:
+      image: 10.96.200.10:5000/adc-harness@sha256:7582838a5ff5ac511e320844e9d66f40d7eb24658c98e4022c505454e7c27338
+      name: adc-kagent
+      snapshotLocation: s3://ate-snapshots/kagent/
+      workerPool: kagent-default
+    namespace: kagent
+secrets:
+  remoteKeyPrefix: adc/
+  storeRef:
+    kind: ClusterSecretStore
+    name: platform-store
+storage:
+  backend: configmap
+telemetry:
+  agentgateway:
+    configureTracing: true
+  otlp:
+    endpoint: http://otel-collector.observability.svc:4317
+    protocol: grpc
+  resourceAttributes:
+    deployment.environment: mvp

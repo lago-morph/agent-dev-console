@@ -216,3 +216,18 @@ options, choice, why, what changes if the owner picks otherwise, cost of rework.
 37. ACCEPTED: **Bead dependency.** adc-b1y.11 depended on epic adc-pyd, which stays open only for
     its envtest bead. The dependency now points to adc-pyd.1 (closed), the bead that delivered
     `pkg/credentials/kubesecret` (PR #109).
+
+## adc-b1y.13 models-check
+
+38. ACCEPTED: **`adc-console models-check` behaviour.** The subcommand takes the flags the chart's hook
+    Job passes. It reads only `models`, `inbound` and `defaults` from both files and requires no other
+    key. The console-object ConfigMaps are listed with the label `console.adc.dev/managed=true`. Only
+    the Model and Endpoint ConfigMaps are decoded, through the configmap codec, with the envelope
+    labels and annotations alone, so the metadata the cluster and Argo CD add is ignored.
+    - A Model or Endpoint that does not decode fails the check with an error naming the ConfigMap,
+      because it cannot be verified.
+    - Output is one line per blocking object, `<Kind> <name> uses <what>, which the new values
+      remove`, on stdout, with exit code 1.
+    - The subcommand follows the global flags, because the image's entrypoint puts `--ui-dir` before
+      the container args.
+    Cost to change: one file in `cmd/adc-console`.

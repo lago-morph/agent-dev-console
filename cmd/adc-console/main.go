@@ -41,6 +41,13 @@ func run(log *slog.Logger, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	// The image's entrypoint passes --ui-dir before the arguments of the
+	// container, so a subcommand follows the global flags.
+	if fs.Arg(0) == "models-check" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return modelsCheck(ctx, os.Stdout, fs.Args()[1:], nil)
+	}
 	cfg, err := LoadConfig(*configPath)
 	if err != nil {
 		return err
