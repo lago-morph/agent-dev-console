@@ -1,0 +1,55 @@
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-alpha
+  name: review-alpha-ep-hook-webhook
+  namespace: adc-system
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: review-alpha-inbound
+    sectionName: ep-hook
+  traffic:
+    buffer:
+      request:
+        maxBytes: 16Mi
+    directResponse:
+      conditional:
+      - condition: request.method != 'POST'
+        policy:
+          body: '{"error":"methodNotAllowed"}'
+          headers:
+          - name: Allow
+            value: '''POST'''
+          - name: Content-Type
+            value: '''application/json'''
+          status: 405
+    transformation:
+      conditional:
+      - condition: request.method == 'POST'
+        policy:
+          request:
+            body: 'toJson({"jsonrpc": "2.0", "id": uuid(), "method": "SendMessage",
+              "params": {"configuration": {"returnImmediately": true}, "message":
+              {"messageId": uuid(), "role": "ROLE_USER", "parts": [{"text": string(request.body)}]}}})'
+            set:
+            - name: :path
+              value: '''/agents/adc-runtime/review-alpha'''
+            - name: Content-Type
+              value: '''application/json'''
+            - name: A2A-Version
+              value: '''1.0'''
+          response:
+            body: 'coalesce(json(response.body).result.task.id, '''') != '''' ? toJson({''taskId'':
+              json(response.body).result.task.id}) : string(response.body)'
+            set:
+            - name: :status
+              value: 'coalesce(json(response.body).result.task.id, '''') != '''' ?
+                202 : response.code'

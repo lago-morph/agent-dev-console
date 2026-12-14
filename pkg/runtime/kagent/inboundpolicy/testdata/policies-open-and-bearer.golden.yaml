@@ -1,0 +1,28 @@
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-alpha
+  name: review-alpha-inbound-rewrite
+  namespace: adc-system
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: review-alpha-inbound
+    sectionName: ep-api
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: review-alpha-inbound
+    sectionName: ep-public
+  traffic:
+    transformation:
+      request:
+        set:
+        - name: :path
+          value: '''/agents/adc-runtime/review-alpha'''
