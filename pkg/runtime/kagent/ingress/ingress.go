@@ -34,10 +34,14 @@ func (g *Generator) Endpoint(e runtime.EndpointDesired) ([]core.Manifest, error)
 	return nil, errNotImplemented
 }
 
-// Inbound returns the routing table ConfigMap
-// (runtime.RuntimeAdapter.GenerateInbound).
+// Inbound returns the routing table ConfigMap adc-inbound-routes
+// (runtime.RuntimeAdapter.GenerateInbound; docs/06 §6.5).
 func (g *Generator) Inbound(t inbound.RouteTable) ([]core.Manifest, error) {
-	return nil, errNotImplemented
+	m, err := g.routeTable(t)
+	if err != nil {
+		return nil, err
+	}
+	return []core.Manifest{m}, nil
 }
 
 // Worker returns, for every Runtime Agent of w whose Worker subscribes to at
