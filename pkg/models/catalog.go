@@ -28,6 +28,9 @@ type FieldDef struct {
 	Values []string `json:"values,omitempty"`
 	// Default is the kagent default: a UI hint only, never stored or sent.
 	Default any `json:"default,omitempty"`
+	// Required: the field must be set on every Model of the provider
+	// (docs/05 §3.2.1, docs/00 §19.6 Q-52).
+	Required bool `json:"required,omitempty"`
 }
 
 // Provider is one configured provider.

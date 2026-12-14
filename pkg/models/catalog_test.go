@@ -200,6 +200,10 @@ providers:
 `)
 	wantCode(t, "required missing", c.Check("anthropic", "m", map[string]any{}), errs.CodeFieldNotAvailable, "spec.fields.region")
 	wantCode(t, "required set", c.Check("anthropic", "m", map[string]any{"region": "eu-west-1"}), "", "")
+	// Providers reports it (E45, OpenAPI ModelFieldDef.required).
+	if f := c.Providers()[0].Fields[0]; !f.Required || f.Name != "region" {
+		t.Errorf("Providers field = %+v, want region required", f)
+	}
 }
 
 // IT-MCAT-04.
