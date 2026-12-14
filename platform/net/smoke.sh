@@ -314,9 +314,11 @@ check "external-dns-external: ownership TXT $tx (owner adc-mvp-external)" \
 # The tunnel forwards only the console and Endpoint hosts to adc-edge (area tunnel); for any
 # other name cloudflared itself answers 404 (its catch-all). So 404 means the request went
 # through Cloudflare and the tunnel to cloudflared in the cluster; without a connected
-# cloudflared Cloudflare answers 530.
+# cloudflared Cloudflare answers 530. The name is resolved through Cloudflare's DNS-over-HTTPS
+# resolver, not the host's: a host resolver that was asked before the record existed caches the
+# "no such name" answer (got 000 on the ai-sandbox host, 2026-12-14).
 code=""
-for _ in $(seq 1 30); do code="$(curl -s -o /dev/null -m 15 -w '%{http_code}' "https://$h/" 2>/dev/null)"; [ "$code" = 404 ] && break; sleep 3; done
+for _ in $(seq 1 30); do code="$(curl -s -o /dev/null -m 15 -w '%{http_code}' --doh-url https://1.1.1.1/dns-query "https://$h/" 2>/dev/null)"; [ "$code" = 404 ] && break; sleep 3; done
 check "tunnel: https://$h/ through Cloudflare reaches cloudflared in the cluster (its catch-all 404)" "$code" 404
 k -n "$CONSOLE_NS" delete httproute "mvp-smoke-ext-$r" >/dev/null 2>&1
 cf_gone() { [ -z "$(recs "$h")$(recs "$tx")" ]; }

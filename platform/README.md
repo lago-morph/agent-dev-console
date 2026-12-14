@@ -310,26 +310,15 @@ the host's git configuration (global and system files, `GIT_CONFIG_COUNT`, hooks
 `url.*.insteadOf`, other credential helper or extra header applies; the scripts refuse to run
 under `set -x` / `bash -x`.
 
-**Never run or never passed, anywhere** (the only runs were in the cloud sandbox, see the smoke
-results):
-
-* push, sync, prune and deletion against the GitOps repo on GitHub, so also whether the token
-  can push;
-* the `gh` path of `gitops-repo.sh` (look-up and creation of the repo);
-* a pull of the Redis image from `ecr-public.aws.com`.
-
-To do on the owner's host, with the token saved as above:
-
-```sh
-platform/argocd/install.sh    # twice: the second run must replace no pod
-platform/argocd/smoke.sh      # twice: ALL PASS both times, then paste the lines below
-```
+Passed on the owner's host on 2026-12-14 (see "Host run 2026-12-14" under Smoke results): install twice (through `up.sh`),
+smoke three times ALL PASS, including push, sync, prune and deletion against
+`lago-morph/adc-gitops-mvp` on GitHub with the owner's token. The `gh` creation path of
+`gitops-repo.sh` has still never run (the repo exists).
 
 ## tunnel (`tunnel/`, bead adc-njl.5)
 
 00 §21.1, §21.5; 04 §9.3. Ported from the spike's `deploy/dev-cluster/tunnel.sh` and
-`cloudflared.yaml` (branch `claude/spikes`). **Not run end to end: cloudflared cannot leave the
-cloud sandbox this was written in (see "Smoke results (tunnel)"); the owner runs it on the host.**
+`cloudflared.yaml` (branch `claude/spikes`). Passed on the owner's host on 2026-12-14 (see "Host run 2026-12-14" under Smoke results).
 
 | Where | What |
 | --- | --- |
@@ -350,6 +339,36 @@ platform/tunnel/smoke.sh
 The Gateway `adc-edge` and namespace `adc-system` are the console chart's (C9, 04 §9.5 step 2):
 until it is installed cloudflared answers 502 for the two hosts. Cloudflare cuts a response after
 about 125 s without bytes (SP-30).
+## idp (`idp/`, bead adc-njl.9)
+
+00 §22.1, §22.2; 04 §9.1 `auth.oidc`, E36, §9.5 steps 3-4; SP-40. The console's login client at
+Cloudflare ("Sign in with Cloudflare", not Zero Trust Access), registered the way the dev
+cluster's `deploy/dev-cluster/vault-oidc.sh` registers Vault's (branch `claude/spikes`, bd601dd).
+
+| Where | What |
+| --- | --- |
+| Cloudflare | OAuth client **`agent-dev-console-mvp-console`** (owner decision adc-njl.1 question 6): redirect URI `https://adc.shareplay.com/auth/callback` only, scopes `user-details.read` (Cloudflare adds `openid`), response types `code`, `id_token`, grant `authorization_code`, `client_secret_basic`, visibility private (members of the account only). No `memberships.read`: the admin role comes from a list of subjects on the cluster (00 §23), not from the account role |
+| Vault | `adc/oidc-client-secret` (KV v2): property `clientSecret` (the secret, from the create answer through a pipe, never printed) and `clientId` (not secret; tells a rerun which client the secret belongs to). The chart's ExternalSecret reads remote key `oidc-client-secret`, property `clientSecret`, from `platform-store` |
+
+Values for the MVP Helm install (C9): `auth.oidc.issuerURL: https://dash.cloudflare.com`,
+`auth.oidc.clientID`: the id `idp/install.sh` logs (also `vault kv get -field=clientId
+adc/oidc-client-secret`; 2026-12-14: `007176ef0eb436d1ec009e57dfa04490`), `auth.oidc.clientSecret.externalSecret.remoteKey:
+adc/oidc-client-secret` with property `clientSecret`. The property name is a provisional decision
+(`docs/owner-review/2026-12-14-orch/adc-njl.9.md`).
+
+`idp/install.sh` (idempotent; needs `~/.secrets/cloudflare` with OAuth Client Write and an
+unsealed Vault): keeps the client while Vault holds the secret of a live client of that name
+(and updates its redirect URI and scopes if they drifted); otherwise deletes every client of
+that name (a client secret is only in the create answer) and creates a new one. So after a
+rebuild with a new Vault the client is replaced and its id changes. The scripts refuse
+`set -x`. `idp/smoke.sh` checks: issuer discovery; one client of the name, the one Vault names,
+with exactly the redirect URI, scopes, grant, auth method and visibility above; an
+ExternalSecret from `platform-store` in namespace `adc-smoke-idp` materialises the same secret
+(hashes compared); a code-flow start (`/oauth2/auth` with the client id, redirect URI, state and
+nonce) answers 302 to `https://dash.cloudflare.com/login?login_challenge=...`, the sign-in page
+(no login); a token request with the client id, Vault's secret and a made-up code is refused
+with `invalid_grant`, not `invalid_client` (so the secret in Vault is the client's). The owner's real sign-in is S1 (AC-AUTH-01).
+
 ## netpol
 
 Bead adc-njl.12; 04 §7 (T-10, T-17, R-03), §9.5 step 1; 06 §6.1. `netpol/install.sh` (idempotent,
@@ -388,6 +407,65 @@ Not here: an egress default policy on `adc-egress` (09 A-54 option b is a Gatewa
 chart). Remove the policies: `kubectl --context kind-agent-dev-console-mvp delete networkpolicy -A -l app.kubernetes.io/part-of=adc-netpol`.
 
 ## Smoke results
+
+### Host run 2026-12-14 (beads adc-njl.15, .5, .6, .8, .9, .12)
+
+On the owner's ai-sandbox host, from a checkout of main plus `idp/` and the `net/smoke.sh` fix
+below, no `ADC_*` variable set, against the existing host cluster `agent-dev-console-mvp` (built
+2026-12-11 with Calico, net, gateway, vault, eso and telemetry; tunnel, DNS, ArgoCD, idp and
+netpol were new on it). The cloud sandbox instance of this cluster was gone, so this is the only
+cluster running external-dns with owner ids `adc-mvp-external` / `adc-mvp-internal`.
+
+* `up.sh` #1 (converging; installed tunnel pods, BIND, CoreDNS block, both external-dns, the
+  wildcard certificate from Let's Encrypt production (second issuance of the week for
+  `*.mvp.int.shareplay.com`), ArgoCD, the idp client, the NetworkPolicies): about 5 min, exit 0.
+* `smoke.sh` #1: 8m, `PLATFORM PASS`, 213 PASS, 0 FAIL, 0 SKIP.
+* `up.sh` #2: 2m08s, exit 0, changed nothing (`ingress rules already set`, CoreDNS forward
+  `already set`, Vault `already initialised`, git token `already holds`, OAuth client `kept`,
+  NetworkPolicies `unchanged`).
+* `smoke.sh` #2: 1 FAIL, the tunnel request of `net/smoke.sh` (`got '000'`): the host's resolver
+  had cached "no such name" for the throwaway host. Fixed by resolving through Cloudflare's DoH
+  resolver; `net/smoke.sh` then 46 PASS.
+* `smoke.sh` #3: 8m17s, `PLATFORM PASS`, 213 PASS, 0 FAIL, 0 SKIP:
+
+| Area | PASS |
+| --- | --- |
+| cluster | 8 |
+| tunnel | 14 |
+| net (with DNS) | 46 |
+| gateway | 31 (WorkerPool ready: the host has cgroup v2) |
+| vault | 11 |
+| eso | 16 |
+| telemetry/backends | 11 |
+| telemetry/collector | 16 |
+| argocd | 24 |
+| idp | 12 (13 since the token-endpoint check, added after these runs) |
+| netpol | 24 |
+
+idp (`idp/smoke.sh`, bead adc-njl.9), its run after the token-endpoint check was added (13 PASS):
+
+```
+PASS issuer discovery reachable, issuer https://dash.cloudflare.com
+PASS Cloudflare: one OAuth client named agent-dev-console-mvp-console
+PASS Vault adc/oidc-client-secret names that client
+PASS client redirect URIs
+PASS client scopes
+PASS client is confidential (client_secret_basic)
+PASS client grant types
+PASS client visibility private
+PASS Vault adc/oidc-client-secret holds a client secret
+PASS ExternalSecret materialises adc/oidc-client-secret (same value, by hash)
+PASS code-flow start redirects to the Cloudflare sign-in page
+PASS token endpoint accepts the client id and Vault's secret (made-up code: invalid_grant, not invalid_client)
+PASS cleanup: namespace adc-smoke-idp gone
+ALL PASS
+```
+
+Cloudflare after these runs: tunnel `agent-dev-console-mvp` healthy; no record of the zone other
+than throwaway `mvp-smoke-*` and `_acme-challenge` ones changed (`net/smoke.sh` compares the
+zone before and after); the dev tunnel `agent-dev-console-dev`, `vault.shareplay.com` and
+`dev-console.shareplay.com` untouched. `adc.shareplay.com` / `adc-api.shareplay.com` have no
+record yet: they appear when the console chart's routes are accepted on `adc-edge` (C9).
 
 ### Cluster (`cluster-smoke.sh`, bead adc-njl.2)
 
@@ -480,13 +558,11 @@ is deleted the CNAME and TXT are gone; every other record of the zone (type, nam
 proxied) and its `id` and `modified_on` are the same before and after. Objects in `adc-system` carry the label
 `adc-net-smoke=true` and are always deleted, `KEEP=1` or not.
 
-**Not met in full: the request through the tunnel has never passed.** The only runs were in the
-cloud sandbox, where cloudflared cannot connect (see tunnel), so Cloudflare answers 530. On the
-owner's host, after `platform/tunnel/install.sh` (want its smoke at 14 PASS):
-
-```sh
-platform/net/install.sh && platform/net/smoke.sh    # want: 46 PASS, ALL PASS
-```
+Passed in full on the owner's host on 2026-12-14, 46 PASS (see "Host run 2026-12-14" under Smoke results). The request through the
+tunnel resolves the throwaway name through Cloudflare's DNS-over-HTTPS resolver
+(`curl --doh-url https://1.1.1.1/dns-query`): on the host the second run got `000` because the
+host's resolver cached the "no such name" answer of an earlier attempt. The cloud sandbox runs
+below are kept for comparison.
 
 2026-12-12, cloud sandbox: `net/install.sh` 2m01s (BIND, CoreDNS block, both external-dns, the
 certificate Ready in under 2 min), second run 14s (no pod replaced, the coredns ConfigMap and the
@@ -726,11 +802,8 @@ events, the Vault audit log. A source that cannot be read or is empty fails that
 On Ctrl-C, TERM or an early stop the same cleanup runs, the scratch path included. The smoke
 commits are authored `adc-platform-smoke`; three commits stay in the repo's history per run.
 
-**Not yet passed: the push, and with it sync, prune and deletion against the GitOps repo.** The
-only runs so far were in the cloud sandbox (below), whose git proxy refuses every push to a
-repository outside the session's own set before it reaches GitHub. So whether the token can
-push is not known, and `argocd/smoke.sh` has to be run on the owner's host (commands in the
-argocd section).
+Passed on the owner's host on 2026-12-14, 24 PASS (see "Host run 2026-12-14" under Smoke results). The cloud sandbox run below
+(push refused by its git proxy) is kept for comparison.
 
 2026-12-12, cloud sandbox (token file given with `ADC_GITOPS_TOKEN_FILE`): `argocd/install.sh`
 from nothing 27s (images already on the node), then three more runs 13-14s each (no pod replaced
@@ -805,16 +878,8 @@ another tunnel, still forwards `vault.shareplay.com` and no MVP host; `vault.sha
 still the proxied CNAME to the dev tunnel. The request through the tunnel is the DNS bead's smoke
 (adc-njl.6).
 
-**Not run end to end: cloudflared cannot leave the cloud sandbox.** The bead's "Done when" is not
-met until the owner runs, on the host (cluster `agent-dev-console-mvp` up, `~/.secrets/cloudflare`
-present):
-
-```sh
-platform/tunnel/install.sh && platform/tunnel/smoke.sh    # want: 14 PASS, ALL PASS
-```
-
-The tunnel and its ingress rules already exist in Cloudflare (created from the sandbox, below);
-the host run finds them by name and only adds the cluster objects.
+Passed on the owner's host on 2026-12-14, 14 PASS (see "Host run 2026-12-14" under Smoke results): both pods Ready, the tunnel
+`healthy` with 8 connections. The cloud sandbox run below is kept for comparison.
 
 2026-12-12, cloud sandbox. Evidence that cloudflared cannot connect from there: direct TCP to
 `region1.v2.argotunnel.com:7844` is refused, through the sandbox's HTTPS proxy the TLS handshake
