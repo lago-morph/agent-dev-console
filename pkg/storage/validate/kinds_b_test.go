@@ -37,6 +37,13 @@ func TestValidateConnection(t *testing.T) {
 		{name: "query, plain format", spec: conn(func(c *v1alpha1.ConnectionSpec) {
 			c.Credential.In, c.Credential.Name, c.Credential.Format = "query", "api_key", "{{value}}"
 		})},
+		{name: "header, plain format", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Credential.Format = "{{value}}" })},
+		{name: "query, prefixed format", spec: conn(func(c *v1alpha1.ConnectionSpec) {
+			c.Credential.In, c.Credential.Name = "query", "api_key"
+		}), path: "spec.credential.format", code: errs.CodeInvalidSpec},
+		{name: "query, format without value", spec: conn(func(c *v1alpha1.ConnectionSpec) {
+			c.Credential.In, c.Credential.Format = "query", "x"
+		}), path: "spec.credential.format", code: errs.CodeInvalidSpec},
 		{name: "no origins", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Egress.Origins = nil }), path: "spec.egress.origins", code: errs.CodeInvalidSpec},
 		{name: "origin name twice", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Egress.Origins[1].Name = "api" }), path: "spec.egress.origins[1].name", code: errs.CodeInvalidSpec},
 		{name: "origin name invalid", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Egress.Origins[1].Name = "Up" }), path: "spec.egress.origins[1].name", code: errs.CodeInvalidSpec},
