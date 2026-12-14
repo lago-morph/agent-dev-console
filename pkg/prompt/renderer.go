@@ -21,12 +21,47 @@ type GitRepoInfo struct {
 
 // RenderInput is the input of one rendering. Prompts come from one git tree.
 type RenderInput struct {
-	WorkerName  string
-	ModelName   string // generated sections are identical for all Models
-	Chain       []ChainItem
-	Prompts     map[string]string // name -> text
-	GitRepos    []GitRepoInfo
-	Connections []string // for the egress-usage section
+	WorkerName string
+	ModelName  string // generated sections are identical for all Models
+	Chain      []ChainItem
+	Prompts    map[string]string // name -> text
+	GitRepos   []GitRepoInfo
+	// Connections feed the generated "connections" section (docs/06 §5.2,
+	// FR-102): every Connection and GitRepository the Worker uses, in Worker
+	// order (connectionRefs, then gitRepositoryRefs).
+	//
+	// docs/04 §4.2.7 declares Connections []string (names only), which cannot
+	// render the section's description, agent-facing base URLs and allowed
+	// methods/paths. Provisional decision (bead adc-xq7.1,
+	// docs/owner-review/2026-12-14-orch/adc-xq7.1.md).
+	Connections []ConnectionInfo
+}
+
+// ConnectionInfo is what the "connections" section needs of one Connection
+// or GitRepository (docs/06 §5.2; docs/05 §5 derived data).
+type ConnectionInfo struct {
+	Name        string
+	Description string // user text; rendered inert
+	Origins     []OriginInfo
+}
+
+// OriginInfo is one egress origin of a Connection (a GitRepository has the
+// one derived origin "git", docs/06 §3.5).
+type OriginInfo struct {
+	// BaseURL is the agent-facing base URL
+	// <runtime.egressGateway.baseUrl>/c/<c>/<o>, computed by the generator core.
+	BaseURL string
+	Origin  string // the real origin, e.g. https://api.github.com
+	// Rules are the allowed method/path-prefix pairs; empty = any method, any
+	// path (docs/00 §20.5). A GitRepository has GET and POST on the path of
+	// its url (docs/06 §3.5).
+	Rules []RuleInfo
+}
+
+// RuleInfo is one allowed rule of an origin.
+type RuleInfo struct {
+	Methods []string // e.g. GET, HEAD
+	Path    string   // path prefix below the origin, e.g. /repos/acme/widgets
 }
 
 // SegmentSource says where a Segment comes from.
