@@ -233,3 +233,17 @@ options, choice, why, what changes if the owner picks otherwise, cost of rework.
     - The subcommand follows the global flags, because the image's entrypoint puts `--ui-dir` before
       the container args.
     Cost to change: one file in `cmd/adc-console`.
+
+## adc-console reads the adc-config shape of charts/adc
+
+39. ACCEPTED: **Configuration file as the chart renders it (C9 comment on adc-b1y.9, adc-b82.md
+    item 11).**
+    - The chart starts the console with only `--config=/etc/adc/config/values.yaml`. The console now
+      reads `consoleNamespace` and `mounts.{adminSubjects, gitopsToken, oidcClientSecret, workDir}`
+      from that file.
+    - A flag that is set still wins. The namespace falls back to `$POD_NAMESPACE`.
+    - The GitOps clone is `<mounts.workDir>/repo`.
+    - The default of `--config` is the chart's path.
+    - `TestChartConfig` reads `cmd/adc-console/testdata/adc-config.yaml`, which charts/adc renders
+      with `ci/values-mvp.yaml`. Re-render it when the chart's configuration changes.
+    Cost to change: one function in `cmd/adc-console`.
