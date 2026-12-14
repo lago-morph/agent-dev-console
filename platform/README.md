@@ -53,7 +53,58 @@ platform/cluster.sh     # or platform/up.sh for everything
 platform/smoke.sh       # or platform/cluster-smoke.sh for the cluster only
 ```
 
-Recreate from nothing: `kind delete cluster --name agent-dev-console-mvp`, then `platform/up.sh`.
+Recreate from nothing: see "Rebuild, restart and the values of the MVP install" below.
+
+## Rebuild, restart and the values of the MVP install (bead adc-njl.13)
+
+**Recreate from nothing** (never touches `agent-dev-console-dev`):
+
+1. Check the host: `nproc`, `free -h` (the platform needs about 8 GB), `df -h /`,
+   `kind get clusters`.
+2. Delete only this cluster: `kind delete cluster --name agent-dev-console-mvp`.
+3. Move this cluster's Vault master secrets aside, or the new Vault will not match them:
+   `mv ~/.secrets/agent-dev-console-mvp/vault ~/.secrets/agent-dev-console-mvp/vault.$(date +%Y%m%d-%H%M%S)`.
+   Keep `github-token` there (it is copied into the new Vault).
+4. `platform/up.sh`, then `platform/smoke.sh` (want `PLATFORM PASS`), then `platform/up.sh`
+   again (must change nothing: `already set`, `kept`, `unchanged`).
+
+What carries over and what is new after a rebuild:
+
+| Object | After a rebuild |
+| --- | --- |
+| Cloudflare tunnel `agent-dev-console-mvp` and its ingress rules | Found by name and reused; same tunnel id; a new token Secret from the API |
+| DNS records of the console and Endpoint hosts | external-dns (owner `adc-mvp-external`) keeps or rewrites them once the chart's routes exist |
+| OAuth client `agent-dev-console-mvp-console` | **Replaced**: the new Vault has no secret for it, so `idp/install.sh` deletes it and makes a new one. Its new id goes into `auth.oidc.clientID` |
+| Wildcard certificate `*.mvp.int.shareplay.com` | Issued again by Let's Encrypt production: at most 5 per week for the same names (used 2026-12-12 in the cloud sandbox and 2026-12-14 on this host). Rebuild rarely |
+| Vault | New keys and root token (step 3); KV entries written again by the install scripts (git token, OAuth client secret) |
+| GitOps repo `lago-morph/adc-gitops-mvp` | Unchanged (on GitHub) |
+
+Only one cluster at a time may run external-dns with owner ids `adc-mvp-external` /
+`adc-mvp-internal` (see DNS): with policy `sync` two clusters delete each other's records.
+
+**After a restart** of the host, Docker or the node: `platform/vault/unseal.sh` (vault-0 comes back
+sealed); everything else comes back by itself (the BIND zone is written again by
+external-dns-internal within a minute). Then `platform/smoke.sh`.
+
+**Values of the MVP Helm install that come from the platform** (C9, 04 §9.1):
+
+| Value | MVP setting | From |
+| --- | --- | --- |
+| console host, `endpoints.external.url` | `https://adc.shareplay.com` | adc-njl.1, tunnel rule |
+| `inbound.external.baseUrl` | `https://adc-api.shareplay.com` | adc-njl.1, tunnel rule |
+| `<console-ns>`, `<runtime-ns>` | `adc-system`, `adc-runtime` (both already exist: netpol / gateway create them) | adc-njl.1 |
+| annotation on Gateway `adc-edge` | `external-dns.kubernetes.io/target: <id>.cfargotunnel.com`, id from ConfigMap `cloudflared/tunnel-info` key `id` (2026-12-14: `e0ca3b1c-b233-46ec-98af-bc551995c1f6`) | tunnel |
+| tunnel origin | `adc-edge` Service port 80 in `adc-system` (`http://adc-edge.adc-system.svc.cluster.local:80`) | tunnel |
+| `ingress.cloudflareTunnel.enabled` | `false` (cloudflared is the platform's, namespace `cloudflared`) | tunnel |
+| internal zone and TLS | `mvp.int.shareplay.com`, Secret `adc-system/adc-internal-tls` (`*.mvp.int.shareplay.com`) for `adc-internal`'s https listener | net |
+| private CA | ClusterIssuer `adc-private-ca`; root in ConfigMap `adc-private-ca` (key `ca.crt`) in `adc-system`, `adc-runtime`, `agentgateway-system` | net |
+| ClusterSecretStore | `platform-store` (Vault KV v2 at `adc/`) | eso |
+| `gitops.*` | repo `https://github.com/lago-morph/adc-gitops-mvp.git`, branch `main`, path `console`, author `adc-console-bot <adc-console-bot@noreply.invalid>`, remote key `adc/gitops-token` property `token`, ArgoCD namespace `argocd` | argocd |
+| `auth.oidc.*` | issuer `https://dash.cloudflare.com`, client id from `idp/install.sh` (2026-12-14: `007176ef0eb436d1ec009e57dfa04490`), remote key `adc/oidc-client-secret` property `clientSecret` | idp |
+| telemetry | OpenTelemetry Collector `otel-collector.observability.svc:4317` (gRPC), `:4318` (HTTP) | telemetry/collector |
+| harness registry | `10.96.200.10:5000` (Service `adc-registry/registry`) | gateway/registry |
+| `runtime.kagent.namespace`, `a2aHost` | `kagent`, `kagent-controller.kagent.svc.cluster.local` | gateway |
+| Inbound Auth Proxy | pods labelled `app.kubernetes.io/name=adc-inbound-proxy`, external port 8081 (the NetworkPolicies select by these) | netpol |
 
 ## Net (`net/`, bead adc-njl.4)
 
