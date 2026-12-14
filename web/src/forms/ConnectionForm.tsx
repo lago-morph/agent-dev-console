@@ -8,7 +8,10 @@ import { useId } from 'react'
 import { CredentialSlot } from '../components/CredentialSlot.tsx'
 import { Checkbox, DnsLabelInput, Row, UrlField } from '../components/inputs.tsx'
 import type { KindFormProps } from '../pages/kindModule.ts'
-import { HTTP_METHODS, newOrigin, newRule, type OriginDraft, type RuleDraft, type State } from './connectionModel.ts'
+import { HTTP_METHODS, newOrigin, newRule, type Location, type OriginDraft, type RuleDraft, type State } from './connectionModel.ts'
+
+export const QUERY_HINT =
+  "Sent as the query parameter value, with no prefix. The gateway re-encodes the request's whole query string, and the value may show in traces."
 
 export const RULES_NONE_HINT =
   'No rules: every method on every path of this origin is allowed. Add a rule to allow only some paths and methods; everything else is then denied.'
@@ -121,6 +124,7 @@ function OriginBox({
 }
 
 export function ConnectionForm({ state, setState, ctx }: KindFormProps<'Connection', State>) {
+  const inId = useId()
   const headerId = useId()
   const formatId = useId()
   const locked = state.adminRelate && !ctx.canEditRelate
@@ -169,27 +173,36 @@ export function ConnectionForm({ state, setState, ctx }: KindFormProps<'Connecti
               originalName={original}
               disabled={!ctx.editable}
             >
-              <Row label="Header name" htmlFor={headerId}>
+              <Row label="Sent in" htmlFor={inId}>
+                <select id={inId} value={state.location} onChange={(e) => setState({ ...state, location: e.target.value as Location })}>
+                  <option value="header">Request header</option>
+                  <option value="query">Query parameter</option>
+                </select>
+              </Row>
+              <Row label={state.location === 'query' ? 'Parameter name' : 'Header name'} htmlFor={headerId}>
                 <input
                   id={headerId}
                   type="text"
                   className="mono"
-                  placeholder="Authorization"
+                  placeholder={state.location === 'query' ? 'api_key' : 'Authorization'}
                   value={state.headerName}
                   onChange={(e) => setState({ ...state, headerName: e.target.value })}
                 />
+                {state.location === 'query' && <p className="hint">{QUERY_HINT}</p>}
               </Row>
-              <Row label="Format" htmlFor={formatId}>
-                <input
-                  id={formatId}
-                  type="text"
-                  className="mono"
-                  placeholder="Bearer {{value}}"
-                  value={state.format}
-                  onChange={(e) => setState({ ...state, format: e.target.value })}
-                />
-                <p className="hint">Sent as a request header. The format must end with exactly one {'{{value}}'}.</p>
-              </Row>
+              {state.location === 'header' && (
+                <Row label="Format" htmlFor={formatId}>
+                  <input
+                    id={formatId}
+                    type="text"
+                    className="mono"
+                    placeholder="Bearer {{value}}"
+                    value={state.format}
+                    onChange={(e) => setState({ ...state, format: e.target.value })}
+                  />
+                  <p className="hint">Sent as a request header. The format must end with exactly one {'{{value}}'}.</p>
+                </Row>
+              )}
             </CredentialSlot>
           </Row>
         )}

@@ -3,6 +3,7 @@ import type { Schemas } from '../api/client.ts'
 import type { CredentialSlotValue } from '../components/CredentialSlot.tsx'
 
 export type Method = Schemas['HttpMethod']
+export type Location = NonNullable<Schemas['CredentialBinding']['in']>
 export const HTTP_METHODS: readonly Method[] = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'CONNECT', 'TRACE']
 
 export interface RuleDraft {
@@ -27,7 +28,11 @@ export interface State {
   readonly useCredential: boolean
   readonly credential: CredentialSlotValue
   readonly adminRelate: boolean
+  /** Where the credential is sent (docs/09 A-56). */
+  readonly location: Location
+  /** Header or query-parameter name. */
   readonly headerName: string
+  /** Header format; a query parameter is always sent as {{value}}. */
   readonly format: string
 }
 

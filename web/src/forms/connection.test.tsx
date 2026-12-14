@@ -5,13 +5,16 @@ import { describe, expect, it } from 'vitest'
 import type { Schemas } from '../api/client.ts'
 import { renderAt } from '../test/render.tsx'
 import { alice, allowAll, api, bob, metadata, ok, server, signedIn } from '../test/server.ts'
-import { RULES_NONE_HINT, RULES_SOME_HINT } from './ConnectionForm.tsx'
+import { QUERY_HINT, RULES_NONE_HINT, RULES_SOME_HINT } from './ConnectionForm.tsx'
 
 const credentials: Schemas['CredentialResource'][] = [
   { kind: 'Credential', metadata: metadata('gh-token'), flags: { adminEdit: true, adminConnect: false }, spec: { type: 'bearer-token' }, allowedActions: allowAll },
 ]
 
-function stored(adminRelate = false): Schemas['ConnectionResource'] {
+const headerCred: Schemas['CredentialBinding'] = { credentialRef: { name: 'gh-token' }, in: 'header', name: 'Authorization', format: 'Bearer {{value}}' }
+const queryCred: Schemas['CredentialBinding'] = { credentialRef: { name: 'gh-token' }, in: 'query', name: 'api_key', format: '{{value}}' }
+
+function stored(adminRelate = false, credential = headerCred): Schemas['ConnectionResource'] {
   return {
     kind: 'Connection',
     metadata: metadata('github'),
@@ -29,7 +32,7 @@ function stored(adminRelate = false): Schemas['ConnectionResource'] {
           },
         ],
       },
-      credential: { credentialRef: { name: 'gh-token' }, in: 'header', name: 'Authorization', format: 'Bearer {{value}}', ...(adminRelate ? { adminRelate } : {}) },
+      credential: { ...credential, ...(adminRelate ? { adminRelate } : {}) },
     },
     allowedActions: { ...allowAll, editRelateFlags: false, changeFlags: false },
   }
@@ -146,5 +149,35 @@ describe('Connection form (IT-UI-40)', () => {
     expect(screen.getByRole('textbox', { name: 'Rule 1 path prefix' }).matches(':disabled')).toBe(false)
     expect((within(origin(1)).getByRole('textbox', { name: /^Origin/ }) as HTMLInputElement).disabled).toBe(false)
     expect(screen.getByRole('button', { name: 'Add origin' }).matches(':disabled')).toBe(false)
+  })
+
+  it('credential sent in a header (with format) or a query parameter (format fixed to {{value}}) (A-56)', async () => {
+    const bodies = serve(alice)
+    renderAt('#/Connection/github')
+    const where = await screen.findByRole('combobox', { name: 'Sent in' })
+    expect((where as HTMLSelectElement).value).toBe('header')
+    expect(screen.getByRole('textbox', { name: 'Format' })).toBeDefined()
+    expect(screen.queryByText(QUERY_HINT)).toBeNull()
+    await userEvent.selectOptions(where, 'query')
+    expect(screen.queryByRole('textbox', { name: 'Format' })).toBeNull()
+    expect(screen.getByText(QUERY_HINT)).toBeDefined()
+    const name = screen.getByRole('textbox', { name: 'Parameter name' })
+    await userEvent.clear(name)
+    await userEvent.type(name, 'api_key')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect((bodies[0]!.body.spec as Schemas['ConnectionSpec']).credential).toEqual(queryCred)
+  })
+
+  it('an existing in: query Connection round-trips unchanged', async () => {
+    const bodies = serve(alice, stored(false, queryCred))
+    renderAt('#/Connection/github')
+    const where = await screen.findByRole('combobox', { name: 'Sent in' })
+    expect((where as HTMLSelectElement).value).toBe('query')
+    expect((screen.getByRole('textbox', { name: 'Parameter name' }) as HTMLInputElement).value).toBe('api_key')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Rule 2 path prefix' }), '/core')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect((bodies[0]!.body.spec as Schemas['ConnectionSpec']).credential).toEqual(queryCred)
   })
 })
