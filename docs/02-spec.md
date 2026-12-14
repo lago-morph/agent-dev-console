@@ -714,7 +714,7 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   authenticated by the Inbound Auth Proxy (FR-088, FR-179).
 * **FR-002** Every authenticated person has role **user**. A person is additionally **admin** if
   they belong to the group that grants admin, which is set in the Helm values file (accepted
-  2026-12-11 r7, A-23). *(2026-12-14, inputs §23, after SP-40:* admin roles come from a
+  2026-12-11 r7, A-23). *(2026-12-14, inputs §23, after SP-40:* admin roles can come from a
   whitelist of subjects in a ConfigMap on the cluster; which ConfigMap, who writes it and how
   it relates to the Helm admin group are open, 09 A-70; this requirement is rewritten then.)*
 * **FR-003** admin ⊇ user: every action permitted to a user is permitted to an admin.

@@ -763,7 +763,7 @@ Withdrawn (2026-12-11 r7: not requested — least-privilege review of the consol
 #### AC-AUTH-03 Admin role from the group set in the Helm values
 *Trace:* FR-001, FR-002, FR-141, UI-1, Q-7, UC-1 (step 4) · *Priority:* MVP-must · *Verify:* automated e2e
 *Revised 2026-12-11 r7 (A-23 accepted: OIDC login; the admin group is set in the Helm values).*
-*Pending owner decision (2026-12-14 G1, SP-40):* `09` A-70 — neither MVP provider sends a group claim; admin roles come from a whitelist of subjects in a ConfigMap (`00` §23); the AC is rewritten when A-70 is answered.
+*Pending owner decision (2026-12-14 G1, SP-40):* `09` A-70 — no group claim was found for either MVP provider (limits: `09` §B SP-40); admin roles can come from a whitelist of subjects in a ConfigMap (`00` §23); the AC is rewritten when A-70 is answered.
 - **Given** the fixture values set the admin group to `adc-admins`; `alice` is in `adc-admins`,
   `carol` only in `adc-ops`
 - **When** `alice` and `carol` log in via OIDC; the operator sets the admin group to `adc-ops` by

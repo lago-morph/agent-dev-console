@@ -689,8 +689,9 @@ round-9 decisions (§21). Quoted text is the owner's own words. Not yet applied 
 ## 23. Decision of 2026-12-14 — admin role after SP-40 (supersedes anything above that conflicts)
 
 Decision of the product owner on 2026-12-14, after the result of spike SP-40
-(`test/spikes/sp-40/RESULTS.md`: neither Sign in with Cloudflare nor Google OIDC sends a group
-or role claim). Quoted text is the owner's own words, as relayed to the G1 runtime-and-identity
+(`test/spikes/sp-40/RESULTS.md`: no group or role claim in the one captured Sign in with
+Cloudflare login, scopes `openid user-details.read`; none in Google OIDC per Google's
+documentation, no real token taken). Quoted text is the owner's own words, as relayed to the G1 runtime-and-identity
 work (bead adc-az3).
 
 1. **Admin role:** "admin roles can come from a whitelist of subjects in a configmap on the
