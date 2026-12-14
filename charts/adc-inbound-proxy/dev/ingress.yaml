@@ -1,0 +1,107 @@
+# Hand-written stand-ins for what the console generates (docs/06 §6.1-§6.3),
+# for the spike deployment in kind-agent-dev-console-dev only. Namespace
+# adc-system plays <console-ns>; the Gateways adc-internal, adc-edge and
+# adc-ingress are the platform's (deploy/dev-cluster/platform/gateway).
+#
+# Side ingress: one route per (Endpoint, side) to the proxy's side port.
+# No hostnames: the dev Gateways serve any host.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: adc-ep-ep-open-internal, namespace: adc-system, labels: {adc.dev/dev: adc-aek}}
+spec:
+  parentRefs: [{name: adc-internal, sectionName: http}, {name: adc-internal, sectionName: https}]
+  rules:
+    - name: endpoint
+      matches: [{path: {type: PathPrefix, value: /ep-open}}]
+      backendRefs: [{name: adc-inbound, port: 8080}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: adc-ep-ep-bearer-internal, namespace: adc-system, labels: {adc.dev/dev: adc-aek}}
+spec:
+  parentRefs: [{name: adc-internal, sectionName: http}, {name: adc-internal, sectionName: https}]
+  rules:
+    - name: endpoint
+      matches: [{path: {type: PathPrefix, value: /ep-bearer}}]
+      backendRefs: [{name: adc-inbound, port: 8080}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: adc-ep-ep-open-external, namespace: adc-system, labels: {adc.dev/dev: adc-aek}}
+spec:
+  parentRefs: [{name: adc-edge, sectionName: http}, {name: adc-edge, sectionName: https}]
+  rules:
+    - name: endpoint
+      matches: [{path: {type: PathPrefix, value: /ep-open}}]
+      backendRefs: [{name: adc-inbound, port: 8081}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: adc-ep-ep-bearer-external, namespace: adc-system, labels: {adc.dev/dev: adc-aek}}
+spec:
+  parentRefs: [{name: adc-edge, sectionName: http}, {name: adc-edge, sectionName: https}]
+  rules:
+    - name: endpoint
+      matches: [{path: {type: PathPrefix, value: /ep-bearer}}]
+      backendRefs: [{name: adc-inbound, port: 8081}]
+---
+# Behind the proxy: adc-ingress → kagent (docs/06 §6.1, §6.3).
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: adc-kagent-a2a, namespace: adc-system, labels: {adc.dev/dev: adc-aek}}
+spec:
+  a2a: {host: kagent-controller.kagent.svc.cluster.local, port: 8083}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: gw-smoke-inbound, namespace: adc-system, labels: {adc.dev/dev: adc-aek}}
+spec:
+  parentRefs: [{name: adc-ingress}]
+  rules:
+    - name: ep-ep-open
+      matches: [{path: {type: PathPrefix, value: /ep-open/gw-smoke}, method: POST}]
+      filters:
+        - type: URLRewrite
+          urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /agents/adc-runtime/gw-smoke}}
+      backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: adc-kagent-a2a}]
+    - name: ep-ep-bearer
+      matches: [{path: {type: PathPrefix, value: /ep-bearer/gw-smoke}, method: POST}]
+      filters:
+        - type: URLRewrite
+          urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /agents/adc-runtime/gw-smoke}}
+      backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: adc-kagent-a2a}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: gw-smoke-inbound-rewrite, namespace: adc-system, labels: {adc.dev/dev: adc-aek}}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: gw-smoke-inbound, sectionName: ep-ep-open}
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: gw-smoke-inbound, sectionName: ep-ep-bearer}
+  traffic:
+    transformation:
+      request:
+        set:
+          - {name: ":path", value: "'/agents/adc-runtime/gw-smoke'"}
+---
+# Behind the proxy: adc-ingress → agent-recorder, with NO rewrite and no method
+# match, so the recorder shows the target and headers exactly as agentgateway
+# received them from the proxy (SP-31, SP-23).
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: adc-dev-recorder-a2a, namespace: adc-system, labels: {adc.dev/dev: adc-aek}}
+spec:
+  a2a: {host: agent-recorder.adc-stubs.svc.cluster.local, port: 8083}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: recorder-stub-inbound, namespace: adc-system, labels: {adc.dev/dev: adc-aek}}
+spec:
+  parentRefs: [{name: adc-ingress}]
+  rules:
+    - name: ep-ep-open
+      matches: [{path: {type: PathPrefix, value: /ep-open/recorder-stub}}]
+      backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: adc-dev-recorder-a2a}]
+    - name: ep-ep-bearer
+      matches: [{path: {type: PathPrefix, value: /ep-bearer/recorder-stub}}]
+      backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: adc-dev-recorder-a2a}]
