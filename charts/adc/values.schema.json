@@ -1681,6 +1681,20 @@
           "type": "string",
           "pattern": "^[0-9]+(ms|s|m|h)$"
         },
+        "streaming": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "idleTimeout": {
+              "type": "string",
+              "pattern": "^[0-9]+(ms|s|m|h)$"
+            },
+            "keepAliveInterval": {
+              "type": "string",
+              "pattern": "^[0-9]+(ms|s|m|h)$"
+            }
+          }
+        },
         "telemetry": {
           "type": "object",
           "additionalProperties": false,

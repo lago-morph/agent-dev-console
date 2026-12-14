@@ -33,6 +33,7 @@ type config struct {
 	keyFile      string
 	identityTTL  time.Duration
 	secretWait   time.Duration
+	streaming    inbound.StreamConfig
 	otlpEndpoint string
 	resAttrs     map[string]string
 }
@@ -48,6 +49,8 @@ func parseFlags(args []string) (config, error) {
 	fs.StringVar(&c.keyFile, "identity-key-file", "", "file holding the identity JWT signing key")
 	fs.DurationVar(&c.identityTTL, "identity-ttl", inbound.DefaultIdentityTTL, "lifetime of the identity JWT")
 	fs.DurationVar(&c.secretWait, "config-secret-wait", 10*time.Second, "bounded wait for newly referenced Secrets before a table swap")
+	fs.DurationVar(&c.streaming.IdleTimeout, "stream-idle-timeout", inbound.DefaultStreamIdleTimeout, "close an SSE stream whose upstream sent nothing for this long (0: never)")
+	fs.DurationVar(&c.streaming.KeepAliveInterval, "stream-keepalive-interval", inbound.DefaultStreamKeepAliveInterval, "send an SSE keep-alive comment on a stream silent for this long (0: never)")
 	fs.StringVar(&c.otlpEndpoint, "otlp-endpoint", os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"), "OTLP gRPC endpoint http(s)://host:port")
 	fs.StringVar(&attrs, "resource-attributes", "", "further resource attributes, k=v,...")
 	if err := fs.Parse(args); err != nil {
@@ -61,6 +64,9 @@ func parseFlags(args []string) (config, error) {
 	}
 	if c.otlpEndpoint == "" {
 		return c, errors.New("-otlp-endpoint (or OTEL_EXPORTER_OTLP_ENDPOINT) is required")
+	}
+	if c.streaming.IdleTimeout < 0 || c.streaming.KeepAliveInterval < 0 {
+		return c, errors.New("-stream-idle-timeout and -stream-keepalive-interval must not be negative")
 	}
 	c.sides = map[string]int{}
 	for _, kv := range strings.Split(sides, ",") {
@@ -154,6 +160,7 @@ func serve(ctx context.Context, cfg config, src *inbound.Source, runSource func(
 				Key: func() ([]byte, error) { return os.ReadFile(cfg.keyFile) },
 			},
 			Transport: transport,
+			Streaming: cfg.streaming,
 		})
 		servers = append(servers, &http.Server{Addr: ":" + strconv.Itoa(port), Handler: telemetry.Handler(h)})
 	}

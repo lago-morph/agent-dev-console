@@ -124,3 +124,22 @@ function in `pkg/inbound`.
     had `url.query`: SP-31 saw it missing because `pkg/telemetry` drops `url.query` and the
     query of `url.full` from every exported span (FR-155, by design). Exported spans
     therefore show `url.full` = `<upstream><path>` and no query. Cost if changed: small.
+
+## adc-vg1.6 / adc-vg1.9 SSE idle timeout and keep-alive
+
+16. OWNER-DECIDED (2026-12-14, Review C item 3, `09` Q-61 option b): **SSE keep-alive
+    comment.** On an SSE response that has sent the caller nothing for
+    `streaming.keepAliveInterval` (Helm value, default `30s`; parent key
+    `inbound.proxy.streaming.keepAliveInterval`, sub-chart `streaming.keepAliveInterval`) the
+    proxy sends the comment line `: keep-alive`. Implementation choice (ACCEPTED): the line
+    ends with a single `\n` (no blank line) and is inserted only at the start of a line, so it
+    never splits a line and never dispatches or splits an event; an upstream stalled inside a
+    line gets none until the line ends. `docs/04` §9.1 and `09` Q-61 still need the answer
+    written in (docs paths, not C7).
+
+17. ACCEPTED: **Idle timeout scope.** `streaming.idleTimeout` (default `300s`) applies to SSE
+    responses (`Content-Type: text/event-stream`) only, counts bytes from the upstream only
+    (keep-alives do not hold it off), and starts when the response header arrives (a slow
+    non-streaming answer is not cut). On expiry the proxy closes the upstream connection and
+    ends the caller's stream cleanly (chunked end, not a reset); the request's log line has
+    `reason=stream_idle_timeout`. `0s` turns either setting off. Cost if changed: small.
