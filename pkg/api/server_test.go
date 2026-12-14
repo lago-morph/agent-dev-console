@@ -107,8 +107,7 @@ func TestRetryAfter(t *testing.T) {
 }
 
 // TestResponsesValidate exercises the harness: the responses of the
-// skeleton validate against api/openapi.yaml (IT-API-08), and an operation
-// no bead has implemented yet answers a valid 501 Problem.
+// skeleton validate against api/openapi.yaml (IT-API-08).
 func TestResponsesValidate(t *testing.T) {
 	h := newHarness(t)
 	for _, c := range []struct {
@@ -118,7 +117,7 @@ func TestResponsesValidate(t *testing.T) {
 	}{
 		{"GET", "/api/v1/me", asAlice, 200},
 		{"GET", "/api/v1/me", anon, 401},
-		{"GET", "/api/v1/config", asBob, 501},
+		{"GET", "/api/v1/config", anon, 401},
 		{"POST", "/auth/logout", nil, 204},
 	} {
 		if r := h.do(c.method, c.path, nil, c.headers); r.StatusCode != c.status {

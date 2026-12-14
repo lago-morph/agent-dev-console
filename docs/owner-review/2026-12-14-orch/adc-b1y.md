@@ -128,3 +128,21 @@ options, choice, why, what changes if the owner picks otherwise, cost of rework.
     file (any change, not only value writes; a value write commits only `valueVersion`, so it
     is always the latest for a value change). Cost to change: needs the history per field
     (C2). Small.
+
+## adc-b1y.7 Config and form reads
+
+25. ACCEPTED: **E37 hints.** `NoModels` when the Worker has no Runtime Agents; `NoEnabledEndpoint`
+    when no subscribed Endpoint is enabled (also with zero subscriptions); `WebhookInputOnly` once
+    in `hints` when any subscribed Endpoint is a webhook (`EndpointUrl` has no per-entry hints).
+    Cost to change: one line each.
+
+26. ACCEPTED: **E44 subscribers of a disabled Endpoint** are listed (worker, runtimeAgent) without
+    URLs, symmetric to E37's `disabled` entries; `sides` is empty. Cost: one line.
+
+27. ACCEPTED: **E2 `inbound.<side>.ingress` / `dns`** are true iff the Helm block
+    `inbound.<side>.ingress` / `.dns` is set (the generator writes a route only then).
+    `disabled` in E37 means neither side flag is set; a set side without a Helm base URL just has
+    no URL. Cost: trivial.
+
+28. ACCEPTED: **PUT / PATCH / DELETE on `/api/v1/models/providers`** are 405 (`Allow: GET`), not
+    Model operations on the reserved name `providers` (IT-API-41). Cost: trivial.

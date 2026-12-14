@@ -171,11 +171,6 @@ func writeProblem(w http.ResponseWriter, r *http.Request, p Problem) {
 	_ = json.NewEncoder(w).Encode(p)
 }
 
-// notImplemented answers an operation that no bead has implemented yet.
-func notImplemented(w http.ResponseWriter, r *http.Request) {
-	writeProblem(w, r, Problem{Status: http.StatusNotImplemented, Code: codeInternal, Detail: ptr("Not implemented yet.")})
-}
-
 // traceID is the trace id of the request's span, or a random one when the
 // request is not traced (Problem.traceId is required).
 func traceID(ctx context.Context) string {
