@@ -109,3 +109,7 @@ table.urls td.muted { min-width: 120px; }
 .signin-top { display: flex; justify-content: flex-end; padding: 8px 20px; }
 .banner { margin: 0; padding: 8px 20px; text-align: center; font-size: 13px; color: var(--warn-text); background: var(--warn-bg); border-top: 1px solid var(--banner-border); }
     
+.check.disabled { color: var(--disabled); cursor: not-allowed; }
+.flags-reason { margin: 0 0 0 8px; align-self: center; }
+.slot-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+fieldset.slot-part { border: 0; padding: 0; }
