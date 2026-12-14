@@ -48,30 +48,33 @@ type routeRule struct {
 
 // Connection returns the egress objects of one Connection or GitRepository
 // (runtime.RuntimeAdapter.GenerateConnection; docs/04 §3.7 ConnectionSync,
-// docs/06 §3.4, §3.5): per origin <o> the AgentgatewayBackend, HTTPRoute
-// and access policy <c>-<o>, then the ExternalSecret adc-gwkeys-<c>. The
+// docs/06 §3.4, §3.5): per origin <o> the AgentgatewayBackend, HTTPRoute,
+// access policy and credential policy (if any) of <c>-<o>, then the ExternalSecret adc-gwkeys-<c>. The
 // route and its access policy are always generated together (a route
 // without its access policy is open, docs/09 A-54).
 func (g *Generator) Connection(d runtime.ConnectionDesired) ([]core.Manifest, error) {
 	switch {
 	case d.Connection != nil && d.GitRepository == nil:
 		c := d.Connection
-		if d.Credential != nil || c.Spec.Credential != nil {
-			return nil, fmt.Errorf("egress: Connection %q: credential: %w", c.Name, errNotImplemented)
+		cr, err := connectionCredential(c, d.Credential)
+		if err != nil {
+			return nil, err
 		}
 		origins, err := connectionOrigins(c.Name, c.Spec.Egress.Origins)
 		if err != nil {
 			return nil, err
 		}
-		return g.egressObjects(kobj.Owner{Kind: core.KindConnection, Name: c.Name}, c.Name, origins, d.RuntimeAgents)
+		return g.egressObjects(kobj.Owner{Kind: core.KindConnection, Name: c.Name}, c.Name, origins, cr, d.RuntimeAgents)
 	case d.GitRepository != nil && d.Connection == nil:
 		return nil, fmt.Errorf("egress: GitRepository %q: %w", d.GitRepository.Name, errNotImplemented)
 	}
 	return nil, fmt.Errorf("egress: ConnectionDesired needs exactly one of Connection and GitRepository")
 }
 
-// egressObjects returns the objects of every origin, then adc-gwkeys-<c>.
-func (g *Generator) egressObjects(owner kobj.Owner, c string, origins []origin, runtimeAgents []string) ([]core.Manifest, error) {
+// egressObjects returns the objects of every origin - with the credential
+// policy <c>-<o>-cred, identical on every origin, when cr is set - then
+// adc-gwkeys-<c>.
+func (g *Generator) egressObjects(owner kobj.Owner, c string, origins []origin, cr *credential, runtimeAgents []string) ([]core.Manifest, error) {
 	var objs []*unstructured.Unstructured
 	for _, o := range origins {
 		name := c + "-" + o.name
@@ -79,6 +82,9 @@ func (g *Generator) egressObjects(owner kobj.Owner, c string, origins []origin, 
 			g.backend(owner, name, o),
 			g.route(owner, name, c, o),
 			g.accessPolicy(owner, name, c))
+		if cr != nil {
+			objs = append(objs, g.credentialPolicy(owner, name, cr))
+		}
 	}
 	objs = append(objs, g.gatewayKeys(owner, c, runtimeAgents))
 	return kobj.Manifests(objs...)

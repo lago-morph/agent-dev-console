@@ -2,11 +2,13 @@ package egress
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
+	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kagenttest"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kobj"
@@ -120,9 +122,85 @@ func TestConnectionInvalid(t *testing.T) {
 	if _, err := g.Connection(runtime.ConnectionDesired{Connection: bad}); err == nil {
 		t.Error("http origin: no error")
 	}
+	// IT-RA-08: a binding without its resolved Secret (and the reverse) is
+	// an error, never a route without its credential policy.
 	withCred := connection("x", v1alpha1.EgressOrigin{Name: "o", Origin: "https://a.example.com"})
 	withCred.Spec.Credential = &v1alpha1.CredentialBinding{In: "header", Name: "Authorization", Format: "Bearer {{value}}"}
-	if _, err := g.Connection(runtime.ConnectionDesired{Connection: withCred}); !errors.Is(err, errNotImplemented) {
-		t.Errorf("credential: got %v, want not implemented", err)
+	if _, err := g.Connection(runtime.ConnectionDesired{Connection: withCred}); err == nil {
+		t.Error("binding without resolved Secret: no error")
+	}
+	noBinding := connection("x", v1alpha1.EgressOrigin{Name: "o", Origin: "https://a.example.com"})
+	if _, err := g.Connection(runtime.ConnectionDesired{Connection: noBinding, Credential: &runtime.SecretKeyRef{Name: "s", Key: "k"}}); err == nil {
+		t.Error("resolved Secret without binding: no error")
+	}
+	withCred.Spec.Credential.Format = "Bearer {{value}} x"
+	if _, err := g.Connection(runtime.ConnectionDesired{Connection: withCred, Credential: &runtime.SecretKeyRef{Name: "s", Key: "k"}}); err == nil {
+		t.Error("format not ending in {{value}}: no error")
+	}
+}
+
+func withCredential(c *v1alpha1.Connection, name, format string) *v1alpha1.Connection {
+	c.Spec.Credential = &v1alpha1.CredentialBinding{In: "header", Name: name, Format: format}
+	return c
+}
+
+// IT-RA-07 (header), IT-RAG-10 (credential part): every origin gets the
+// policy <c>-<o>-cred with the same Secret and key; a credentialRef
+// resolves to adc-cred-<cred> / value; the prefix is the format text before
+// {{value}}, none for "{{value}}".
+func TestConnectionCredentialHeader(t *testing.T) {
+	ref := &runtime.SecretKeyRef{Name: "adc-cred-obs-token", Key: "value", FromCredential: "obs-token"}
+	c := withCredential(connection("observability",
+		v1alpha1.EgressOrigin{Name: "loki", Origin: "https://loki.example.com"},
+		v1alpha1.EgressOrigin{Name: "alertmanager", Origin: "https://am.example.com"},
+	), "Authorization", "Bearer {{value}}")
+	generate(t, testConfig(), runtime.ConnectionDesired{Connection: c, Credential: ref, RuntimeAgents: agents[:1]}, "connection-credential-bearer")
+
+	c = withCredential(connection("gitlab-api", v1alpha1.EgressOrigin{Name: "api", Origin: "https://gitlab.example.com"}),
+		"PRIVATE-TOKEN", "{{value}}")
+	generate(t, testConfig(), runtime.ConnectionDesired{Connection: c, Credential: ref, RuntimeAgents: agents[:1]}, "connection-credential-plain")
+}
+
+// IT-RAG-55: a secretRef credential references the named Secret and key in
+// the console namespace as given; no ExternalSecret for it.
+func TestConnectionCredentialSecretRef(t *testing.T) {
+	c := withCredential(connection("ext", v1alpha1.EgressOrigin{Name: "api", Origin: "https://ext.example.com"}),
+		"X-Api-Key", "ApiKey {{value}}")
+	out, err := New(testConfig(), nil).Connection(runtime.ConnectionDesired{
+		Connection: c, Credential: &runtime.SecretKeyRef{Name: "ext-token", Key: "token"}, RuntimeAgents: agents[:1]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kagenttest.Golden(t, "connection-credential-secretref", out)
+	for _, m := range out {
+		if m.Kind == "ExternalSecret" && m.Name != GatewayKeysName("ext") {
+			t.Errorf("unexpected ExternalSecret %s", m.Name)
+		}
+	}
+}
+
+// Without credential no policy <c>-<o>-cred is generated (IT-RAG-10
+// variant).
+func TestConnectionNoCredential(t *testing.T) {
+	out, err := New(testConfig(), nil).Connection(runtime.ConnectionDesired{
+		Connection: connection("open", v1alpha1.EgressOrigin{Name: "api", Origin: "https://open.example.com"}), RuntimeAgents: agents})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range out {
+		if strings.HasSuffix(m.Name, "-cred") {
+			t.Errorf("unexpected credential policy %s", m.Name)
+		}
+	}
+}
+
+// in: query is not built yet (bead adc-mk9.5): an UnsupportedError.
+func TestConnectionCredentialQueryUnsupported(t *testing.T) {
+	c := withCredential(connection("q", v1alpha1.EgressOrigin{Name: "api", Origin: "https://q.example.com"}), "key", "{{value}}")
+	c.Spec.Credential.In = "query"
+	_, err := New(testConfig(), nil).Connection(runtime.ConnectionDesired{Connection: c, Credential: &runtime.SecretKeyRef{Name: "s", Key: "k"}})
+	var ue *errs.UnsupportedError
+	if !errors.As(err, &ue) {
+		t.Errorf("got %v, want UnsupportedError", err)
 	}
 }
