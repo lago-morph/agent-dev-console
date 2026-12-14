@@ -247,3 +247,12 @@ options, choice, why, what changes if the owner picks otherwise, cost of rework.
     - `TestChartConfig` reads `cmd/adc-console/testdata/adc-config.yaml`, which charts/adc renders
       with `ci/values-mvp.yaml`. Re-render it when the chart's configuration changes.
     Cost to change: one function in `cmd/adc-console`.
+
+## adc-b1y.12 (kagent RuntimeAdapter wired)
+
+40. ACCEPTED: `--dev-fakes` and the placeholder adapter are removed; nothing else used them
+    (the chart never set the flag). `runtime.adapter` other than `kagent` is a start-up error.
+41. ACCEPTED: the console needs `secrets.storeRef.create` to tell the chart's Kubernetes-backed
+    store (no PushSecret) from an outside store; adc-config now carries it (chart one-liner,
+    bead in C9 shipped with this PR). Absent/false = outside Kubernetes (PushSecret), which is
+    the MVP's platform-store setting.

@@ -153,6 +153,7 @@ runtime:
 secrets:
   remoteKeyPrefix: adc/
   storeRef:
+    create: false
     kind: ClusterSecretStore
     name: platform-store
 storage:

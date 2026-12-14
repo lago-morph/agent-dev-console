@@ -46,7 +46,7 @@ reads, the release namespace and the paths of the mounted files; no secret.
   "inbound" (merge (dict "proxy" (pick (index .Values "adc-inbound-proxy") "enabled" "instances" "routesConfigMap")) (pick .Values.inbound "internal" "external" "ingressGateway" "kagentBackend"))
   "models" (.Values.models | default dict)
   "defaults" (.Values.defaults | default dict)
-  "secrets" (dict "storeRef" (pick .Values.secrets.storeRef "kind" "name") "remoteKeyPrefix" .Values.secrets.remoteKeyPrefix)
+  "secrets" (dict "storeRef" (pick .Values.secrets.storeRef "kind" "name" "create") "remoteKeyPrefix" .Values.secrets.remoteKeyPrefix)
   "gitRepositories" .Values.gitRepositories
   "limits" .Values.limits
   "telemetry" .Values.telemetry

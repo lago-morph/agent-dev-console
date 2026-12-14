@@ -46,7 +46,7 @@ runtime:
   adapter: kagent
   kagent:
     harness: {name: adc-kagent, image: registry.example.com/adc/kagent-harness:1}
-    defaultTemplate: {name: adc-default-kagent}
+    defaultTemplate: {name: adc-default-kagent, spec: {tools: []}}
   egressGateway: {name: adc-egress, listenerPort: 8080}
 endpoints:
   external: {url: "https://console.example.com"}
@@ -63,6 +63,7 @@ inbound:
     instances:
     - {name: adc-inbound, sides: [internal, external], ports: {internal: 8080, external: 8081, ops: 9090}}
   ingressGateway: {name: adc-ingress, listenerPort: 8080}
+  kagentBackend: {name: adc-kagent-a2a}
 models:
   commonFields:
   - {name: stream, type: boolean, default: true}
@@ -146,6 +147,14 @@ func TestServeAgainstGitHTTP(t *testing.T) {
 			t.Errorf("no %s in the branch:\n%s", want, files)
 		}
 	}
+	// The kagent adapter generated the Runtime Agent review-alpha of the
+	// Worker review with its one Model alpha (docs/06 §3.6, §9.1).
+	generated := srv.Git("grep", "-h", "-e", "^kind: Agent$", "-e", "name: review-alpha$", "-e", "name: adc-model-alpha$", "main", "--", "console/generated/")
+	for _, want := range []string{"kind: Agent", "name: review-alpha", "name: adc-model-alpha"} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("no %q in the generated manifests:\n%s", strings.TrimSpace(want), generated)
+		}
+	}
 	// The real CredentialStore (C12) wrote the value to Secret
 	// adc-push-<cred-id> in the console namespace, and displays it back.
 	secs, err := kube.CoreV1().Secrets("adc-system").List(context.Background(), metav1.ListOptions{LabelSelector: credentials.LabelCredential})
@@ -160,14 +169,17 @@ func TestServeAgainstGitHTTP(t *testing.T) {
 	}
 }
 
-func TestComposeRequiresDevFakes(t *testing.T) {
+// TestComposeRejectsUnknownAdapter: runtime.adapter other than kagent is a
+// start-up error naming the key.
+func TestComposeRejectsUnknownAdapter(t *testing.T) {
 	idp := mockoidc.New(t)
-	cfg, err := ParseConfig([]byte(testConfigFor("https://git.example.com/repo.git", idp.Issuer(), "https://console.example.com")))
+	cfg, err := ParseConfig([]byte(strings.Replace(testConfigFor("https://git.example.com/repo.git", idp.Issuer(), "https://console.example.com"),
+		"adapter: kagent", "adapter: other", 1)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Compose(context.Background(), cfg, Options{Namespace: "adc-system", CloneDir: t.TempDir(), OIDCClient: idp.Client(), Kube: fake.NewClientset()}); err == nil || !strings.Contains(err.Error(), "--dev-fakes") {
-		t.Errorf("Compose without --dev-fakes: %v", err)
+	if _, err := Compose(context.Background(), cfg, Options{Namespace: "adc-system", CloneDir: t.TempDir(), OIDCClient: idp.Client(), Kube: fake.NewClientset()}); err == nil || !strings.Contains(err.Error(), "runtime.adapter") {
+		t.Errorf("Compose with runtime.adapter other: %v", err)
 	}
 }
 
@@ -181,7 +193,7 @@ func TestComposeNeedsCluster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Compose(context.Background(), cfg, Options{Namespace: "adc-system", CloneDir: t.TempDir(), OIDCClient: idp.Client(), DevFakes: true}); err == nil || !strings.Contains(err.Error(), "CredentialStore") {
+	if _, err := Compose(context.Background(), cfg, Options{Namespace: "adc-system", CloneDir: t.TempDir(), OIDCClient: idp.Client()}); err == nil || !strings.Contains(err.Error(), "CredentialStore") {
 		t.Errorf("Compose outside a cluster: %v", err)
 	}
 }
@@ -225,7 +237,7 @@ func startConsole(t *testing.T, srv *githttp.Server, idp *mockoidc.Provider, kub
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	c, err := Compose(ctx, cfg, Options{Namespace: "adc-system", CloneDir: t.TempDir(), DevFakes: true, OIDCClient: idp.Client(), Kube: kube})
+	c, err := Compose(ctx, cfg, Options{Namespace: "adc-system", CloneDir: t.TempDir(), OIDCClient: idp.Client(), Kube: kube})
 	if err != nil {
 		t.Fatal(err)
 	}
