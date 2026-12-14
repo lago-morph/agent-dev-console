@@ -114,6 +114,47 @@ Helpers (`lib.sh`), only these two:
 Anything more (the Synced / Ready wait of `08` §2.3, a console API client, a
 telemetry query) is added under `test/smoke` by the slice that first needs it.
 
+## Slice 1 (console to git)
+
+The checks are `s1/10-install`, `s1/20-auth`, `s1/30-objects` and `s1/40-credentials`
+(`docs/10` §6.2 row S1; each file names the AC rows it covers). They talk to the console's API
+at its external URL (the hostname of HTTPRoute `adc-console`, through the tunnel) with the
+client in `console.bash` (also needs `curl` and `jq`), read the GitOps repo with `git`, and
+read Vault only through ESO (a probe ExternalSecret in namespace `adc-smoke-s1`). Every object
+they create has a per-run suffix and is deleted again; the namespace `adc-smoke-s1` is removed.
+
+Logins: the S1 install signs in against the test IdP `mock-oidc` (`test/stubs/mock-oidc`;
+`docs/08` §3.1, identities `alice`, `bob`, `carol`, `dave` of §3.2), set by the overlay
+`s1/values-smoke.yaml`. Sign in with Cloudflare is the owner's manual check (`docs/10` §7
+item 6), on the install with `values-mvp.yaml` alone.
+
+Fresh install and run on the MVP cluster (about 4 minutes for the install and the run):
+
+```sh
+C=kind-agent-dev-console-mvp
+REPO=https://github.com/lago-morph/adc-gitops-mvp.git
+# images (once per change): console and proxy kind-loaded; the harness is in the registry
+tar -c --exclude web/node_modules --exclude web/dist go.mod go.sum pkg cmd/adc-console web |
+  docker build -f cmd/adc-console/Dockerfile -t adc-console:dev -
+tar -c go.mod go.sum pkg cmd/adc-inbound-proxy |
+  docker build -f cmd/adc-inbound-proxy/Dockerfile -t adc-inbound-proxy:dev -
+kind load docker-image adc-console:dev adc-inbound-proxy:dev --name agent-dev-console-mvp
+STUBS=mock-oidc test/stubs/deploy/install.sh $C
+# uninstall, ArgoCD cascade, console/ removed from the GitOps repo, install with the overlay
+test/smoke/install-s1.sh $C $REPO
+make -C test smoke SLICE=1 CONTEXT=$C GITOPS_REPO=$REPO NAMESPACE=adc-system \
+  CONSOLE=deployment/adc-console PROXY=deployment/adc-inbound LOGS=kubectl
+```
+
+`install-s1.sh` pushes one commit that removes `console/` from the GitOps repo (the caller's
+git credentials) and deletes the release's ArgoCD Application with ArgoCD's cascade finalizer
+first, so the objects it synced go too. To give the console back to the owner's login, install
+again with `values-mvp.yaml` only (`helm upgrade adc charts/adc -n adc-system -f
+charts/adc/ci/values-mvp.yaml`).
+
+On a host without `go` on `PATH`, build the scanner in the pinned Go image and pass it as
+`SMOKE_CANARY_BIN=<path>` (the variable the self-test uses).
+
 ## Self-test
 
 `smoke_test.go` runs `run.sh` and the two make targets without a cluster: the
