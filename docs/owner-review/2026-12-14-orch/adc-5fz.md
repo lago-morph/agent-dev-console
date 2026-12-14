@@ -66,3 +66,15 @@ another option. Order of authority: `docs/00-inputs.md` > `04` > `05`.
     annotations, `Spec` = pointer to the v1alpha1 `<Kind>Spec`) is what `Decode` returns and
     what callers pass to `Encode`; any `storage.Object` whose `SpecAny` is the kind's spec
     type is accepted. Model `fields` JSON values are written with sorted object keys.
+
+## Object graph (adc-5fz.3)
+
+12. **Association details the docs leave open.** Role of the GitRepository credential (AS-9):
+    `credential.gitRepository` (pkg/core names the other roles). Canonical order: chain items
+    in chain order, then `model`, `connection`, `gitRepository`, `endpoint` entries each
+    sorted by target name, then the credential slot. AS-9 `Attrs` always carry the four keys
+    `scheme`, `username`, `headerName`, `format` (empty when unset). A reference to an id that
+    does not exist keeps an empty target name and blocks nothing (cross-object validation,
+    DM-INV-06, reports it). Two Runtime Agent ids that clash (DM-INV-05 violated) resolve to
+    the first Worker in name order. Cost to change any of these: small (C1, and C3 if it
+    relies on the role name).
