@@ -1,0 +1,30 @@
+env up (route served, 200)
+PASS r1-internal: sent POST /ep-open/recorder-stub/x/%2F?b=2&a=1 -> status 200; recorder got POST /ep-open/recorder-stub/x/%2F?b=2&a=1; adc-ingress log http.path=/ep-open/recorder-stub/x/%2F?b=2&a=1 
+PASS r2-internal: sent POST /ep-bearer/recorder-stub/a%2Fb/%7Euser/x;y?q=a%20b&q=c&empty=&Z=1 -> status 200; recorder got POST /ep-bearer/recorder-stub/a%2Fb/%7Euser/x;y?q=a%20b&q=c&empty=&Z=1; adc-ingress log http.path=/ep-bearer/recorder-stub/a%2Fb/%7Euser/x;y?q=a%20b&q=c&empty=&Z=1 
+PASS r3-internal: sent POST /ep-open/recorder-stub/deep/path/ -> status 200; recorder got POST /ep-open/recorder-stub/deep/path/; adc-ingress log http.path=/ep-open/recorder-stub/deep/path/ 
+PASS r4-internal: sent GET /ep-open/recorder-stub/.well-known/agent-card.json?v=1 -> status 503; recorder got GET /ep-open/recorder-stub/.well-known/agent-card.json?v=1; adc-ingress log http.path=/ep-open/recorder-stub/.well-known/agent-card.json?v=1 
+PASS r5-internal: sent POST /ep-open/recorder-stub/tasks/42?x=1&y=2 -> status 200; recorder got POST /ep-open/recorder-stub/tasks/42?x=1&y=2; adc-ingress log http.path=/ep-open/recorder-stub/tasks/42?x=1&y=2 
+PASS r6-internal: sent POST /ep-open/recorder-stub -> status 200; recorder got POST /ep-open/recorder-stub; adc-ingress log http.path=/ep-open/recorder-stub 
+PASS r7-internal: sent POST /ep-open/recorder-stub? -> status 200; recorder got POST /ep-open/recorder-stub?; adc-ingress log http.path=/ep-open/recorder-stub? 
+PASS r8-internal: sent POST /ep-open/recorder-stub/a/../b/./c//d?%41=%zz&a+b -> status 200; recorder got POST /ep-open/recorder-stub/a/../b/./c//d?%41=%zz&a+b; adc-ingress log http.path=/ep-open/recorder-stub/a/../b/./c//d?%41=%zz&a+b 
+PASS r9-internal: sent POST /ep-open/recorder-stub/%E2%82%AC/%c3%a9?k=%e2%82%ac -> status 200; recorder got POST /ep-open/recorder-stub/%E2%82%AC/%c3%a9?k=%e2%82%ac; adc-ingress log http.path=/ep-open/recorder-stub/%E2%82%AC/%c3%a9?k=%e2%82%ac 
+PASS r1-external: sent POST /ep-open/recorder-stub/x/%2F?b=2&a=1 -> status 200; recorder got POST /ep-open/recorder-stub/x/%2F?b=2&a=1; adc-ingress log http.path=/ep-open/recorder-stub/x/%2F?b=2&a=1 
+PASS r2-external: sent POST /ep-bearer/recorder-stub/a%2Fb/%7Euser/x;y?q=a%20b&q=c&empty=&Z=1 -> status 200; recorder got POST /ep-bearer/recorder-stub/a%2Fb/%7Euser/x;y?q=a%20b&q=c&empty=&Z=1; adc-ingress log http.path=/ep-bearer/recorder-stub/a%2Fb/%7Euser/x;y?q=a%20b&q=c&empty=&Z=1 
+PASS r3-external: sent POST /ep-open/recorder-stub/deep/path/ -> status 200; recorder got POST /ep-open/recorder-stub/deep/path/; adc-ingress log http.path=/ep-open/recorder-stub/deep/path/ 
+PASS r4-external: sent GET /ep-open/recorder-stub/.well-known/agent-card.json?v=1 -> status 503; recorder got GET /ep-open/recorder-stub/.well-known/agent-card.json?v=1; adc-ingress log http.path=/ep-open/recorder-stub/.well-known/agent-card.json?v=1 
+PASS r5-external: sent POST /ep-open/recorder-stub/tasks/42?x=1&y=2 -> status 200; recorder got POST /ep-open/recorder-stub/tasks/42?x=1&y=2; adc-ingress log http.path=/ep-open/recorder-stub/tasks/42?x=1&y=2 
+PASS r6-external: sent POST /ep-open/recorder-stub -> status 200; recorder got POST /ep-open/recorder-stub; adc-ingress log http.path=/ep-open/recorder-stub 
+PASS r7-external: sent POST /ep-open/recorder-stub? -> status 200; recorder got POST /ep-open/recorder-stub?; adc-ingress log http.path=/ep-open/recorder-stub? 
+PASS r8-external: sent POST /ep-open/recorder-stub/a/../b/./c//d?%41=%zz&a+b -> status 200; recorder got POST /ep-open/recorder-stub/a/../b/./c//d?%41=%zz&a+b; adc-ingress log http.path=/ep-open/recorder-stub/a/../b/./c//d?%41=%zz&a+b 
+PASS r9-external: sent POST /ep-open/recorder-stub/%E2%82%AC/%c3%a9?k=%e2%82%ac -> status 200; recorder got POST /ep-open/recorder-stub/%E2%82%AC/%c3%a9?k=%e2%82%ac; adc-ingress log http.path=/ep-open/recorder-stub/%E2%82%AC/%c3%a9?k=%e2%82%ac 
+PASS r1-internal-https: https -> POST /ep-open/recorder-stub/x/%2F?b=2&a=1
+PASS r1-external-https: https -> POST /ep-open/recorder-stub/x/%2F?b=2&a=1
+OBSERVED k-/tasks/42?x=1&y=2: POST /ep-open/w2-stub/tasks/42?x=1&y=2 -> 200 TASK_STATE_COMPLETED ["sp31-ok"]; adc-ingress log http.path=/ep-open/w2-stub/tasks/42?x=1&y=2 http.status=200 
+OBSERVED k-/a%2Fb/x;y?q=a%20b&q=c: POST /ep-open/w2-stub/a%2Fb/x;y?q=a%20b&q=c -> 200 TASK_STATE_COMPLETED ["sp31-ok"]; adc-ingress log http.path=/ep-open/w2-stub/tasks/42?x=1&y=2 http.status=200 http.path=/ep-open/w2-stub/a%2Fb/x;y?q=a%20b&q=c http.status=200 
+OBSERVED k-/: POST /ep-open/w2-stub/ -> 200 TASK_STATE_COMPLETED ["sp31-ok"]; adc-ingress log http.path=/ep-open/w2-stub/a%2Fb/x;y?q=a%20b&q=c http.status=200 http.path=/ep-open/w2-stub/ http.status=200 
+OBSERVED k-: POST /ep-open/w2-stub -> 200 TASK_STATE_COMPLETED ["sp31-ok"]; adc-ingress log http.path=/ep-open/w2-stub/ http.status=200 http.path=/ep-open/w2-stub http.status=200 
+OBSERVED k-trace /tasks/42?x=1&y=2: agentgateway->kagent client span "http.path": "/agents/adc-runtime/w2-stub"; kagent-controller server span "url.path": "/agents/adc-runtime/w2-stub"
+OBSERVED k-trace /a%2Fb/x;y?q=a%20b&q=c: agentgateway->kagent client span "http.path": "/agents/adc-runtime/w2-stub"; kagent-controller server span "url.path": "/agents/adc-runtime/w2-stub"
+OBSERVED k-trace /: agentgateway->kagent client span "http.path": "/agents/adc-runtime/w2-stub"; kagent-controller server span "url.path": "/agents/adc-runtime/w2-stub"
+OBSERVED k-trace : agentgateway->kagent client span "http.path": "/agents/adc-runtime/w2-stub"; kagent-controller server span "url.path": "/agents/adc-runtime/w2-stub"
+OBSERVED k-get: GET /ep-open/w2-stub/.well-known/agent-card.json -> 404

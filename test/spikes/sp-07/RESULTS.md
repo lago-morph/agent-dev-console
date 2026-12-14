@@ -2,7 +2,8 @@
 
 Bead adc-6qj.8 · `06` GAP-20 · `09` §B SP-07 (B-10) · `07` §6 row SP-07 · date 2026-12-12 (UTC)
 
-The Inbound Auth Proxy part is a separate bead (adc-6qj.29) and is not covered here.
+The Inbound Auth Proxy part is a separate bead (adc-6qj.29): [`proxy/RESULTS.md`](proxy/RESULTS.md)
+(2026-12-14: yes, without restart, within about 0.5 s).
 
 ## Setup
 
