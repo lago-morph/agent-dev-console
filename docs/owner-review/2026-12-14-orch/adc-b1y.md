@@ -37,3 +37,37 @@ options, choice, why, what changes if the owner picks otherwise, cost of rework.
 6. **Test dependency `github.com/getkin/kin-openapi`** (already in the module graph through
    oapi-codegen) is now a direct requirement in `go.mod` (an F0 path): the API harness validates
    every response against `api/openapi.yaml` with it (IT-API-08). Cost to change: the harness only.
+
+## adc-b1y.3 Read operations
+
+7. **Manifests in git that do not decode** (out-of-band edits; `Snapshot.List` returns them as
+   entries with `Error` and no object). `Metadata.decodeError` exists, but an entry carries no
+   name or path to show. Choice: left out of lists for now. If the owner wants them listed:
+   `objectstore.Entry` needs the file path (F0 interface change, C2) and the API shows
+   `{name: <file id>, decodeError}`. Cost: small.
+
+8. **`?q=` and `?sort=`** (04 §4.3.1 names them without details). Choice: `q` is a
+   case-insensitive substring of name or description; `sort=updatedAt` is most recent first,
+   `name` (default) ascending. Cost to change: one line each.
+
+9. **A reference to an id that is not in the tree** (only after an out-of-band edit) is shown with
+   the id as its name, so the response still validates. Cost to change: trivial.
+
+10. **`metadata.labels`** (04 E6, `WriteMetadata.labels`): the object model has nowhere to store
+    labels (`storage.Record` has none, 05 §2.0 envelope labels are the console's own). Choice:
+    reads never return labels; what a write does with them is decided in adc-b1y.4. If labels
+    are wanted: a field in the object model (C1) and the codec. Cost: small to medium.
+
+11. **`allowedActions.denialHints`** ("why update / delete are false"): the PolicyEngine's
+    `AllowedActions` carries no reasons, so the hints are the reasons of
+    `AuthorizeChange(p, obj, nil)` (a delete), which name the adminEdit flag that blocks both.
+    Cost to change: small.
+
+12. **`usedBy.runtimeAgents`**: for a Model the number of Workers using it (one Runtime Agent
+    each); for an Endpoint the number of Runtime Agents of its subscribing Workers; absent for
+    other kinds. Cost to change: small.
+
+13. **Graph per request.** The API rebuilds the object graph (`pkg/storage/graph`) from the
+    snapshot's stored objects for every request, so names, flags, associations, referrers and
+    the in-use rule are computed the same way for the real store and the fake. Fine at MVP
+    scale; if it is ever slow, the store's snapshot can cache the graph. Cost: small.

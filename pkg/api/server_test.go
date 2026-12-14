@@ -118,7 +118,7 @@ func TestResponsesValidate(t *testing.T) {
 	}{
 		{"GET", "/api/v1/me", asAlice, 200},
 		{"GET", "/api/v1/me", anon, 401},
-		{"GET", "/api/v1/workers/does-not-matter/referrers", asBob, 501},
+		{"GET", "/api/v1/config", asBob, 501},
 		{"POST", "/auth/logout", nil, 204},
 	} {
 		if r := h.do(c.method, c.path, nil, c.headers); r.StatusCode != c.status {
