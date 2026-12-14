@@ -5,12 +5,10 @@ description "withdrawn: ..."), so that adc.validate can reject them naming the
 replacement (A-08 (a)); TestWithdrawnKeys checks both lists agree.
 */}}
 {{- define "adc.withdrawnKeys" }}
-namespaces.create: "none: the chart renders no Namespace, the platform creates them (adc-w0t C-5)"
-namespaces.system: "none: the console namespace is the release namespace (docs/00 §19.5, §19.6)"
-namespaces.console: "none: the console namespace is the release namespace (docs/00 §19.6)"
-namespaces.objects: "none: the console namespace is the release namespace (docs/00 §19.5)"
-namespaces.secrets: "none: the console namespace is the release namespace (docs/00 §19.5)"
-namespaces.egress: "none: the console namespace is the release namespace (docs/00 §19.5)"
+namespaces.system: "namespaces.console (one console namespace, docs/00 §19.5)"
+namespaces.objects: "namespaces.console (one console namespace, docs/00 §19.5)"
+namespaces.secrets: "namespaces.console (one console namespace, docs/00 §19.5)"
+namespaces.egress: "namespaces.console (one console namespace, docs/00 §19.5)"
 namespaces.status: "none: no status namespace (A-28)"
 storage.configmap: "none: admission withdrawn (r7)"
 admission: "none: admission withdrawn (r7)"

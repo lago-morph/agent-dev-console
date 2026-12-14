@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/lago-morph/agent-dev-console/pkg/contracttest/fakea2a"
+	"github.com/lago-morph/agent-dev-console/pkg/telemetry"
 )
 
 // Credential values of the test table; CANARY values so a leak is visible.
@@ -679,6 +680,97 @@ func TestSSEUnbuffered(t *testing.T) {
 		if i < 2 {
 			next <- struct{}{}
 		}
+	}
+	if rest, _ := io.ReadAll(rd); len(rest) != 0 {
+		t.Errorf("trailing %q", rest)
+	}
+}
+
+// adc-vg1.8: the upstream starts streaming before the request body has
+// ended; the proxy keeps forwarding the body and the stream stays up. In the
+// server's default (half-duplex) mode the proxy's response header would
+// close the unread request body, which blocks here until the body ends (the
+// caller sends the rest only after event 0) or cuts the upstream connection.
+// Run behind telemetry.Handler as in the binary, so full duplex is shown to
+// reach the server through its ResponseWriter wrapper.
+func TestSSERequestBodyStillOpen(t *testing.T) {
+	const size = 4096 // below the server's 256 KiB discard limit
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := http.NewResponseController(w).EnableFullDuplex(); err != nil {
+			t.Error(err)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, "data: {\"n\":0}\n\n")
+		w.(http.Flusher).Flush()
+		n, _ := io.Copy(io.Discard, r.Body)
+		_, _ = fmt.Fprintf(w, "data: {\"body\":%d}\n\n", n)
+	}))
+	t.Cleanup(up.Close)
+	rt := testTable()
+	rt.Upstream = up.URL
+	tab := mustParse(t, rt, bothSides)
+	srv := httptest.NewServer(telemetry.Handler(NewHandler(HandlerConfig{
+		Side:           SideInternal,
+		Table:          func() *Table { return tab },
+		Authenticators: Authenticators(),
+		Filter:         StripFilter{},
+		Identity:       JWTForwarder{Key: func() ([]byte, error) { return signingKey, nil }},
+		Transport:      &http.Transport{},
+		Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})))
+	t.Cleanup(srv.Close)
+
+	pr, pw := io.Pipe()
+	t.Cleanup(func() { _ = pw.Close() })
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/ep-open/at-beta-stub-a", pr)
+	req.ContentLength = size
+	first := make(chan struct{})
+	go func() { _, _ = pw.Write(bytes.Repeat([]byte("a"), 16)); close(first) }()
+	client := &http.Client{Transport: &http.Transport{}}
+	type result struct {
+		resp *http.Response
+		err  error
+	}
+	rc := make(chan result, 1)
+	go func() { resp, err := client.Do(req); rc <- result{resp, err} }()
+	var resp *http.Response
+	select {
+	case r := <-rc:
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+		resp = r.resp
+	case <-time.After(5 * time.Second):
+		t.Fatal("no response header while the request body is still open")
+	}
+	defer func() { _ = resp.Body.Close() }()
+	rd := bufio.NewReader(resp.Body)
+	readEvent := func(i int) string {
+		done := make(chan string, 1)
+		go func() {
+			line, _ := rd.ReadString('\n')
+			_, _ = rd.ReadString('\n')
+			done <- line
+		}()
+		select {
+		case line := <-done:
+			return line
+		case <-time.After(5 * time.Second):
+			t.Fatalf("event %d not delivered", i)
+			return ""
+		}
+	}
+	if got := readEvent(0); got != "data: {\"n\":0}\n" {
+		t.Fatalf("event 0 = %q", got)
+	}
+	<-first
+	if _, err := pw.Write(bytes.Repeat([]byte("b"), size-16)); err != nil {
+		t.Fatal(err)
+	}
+	_ = pw.Close()
+	if got, want := readEvent(1), fmt.Sprintf("data: {\"body\":%d}\n", size); got != want {
+		t.Fatalf("event 1 = %q, want %q", got, want)
 	}
 	if rest, _ := io.ReadAll(rd); len(rest) != 0 {
 		t.Errorf("trailing %q", rest)

@@ -725,3 +725,29 @@ configuration, not console scope.
      the names kagent and its harnesses use under it are `workspace`, `.kagent-workspace`,
      `kagent`, `plugins`, `guest-logs`, `sessions.db`, `adapter`, `codex` and `generated`;
      nothing uses `adc`.
+
+## 25. Decision of 2026-12-14 — Review A6: egress isolation by per-Connection hostnames (supersedes anything above that conflicts)
+
+Decisions of the product owner on 2026-12-14 in owner review A (item A6, bead adc-f2v.3.45),
+relayed by the orchestrator. Quoted text is the owner's own words. Checked on the dev cluster by
+spike SP-A6 (`test/spikes/sp-a6/RESULTS.md`).
+
+1. **Per-agent gateway keys dropped.** The per-Runtime-Agent gateway-token mechanism of FR-106
+   (header `X-ADC-Gateway-Token`, gateway tokens written through the CredentialStore and pushed
+   with a PushSecret, ExternalSecrets `<a>-gw-token` and `adc-gwkeys-<c>`, the
+   `apiKeyAuthentication` access policies `<c>-<o>-access`) is removed. The owner never asked for
+   it: "an over-eager agent added a requirement; I really don't like those."
+2. **Replacement:** Connections are isolated by **per-Connection hostnames** on the egress
+   Gateway: one Kubernetes Service per Connection (and per GitRepository) selecting the
+   Gateway's pods, and each Runtime Agent's kagent EgressPolicy lists exactly the hostnames of
+   its Worker's Connections and GitRepositories (kagent EgressPolicy is default deny; a
+   non-granted hostname does not resolve). The Gateway keeps doing only path/method filtering
+   and credential injection (§1). Model inference egress is unchanged (kagent adds the model
+   origin itself).
+3. **Interim design:** kagent (about release 1.2) will ship path-based EgressPolicies; when it
+   does, the agentgateway egress is removed (pointing each agent's EgressPolicy at the Gateway is
+   a bypass the owner does not want long-term). Keep the agentgateway egress minimal and easy to
+   delete: per-Connection hostnames and EgressPolicy grants for isolation, path/method filtering
+   and credential injection on the Gateway, **nothing more** (no extra policies, security layers
+   or telemetry extras), isolated in the kagent adapter's egress part.
+4. Credential injection with `in: query` stays (owner leaning yes; `09` A-56).

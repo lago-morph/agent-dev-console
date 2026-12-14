@@ -44,6 +44,13 @@ telemetry attribute names (GAP-25). Doc fix: a route rule with `URLRewrite Repla
 takes exactly one match, so a console rule becomes one route rule per method (§3.4, §3.5, §9.2).
 Owner decisions the results raise are open in `09` §A (A-54…A-58); new V-40…V-42.
 
+*(2026-12-14, owner decision A6, `00` §25; spike SP-A6, `test/spikes/sp-a6/RESULTS.md`):* the
+per-agent gateway token is **dropped** (no `X-ADC-Gateway-Token`, gateway tokens, `<a>-gw-token`,
+`adc-gwkeys-<c>`, `<c>-<o>-access`). Each used Connection/GitRepository gets its own hostname on
+the egress Gateway (Service `<gw>-<c>`), its HTTPRoutes match that hostname, and each Runtime
+Agent's EgressPolicy lists exactly its Worker's Connection hostnames (§2.3, §4). Interim until
+kagent path-based EgressPolicy.
+
 *(2026-12-14 G1 runtime objects, spikes SP-12, SP-17, SP-18, SP-34; bead adc-az3):* the agent
 name on kagent telemetry is the runtime's OTel resource (GAP-24 resolved); deleting an Agent
 stops only new conversations (V-11 answered); a prompt-library edit reaches new conversations
@@ -200,7 +207,7 @@ rule id (`05` §3.3; *revised 2026-12-12 round 8, `00` §20.5:* was `<r>` = rule
 | kagent `Agent` | <runtime-ns> | `<a>` | Runtime Agent |
 | kagent `AgentTemplate` | <runtime-ns> | `<a>` | Runtime Agent (model differs per agent) |
 | kagent `EgressPolicy` | <runtime-ns> | `<a>-egress` | Runtime Agent with ≥ 1 Connection/GitRepository |
-| ESO `ExternalSecret` → `Secret` (gateway token) | <runtime-ns> | `<a>-gw-token` | Runtime Agent with egress |
+| ESO `ExternalSecret` → `Secret` (gateway token) | — | **Withdrawn (2026-12-14, A6, `00` §25)** | — |
 | kagent `ModelConfig` | <runtime-ns> | `adc-model-<m>` | Model used by ≥ 1 Runtime Agent (*revised r2:* no `-claude` variant) |
 | ESO `ExternalSecret` → `Secret` (per-Model gateway key) | — | **Withdrawn (2026-12-10 r3: LLM route withdrawn, §3.2)** | — |
 | `AgentgatewayBackend` / `HTTPRoute` / `AgentgatewayPolicy` `adc-llm-<m>` | — | **Withdrawn (2026-12-10 r3: LLM route withdrawn; r6: no longer a future option either, `00` §18.2)** | — |
@@ -217,9 +224,10 @@ rule id (`05` §3.3; *revised 2026-12-12 round 8, `00` §20.5:* was `<r>` = rule
 | ESO `ExternalSecret` → `Secret` (Credential) | consumer ns | `adc-cred-<cred>` | (Credential, consumer namespace) |
 | `AgentgatewayBackend` | <console-ns> | `<c>-<o>` | origin of a used Connection/GitRepository |
 | `HTTPRoute` | <console-ns> | `<c>-<o>` | same |
-| `AgentgatewayPolicy` (access) | <console-ns> | `<c>-<o>-access` | same |
+| `AgentgatewayPolicy` (access) | — | **Withdrawn (2026-12-14, A6)** | — |
+| `Service` (per-Connection hostname, *new 2026-12-14, A6*) | <console-ns> | `<gw>-<c>` (`<gw>` = Helm `runtime.egressGateway.name`, default `adc-egress`) | used Connection/GitRepository |
 | `AgentgatewayPolicy` (credential) | <console-ns> | `<c>-<o>-cred` (*revised 2026-12-12 round 8, `00` §20.5:* was `<c>-<o>-<r>-cred` per rule with a credentialBinding) | origin of a used Connection that has a `credential` |
-| ESO `ExternalSecret` → `Secret` (gateway keys) | <console-ns> | `adc-gwkeys-<c>` | used Connection/GitRepository |
+| ESO `ExternalSecret` → `Secret` (gateway keys) | — | **Withdrawn (2026-12-14, A6)** | — |
 
 All names must be valid Kubernetes names (DNS subdomain, ≤ 253) and label values ≤ 63. Console
 names are DNS labels (≤ 63) and the Runtime Agent id `<a>` is required to be one (`05`
@@ -254,8 +262,8 @@ ArgoCD neither shows nor prunes runtime objects" is withdrawn).
 *Rewritten 2026-12-11 r7 (`00` §19.5, A-28).* Generated objects are files under `generated/` in
 the GitOps repo (`05` §8.1). Every save regenerates the manifests of the owners it affects and
 removes, in the same commit, the files that are no longer generated (e.g. removing a Model from
-a Worker removes the `<w>-<m>` Agent, AgentTemplate, EgressPolicy and token ExternalSecret, its
-key in `adc-gwkeys-<c>` and its routes in `adc-inbound-routes`; removing an Endpoint subscription
+a Worker removes the `<w>-<m>` Agent, AgentTemplate and EgressPolicy (*token ExternalSecret and
+`adc-gwkeys-<c>` key: withdrawn 2026-12-14, A6*) and its routes in `adc-inbound-routes`; removing an Endpoint subscription
 removes the `ep-<e>` rule of the Worker's `<a>-inbound` route and the routing-table routes;
 deleting a console object removes all its generated files; FR-074, FR-076). ArgoCD prune deletes
 the objects (`05` §8.1 `prune: true`).
@@ -266,7 +274,7 @@ the objects (`05` §8.1 `prune: true`).
 3. Orphan sweep: **Withdrawn (2026-12-11 r7: A-28).**
 4. **Same-namespace ownerReferences** where they help: ESO `creationPolicy: Owner` makes each
    materialised `Secret` owned by its `ExternalSecret` [ESO].
-5. Gateway-token entries in secret/ESO (`<prefix>gateway-tokens/<a>`) are deleted by the
+5. *(Withdrawn 2026-12-14, A6: no gateway tokens.)* Gateway-token entries in secret/ESO (`<prefix>gateway-tokens/<a>`) are deleted by the
    adapter (CredentialStore library) when a save removes the Runtime Agent. *(Revised
    2026-12-12 r9, `00` §21.2:)* in a store outside Kubernetes ESO deletes the entry when the
    save removes the token's PushSecret (`deletionPolicy: Delete`, §2.4 step 1); the adapter
@@ -276,7 +284,19 @@ the objects (`05` §8.1 `prune: true`).
 
 ## 2. Egress design
 
+*(2026-12-14, owner decision A6, `00` §25:)* **Interim design** until kagent ships path-based
+EgressPolicies (about kagent 1.2); then the agentgateway egress is removed. Kept minimal:
+per-Connection hostnames and EgressPolicy grants for isolation; path/method filtering and
+credential injection on the Gateway; nothing more (no extra policies, security layers or
+telemetry extras). Isolated in the kagent adapter's egress package.
+
 ### 2.1 Overview (ADR-003)
+
+*(Revised 2026-12-14, owner decision A6, `00` §25 — supersedes the diagram and first two
+bullets below:)* the agent calls `http://<gw>-<c>.<console-ns>.svc.cluster.local:8080/<o>/<path>`
+(plain HTTP, no token header); kagent/Substrate lets it through only if `<gw>-<c>` is in the
+agent's EgressPolicy; the Gateway matches the HTTPRoute by hostname, path and method, injects the
+Connection's credential and originates TLS to the real origin.
 
 ```mermaid
 flowchart LR
@@ -323,6 +343,8 @@ Generated routes attach with `parentRefs: [{name: adc-egress, sectionName: http}
 The agent-facing base URL is the Service that agentgateway creates for this Gateway; its DNS
 name is configured as Helm value `runtime.egressGateway.baseUrl`, default
 `http://adc-egress.<console-ns>.svc.cluster.local:8080`. *(2026-12-12 G1, SP-16: V-2 resolved.)*
+*(Withdrawn 2026-12-14, A6: `baseUrl` is gone; agents use the per-Connection Services `<gw>-<c>`,
+§2.3. The facts below about the Gateway's own Service still hold.)*
 agentgateway v1.8.1 creates a Deployment and a Service named after the Gateway in the Gateway's
 namespace, one Service port per listener (`listener-<port>`, port = targetPort = listener port);
 `Gateway.status.addresses` holds only IPs, so the URL follows the name convention. The default
@@ -331,6 +353,38 @@ Service type is **LoadBalancer**; the chart therefore renders an `AgentgatewayPa
 and references it from `adc-egress` and `adc-ingress` (`spec.infrastructure.parametersRef`).
 
 ### 2.3 Decision: path-prefix scheme per Connection origin
+
+**Superseded 2026-12-14 (owner decision A6, `00` §25): hostname per Connection (option A).**
+Verified by SP-A6 (`test/spikes/sp-a6/RESULTS.md`).
+
+* **Service per used Connection/GitRepository `<c>`:** `Service <gw>-<c>` in `<console-ns>`
+  (`<gw>` = Helm `runtime.egressGateway.name`, default `adc-egress`), `type: ClusterIP`,
+  `selector: {gateway.networking.k8s.io/gateway-name: <gw>}` (the Gateway's pods), one port
+  `name: http`, `port` = `targetPort` = `runtime.egressGateway.listenerPort` (8080). Generated
+  with the Connection's other egress objects (only while ≥ 1 Runtime Agent uses `<c>`). `<gw>-<c>`
+  must be a DNS-1035 label (≤ 63); not checked by the console (an invalid name is rejected at
+  apply, §1.2).
+* **Agent-facing URL** of origin `<o>`:
+  `http://<gw>-<c>.<console-ns>.svc.cluster.local:<listenerPort>/<o><original path>`, e.g.
+  `http://adc-egress-github-api-ro.<console-ns>.svc.cluster.local:8080/api/repos/acme/widgets/issues`
+  → `https://api.github.com/repos/acme/widgets/issues`. The origin-name segment `/<o>` stays
+  (a Connection may have several origins). GitRepository clone URL:
+  `http://<gw>-<c>.<console-ns>.svc.cluster.local:<listenerPort>/git<path of url>`. Cluster domain
+  `cluster.local`; Helm `runtime.egressGateway.baseUrl` and `.tokenHeader` are withdrawn.
+* **Routes:** every `HTTPRoute <c>-<o>` has `hostnames: [<gw>-<c>.<console-ns>.svc.cluster.local]`
+  (matches the `Host` with or without `:8080`, SP-A6) and `PathPrefix /<o><path>` (`/<o>` for
+  `/`); the consequences below hold with `/<o>` in place of `/c/<c>/<o>`. A request whose
+  hostname, path or method matches no rule → 404.
+* **Isolation:** each Runtime Agent's EgressPolicy lists exactly the hostnames of its Worker's
+  Connections/GitRepositories (§4). kagent's egress is default deny: a non-granted hostname does
+  not resolve; a `Host` header or absolute request target naming another Connection over a
+  granted connection is denied by Substrate (`403 actor egress policy denied`, SP-A6). Grants
+  change live (≈ 8 s, no agent restart).
+* **Not covered** (no extra layer, owner guidance): any in-cluster workload other than an agent
+  that can reach the Gateway's pods can use every Connection's credential (SP-A6 n0); a
+  NetworkPolicy admitting only Substrate's `atenet-egress` would close it — open, `09` A-75.
+
+*(Former text, kept for history:)*
 
 **Agent-facing URL:** `<runtime.egressGateway.baseUrl>/c/<connection>/<origin-name><original path>`
 e.g. `http://adc-egress.<console-ns>.svc.cluster.local:8080/c/github-api-ro/api/repos/acme/widgets/issues`
@@ -365,6 +419,10 @@ Consequences of B:
   plain-HTTP external origin. (The in-cluster agent → gateway hop is unchanged.)
 
 ### 2.4 Per-agent authorization: gateway token per Runtime Agent
+
+**Withdrawn (2026-12-14, owner decision A6, `00` §25):** no gateway tokens, no access policies,
+no header strip. Per-agent authorization is the EgressPolicy grant of the Connection hostnames
+(§2.3, §4). The text below is kept for history (SP-01/SP-02 facts).
 
 1. **Generate.** When a Runtime Agent with egress is first needed, the adapter generates a
    256-bit random token on the save that first needs it and writes it via the CredentialStore
@@ -564,14 +622,15 @@ are **withdrawn** (inbound → Endpoint; no Connector catalog).
 |---|---|---|---|
 | `egress.origins[o]` | `AgentgatewayBackend <c>-<o>`: `spec.static.{host,port}` ([A] §2) | parse origin; port default 443 | Generated only when ≥ 1 Runtime Agent uses `<c>`. |
 | `origins[o]` host | `AgentgatewayBackend.spec.policies.tls.sni` ([A] §2) | host | TLS origination with the container's trusted CA roots (`00` §19.6, `05` DM-Q-25 closed). *(Rows `tls.sni`, `tls.caBundleRef`, `tls.insecureSkipVerify`: Withdrawn (2026-12-11 r7: not requested).)* |
-| `origins[o]` | `HTTPRoute <c>-<o>`: `parentRefs: [{name: adc-egress, sectionName: http}]` [GW] | — | No `hostnames` (path-prefix scheme). |
+| `origins[o]` | `HTTPRoute <c>-<o>`: `parentRefs: [{name: adc-egress, sectionName: http}]` [GW] | — | No `hostnames` (path-prefix scheme). *(Revised 2026-12-14, A6, §2.3:)* `hostnames: [<gw>-<c>.<console-ns>.svc.cluster.local]`; every match path below is `/<o>…` instead of `/c/<c>/<o>…`. |
+| (Connection used) (*new 2026-12-14, A6*) | `Service <gw>-<c>` (ClusterIP, selector `gateway.networking.k8s.io/gateway-name: <gw>`, port `http` = targetPort = listenerPort) | one per Connection | §2.3. |
 | `origins[o]` with **no rules** (*new 2026-12-12 round 8, `00` §20.5*) | `HTTPRoute.spec.rules[]`: exactly one rule `name: all`, one `matches[]` entry `path {type: PathPrefix, value: /c/<c>/<o>}` with **no** `method` | default allow: every method on every path of the origin | No collision with rule ids: the origin has no rules. |
 | `rules[r]` (origin with ≥ 1 rule) | `HTTPRoute.spec.rules[]`: **one route rule per method** of the rule, `name: <r-id>-<method in lower case>` (the hidden rule `id`, `05` §3.3) [GW] | each with exactly one `matches[]` entry `path {type: PathPrefix, value: /c/<c>/<o><path>}`, `method`, and the filters below | Default deny: a request matching no rule gets 404 ([A] §2). *(Revised 2026-12-12 round 8, `00` §20.5: `type: Exact` and rule names withdrawn — prefix only, the rule id names the route rule.)* *(Corrected 2026-12-12 G1, SP-39: was "one rule `<r-id>` with one `matches[]` entry per method"; the Gateway API v1.7.0 CRD rejects a rule with `URLRewrite ReplacePrefixMatch` unless it has exactly one `PathPrefix` match.)* |
 | `rules[r].path` | `filters[]: URLRewrite {hostname: <host>, path: ReplacePrefixMatch <path>}` [GW] | Prefix `/` and the no-rules rule `all` → `ReplacePrefixMatch: /` | *(`ReplaceFullPath` for Exact rules: Withdrawn (2026-12-12 round 8, `00` §20.5).)* |
-| (always) | `filters[]: RequestHeaderModifier {remove: [X-ADC-Gateway-Token]}` [GW] | | §2.4 step 4. |
+| (always) | `filters[]: RequestHeaderModifier {remove: [X-ADC-Gateway-Token]}` [GW] | | §2.4 step 4. **Withdrawn (2026-12-14, A6).** |
 | `rules[r]` / rule `all` | `backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: <c>-<o>}]` ([A] §2) | | |
 | `credential` (one per Connection, *rewritten 2026-12-12 round 8, `00` §20.5, §20.21*) | per origin `<o>`: `AgentgatewayPolicy <c>-<o>-cred`: `targetRefs [{kind: HTTPRoute, name: <c>-<o>}]` (whole route, no `sectionName`), `backend.auth.secretRef {name, key}`, `backend.auth.location.header {name, prefix}` ([A] §2) | `credentialRef` → `adc-cred-<cred>` with key `value`; `secretRef` → `<name>` / `<key>` as given (§3.1); `prefix` = format text before `{{value}}`; the value is injected as stored (DM-Q-24); identical on every origin of the Connection; none when `credential` is absent | Sent on every request to every origin of the Connection. `in: query` → query `location` (field name unknown, V-7; GAP-13). *(2026-12-12 G1, SP-19 — V-7 answered:)* `in: query` → `backend.auth.secretRef {name, key}` + `backend.auth.location.queryParameter {name: <binding name>}` (no `prefix` for query: only `format: "{{value}}"` can be expressed); every client parameter of that name is removed and the stored value appended last, form-urlencoded (whitespace trimmed); with a query location the gateway re-serialises the whole client query form-style (header locations pass it byte for byte). Whether `in: query` is offered on these terms: open (`09` A-56). *(2026-12-12 G1, SP-01:)* `secretRef.key` must always be written (without it agentgateway reads key `Authorization` and, if absent, injects an empty `Bearer `). A missing credential Secret or key does not block the request: it is forwarded with an **empty** credential (header, query and the Basic scheme alike; policy `Accepted`, reason `PartiallyValid`) — open (`09` A-54). *(Superseded: `rules[r].credentialBinding` → per-rule `AgentgatewayPolicy <c>-<o>-<r>-cred` with `sectionName: <r>`; withdrawn 2026-12-12 round 8, `00` §20.5.)* |
-| attached Workers' Runtime Agents | `AgentgatewayPolicy <c>-<o>-access`: `traffic.apiKeyAuthentication {secretRef: adc-gwkeys-<c>, location: header X-ADC-Gateway-Token}` ([A] §3) + `ExternalSecret adc-gwkeys-<c>` | keys = Runtime Agent ids | §2.4. *(2026-12-12 G1, SP-01: verified; `location: {header: {name: X-ADC-Gateway-Token}}` without `prefix`; the policy and the credential policy coexist on one route.)* |
+| attached Workers' Runtime Agents | **Withdrawn (2026-12-14, A6):** nothing on the Gateway; the agents' EgressPolicies list `<gw>-<c>` (§4). *(Former:)* `AgentgatewayPolicy <c>-<o>-access`: `traffic.apiKeyAuthentication {secretRef: adc-gwkeys-<c>, location: header X-ADC-Gateway-Token}` ([A] §3) + `ExternalSecret adc-gwkeys-<c>` | keys = Runtime Agent ids | §2.4. *(2026-12-12 G1, SP-01: verified; `location: {header: {name: X-ADC-Gateway-Token}}` without `prefix`; the policy and the credential policy coexist on one route.)* |
 | `description` | — (prompt only) | copied into the generated `connections` prompt section (§5.2) | |
 | flags | — | not mapped | |
 
@@ -585,7 +644,7 @@ GitRepository has no user-named origin):
 
 | Console field | Runtime | Transform | Notes |
 |---|---|---|---|
-| `url` origin (`https://host[:port]`) | `AgentgatewayBackend <c>-git` (TLS origination, §3.4 rows 1–2), `HTTPRoute <c>-git`, `AgentgatewayPolicy <c>-git-access`, `ExternalSecret adc-gwkeys-<c>` | as §3.4 | HTTPS only (`00` §20.4). |
+| `url` origin (`https://host[:port]`) | `AgentgatewayBackend <c>-git` (TLS origination, §3.4 rows 1–2), `HTTPRoute <c>-git`, ~~`AgentgatewayPolicy <c>-git-access`, `ExternalSecret adc-gwkeys-<c>`~~ (withdrawn 2026-12-14, A6), `Service <gw>-<c>` (*new 2026-12-14, A6*) | as §3.4 | HTTPS only (`00` §20.4). |
 | `url` path (derived rule, `00` §20.7, §20.11) | `HTTPRoute <c>-git` `spec.rules[]`: two rules `name: git-get` / `name: git-post`, each with one `matches[]` entry `path {type: PathPrefix, value: /c/<c>/git<path of url>}` + `method: GET` / `method: POST`, and `URLRewrite ReplacePrefixMatch <path of url>` (*corrected 2026-12-12 G1, SP-39:* was one rule `git` with two matches, rejected by the Gateway API v1.7.0 CRD, §3.4) | fixed; not shown or edited | Covers `…/info/refs?service=…` (GET), `…/git-upload-pack`, `…/git-receive-pack` (POST). No read-only variant: push is allowed by the route and decided by the token's scopes. Everything else is default deny. |
 | `auth` absent | no credential policy | — | e.g. public repository. |
 | `auth.scheme: bearer` | `AgentgatewayPolicy <c>-git-cred`: `backend.auth.secretRef`, `location.header {name: Authorization, prefix: "Bearer "}` | value as stored | As a Connection credential (§3.4). |
@@ -593,7 +652,7 @@ GitRepository has no user-named origin):
 | `auth.scheme: basic` + `username` | header `Authorization: Basic base64(<username>:<value>)` | ~~unknown — spike required~~ *(answered 2026-12-12 G1, SP-39: yes; next column)* (`09` group B, `02` Q-59): whether agentgateway can build this header from the stored token and the username | *(Before SP-39:)* no mapping is designed until the spike reports; the console computes no encoding (`05` DM-Q-24). *(2026-12-12 G1, SP-39 — V-34 answered, yes; agentgateway v1.8.1 has no native backend Basic option:)* one `AgentgatewayPolicy <c>-git-cred` (targets the whole `HTTPRoute <c>-git`) with `backend.auth {secretRef: {name, key}, location: {header: {name: X-ADC-Git-Token}}}` (token as stored, no prefix) and `backend.transformation.request {set: [{name: Authorization, value: '"Basic " + base64.encode(bytes("<username>:" + request.headers["x-adc-git-token"]))'}], remove: [X-ADC-Git-Token]}` — the gateway encodes at request time, the console only writes the username (DM-Q-24 holds). It **must** be the backend phase (`spec.backend.transformation`): a traffic-phase transformation runs before `backend.auth`, builds nothing and leaks the token to the origin. A client `Authorization` is overwritten; rotation is live. How the username enters the policy — a CEL string literal (escaping `"` / `\` or a restricted character set) or a header set by an HTTPRoute `RequestHeaderModifier` and removed by the transformation (both worked) — is an open design choice. Missing Secret → sends `Basic base64("<username>:")` (`09` A-54). Real git against GitHub / Gitea with a real token: V-40. |
 | `auth.credentialRef` / `auth.secretRef` | `ExternalSecret adc-cred-<cred>` in the console namespace (key `value`) / the named Secret | §3.1 | |
 | `auth.adminRelate` | — | not mapped | Console permission only (`00` §20.1). |
-| `url` | agent-facing clone URL (derived, `05` §5) = `<runtime.egressGateway.baseUrl>/c/<c>/git<path of url>` | console | Used in the instructions. |
+| `url` | agent-facing clone URL (derived, `05` §5) = `<runtime.egressGateway.baseUrl>/c/<c>/git<path of url>` *(2026-12-14, A6:* `http://<gw>-<c>.<console-ns>.svc.cluster.local:<listenerPort>/git<path of url>`; route match `PathPrefix /git<path of url>`*)* | console | Used in the instructions. |
 | (Helm `gitRepositories.cloneRoot`, `00` §20.9) + `metadata.name` | `.Directory` = `<cloneRoot>/<c>` in key `git.<c>` of ConfigMap `adc-worker-<w>` | console template rendering (§5.2) | No per-object directory or template field. A rename changes the directory. |
 | (every GitRepository form) | — | console UI reminder only | `00` §13.9 / §20.11: branch rules / token scope decide what the agent can push. |
 | (future) | `Agent.spec.workspace.repositories[]` (unchanged from the table below) | §5.4 | Not used in MVP (GAP-04). |
@@ -630,8 +689,8 @@ per-Runtime-Agent `git.<c>.<m>` keys.
 | (Helm `runtime.kagent.harness.name`, proposed key; default `adc-kagent`) | `Agent.spec.harnessRef.name` ([K] §2, **immutable**) | constant for all Workers | *Revised 2026-12-10 r2 (`00` §14.5, §15.5):* **one harness for all Workers**, set in Helm; the Harness object is rendered by the chart with this project's own image (§5.2.1). The Worker has no harness field. Because the name is stable, an image change updates the Harness spec only and never recreates Agents. `runtime.harnessProfile` and the per-Worker override: **Withdrawn (2026-12-10 r2: harness override not in MVP)**. |
 | `runtime.templateProfile` | — | — | **Withdrawn (2026-12-10: replaced by the default AgentTemplate, `00` §13.2).** |
 | — | `Agent.spec.template.ref.name` ([K] §2) | `<a>` | Separate AgentTemplate (not `inline`) so the template revision is inspectable and diffable on its own. |
-| `connectionRefs`, `gitRepositoryRefs` | `Agent.spec.egressPolicyRefs: [{name: <a>-egress}]` ([K] §2, max 16) | one EgressPolicy with one destination (gateway) | Omitted if the Worker has no Connections/GitRepositories (deny-all except the model origin kagent derives itself, GAP-17). *(2026-12-12 G1, SP-03 — GAP-17 resolved:)* with or without `egressPolicyRefs`, kagent compiles a **base set** per Agent revision — the Model `baseUrl` origin (with the `x-api-key` binding from `apiKeySecret`), `https://api.anthropic.com:443` for every Anthropic Model (even when `baseUrl` points elsewhere), the kagent A2A origin and the OTel endpoint — plus the origins of default-template MCP tools (§3.6.1); EgressPolicy destinations are added on top (union). Everything else is denied (hostname does not resolve; IP literal → `403 actor egress policy denied`). The console adds nothing for the Model. Tool code can call the Model origin and gets the real key injected over any `x-api-key` value it sends (it never sees the key): open (`09` A-55). |
-| same | key `<a>` in `adc-gwkeys-<c>` for each used `<c>` | §2.4 | |
+| `connectionRefs`, `gitRepositoryRefs` | `Agent.spec.egressPolicyRefs: [{name: <a>-egress}]` ([K] §2, max 16) | one EgressPolicy with one destination (gateway) *(2026-12-14, A6: one destination per Connection/GitRepository hostname `<gw>-<c>`, §4)* | Omitted if the Worker has no Connections/GitRepositories (deny-all except the model origin kagent derives itself, GAP-17). *(2026-12-12 G1, SP-03 — GAP-17 resolved:)* with or without `egressPolicyRefs`, kagent compiles a **base set** per Agent revision — the Model `baseUrl` origin (with the `x-api-key` binding from `apiKeySecret`), `https://api.anthropic.com:443` for every Anthropic Model (even when `baseUrl` points elsewhere), the kagent A2A origin and the OTel endpoint — plus the origins of default-template MCP tools (§3.6.1); EgressPolicy destinations are added on top (union). Everything else is denied (hostname does not resolve; IP literal → `403 actor egress policy denied`). The console adds nothing for the Model. Tool code can call the Model origin and gets the real key injected over any `x-api-key` value it sends (it never sees the key): open (`09` A-55). |
+| same | ~~key `<a>` in `adc-gwkeys-<c>` for each used `<c>`~~ | §2.4 | Withdrawn (2026-12-14, A6). |
 | `endpointRefs[e]` (*new 2026-12-10 r2*, `05` §3.6) | rule `ep-<e>` in agentgateway `HTTPRoute <a>-inbound` (console namespace) for every enabled `<e>`; route entries `(<e>, <a>)` in the proxy routing table `adc-inbound-routes` | §6.3, §6.5 | One route per (Endpoint, Runtime Agent) subscription; nothing in kagent ([K] §6: no inbound trigger). A disabled Endpoint produces no rule and no route entry (404 at the proxy). |
 | `endpointRefs[e]` × enabled sides | — (console display only, computed from git and Helm values, `05` §5; *the `Worker.status` field: Withdrawn (2026-12-11 r7: A-28)*) | `<side base URL>/<e>/<a>` (§6.6) | Shown per Runtime Agent and subscribed Endpoint (UC-18). |
 | `connectionRefs[inbound]`, `invocationMode` | — | — | **Withdrawn (2026-12-10 r2/r4: inbound moved to Endpoint; the Worker has no invocation-mode setting — the caller picks the mode per request, §7).** |
@@ -718,24 +777,30 @@ kagent A2A listener (§6).
 
 ## 4. EgressPolicy for the gateway origin (per Runtime Agent)
 
+*(Rewritten 2026-12-14, owner decision A6, `00` §25; verified SP-A6:)* one destination per
+Connection/GitRepository `<c>` of the Worker (in `connectionRefs`, `gitRepositoryRefs` order), no
+`authentication`:
+
 ```yaml
 apiVersion: api.kagent.dev/v1alpha3
 kind: EgressPolicy
 metadata: {name: <a>-egress, namespace: <runtime-ns>}
 spec:
-  destinations:                                            # [K] §4
-  - origin: http://adc-egress.<console-ns>.svc.cluster.local:8080   # HTTP allowed in-cluster [K] §4
-    authentication:
-      header: X-ADC-Gateway-Token
-      prefix: ""
-      secretKeyRef: {name: <a>-gw-token, key: token}
+  destinations:                                            # [K] §4; max 64 (kagent CRD)
+  - origin: http://<gw>-<c1>.<console-ns>.svc.cluster.local:8080   # HTTP allowed in-cluster [K] §4
+  - origin: http://<gw>-<c2>.<console-ns>.svc.cluster.local:8080
 ```
 
-Exact origin is required for authentication ([K] §4) — satisfied. Updates apply live without
-agent restart ([K] §4), so attaching/detaching Connections never restarts agents (only gateway
-routes and `adc-gwkeys-*` change). *(2026-12-12 G1, SP-02, SP-03: this manifest is correct as
-written on kagent v1.1.0-beta1 — Agent condition `EgressPoliciesApplied=True`; plain HTTP to the
-in-cluster gateway origin works; a changed `<a>-gw-token` value was injected within ≈ 25 s.)*
+Omitted when the Worker has no Connection/GitRepository. The kagent CRD allows at most 64
+destinations; a Worker with more is not checked by the console (rejected at apply, like the
+other derived limits, §1.2). Updates apply live without agent restart ([K] §4; SP-A6: grant and
+revoke took ≈ 8 s), so attaching/detaching a Connection changes only this policy (and, for the
+first/last user, the Connection's gateway objects). The origin must be spelled exactly (another
+port → `403 actor egress policy denied`, SP-A6).
+
+*(Former manifest, 2026-12-12 G1 SP-02/SP-03 — withdrawn 2026-12-14, A6:)* one destination
+`http://adc-egress.<console-ns>.svc.cluster.local:8080` with `authentication {header:
+X-ADC-Gateway-Token, prefix: "", secretKeyRef: {name: <a>-gw-token, key: token}}`.
 
 ---
 
@@ -779,23 +844,24 @@ Rules:
 `connections` (one per Worker; identical for all its agents) — rendered by the console from
 the Connection/GitRepository objects (agent-facing base URLs derived as in `05` §5) and rule lists
 (*revised 2026-12-12 round 8, `00` §20.5:* an origin without rules renders
-`Allowed: any method, any path`; with rules, one `<methods> <prefix>/…` entry per rule):
+`Allowed: any method, any path`; with rules, one `<methods> <prefix>/…` entry per rule;
+*revised 2026-12-14, owner decision A6, `00` §25:* no header sentence, per-Connection base URLs):
 
 ```text
 ## Available connections (system-generated)
-You can reach external systems ONLY through the URLs below. Send the header
-"X-ADC-Gateway-Token: kagent-credential-injected" on every request to these URLs; the
-platform replaces it with your gateway token. Never add credentials yourself: they are
-injected by the gateway. If a response contains an absolute URL for the same system
+You can reach external systems ONLY through the URLs below. Never add credentials yourself:
+they are injected by the gateway. If a response contains an absolute URL for the same system
 (for example a pagination Link header), replace its origin with the base URL listed here.
 Use curl for HTTP requests (jq is available for JSON).
 
 - github-api-ro: Read-only GitHub REST API for acme/widgets (issues, PRs, contents)
-  Base URL: http://adc-egress.<console-ns>.svc.cluster.local:8080/c/github-api-ro/api  (= https://api.github.com)
+  Base URL: http://adc-egress-github-api-ro.<console-ns>.svc.cluster.local:8080/api  (= https://api.github.com)
   Allowed: GET, HEAD /repos/acme/widgets/…; GET /rate_limit/…
 ```
 
-*(2026-12-12 G1, SP-02 — facts for this text, wording unchanged:)* the base URL works only as
+*(2026-12-14, SP-A6:)* a base URL works only as given (another port → `403 actor egress policy
+denied`); a Connection the Worker does not have does not resolve. *(Former, header part withdrawn
+2026-12-14, A6 — 2026-12-12 G1, SP-02 — facts for this text, wording unchanged:)* the base URL works only as
 given (the full `…svc.cluster.local:8080` name; a short Service name is denied with
 `403 actor egress policy denied`); a request without the header gets `401` from the gateway; any
 header value works (the platform replaces it). `curl` / `jq` come from this project's harness
@@ -804,12 +870,14 @@ image (§5.2.1): the stock image has neither.
 `git.<c>` (one per GitRepository the Worker uses; identical for all its Runtime Agents) —
 rendered from the GitRepository's clone-instructions template (Helm default
 `gitRepositories.cloneInstructionsTemplate` below; overridable per GitRepository, `05` §3.4).
-Variables: `.Name .CloneURL .Directory .GatewayHeaderName .GatewayHeaderPlaceholder`
-(*revised 2026-12-10 r2:* `.DefaultBranch`, `.AccessMode`, `.BranchPrefix` withdrawn). The
+Variables: `.Name .CloneURL .Directory` (*revised 2026-12-10 r2:* `.DefaultBranch`,
+`.AccessMode`, `.BranchPrefix` withdrawn; *2026-12-14, A6:* `.GatewayHeaderName`,
+`.GatewayHeaderPlaceholder` withdrawn — a Helm template that still uses them fails at start-up). The
 clone follows the remote's default branch (`origin/HEAD`). *Revised 2026-12-12 r8 (`00`
 §20.9):* the template comes only from the Helm values (the per-GitRepository override is
 withdrawn with `cloneInstructions`); `.Directory` = `<gitRepositories.cloneRoot>/<GitRepository
-name>`; `.CloneURL` = `<egress base URL>/c/<c>/git<path of url>` (§3.5).
+name>`; `.CloneURL` = `<egress base URL>/c/<c>/git<path of url>` (§3.5; *2026-12-14 A6:*
+`http://<gw>-<c>.<console-ns>.svc.cluster.local:<listenerPort>/git<path of url>`).
 
 ```text
 ## Git repository {{.Name}} (system-generated)
@@ -817,8 +885,7 @@ Before working on this repository, make sure you have an up-to-date clone in {{.
   if [ -d {{.Directory}}/.git ]; then
     git -C {{.Directory}} fetch origin && git -C {{.Directory}} remote set-head origin --auto && git -C {{.Directory}} checkout --detach origin/HEAD
   else
-    git -c http.extraHeader="{{.GatewayHeaderName}}: {{.GatewayHeaderPlaceholder}}" clone {{.CloneURL}} {{.Directory}}
-    git -C {{.Directory}} config http.extraHeader "{{.GatewayHeaderName}}: {{.GatewayHeaderPlaceholder}}"
+    git clone {{.CloneURL}} {{.Directory}}
   fi
 ```
 
@@ -1519,8 +1586,7 @@ runtime:
     defaultTemplate: {name: adc-default-kagent, spec: {tools: [], skills: []}}
   egressGateway:
     name: adc-egress
-    baseUrl: http://adc-egress.<console-ns>.svc.cluster.local:8080
-    tokenHeader: X-ADC-Gateway-Token
+    listenerPort: 8080             # baseUrl, tokenHeader: withdrawn 2026-12-14 (A6, §2.3)
 secrets:
   storeRef: {kind: ClusterSecretStore, name: adc-store}
   remoteKeyPrefix: adc/
@@ -1614,18 +1680,16 @@ data:
     Only comment on lines changed by the pull request.
   connections: |-
     ## Available connections (system-generated)
-    You can reach external systems ONLY through the URLs below. Send the header
-    "X-ADC-Gateway-Token: kagent-credential-injected" on every request to these URLs; the
-    platform replaces it with your gateway token. Never add credentials yourself: they are
-    injected by the gateway. If a response contains an absolute URL for the same system
+    You can reach external systems ONLY through the URLs below. Never add credentials yourself:
+    they are injected by the gateway. If a response contains an absolute URL for the same system
     (for example a pagination Link header), replace its origin with the base URL listed here.
     Use curl for HTTP requests (jq is available for JSON).
 
     - github-api-ro: Read-only GitHub REST API for acme/widgets (issues, PRs, contents)
-      Base URL: http://adc-egress.<console-ns>.svc.cluster.local:8080/c/github-api-ro/api  (= https://api.github.com)
+      Base URL: http://adc-egress-github-api-ro.<console-ns>.svc.cluster.local:8080/api  (= https://api.github.com)
       Allowed: GET, HEAD /repos/acme/widgets/…; GET /rate_limit/…
     - widgets-repo (git): acme/widgets source
-      Git URL: http://adc-egress.<console-ns>.svc.cluster.local:8080/c/widgets-repo/git/acme/widgets  (= https://github.com/acme/widgets)
+      Git URL: http://adc-egress-widgets-repo.<console-ns>.svc.cluster.local:8080/git/acme/widgets  (= https://github.com/acme/widgets)
       Allowed: git clone/fetch/push (what succeeds depends on the token's scopes)
   git.widgets-repo: |-
     ## Git repository widgets-repo (system-generated)
@@ -1633,13 +1697,13 @@ data:
       if [ -d /data/adc/repos/widgets-repo/.git ]; then
         git -C /data/adc/repos/widgets-repo fetch origin && git -C /data/adc/repos/widgets-repo remote set-head origin --auto && git -C /data/adc/repos/widgets-repo checkout --detach origin/HEAD
       else
-        git -c http.extraHeader="X-ADC-Gateway-Token: kagent-credential-injected" clone http://adc-egress.<console-ns>.svc.cluster.local:8080/c/widgets-repo/git/acme/widgets /data/adc/repos/widgets-repo
-        git -C /data/adc/repos/widgets-repo config http.extraHeader "X-ADC-Gateway-Token: kagent-credential-injected"
+        git clone http://adc-egress-widgets-repo.<console-ns>.svc.cluster.local:8080/git/acme/widgets /data/adc/repos/widgets-repo
       fi
 ---
 # --- Per Runtime Agent (review-beta identical except names and modelConfig adc-model-beta) ---
-# ExternalSecret review-alpha-gw-token (remoteRef adc/gateway-tokens/review-alpha) and
-# EgressPolicy review-alpha-egress (gateway origin only) exactly as in §2.4 / §4.
+# EgressPolicy review-alpha-egress as in §4 with two destinations (revised 2026-12-14, A6):
+#   http://adc-egress-github-api-ro.<console-ns>.svc.cluster.local:8080 and
+#   http://adc-egress-widgets-repo.<console-ns>.svc.cluster.local:8080 (no gateway token).
 apiVersion: api.kagent.dev/v1alpha3
 kind: AgentTemplate
 metadata: {name: review-alpha, namespace: <runtime-ns>, labels: <owner labels: Worker review, runtime-agent review-alpha>}
@@ -1676,15 +1740,19 @@ spec:
 ### 9.2 Generated in the console namespace: egress (agentgateway + ESO)
 
 Connection `github-api-ro` (origin `api`) and GitRepository `widgets-repo` (origin `git`) are
-translated with the same §3.4 table:
+translated with the same §3.4 table. *(Revised 2026-12-14, owner decision A6, `00` §25:)* add
+`Service adc-egress-github-api-ro` and `Service adc-egress-widgets-repo` (§2.3); each HTTPRoute
+gets `hostnames: [<service>.<console-ns>.svc.cluster.local]` and its match paths lose the
+`/c/<c>` prefix (`/api/repos/acme/widgets`, `/api/rate_limit`, `/git/acme/widgets`); the access
+policy and gateway-keys rows below are withdrawn.
 
 | Object | `github-api-ro` | `widgets-repo` |
 |---|---|---|
 | `AgentgatewayBackend` | `github-api-ro-api` → `api.github.com:443`, SNI | `widgets-repo-git` → `github.com:443`, SNI |
 | `HTTPRoute` (rules) | `github-api-ro-api`: `r-7f3a9c` (PathPrefix `/c/github-api-ro/api/repos/acme/widgets`, GET/HEAD → `ReplacePrefixMatch /repos/acme/widgets`), `r-2b81d0` (PathPrefix `/c/github-api-ro/api/rate_limit`, GET → `ReplacePrefixMatch /rate_limit`) (*revised 2026-12-12 round 8, `00` §20.5:* rule ids instead of names, no Exact) *(corrected 2026-12-12 G1, SP-39, §3.4: one route rule per method — `r-7f3a9c-get`, `r-7f3a9c-head`, `r-2b81d0-get`)* | `widgets-repo-git`: one derived rule `git` (PathPrefix `/c/widgets-repo/git/acme/widgets`, GET and POST → `ReplacePrefixMatch /acme/widgets`; *revised 2026-12-12 r8, `00` §20.6, §20.7, §20.11, §3.5*) *(corrected 2026-12-12 G1, SP-39: route rules `git-get` and `git-post`, one method each)*. Push requests pass the gateway; GitHub refuses them because the token cannot push. *(Superseded: Exact rules `info-refs` / `upload-pack`, "no `receive-pack` rule → pushing is impossible through the gateway".)* |
-| access policy | `github-api-ro-api-access` (`apiKeyAuthentication` on `adc-gwkeys-github-api-ro`) | `widgets-repo-git-access` (`adc-gwkeys-widgets-repo`) |
+| access policy *(withdrawn 2026-12-14, A6)* | `github-api-ro-api-access` (`apiKeyAuthentication` on `adc-gwkeys-github-api-ro`) | `widgets-repo-git-access` (`adc-gwkeys-widgets-repo`) |
 | credential policies | `github-api-ro-api-cred` (targets the whole HTTPRoute `github-api-ro-api`; the Connection's one credential, r8 `00` §20.5): `adc-cred-github-ro-token` key `value`, `Authorization: Bearer ` | `widgets-repo-git-cred` for `auth.scheme: basic`, username `x-access-token`, `adc-cred-github-widgets-token` key `value` (the token as stored): building `Authorization: Basic base64(x-access-token:<token>)` is **unknown — spike required** (`09` group B, `02` Q-59); no manifest is shown until then (*revised 2026-12-12 r8, `00` §20.12; superseded: per-rule `…-info-refs-cred`, `…-upload-pack-cred` with a pre-encoded `adc-cred-github-git-basic`*) *(2026-12-12 G1, SP-39: manifest below the table)* |
-| gateway keys | `adc-gwkeys-github-api-ro` keys `review-alpha`, `review-beta` | `adc-gwkeys-widgets-repo` keys `review-alpha`, `review-beta` |
+| gateway keys *(withdrawn 2026-12-14, A6)* | `adc-gwkeys-github-api-ro` keys `review-alpha`, `review-beta` | `adc-gwkeys-widgets-repo` keys `review-alpha`, `review-beta` |
 
 `ExternalSecret adc-cred-github-ro-token` serves the API Connection and `adc-cred-github-git-basic`
 the GitRepository (key `value` each; the git Credential holds `base64("x-access-token:" + token)`,
@@ -1837,6 +1905,11 @@ Request walk-through (proxy steps and agentgateway processing §6.4; *revised r6
 
 ### 9.4 Object count for this example
 
+*(Revised 2026-12-14, owner decision A6:)* runtime namespace without the 2 gateway-token
+ExternalSecrets (+2 Secrets); console namespace egress with 2 Services more and without the 2
+access policies and the 2 `adc-gwkeys-*` ExternalSecrets (+Secrets). The counts below predate
+this.
+
 Runtime namespace: 2 Agents, 2 AgentTemplates (+1 Helm default), 2 EgressPolicies, 2 ModelConfigs,
 3 ConfigMaps, 3 ExternalSecrets (+3 Secrets: 1 inference Credential, 2 gateway tokens);
 Helm: 1 Harness. Console namespace, egress: 2 Backends, 2 HTTPRoutes (4 rules), 6 Policies (2 access +
@@ -1869,7 +1942,7 @@ which decisions wait for the result. Known limitations that need no spike say so
 | GAP-04 | Several GitRepositories per Worker, always up to date | kagent workspace: max 1 repo, checkout at preparation only, no fetch at session start, credential only during preparation; not for Python ADK/BYO ([K] §4) | Known limitation; clone instructions in the system prompt (§5.2, FR-112, `00` §11). The workspace mapping is designed when kagent ships multi-repo workspaces (§5.4). |
 | GAP-05 | ~~Changing a Worker's harness profile~~ | — | **Withdrawn (2026-12-10 r2–r5, `00` §14.5).** Sessions after Agent recreation: V-11. |
 | GAP-06 | Inbound calls with HMAC signatures (webhook Endpoints) and bearer tokens | agentgateway has no HMAC verification ([A] §5); kagent has no inbound trigger endpoint ([K] §6) | Known limitation, addressed by design: authentication in the Inbound Auth Proxy built by this project (`00` §14.4, §18.3). |
-| GAP-07 | Per-agent caller identity at the gateway | No verified workload identity without a mesh/mTLS ([A] §3); kagent injection requires the client to send a placeholder header ([K] §4). **Unknown:** the placeholder contract for a custom header with empty prefix (V-3); the `apiKeyAuthentication` Secret layout and `location` shape (V-4). | Design: per-agent gateway token (§2.4). Waits for SP-01 / SP-02 (V-3, V-4): whether per-agent authorization works as designed; if not, how Worker isolation on egress is achieved is an open decision (`09` R-01). *(Istio ambient hardening option: Withdrawn (2026-12-11 r7: not requested).)* **Resolved 2026-12-12 G1 (SP-01, SP-02; `test/spikes/sp-01/RESULTS.md`, `test/spikes/sp-02/RESULTS.md`):** works as designed — the token is injected over any header value and never added, the agent cannot see or choose it, `apiKeyAuthentication` with `adc-gwkeys-<c>` (one entry per agent) admits exactly the attached agents (§2.4 items 2–4). Open: a route whose access policy is missing is open (`09` A-54). |
+| GAP-07 | Per-agent caller identity at the gateway | No verified workload identity without a mesh/mTLS ([A] §3); kagent injection requires the client to send a placeholder header ([K] §4). **Unknown:** the placeholder contract for a custom header with empty prefix (V-3); the `apiKeyAuthentication` Secret layout and `location` shape (V-4). | Design: per-agent gateway token (§2.4). Waits for SP-01 / SP-02 (V-3, V-4): whether per-agent authorization works as designed; if not, how Worker isolation on egress is achieved is an open decision (`09` R-01). *(Istio ambient hardening option: Withdrawn (2026-12-11 r7: not requested).)* **Resolved 2026-12-12 G1 (SP-01, SP-02; `test/spikes/sp-01/RESULTS.md`, `test/spikes/sp-02/RESULTS.md`):** works as designed — the token is injected over any header value and never added, the agent cannot see or choose it, `apiKeyAuthentication` with `adc-gwkeys-<c>` (one entry per agent) admits exactly the attached agents (§2.4 items 2–4). Open: a route whose access policy is missing is open (`09` A-54). *(Moot 2026-12-14, owner decision A6, `00` §25: gateway tokens dropped; per-Connection hostnames, §2.3.)* |
 | GAP-08 | ~~`rw-branch` branch-prefix enforcement~~ | — | **Withdrawn (2026-12-10, `00` §13.9, §14.2).** |
 | GAP-09 | Prompt metadata and many Prompts per Worker | Prompt library is a label; no description; `dataSources` MaxItems 20 ([K] §5) | Known limitation. Description kept in the console (and our own annotation). More than 20 data sources are rejected by kagent (not reported by the console, A-28). *(Console-side limit 18 − D, DM-INV-21: Withdrawn (2026-12-11 r7: not requested) — A-26.)* |
 | GAP-10 | ~~Max concurrency per Worker~~; invocation mode | Not kagent concepts; one active execution per Session ([K] §6) | No Worker invocation mode (caller picks per request, §7). *(Concurrency limit `maxConcurrentInvocations`: Withdrawn (2026-12-11 r7: not requested) — A-18.)* |
@@ -1963,8 +2036,8 @@ and which decisions wait for the result. Fallbacks designed ahead of the result 
 |---|---|---|---|
 | V-1 | ESO API version and fields (`external-secrets.io/v1`, `target.template.data`, `b64enc`, `force-sync` annotation, PushSecret fields) and the key mapping for a Kubernetes-backed store (I-06-8). | Installed ESO version docs/CRDs (SP-15). | Exact ExternalSecret / PushSecret shapes (§3.1, §3.1.1); store key naming (I-06-8). **RESOLVED (2026-12-12 G1, SP-15, SP-24):** ESO 2.15.0 serves ExternalSecret / (Cluster)SecretStore at `v1` only and PushSecret at `v1alpha1` only; every generated field passes strict server-side validation; defaults `refreshInterval` 1h, `creationPolicy: Owner`, `target.deletionPolicy: Retain`, PushSecret `updatePolicy: Replace`; Secret key `value` byte-exact, `Opaque`; `remoteRef.property` required; `force-sync` re-reads in under 1 s; `b64enc` in a template encodes once (no template is generated); key mapping I-06-8. |
 | V-2 | Service names/ports agentgateway creates for Gateways `adc-egress` and `adc-ingress`. | agentgateway controller behaviour (SP-16). | **Resolved 2026-12-12 G1, SP-16:** Service = Gateway name in its namespace, port = listener port (`listener-8080`); default type LoadBalancer → chart renders a ClusterIP `AgentgatewayParameters` (§2.2); `runtime.egressGateway.baseUrl` default and proxy upstream `http://adc-ingress.<console-ns>.svc.cluster.local:8080` stand. |
-| V-3 | kagent placeholder contract for a custom header with empty prefix (`X-ADC-Gateway-Token: kagent-credential-injected`). | kagent `docs/architecture/egress-policies.md:115-127` (SP-02). | Whether per-agent gateway tokens work as designed (GAP-07). **Answered 2026-12-12 G1 (SP-02):** any value of the header is replaced by the token (case-insensitive, one header results); a missing header is not added (§2.4 item 2). |
-| V-4 | `apiKeyAuthentication.secretRef` Secret layout (one key per API key) and `location` shape. | agentgateway AGP lines 1606–1634 (SP-01). | Shape of `adc-gwkeys-<c>` and the access policy (GAP-07). **Answered 2026-12-12 G1 (SP-01):** one Secret per Connection, one entry per Runtime Agent (name = label only, value = token); `location: {header: {name: X-ADC-Gateway-Token}}`, no prefix (§2.4 item 3). |
+| V-3 | kagent placeholder contract for a custom header with empty prefix (`X-ADC-Gateway-Token: kagent-credential-injected`). | kagent `docs/architecture/egress-policies.md:115-127` (SP-02). | Whether per-agent gateway tokens work as designed (GAP-07). **Answered 2026-12-12 G1 (SP-02):** any value of the header is replaced by the token (case-insensitive, one header results); a missing header is not added (§2.4 item 2). *(Moot 2026-12-14, owner decision A6, `00` §25: gateway tokens dropped; per-Connection hostnames, §2.3.)* |
+| V-4 | `apiKeyAuthentication.secretRef` Secret layout (one key per API key) and `location` shape. | agentgateway AGP lines 1606–1634 (SP-01). | Shape of `adc-gwkeys-<c>` and the access policy (GAP-07). **Answered 2026-12-12 G1 (SP-01):** one Secret per Connection, one entry per Runtime Agent (name = label only, value = token); `location: {header: {name: X-ADC-Gateway-Token}}`, no prefix (§2.4 item 3). *(Moot 2026-12-14, owner decision A6, `00` §25: gateway tokens dropped; per-Connection hostnames, §2.3.)* |
 | V-5 | ~~`sha256:` hashed key format~~ | — | **Withdrawn (2026-12-11 r7: not requested)** — the hashed-key hardening option is removed (§2.4). |
 | V-6 | ~~Kind referenced by `policies.tls.caCertificateRefs`~~ | — | **Withdrawn (2026-12-11 r7: not requested)** — `tls.caBundleRef` removed (`05` DM-Q-25). |
 | V-7 | Query-parameter `location` field name in `BackendAuth`. | AGP lines 1739–1830 (SP-19). | Mapping of `in: query`; whether `in: query` is offered (GAP-13). **Answered 2026-12-12 G1 (SP-19):** `backend.auth.location.queryParameter.name` (one of `header {name, prefix}` / `queryParameter {name}` / `cookie {name}`; §3.4). Offering it: `09` A-56. |
@@ -2079,3 +2152,4 @@ Issues from the 2026-12-11 decisions, round 7 (`00` §19):
 | I-06-32 | **Model** (`00` §19.4, A-30): providers `Anthropic` / `Bedrock` / `OpenAI`; `baseUrl` → provider base-URL field; only non-empty `fields` copied into `anthropic.*` / `bedrock.*` / `openAI.*`; chart field lists from [KM]; `modelBaseUrl` on Worker status. Bedrock `baseUrl` / credential mapping unknown (GAP-39, V-33). | RESOLVED here, except GAP-39. |
 | I-06-33 | **Git-only console and namespaces** (`00` §19.5): A-28 rejected — generated objects are manifests committed to the GitOps repo with the console change (ADR-002); §8 status back-mapping, status ConfigMaps, finalizer, reconcile diffs, orphan sweep, default-template watch, proxy status read-back, `owner-spec-hash` / `change-id` annotations, GAP-15, V-12, V-21 withdrawn; regeneration after Helm/mapping changes is `02` Q-56. Namespaces: the runtime namespace (Helm `namespaces.runtime`, installer-chosen) and the console namespace for everything else; `secretRef` Secrets in the consumer's namespace (§1.1, §3.1). | RESOLVED — intro, §1, §2.4, §3, §5.1, §6, §8, §9, §10, §11, §12. `04`/`07` to be aligned by their owners. |
 | I-06-34 | **`00` §19.6 (r7 third answer set) and design defaults:** console namespace = Helm release namespace; value Secret `adc-push-<cred-id>` and remote key by Credential id, PushSecret manifest in git (D-Q-48, §3.1.1); payload limits removed (proxy step 3, Helm and routing-table `maxBodyBytes`, `413`); Standard Webhooks v1 verification and `webhook-signature` stripping (Q-50, §6.4); per-Endpoint signature settings withdrawn; newline after each chain item (Q-48, §5.1); `models.commonFields` mapping (Q-53, §3.2); container CA roots (DM-Q-25); generated names stay name-based, so renames regenerate them (Q-47). Design defaults (r7, not product-owner decisions): ESO `basic` template keys withdrawn (DM-Q-24); regeneration on console start-up (`02` Q-56). | RESOLVED here. Unknown: agentgateway's 2 MiB body-buffering default with no payload limit (V-32, SP-35). |
+| I-06-35 | **Owner decision A6** (`00` §25, 2026-12-14): per-agent gateway token (§2.4) dropped; per-Connection Services `<gw>-<c>`, hostname routes and per-agent EgressPolicy grants (§2.3, §4); verified SP-A6. Gap: non-agent in-cluster workloads can reach the Connection Services (`09` A-75). | RESOLVED (A-75 open) |

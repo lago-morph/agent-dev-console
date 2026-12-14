@@ -4,6 +4,11 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- end -}}
 
+{{/* The console namespace (namespaces.console; owner decision 2026-12-14 B7: the chart creates it). */}}
+{{- define "adc.consoleNs" -}}
+{{- .Values.namespaces.console -}}
+{{- end -}}
+
 {{- define "adc.consoleImage" -}}
 {{- $img := printf "%s:%s" .Values.console.image.repository (.Values.console.image.tag | default .Chart.AppVersion) -}}
 {{- if .Values.global.imageRegistry -}}{{ .Values.global.imageRegistry }}/{{ end -}}{{ $img }}
@@ -12,7 +17,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{/* Agent-facing egress base URL (docs/06 V-2): the value, or derived from the Gateway. */}}
 {{- define "adc.egressBaseUrl" -}}
 {{- with .Values.runtime.egressGateway -}}
-{{- .baseUrl | default (printf "http://%s.%s.svc.cluster.local:%v" .name $.Release.Namespace .listenerPort) -}}
+{{- .baseUrl | default (printf "http://%s.%s.svc.cluster.local:%v" .name (include "adc.consoleNs" $) .listenerPort) -}}
 {{- end -}}
 {{- end -}}
 
@@ -28,7 +33,7 @@ workDir: /var/lib/adc
 {{/*
 adc.consoleConfig: the console configuration file (ConfigMap adc-config, key
 values.yaml; docs/04 §9.1 keys, D-Q-41). It holds the values the console
-reads, the release namespace and the paths of the mounted files; no secret.
+reads, the console namespace and the paths of the mounted files; no secret.
 */}}
 {{- define "adc.consoleConfig" -}}
 {{- $m := include "adc.mounts" . | fromYaml -}}
@@ -37,7 +42,7 @@ reads, the release namespace and the paths of the mounted files; no secret.
 {{- $gitops := omit .Values.gitops "credential" "argocd" -}}
 {{- $oidc := omit .Values.auth.oidc "clientSecret" -}}
 {{- $cfg := dict
-  "consoleNamespace" .Release.Namespace
+  "consoleNamespace" (include "adc.consoleNs" .)
   "namespaces" .Values.namespaces
   "storage" .Values.storage
   "gitops" $gitops

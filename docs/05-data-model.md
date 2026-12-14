@@ -1376,7 +1376,8 @@ type CloneInstructionsSpec struct {
     // Override of the instruction template (console text/template, NOT runtime templating).
     // Empty = Helm value gitRepositories.cloneInstructionsTemplate (default in 06 §5.2).
     // Variables: .Name .CloneURL .Directory .GatewayHeaderName .GatewayHeaderPlaceholder
-    // (revised 2026-12-10 r2: .DefaultBranch, .AccessMode, .BranchPrefix withdrawn).
+    // (revised 2026-12-10 r2: .DefaultBranch, .AccessMode, .BranchPrefix withdrawn;
+    // 2026-12-14 A6: .GatewayHeaderName, .GatewayHeaderPlaceholder withdrawn, 06 §5.2).
     // +optional
     Template string `json:"template,omitempty"`
     // Enabled — Withdrawn (2026-12-10 r2: the clone instructions are the GitRepository's only

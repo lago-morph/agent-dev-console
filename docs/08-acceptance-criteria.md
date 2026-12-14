@@ -1917,6 +1917,10 @@ is cleared before each AC.
 #### AC-EGRESS-07 A Worker without the Connection is denied
 *Trace:* FR-091, FR-106, G-5 · *Priority:* MVP-must · *Verify:* automated e2e · *Spike done (2026-12-12 G1, SP-01, SP-02; was "Pending spike: FR-106"):* denied probes get 401 `authentication failed` at the egress gateway (no origin record); the agent cannot present another agent's token
 *Revised 2026-12-11 r7 (FR-106 depends on a spike).*
+*Revised 2026-12-14 (owner decision A6, `00` §25; SP-A6):* no gateway token — denied probes fail
+inside the agent (the `echo-a-admin` Connection hostname does not resolve for `at-beta-stub-a`;
+`at-nocon-stub-a` has no EgressPolicy grant) and leave no origin record; the 401 expectation is
+withdrawn. "The same agent-visible address" is `echo-a-admin`'s per-Connection URL.
 - **Given** `at-alpha` has `echo-a-admin`; `at-beta` has only `echo-a-items`; `at-nocon` has none
 - **When** `at-beta-stub-a` probes `GET /admin/x` (using the same agent-visible address that
   `at-alpha` uses) and `at-nocon-stub-a` probes `GET /items/1`, while `at-alpha-stub-a` probes
