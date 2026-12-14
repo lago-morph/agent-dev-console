@@ -114,3 +114,13 @@ function in `pkg/inbound`.
     `http.ResponseController.EnableFullDuplex()` before forwarding (works through the
     telemetry wrapper; HTTP/2 is full duplex anyway). Test `TestSSERequestBodyStillOpen`
     is deterministic (blocks without the fix). Cost if changed: one line.
+## adc-vg1.7 span URL attributes
+
+15. ACCEPTED: **Client span `url.full` set by the proxy; server span unchanged.** The proxy
+    sends the forwarded path in `URL.Opaque` (verbatim bytes), which otelhttp renders as
+    `http:/<path>` (no host). A small RoundTripper inside the client span now sets
+    `url.full` to `<upstream><path>?<query>`; the handler wraps its Transport in
+    `telemetry.Transport` itself (the binary passes the plain one). The server span already
+    had `url.query`: SP-31 saw it missing because `pkg/telemetry` drops `url.query` and the
+    query of `url.full` from every exported span (FR-155, by design). Exported spans
+    therefore show `url.full` = `<upstream><path>` and no query. Cost if changed: small.
