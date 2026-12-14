@@ -17,12 +17,15 @@ import (
 // Defines values for CredentialBindingIn.
 const (
 	CredentialBindingInHeader CredentialBindingIn = "header"
+	CredentialBindingInQuery  CredentialBindingIn = "query"
 )
 
 // Valid indicates whether the value is a known member of the CredentialBindingIn enum.
 func (e CredentialBindingIn) Valid() bool {
 	switch e {
 	case CredentialBindingInHeader:
+		return true
+	case CredentialBindingInQuery:
 		return true
 	default:
 		return false
@@ -540,17 +543,17 @@ type CredentialBinding struct {
 	// Format Literal prefix followed by exactly one `{{value}}` placeholder.
 	Format *string `json:"format,omitempty"`
 
-	// In Where the credential is sent.
+	// In Where the credential is sent. `query` (docs/09 A-56, owner decision B3): `format` must be exactly `{{value}}`; the gateway re-encodes the whole client query string, and the value may show in traces.
 	In *CredentialBindingIn `json:"in,omitempty"`
 
-	// Name Header name.
+	// Name Header or query-parameter name.
 	Name *string `json:"name,omitempty"`
 
 	// SecretRef A Secret in the console namespace.
 	SecretRef *SecretKeyRef `json:"secretRef,omitempty"`
 }
 
-// CredentialBindingIn Where the credential is sent.
+// CredentialBindingIn Where the credential is sent. `query` (docs/09 A-56, owner decision B3): `format` must be exactly `{{value}}`; the gateway re-encodes the whole client query string, and the value may show in traces.
 type CredentialBindingIn string
 
 // CredentialCreateRequest A `CredentialWriteRequest` plus the write-only value.
