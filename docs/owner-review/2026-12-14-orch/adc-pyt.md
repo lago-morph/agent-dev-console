@@ -1,0 +1,54 @@
+# C6 Console UI (adc-pyt): provisional decisions, 2026-12-14
+
+The owner was away and asked for decisions without waiting. Each item gives the question,
+the options, the choice, why, and what changes (with the rework cost) if the owner picks
+another option.
+
+**BLOCKING-CANDIDATES: none.** Every item is local to `web/**`.
+
+## adc-pyt.1 shell
+
+1. **UI component test tool.** `docs/10` §2 names Playwright Component Testing (Chromium) with
+   MSW mocks and Vitest for hooks, in a path-triggered stage.
+   Options: (a) Playwright CT in a separate stage; (b) Vitest + jsdom + Testing Library with
+   MSW mocks, in the PR gate's `make test`.
+   Choice: (b). MSW 3.0.10 (handlers typed with the generated OpenAPI types; unhandled requests
+   fail the test), jsdom 31.3.0, @testing-library/react 16.3.3, user-event 14.6.15, all pinned
+   exactly in `web/package.json`. Why: no browser download in CI, the whole web suite runs in a
+   few seconds inside the 5-minute PR gate, and the orchestrator brief asks for Vitest.
+   Lost: real layout checks (IT-UI-01 "bounding boxes" is checked by DOM order instead);
+   layout stays on the manual checklist (`10` §7).
+   If the owner wants (a): add Playwright CT and a workflow stage; the MSW handlers and
+   fixtures in `web/src/test/` are reused. Cost: about a day.
+
+2. **Not signed in.** `04` §3.1 says a 401 redirects to login; UI-54 asks for the dark-mode
+   switch on "console screens shown before sign-in", and the prototype has a sign-in screen.
+   Choice: a 401 from `/api/v1/me` shows a sign-in screen (dark-mode switch, a "Sign in" link
+   to `auth/login`); sign out (`POST /auth/logout`) returns to that screen. No automatic
+   redirect. If the owner wants the redirect: one line in `web/src/App.tsx` (UI-54 then only
+   applies to the IdP pages, which the console does not render). Cost: minutes.
+
+3. **Routing.** Options: path routes (needs a server-side fallback to `index.html` under
+   `<externalPath>/`) or hash routes. Choice: hash routes `#/<Kind>`, `#/<Kind>/<name>`,
+   `#/new/<Kind>` (create sits outside the kind segment so an object named `new` stays
+   reachable); no router dependency. The build uses relative asset URLs (`base: './'`) and API
+   calls are relative to the page, so the SPA works under any `externalPath`. Cost to change:
+   an hour.
+
+4. **Typed API client.** `openapi-fetch` 0.17.0 (runtime dependency, pinned) over
+   `web/src/api/schema.gen.ts`. Cost to drop: a few hours (a hand-written fetch wrapper).
+
+5. **Dark mode before first render.** An inline `<script>` in `index.html` sets
+   `data-theme` from `localStorage` key `adc-theme` or `prefers-color-scheme`. If the console
+   server adds a Content-Security-Policy without `'unsafe-inline'`, the script's hash must be
+   allowed (C5). Cost: minutes.
+
+6. **List columns.** UI-2 names name, description and flags; the reviewed prototype also shows
+   a kind-specific "Details" column and a "Used by" count (04 §3.1 asks for the count on the
+   Endpoint list). Choice: the prototype's five columns for every kind; "Used by" is
+   `usedBy.count` (0 when absent). Cost to remove: minutes.
+
+7. **API unreachable.** `04` §3.1: global banner, retry with backoff. Choice: a call without
+   an answer, or a 502/503/504, shows a banner and the current page reloads after 1 s, 2 s,
+   4 s ... (capped at 30 s), plus a "Retry now" button; the banner disappears on the next
+   answer.
