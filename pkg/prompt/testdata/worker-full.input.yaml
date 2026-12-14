@@ -1,0 +1,49 @@
+# Worker "review" (docs/06 §9): two Prompts, inline text, one Connection, two GitRepositories.
+WorkerName: review
+ModelName: alpha
+Chain:
+- PromptRef: base-rules
+- Inline: "Review pull requests of acme/widgets.\n"
+- PromptRef: pr-review
+Prompts:
+  base-rules: "Be concise.\nNever guess.\n\n\n"
+  pr-review: "Look for bugs first.\r\nThen style."
+Connections:
+- Name: github-api-ro
+  Description: Read-only GitHub REST API for acme/widgets (issues, PRs, contents)
+  Origins:
+  - BaseURL: http://adc-egress.adc-system.svc.cluster.local:8080/c/github-api-ro/api
+    Origin: https://api.github.com
+    Rules:
+    - Methods: [GET, HEAD]
+      Path: /repos/acme/widgets
+    - Methods: [GET]
+      Path: /rate_limit
+- Name: status-page
+  Origins:
+  - BaseURL: http://adc-egress.adc-system.svc.cluster.local:8080/c/status-page/www
+    Origin: https://status.example.com
+- Name: widgets
+  Description: The widgets repository
+  Origins:
+  - BaseURL: http://adc-egress.adc-system.svc.cluster.local:8080/c/widgets/git
+    Origin: https://github.com
+    Rules:
+    - Methods: [GET, POST]
+      Path: /acme/widgets.git
+- Name: widgets-fork
+  Origins:
+  - BaseURL: http://adc-egress.adc-system.svc.cluster.local:8080/c/widgets-fork/git
+    Origin: https://gitlab.example.com
+    Rules:
+    - Methods: [GET, POST]
+      Path: /team/widgets.git
+GitRepos:
+- Name: widgets
+  RemoteURL: https://github.com/acme/widgets.git
+  GatewayURL: http://adc-egress.adc-system.svc.cluster.local:8080/c/widgets/git/acme/widgets.git
+  CloneDirectory: /data/workspace/repos/widgets
+- Name: widgets-fork
+  RemoteURL: https://gitlab.example.com/team/widgets.git
+  GatewayURL: http://adc-egress.adc-system.svc.cluster.local:8080/c/widgets-fork/git/team/widgets.git
+  CloneDirectory: /data/workspace/repos/widgets-fork

@@ -1,0 +1,12 @@
+## Available connections (system-generated)
+You can reach external systems ONLY through the URLs below. Send the header
+"{{.GatewayHeaderName}}: {{.GatewayHeaderPlaceholder}}" on every request to these URLs; the
+platform replaces it with your gateway token. Never add credentials yourself: they are
+injected by the gateway. If a response contains an absolute URL for the same system
+(for example a pagination Link header), replace its origin with the base URL listed here.
+Use curl for HTTP requests (jq is available for JSON, git for repositories).
+
+{{range .Connections}}- {{.Name}}{{if .Description}}: {{.Description}}{{end}}
+{{range .Origins}}  Base URL: {{.BaseURL}}  (= {{.Origin}})
+  Allowed: {{.Allowed}}
+{{end}}{{end}}

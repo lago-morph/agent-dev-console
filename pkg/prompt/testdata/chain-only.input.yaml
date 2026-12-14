@@ -1,0 +1,8 @@
+# Chain only: no generated sections.
+WorkerName: solo
+ModelName: beta
+Chain:
+- Inline: "{{ .Values }} {{include \"x/y\"}}"
+- PromptRef: template-literal
+Prompts:
+  template-literal: "Literal {{ .Values.secret }} and `backticks`."
