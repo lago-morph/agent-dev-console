@@ -5,7 +5,7 @@ AgentgatewayParameters, SP-16), the kagent A2A backend, the edge Gateway with
 the console route, side Gateways and the tracing policy. Listeners admit
 routes from the same namespace only (Q-63 a).
 */ -}}
-{{- $ns := (include "adc.consoleNs" .) -}}
+{{- $ns := .Release.Namespace -}}
 {{- $gateways := list -}}
 {{- $clusterIP := or .Values.runtime.egressGateway.create .Values.inbound.ingressGateway.create -}}
 {{- if $clusterIP }}

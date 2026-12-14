@@ -38,23 +38,23 @@
           "maxLength": 63,
           "minLength": 1
         },
+        "create": {
+          "description": "withdrawn: none: the chart always creates the runtime namespace; the console namespace is the release namespace (helm --create-namespace)"
+        },
         "system": {
-          "description": "withdrawn: namespaces.console (one console namespace, docs/00 §19.5)"
+          "description": "withdrawn: none: the console namespace is the release namespace (docs/00 §19.5, §19.6)"
         },
         "console": {
-          "type": "string",
-          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
-          "maxLength": 63,
-          "minLength": 1
+          "description": "withdrawn: none: the console namespace is the release namespace (docs/00 §19.6)"
         },
         "objects": {
-          "description": "withdrawn: namespaces.console (one console namespace, docs/00 §19.5)"
+          "description": "withdrawn: none: the console namespace is the release namespace (docs/00 §19.5)"
         },
         "secrets": {
-          "description": "withdrawn: namespaces.console (one console namespace, docs/00 §19.5)"
+          "description": "withdrawn: none: the console namespace is the release namespace (docs/00 §19.5)"
         },
         "egress": {
-          "description": "withdrawn: namespaces.console (one console namespace, docs/00 §19.5)"
+          "description": "withdrawn: none: the console namespace is the release namespace (docs/00 §19.5)"
         },
         "status": {
           "description": "withdrawn: none: no status namespace (A-28)"
@@ -63,12 +63,6 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "console": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "string"
-              }
-            },
             "runtime": {
               "type": "object",
               "additionalProperties": {
@@ -79,7 +73,6 @@
         }
       },
       "required": [
-        "console",
         "runtime"
       ]
     },
@@ -1709,12 +1702,6 @@
         },
         "resources": {
           "type": "object"
-        },
-        "namespace": {
-          "type": "string",
-          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
-          "maxLength": 63,
-          "minLength": 1
         }
       },
       "required": [
