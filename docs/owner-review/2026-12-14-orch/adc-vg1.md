@@ -104,3 +104,13 @@ function in `pkg/inbound`.
     (TestChartRender) runs `helm` from PATH and is skipped in the Go image the gate uses;
     `make chart-lint` lints only `charts/adc`. Bead **adc-qcn** (F0 paths) asks the gate to
     lint the sub-chart and run the test. Until then it is run locally for each C7 PR.
+
+## adc-vg1.8 request body kept open while streaming (flaky TestSSEUnbuffered)
+
+14. ACCEPTED: **The proxy forwards in full-duplex mode.** The flaky gate failure was a real
+    race: Go's HTTP/1.x server closes a request body that is not yet at EOF when the
+    response header is written; the Transport, still reading that body for the upstream,
+    then closes the upstream connection and the SSE stream is cut. The handler now calls
+    `http.ResponseController.EnableFullDuplex()` before forwarding (works through the
+    telemetry wrapper; HTTP/2 is full duplex anyway). Test `TestSSERequestBodyStillOpen`
+    is deterministic (blocks without the fix). Cost if changed: one line.

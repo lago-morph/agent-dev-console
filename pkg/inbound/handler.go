@@ -176,6 +176,13 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request) outcome {
 		return o
 	}
 	out.URL = upstreamURL(tab.Upstream, route.UpstreamPath+target.Rest, target)
+	// The request body is forwarded while the response streams back. In
+	// its default mode the HTTP/1.x server closes a request body that is
+	// not yet at EOF when the response header is written; the Transport,
+	// still reading that body, then closes the upstream connection and the
+	// stream is cut. Full duplex keeps the body open. HTTP/2 is always full
+	// duplex (ErrNotSupported there is harmless).
+	_ = http.NewResponseController(w).EnableFullDuplex()
 	h.proxy.ServeHTTP(w, out)
 	o.result = "forwarded"
 	return o
