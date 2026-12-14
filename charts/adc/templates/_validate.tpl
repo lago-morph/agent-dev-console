@@ -37,6 +37,29 @@ adc.validate: the checks values.schema.json cannot express (docs/04 §3.16
 {{- $errs = append $errs (printf "inbound.%s.ingress.gateway.sectionName: must be %q, the listener of the edge Gateway %s" $side (include "adc.edgeListener" $) $.Values.ingress.gateway.name) -}}
 {{- end -}}
 {{- end -}}
+{{- /* proxy instances (docs/06 §6.1, FR-188): unique names; every side with a baseUrl served by an instance; a served side has a baseUrl. The sub-chart itself rejects a side served twice and a missing side port. */ -}}
+{{- $proxy := index .Values "adc-inbound-proxy" -}}
+{{- if $proxy.enabled -}}
+{{- $names := dict -}}
+{{- $served := dict -}}
+{{- range $i, $inst := $proxy.instances -}}
+{{- if hasKey $names $inst.name -}}
+{{- $errs = append $errs (printf "adc-inbound-proxy.instances[%d].name: %q is used twice" $i $inst.name) -}}
+{{- end -}}
+{{- $_ := set $names $inst.name true -}}
+{{- range $side := $inst.sides -}}
+{{- $_ := set $served $side $inst.name -}}
+{{- if not (index $.Values.inbound $side).baseUrl -}}
+{{- $errs = append $errs (printf "adc-inbound-proxy.instances[%d].sides: side %s has no inbound.%s.baseUrl" $i $side $side) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- range $side := list "internal" "external" -}}
+{{- if and (index $.Values.inbound $side).baseUrl (not (hasKey $served $side)) -}}
+{{- $errs = append $errs (printf "adc-inbound-proxy.instances: no instance serves side %s (inbound.%s.baseUrl is set)" $side $side) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- /* mvp strictness (docs/04 §9.1, §9.3) */ -}}
 {{- if eq .Values.global.environment "mvp" -}}
 {{- if not (regexMatch "@sha256:[0-9a-f]{64}$" .Values.runtime.kagent.harness.image) -}}

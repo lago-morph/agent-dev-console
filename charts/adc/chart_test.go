@@ -154,11 +154,14 @@ func TestRequiredKeys(t *testing.T) {
 // IT-HELM-03 (schema part): a path and a trailing slash are accepted; a query,
 // a fragment and another scheme are rejected naming the key.
 func TestBaseURLForms(t *testing.T) {
-	for _, ok := range []string{"https://adc-api.shareplay.com/int", "https://adc-api.shareplay.com/", ""} {
+	for _, ok := range []string{"https://adc-api.shareplay.com/int", "https://adc-api.shareplay.com/"} {
 		t.Run("ok "+ok, func(t *testing.T) {
 			wantOK(t, nest("inbound.external", map[string]any{"baseUrl": ok, "ingress": map[string]any{"create": false}}))
 		})
 	}
+	// "" = the side has no URLs (then no proxy instance serves it).
+	internalOnly := proxyInstances(map[string]any{"name": "adc-inbound", "sides": []string{"internal"}, "ports": map[string]any{"internal": 8080, "ops": 9090}})
+	wantOK(t, nest("inbound.external", map[string]any{"baseUrl": "", "ingress": map[string]any{"create": false}}), internalOnly)
 	for _, bad := range []string{"https://adc-api.shareplay.com/?a=b", "https://adc-api.shareplay.com/#x", "ftp://adc-api.shareplay.com", "adc-api.shareplay.com"} {
 		t.Run("bad "+bad, func(t *testing.T) {
 			wantErr(t, "inbound.external.baseUrl", nest("inbound.external.baseUrl", bad))
@@ -173,7 +176,7 @@ func TestSideIngressConsistency(t *testing.T) {
 	wantErr(t, "inbound.external.ingress.hostname", nest("inbound.external.ingress.hostname", "other.shareplay.com"))
 	wantErr(t, "inbound.internal.baseUrl", nest("inbound.internal.baseUrl", ""))
 	wantErr(t, "inbound.internal.ingress: gateway is required", nest("inbound.internal.ingress.gateway", nil))
-	wantOK(t, nest("inbound.internal", map[string]any{"baseUrl": "", "ingress": nil}))
+	wantOK(t, nest("inbound.internal", map[string]any{"baseUrl": "", "ingress": nil}), externalOnly)
 }
 
 // IT-HELM-05 (lint part): a tag-only harness image is an error in mvp and

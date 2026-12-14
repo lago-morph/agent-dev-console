@@ -1,6 +1,13 @@
 apiVersion: v2
 name: adc
-description: Agent Dev Console (console server and its static objects). Skeleton; epic C9 fills it (docs/04 §3.16).
+description: Agent Dev Console - console server, its static objects and the Inbound Auth Proxy sub-chart (docs/04 §3.16, §9.1).
 type: application
 version: 0.0.0
 appVersion: "0.0.0"
+# The Inbound Auth Proxy sub-chart (epic C7). charts/adc/charts/adc-inbound-proxy
+# is a symlink to ../../adc-inbound-proxy, so lint and template need no
+# `helm dependency build`. Its values are the key adc-inbound-proxy.
+dependencies:
+  - name: adc-inbound-proxy
+    version: 0.1.0
+    condition: adc-inbound-proxy.enabled
