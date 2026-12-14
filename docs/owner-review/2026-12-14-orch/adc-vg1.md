@@ -82,3 +82,25 @@ function in `pkg/inbound`.
 10. **Deleting the routing-table ConfigMap keeps the last good table** (the docs say only
     what happens on a parse error). Why: same rule as a broken table — the proxy keeps
     serving; disabling Endpoints is done by a new table. Cost if changed: one event handler.
+
+## adc-vg1.5 image and sub-chart
+
+11. **Sub-chart values and labels.** The sub-chart's values are the parent's
+    `inbound.proxy.*` keys of `04` §9.1 (`image`, `instances`, `routesConfigMap`,
+    `identityJwt`, `configSecretWait`) plus `telemetry.otlpEndpoint` /
+    `resourceAttributes` (the chart value `telemetry.otlp.endpoint` of the console; C9 maps
+    it when it adds the dependency). Every proxy pod carries
+    `app.kubernetes.io/name=adc-inbound-proxy` (the label the platform NetworkPolicies of
+    adc-njl.12 already select) and `adc.dev/proxy-instance=<instance>` (Service selector).
+    The identity key Secret `adc-inbound-identity-key` has data key `key`; its ExternalSecret
+    reads `remoteKey` `adc/inbound-identity-key`, property `value` (same property as the
+    credential ExternalSecrets of `06` §9.3). Cost if changed: template edits, an hour.
+
+12. **Runtime image** `gcr.io/distroless/static-debian12:nonroot`, pinned by digest; build
+    stage = the Makefile's Go image pin. No platform pin exists for a base image of our own
+    binaries. Cost if changed: one line.
+
+13. **Chart render test not in the PR gate yet.** `charts/adc-inbound-proxy/chart_test.go`
+    (TestChartRender) runs `helm` from PATH and is skipped in the Go image the gate uses;
+    `make chart-lint` lints only `charts/adc`. Bead **adc-qcn** (F0 paths) asks the gate to
+    lint the sub-chart and run the test. Until then it is run locally for each C7 PR.
