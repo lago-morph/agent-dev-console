@@ -1,0 +1,151 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"time"
+
+	"sigs.k8s.io/yaml"
+
+	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
+	"github.com/lago-morph/agent-dev-console/pkg/models"
+)
+
+// Config is the part of the Helm values the console reads (docs/04 §9.1),
+// under the same keys: the chart renders them into a file mounted into the
+// pod (flag --config). Keys the console does not read are ignored.
+type Config struct {
+	Namespaces struct {
+		// Runtime is namespaces.runtime (required).
+		Runtime string `json:"runtime"`
+	} `json:"namespaces"`
+
+	GitOps struct {
+		RepoURL      string `json:"repoUrl"`
+		Branch       string `json:"branch"`
+		Path         string `json:"path"`
+		CommitAuthor struct {
+			Name  string `json:"name"`
+			Email string `json:"email"`
+		} `json:"commitAuthor"`
+		// FetchInterval is a Go duration ("30s"); "" is the store's default.
+		FetchInterval string `json:"fetchInterval"`
+	} `json:"gitops"`
+
+	Runtime struct {
+		Adapter string `json:"adapter"`
+		Kagent  struct {
+			Harness struct {
+				Name  string `json:"name"`
+				Image string `json:"image"`
+			} `json:"harness"`
+			DefaultTemplate struct {
+				Name string `json:"name"`
+			} `json:"defaultTemplate"`
+		} `json:"kagent"`
+		EgressGateway struct {
+			BaseURL     string `json:"baseUrl"`
+			TokenHeader string `json:"tokenHeader"`
+		} `json:"egressGateway"`
+	} `json:"runtime"`
+
+	// Endpoints is the console URL block (endpoints.external.url, FR-141).
+	Endpoints struct {
+		External struct {
+			URL string `json:"url"`
+		} `json:"external"`
+	} `json:"endpoints"`
+
+	Inbound struct {
+		Internal InboundSide `json:"internal"`
+		External InboundSide `json:"external"`
+		Proxy    struct {
+			Instances []struct {
+				Name  string         `json:"name"`
+				Sides []string       `json:"sides"`
+				Ports map[string]int `json:"ports"`
+			} `json:"instances"`
+		} `json:"proxy"`
+		IngressGateway struct {
+			Name         string `json:"name"`
+			ListenerPort int    `json:"listenerPort"`
+		} `json:"ingressGateway"`
+	} `json:"inbound"`
+
+	Models models.Values `json:"models"`
+
+	// Defaults is the defaults block, parsed by pkg/storage/defaults.
+	Defaults map[string]any `json:"defaults"`
+
+	Secrets struct {
+		StoreRef        v1alpha1.SecretStoreRef `json:"storeRef"`
+		RemoteKeyPrefix string                  `json:"remoteKeyPrefix"`
+	} `json:"secrets"`
+
+	GitRepositories struct {
+		CloneRoot                 string `json:"cloneRoot"`
+		CloneInstructionsTemplate string `json:"cloneInstructionsTemplate"`
+	} `json:"gitRepositories"`
+}
+
+// InboundSide is inbound.<side>.
+type InboundSide struct {
+	BaseURL string `json:"baseUrl"`
+	Ingress *struct {
+		Gateway struct {
+			Name        string `json:"name"`
+			Namespace   string `json:"namespace"`
+			SectionName string `json:"sectionName"`
+		} `json:"gateway"`
+		Hostname string `json:"hostname"`
+	} `json:"ingress"`
+	DNS *struct {
+		Provider string `json:"provider"`
+		Zone     string `json:"zone"`
+	} `json:"dns"`
+}
+
+// LoadConfig reads the configuration file. Missing required keys are
+// start-up errors naming the Helm key (FR-144).
+func LoadConfig(path string) (*Config, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfig(data)
+}
+
+// ParseConfig parses the configuration (YAML or JSON).
+func ParseConfig(data []byte) (*Config, error) {
+	var c Config
+	if err := yaml.Unmarshal(data, &c); err != nil {
+		return nil, fmt.Errorf("config: %w", err)
+	}
+	for _, r := range []struct{ key, value string }{
+		{"namespaces.runtime", c.Namespaces.Runtime},
+		{"gitops.repoUrl", c.GitOps.RepoURL},
+		{"gitops.branch", c.GitOps.Branch},
+		{"gitops.path", c.GitOps.Path},
+		{"gitops.commitAuthor.name", c.GitOps.CommitAuthor.Name},
+		{"gitops.commitAuthor.email", c.GitOps.CommitAuthor.Email},
+		{"endpoints.external.url", c.Endpoints.External.URL},
+		{"gitRepositories.cloneRoot", c.GitRepositories.CloneRoot},
+		{"secrets.storeRef.name", c.Secrets.StoreRef.Name},
+	} {
+		if r.value == "" {
+			return nil, fmt.Errorf("config: %s is required", r.key)
+		}
+	}
+	if c.GitOps.FetchInterval != "" {
+		if _, err := time.ParseDuration(c.GitOps.FetchInterval); err != nil {
+			return nil, fmt.Errorf("config: gitops.fetchInterval: %w", err)
+		}
+	}
+	return &c, nil
+}
+
+// fetchInterval is gitops.fetchInterval (0 = the store's default).
+func (c *Config) fetchInterval() time.Duration {
+	d, _ := time.ParseDuration(c.GitOps.FetchInterval)
+	return d
+}

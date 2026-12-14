@@ -1,0 +1,220 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/lago-morph/agent-dev-console/pkg/api"
+	"github.com/lago-morph/agent-dev-console/pkg/authz"
+	"github.com/lago-morph/agent-dev-console/pkg/core"
+	"github.com/lago-morph/agent-dev-console/pkg/credentials"
+	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
+	"github.com/lago-morph/agent-dev-console/pkg/models"
+	"github.com/lago-morph/agent-dev-console/pkg/objectstore"
+	"github.com/lago-morph/agent-dev-console/pkg/objectstore/gitops"
+	"github.com/lago-morph/agent-dev-console/pkg/objectstore/store"
+	"github.com/lago-morph/agent-dev-console/pkg/prompt"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime/generator"
+	"github.com/lago-morph/agent-dev-console/pkg/storage"
+	"github.com/lago-morph/agent-dev-console/pkg/storage/configmap"
+	"github.com/lago-morph/agent-dev-console/pkg/storage/defaults"
+	"github.com/lago-morph/agent-dev-console/pkg/storage/graph"
+)
+
+// Options are the process settings that are not Helm values (flags).
+type Options struct {
+	// Namespace is the console namespace (<console-ns>, the pod's).
+	Namespace string
+	// CloneDir is the local clone of the GitOps repo (an emptyDir).
+	CloneDir string
+	// GitTokenFile holds the git token (the mounted gitops credential
+	// Secret); "" sends no credential. Read on every remote command, so a
+	// rotated Secret is picked up.
+	GitTokenFile string
+	// UI is the built console UI; nil serves none.
+	UI fs.FS
+	// DevFakes replaces the components that have not landed yet
+	// (Authenticator, CredentialStore, RuntimeAdapter) by in-memory stubs
+	// that let every request in as an admin. For development only; never
+	// the default.
+	DevFakes bool
+	Logger   *slog.Logger
+}
+
+// Console is the composed console.
+type Console struct {
+	Server *api.Server
+	Store  *store.Store
+	gen    *generator.Generator
+}
+
+// Compose builds the console from its configuration (docs/04 §3.2): the
+// configmap backend, the git-backed ObjectStore with the v1alpha1 view, the
+// generator core with the Prompt Renderer and the Endpoint URL Resolver, the
+// ModelCatalog, the PolicyEngine and the API server.
+func Compose(cfg *Config, o Options) (*Console, error) {
+	if o.Namespace == "" {
+		return nil, errors.New("the console namespace is required (--namespace or POD_NAMESPACE)")
+	}
+	if o.CloneDir == "" {
+		return nil, errors.New("the clone directory is required (--clone-dir)")
+	}
+	log := o.Logger
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	kd, err := defaults.Parse(cfg.Defaults)
+	if err != nil {
+		return nil, err
+	}
+	backend, err := configmap.New(configmap.Options{GitOpsPath: strings.TrimSuffix(cfg.GitOps.Path, "/") + "/", Namespace: o.Namespace, Flags: defaults.Flags(kd)})
+	if err != nil {
+		return nil, err
+	}
+	w, err := gitops.New(gitops.Config{
+		URL: cfg.GitOps.RepoURL, Branch: cfg.GitOps.Branch, Path: cfg.GitOps.Path, Dir: o.CloneDir,
+		Author: gitops.Identity{Name: cfg.GitOps.CommitAuthor.Name, Email: cfg.GitOps.CommitAuthor.Email},
+		Depth:  50, Credential: tokenFile(o.GitTokenFile),
+	})
+	if err != nil {
+		return nil, err
+	}
+	st, err := store.New(store.Config{
+		Writer: w, Codec: backend.Codec(), FetchInterval: cfg.fetchInterval(),
+		View: func(so storage.Object, n store.NameLookup) (core.Object, error) { return graph.View(so, n) },
+	})
+	if err != nil {
+		return nil, err
+	}
+	catalog, err := models.NewModelCatalog(cfg.Models)
+	if err != nil {
+		return nil, err
+	}
+	resolver, err := endpoints.New(resolverConfig(cfg))
+	if err != nil {
+		return nil, err
+	}
+	renderer, err := prompt.New(prompt.Config{
+		CloneInstructionsTemplate: cfg.GitRepositories.CloneInstructionsTemplate,
+		GatewayHeaderName:         cfg.Runtime.EgressGateway.TokenHeader,
+	})
+	if err != nil {
+		return nil, err
+	}
+	policy, err := authz.NewPolicyEngine(kd)
+	if err != nil {
+		return nil, err
+	}
+
+	var (
+		authn   authz.Authenticator
+		creds   credentials.CredentialStore
+		adapter runtime.RuntimeAdapter
+	)
+	if !o.DevFakes {
+		// The real Authenticator (C3, adc-b1y.10), CredentialStore (C12,
+		// adc-b1y.11) and kagent adapter (C13, adc-b1y.12) are wired by their
+		// own beads.
+		return nil, errors.New("the Authenticator, CredentialStore and RuntimeAdapter are not wired yet; start with --dev-fakes for development")
+	}
+	log.Warn("development fakes: every request is an admin, credential values stay in memory, manifests are placeholders")
+	authn, creds = devAuthenticator{}, newDevCredentials()
+	adapter = devAdapter{runtimeNS: cfg.Namespaces.Runtime, platform: runtime.TemplateSummary{
+		Harness: cfg.Runtime.Kagent.Harness.Name, HarnessImage: cfg.Runtime.Kagent.Harness.Image, Template: cfg.Runtime.Kagent.DefaultTemplate.Name}}
+
+	gen := generator.New(generatorConfig(cfg, o.Namespace), renderer, resolver, adapter)
+	srv, err := api.New(api.Deps{
+		Authenticator: authn, Policy: policy, Store: st, Credentials: creds,
+		Generator: gen, KindDefaults: kd, Models: catalog, Codec: backend.Codec(),
+		Endpoints: resolver, Runtime: adapter,
+		Settings: api.Settings{
+			ConsoleURL: cfg.Endpoints.External.URL, GitCloneRoot: cfg.GitRepositories.CloneRoot,
+			Inbound: map[endpoints.Side]api.SideSettings{
+				endpoints.SideInternal: {Ingress: cfg.Inbound.Internal.Ingress != nil, DNS: cfg.Inbound.Internal.DNS != nil},
+				endpoints.SideExternal: {Ingress: cfg.Inbound.External.Ingress != nil, DNS: cfg.Inbound.External.DNS != nil},
+			},
+		},
+		Secrets: api.SecretsConfig{StoreRef: cfg.Secrets.StoreRef, RemoteKeyPrefix: cfg.Secrets.RemoteKeyPrefix},
+		UI:      o.UI, Logger: log,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &Console{Server: srv, Store: st, gen: gen}, nil
+}
+
+// Start clones the GitOps repo (committing the initial layout into an empty
+// path) and regenerates the generated manifests (docs/04 §9.5).
+func (c *Console) Start(ctx context.Context) error {
+	if err := c.Store.Start(ctx); err != nil {
+		return fmt.Errorf("gitops: %w", err)
+	}
+	if _, err := c.Store.Regenerate(ctx, func(s objectstore.Snapshot) ([]core.Manifest, error) { return c.gen.Generate(ctx, s) }); err != nil {
+		return fmt.Errorf("regenerate: %w", err)
+	}
+	return nil
+}
+
+// Handler is the console's HTTP handler (API, login, UI) on port 8080.
+func (c *Console) Handler() http.Handler { return c.Server.Handler() }
+
+// tokenFile returns the git credential read from path.
+func tokenFile(path string) func() (string, string, error) {
+	if path == "" {
+		return nil
+	}
+	return func() (string, string, error) {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return "", "", err
+		}
+		return "x-access-token", strings.TrimSpace(string(b)), nil
+	}
+}
+
+func resolverConfig(cfg *Config) endpoints.Config {
+	ec := endpoints.Config{InternalBaseURL: cfg.Inbound.Internal.BaseURL, ExternalBaseURL: cfg.Inbound.External.BaseURL}
+	for _, in := range cfg.Inbound.Proxy.Instances {
+		pi := endpoints.ProxyInstance{Name: in.Name, Ports: map[endpoints.Side]int{}}
+		for _, s := range in.Sides {
+			pi.Sides = append(pi.Sides, endpoints.Side(s))
+		}
+		for _, s := range []endpoints.Side{endpoints.SideInternal, endpoints.SideExternal} {
+			if p, ok := in.Ports[string(s)]; ok {
+				pi.Ports[s] = p
+			}
+		}
+		ec.Instances = append(ec.Instances, pi)
+	}
+	return ec
+}
+
+func generatorConfig(cfg *Config, ns string) generator.Config {
+	gc := generator.Config{
+		ConsoleNamespace: ns, RuntimeNamespace: cfg.Namespaces.Runtime,
+		EgressBaseURL: cfg.Runtime.EgressGateway.BaseURL, CloneRoot: cfg.GitRepositories.CloneRoot,
+		Sides: map[endpoints.Side]generator.SideConfig{},
+	}
+	if g := cfg.Inbound.IngressGateway; g.Name != "" {
+		gc.InboundUpstream = fmt.Sprintf("http://%s.%s.svc.cluster.local:%d", g.Name, ns, g.ListenerPort)
+	}
+	for side, s := range map[endpoints.Side]InboundSide{endpoints.SideInternal: cfg.Inbound.Internal, endpoints.SideExternal: cfg.Inbound.External} {
+		var sc generator.SideConfig
+		if s.Ingress != nil {
+			sc.Ingress = &runtime.IngressConfig{Hostname: s.Ingress.Hostname, Gateway: runtime.GatewayRef{
+				Name: s.Ingress.Gateway.Name, Namespace: s.Ingress.Gateway.Namespace, SectionName: s.Ingress.Gateway.SectionName}}
+		}
+		if s.DNS != nil {
+			sc.DNS = &runtime.DNSConfig{Provider: s.DNS.Provider, Zone: s.DNS.Zone}
+		}
+		gc.Sides[side] = sc
+	}
+	return gc
+}
