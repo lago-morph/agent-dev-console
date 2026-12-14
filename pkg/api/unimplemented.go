@@ -13,18 +13,6 @@ func (unimplemented) GetConfig(w http.ResponseWriter, r *http.Request) {
 	notImplemented(w, r)
 }
 
-func (unimplemented) GetCredentialValueMeta(w http.ResponseWriter, r *http.Request, _ ObjectName) {
-	notImplemented(w, r)
-}
-
-func (unimplemented) SetCredentialValue(w http.ResponseWriter, r *http.Request, _ ObjectName, _ SetCredentialValueParams) {
-	notImplemented(w, r)
-}
-
-func (unimplemented) DisplayCredentialValue(w http.ResponseWriter, r *http.Request, _ ObjectName) {
-	notImplemented(w, r)
-}
-
 func (unimplemented) GetEndpointUrls(w http.ResponseWriter, r *http.Request, _ ObjectName) {
 	notImplemented(w, r)
 }

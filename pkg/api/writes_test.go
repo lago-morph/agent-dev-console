@@ -82,8 +82,8 @@ var creates = []struct {
 	plural string
 	body   string
 }{
-	{"credentials", `{"metadata":{"name":"anthropic-key"},"spec":{"type":"api-key","description":"key"}}`},
-	{"credentials", `{"metadata":{"name":"ep-token"},"spec":{"type":"bearer-token"}}`},
+	{"credentials", `{"metadata":{"name":"anthropic-key"},"spec":{"type":"api-key","description":"key"},"value":{"data":"sk-test-1"}}`},
+	{"credentials", `{"metadata":{"name":"ep-token"},"spec":{"type":"bearer-token"},"value":{"data":"tok-1"}}`},
 	{"models", `{"metadata":{"name":"alpha"},"spec":{"provider":"anthropic","modelId":"claude-sonnet-4-5","baseUrl":"https://api.anthropic.com","credentialRef":{"name":"anthropic-key"},"fields":{"maxTokens":1024}}}`},
 	{"prompts", `{"metadata":{"name":"base"},"spec":{"text":"You review code."}}`},
 	{"connections", `{"metadata":{"name":"github-api"},"spec":{"egress":{"origins":[{"name":"api","origin":"https://api.github.com","rules":[{"path":"/repos","methods":["GET"]}]}]}}}`},

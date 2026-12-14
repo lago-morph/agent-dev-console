@@ -106,3 +106,25 @@ options, choice, why, what changes if the owner picks otherwise, cost of rework.
 20. **`affectedWorkers` of E11** ("Workers currently associated", UC-11 2a): Workers that hold
     the object, and for a Credential also the Workers that hold a Model, Connection,
     GitRepository or Endpoint using it. Cost to change: one function.
+
+## adc-b1y.6 Credential values
+
+21. **A Credential delete whose value delete fails** (04 §4.3.5 E8: "the value is deleted after
+    the merge succeeds"). The object is already gone and the user cannot retry the delete.
+    Choice: 200, the failure is logged (orphan value `adc-push-<id>` remains). Options: 503 with
+    the commit done (confusing: retry finds nothing). If the owner wants a retry path: a sweep
+    of orphan values (withdrawn in r7) or a 503 that names the leftover. Cost: small.
+
+22. **Validate and authorize before `Put` on a create with value** (04 §4.3.5: validate +
+    authorize, Put, commit). Build is pure, so it runs once on the base snapshot before `Put`
+    and once more inside `Mutate`; the new id is chosen before both so that `Put` and the
+    committed object name the same `adc-push-<id>`. Cost to change: none (internal).
+
+23. **The compensating `Delete` after a failed create also fails**: the response carries
+    `valueStored: true` and the failure is logged. Otherwise the create Problem has no
+    `valueStored`. Cost: trivial.
+
+24. **E12 "last writer / time from git"**: the last change commit touching the Credential's
+    file (any change, not only value writes; a value write commits only `valueVersion`, so it
+    is always the latest for a value change). Cost to change: needs the history per field
+    (C2). Small.
