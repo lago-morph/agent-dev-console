@@ -36,12 +36,12 @@ type ObjectStoreHarness struct {
 // Snapshot (docs/04 §4.2.3; edit conflicts: docs/00 §19.5 A-31). newHarness
 // returns a fresh store for one test.
 //
-// Not covered, because the docs do not fix the behaviour (see bead adc-4jv):
-// how often Build is called and what is validated on the merged tree
-// (D-Q-47); two concurrent changes to different lines of one object; the
-// error for an unknown BaseCommit; whether MergeCommit differs from
-// ChangeCommit; GitMeta.LastCommit; Entry.Error of an out-of-band manifest;
-// *errs.UnavailableError.
+// The order of Build and Revalidate, the error for an unknown BaseCommit and
+// the fast-forward case follow the provisional R0 decisions on bead adc-mee
+// (docs/owner-review/2026-12-14-orch/adc-mee.md).
+//
+// Not covered: two concurrent changes to different lines of one object;
+// Entry.Error of an out-of-band manifest; *errs.UnavailableError.
 func ObjectStore(t *testing.T, newHarness func(t *testing.T) ObjectStoreHarness) {
 	ctx := context.Background()
 	alice := core.Principal{Subject: "sub-alice", Issuer: "https://idp.test", Role: core.RoleAdmin}
@@ -427,6 +427,77 @@ func ObjectStore(t *testing.T, newHarness func(t *testing.T) ObjectStoreHarness)
 		}
 		if now := head(t, h); now.Commit() != first.MergeCommit {
 			t.Errorf("head moved to %s although the merge conflicted", now.Commit())
+		}
+	})
+
+	t.Run("UnknownBaseCommit", func(t *testing.T) {
+		h := newHarness(t)
+		_, err := mutate(h, alice, "create", "0123456789abcdef0123456789abcdef01234567", prompt(h, "p1", "x\n"))
+		v := typedErr[*errs.ValidationError](t, err)
+		if !hasFieldCode(v, errs.CodeUnknownCommit) {
+			t.Errorf("fields = %+v, want code %s", v.Fields, errs.CodeUnknownCommit)
+		}
+	})
+
+	t.Run("BuildOnceRevalidateOnMergedTree", func(t *testing.T) {
+		// Build runs once, at BaseCommit; Revalidate runs on the merged tree,
+		// which holds the concurrent change and this one (D-Q-47).
+		h := newHarness(t)
+		loaded := head(t, h).Commit()
+		first := save(t, h, alice, "create", prompt(h, "px", "x\n"))
+		builds, revalidations := 0, 0
+		res, err := h.Store.Mutate(ctx, objectstore.Mutation{
+			Actor: bob, Verb: "create", Primary: promptRef("py"), BaseCommit: loaded,
+			Build: func(s objectstore.Snapshot) (objectstore.ChangeSet, error) {
+				builds++
+				return objectstore.ChangeSet{Upserts: []core.Object{h.Prompt(s, "py", "y\n")}}, nil
+			},
+			Revalidate: func(s objectstore.Snapshot) ([]core.Manifest, error) {
+				revalidations++
+				_, hasX := s.Get(promptRef("px"))
+				_, hasY := s.Get(promptRef("py"))
+				if !hasX || !hasY {
+					t.Errorf("merged snapshot: px %v, py %v; want both", hasX, hasY)
+				}
+				return nil, nil
+			},
+		})
+		if err != nil {
+			t.Fatalf("Mutate: %v", err)
+		}
+		if builds != 1 || revalidations != 1 {
+			t.Errorf("Build ran %d times, Revalidate %d times; want 1 and 1", builds, revalidations)
+		}
+		if res.MergeCommit == first.MergeCommit || head(t, h).Commit() != res.MergeCommit {
+			t.Errorf("MergeCommit %s is not the new head", res.MergeCommit)
+		}
+	})
+
+	t.Run("RevalidateFailureIsNotPushed", func(t *testing.T) {
+		// A clean merge whose merged tree fails validation: 422
+		// mergeValidationFailed naming the change and target commits;
+		// the head does not move.
+		h := newHarness(t)
+		loaded := head(t, h).Commit()
+		first := save(t, h, alice, "create", prompt(h, "px", "x\n"))
+		_, err := h.Store.Mutate(ctx, objectstore.Mutation{
+			Actor: bob, Verb: "create", Primary: promptRef("py"), BaseCommit: loaded,
+			Build: func(s objectstore.Snapshot) (objectstore.ChangeSet, error) {
+				return objectstore.ChangeSet{Upserts: []core.Object{h.Prompt(s, "py", "y\n")}}, nil
+			},
+			Revalidate: func(objectstore.Snapshot) ([]core.Manifest, error) {
+				return nil, &errs.ValidationError{Fields: []errs.FieldError{{Path: "metadata.name", Code: "duplicate"}}}
+			},
+		})
+		v := typedErr[*errs.ValidationError](t, err)
+		if !hasFieldCode(v, errs.CodeMergeValidationFailed) || !hasFieldCode(v, "duplicate") {
+			t.Errorf("fields = %+v, want %s and the violated rule", v.Fields, errs.CodeMergeValidationFailed)
+		}
+		if v.ChangeCommit == "" || v.TargetCommit != first.MergeCommit {
+			t.Errorf("ChangeCommit %q, TargetCommit %q; want the change and %s", v.ChangeCommit, v.TargetCommit, first.MergeCommit)
+		}
+		if now := head(t, h); now.Commit() != first.MergeCommit {
+			t.Errorf("head moved to %s although revalidation failed", now.Commit())
 		}
 	})
 }

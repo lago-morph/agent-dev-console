@@ -1,5 +1,11 @@
 package inbound
 
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+)
+
 // The routing table is the only contract between the console and the Inbound
 // Auth Proxy (docs/04 §4.2.14). The Runtime Adapter generates it; it is
 // committed to the GitOps repo with the other generated manifests and applied
@@ -26,7 +32,7 @@ const (
 // hashes change only when the content changes.
 type RouteTable struct {
 	Version int `json:"version"` // RouteTableVersion
-	// Hash is "sha256:…" of everything below it.
+	// Hash is "sha256:…" of everything below it, as computed by SetHashes.
 	Hash string `json:"hash"`
 	// Sides holds the configured sides only, keyed "internal" / "external".
 	Sides map[string]SideConf `json:"sides"`
@@ -63,7 +69,7 @@ type EndpointEntry struct {
 	// (docs/00 §19.2): adc-cred-<cred> / value for a credentialRef, the named
 	// Secret / key for a secretRef; absent for open.
 	Credential *SecretKey `json:"credential,omitempty"`
-	Hash       string     `json:"hash"` // per-Endpoint hash, "sha256:…"
+	Hash       string     `json:"hash"` // per-Endpoint hash, "sha256:…" (SetHashes)
 	// Webhook is set for type webhook only.
 	Webhook *WebhookEntry `json:"webhook,omitempty"`
 }
@@ -88,4 +94,43 @@ type Route struct {
 	RuntimeAgent string `json:"runtimeAgent"` // <worker>-<model>
 	Worker       string `json:"worker"`
 	UpstreamPath string `json:"upstreamPath"` // /<endpoint>/<runtime-agent>
+}
+
+// SetHashes fills in the per-Endpoint hashes and then the table hash.
+//
+// docs/06 §6.5 defines the table hash as "of everything below" without
+// fixing a serialisation, and the serialised form orders keys
+// alphabetically, so "below" is not well defined. Provisional R0 decision
+// (bead adc-mee, docs/owner-review/2026-12-14-orch/adc-mee.md): the hash
+// input is the compact encoding/json serialisation of the value with its own
+// Hash field empty — for an Endpoint, its EndpointEntry; for the table, the
+// whole RouteTable after the Endpoint hashes are set. Equal content gives
+// equal hashes; producer and consumer both use this function.
+func SetHashes(t *RouteTable) error {
+	for i := range t.Endpoints {
+		e := t.Endpoints[i]
+		e.Hash = ""
+		h, err := hashOf(e)
+		if err != nil {
+			return err
+		}
+		t.Endpoints[i].Hash = h
+	}
+	c := *t
+	c.Hash = ""
+	h, err := hashOf(c)
+	if err != nil {
+		return err
+	}
+	t.Hash = h
+	return nil
+}
+
+func hashOf(v any) (string, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return "sha256:" + hex.EncodeToString(sum[:]), nil
 }

@@ -41,8 +41,9 @@ type ModelInput struct {
 // built) and returns small deterministic manifests: the runtime-neutral
 // objects under their real names (ExternalSecret adc-cred-<name>, the side
 // route adc-ep-<e>-<side>, ConfigMap adc-inbound-routes) and placeholder
-// objects of FakeAPIVersion for the runtime's own kinds. GenerateConnection
-// returns nothing (runtime.ConnectionDesired has no fields yet).
+// objects of FakeAPIVersion for the runtime's own kinds. It behaves as if the
+// configured store were outside Kubernetes: GenerateCredential also returns
+// the PushSecret adc-push-<id> (docs/06 §3.1.1).
 type RuntimeAdapter struct {
 	mu    sync.Mutex
 	calls []Call
@@ -91,7 +92,7 @@ func (a *RuntimeAdapter) PlatformTemplate() runtime.TemplateSummary {
 // GenerateCredential implements runtime.RuntimeAdapter.
 func (a *RuntimeAdapter) GenerateCredential(c *v1alpha1.Credential, consumerNamespaces []string) ([]runtime.Manifest, error) {
 	a.record("GenerateCredential", CredentialInput{Credential: c, ConsumerNamespaces: consumerNamespaces})
-	var out []runtime.Manifest
+	out := []runtime.Manifest{manifest("external-secrets.io/v1alpha1", "PushSecret", ConsoleNamespace, "adc-push-"+c.Labels[v1alpha1.LabelID], nil)}
 	for _, ns := range consumerNamespaces {
 		out = append(out, manifest("external-secrets.io/v1", "ExternalSecret", ns, "adc-cred-"+c.Name, nil))
 	}
@@ -113,7 +114,14 @@ func (a *RuntimeAdapter) GeneratePrompt(p *v1alpha1.Prompt) ([]runtime.Manifest,
 // GenerateConnection implements runtime.RuntimeAdapter.
 func (a *RuntimeAdapter) GenerateConnection(c runtime.ConnectionDesired) ([]runtime.Manifest, error) {
 	a.record("GenerateConnection", c)
-	return nil, nil
+	name := ""
+	switch {
+	case c.Connection != nil:
+		name = c.Connection.Name
+	case c.GitRepository != nil:
+		name = c.GitRepository.Name
+	}
+	return []runtime.Manifest{manifest(FakeAPIVersion, "FakeEgress", ConsoleNamespace, name, nil)}, nil
 }
 
 // GenerateWorker implements runtime.RuntimeAdapter.

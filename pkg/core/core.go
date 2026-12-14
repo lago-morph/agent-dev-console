@@ -89,7 +89,7 @@ type Principal struct {
 	Subject     string // IdP subject
 	Issuer      string
 	DisplayName string // for the UI only; never used for authorization
-	Role        Role   // admin iff in the Helm-configured admin group (auth.adminGroup, A-23)
+	Role        Role   // admin iff in the admin subject list or the admin group (authz.Authenticator; docs/00 §23, A-23)
 }
 
 // Role is the console role of a Principal.
@@ -100,3 +100,15 @@ const (
 	RoleUser  Role = "user"
 	RoleAdmin Role = "admin"
 )
+
+// Manifest is one generated object, serialised for the GitOps repo: one file
+// per object under console/generated/<namespace>/<kind-lowercase>/<name>.yaml
+// (docs/05 §8.1; docs/04 §3.6, D-Q-44). docs/04 §4.2.8 declares it in package
+// runtime; it lives here so that package objectstore (ChangeSet.Generated)
+// does not import package runtime and the generator core under pkg/runtime
+// can import objectstore.Snapshot (R0 decision, bead adc-mee;
+// runtime.Manifest is an alias of this type).
+type Manifest struct {
+	APIVersion, Kind, Namespace, Name string
+	Body                              []byte // canonical YAML
+}

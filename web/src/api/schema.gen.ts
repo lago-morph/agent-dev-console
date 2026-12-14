@@ -113,7 +113,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Configured providers, model ids and fields for the Model form (E45) */
+        /**
+         * Configured providers, model ids and fields for the Model form (E45)
+         * @description This path shadows a Model named `providers`, so that name is reserved: creating or renaming a Model to `providers` is a 422 with field code `ReservedName` (provisional R0 decision, bead adc-mee).
+         */
         get: operations["listModelProviders"];
         put?: never;
         post?: never;
@@ -916,6 +919,7 @@ export interface components {
         /** @description What the logged-in principal may do with the object; the UI greys out from it. */
         AllowedActions: {
             update: boolean;
+            /** @description Authorization only (adminEdit, 04 §4.2.2). Relationships are not considered: a delete of an object that holds or is held by a relationship is refused with 409 `inUse` for every actor; the UI reads them from the referrers operation (UI-40). */
             delete: boolean;
             changeFlags: boolean;
             /** @description False only when the principal may not update the object (adminEdit). */
@@ -924,7 +928,7 @@ export interface components {
             displayValue?: boolean;
             /** @description Credential only. */
             writeValue?: boolean;
-            /** @description Relationships with Admin relate set, locked for a user. Prompt chain entries stay movable. */
+            /** @description Relationships with Admin relate set, locked for a user. Prompt chain entries stay movable; a chain entry's `role` index is that of the stored object, so after a reorder the UI reads the lock from the entry's own `adminRelate`. */
             protectedAssociations: components["schemas"]["AssociationRef"][];
             /** @description The principal may set and clear Admin relate on relationships (admin only). */
             editRelateFlags: boolean;
@@ -971,13 +975,16 @@ export interface components {
             detail?: string;
             instance?: string;
             /** @enum {string} */
-            code: "unauthenticated" | "forbidden" | "notFound" | "alreadyExists" | "mergeConflict" | "inUse" | "preconditionRequired" | "validation" | "unsupportedByRuntime" | "gitUnavailable" | "kubernetesUnavailable" | "secretStoreUnavailable" | "idpUnavailable" | "internal";
+            code: "unauthenticated" | "forbidden" | "notFound" | "alreadyExists" | "mergeConflict" | "inUse" | "preconditionRequired" | "validation" | "unsupportedByRuntime" | "gitUnavailable" | "kubernetesUnavailable" | "secretStoreUnavailable" | "idpUnavailable" | "timeout" | "internal";
             traceId: string;
             /** @description Reasons of a 403. */
             violations?: components["schemas"]["Violation"][];
             /** @description Field errors of a 422. */
             fieldErrors?: components["schemas"]["FieldError"][];
+            /** @description 409 `mergeConflict`: the conflicts, the change commit and the target commit. Also set on a 422 whose `fieldErrors` contain the code `mergeValidationFailed` (validation of the merged tree failed, D-Q-47): then `conflicts` is empty and the two commits are named. */
             mergeConflict?: components["schemas"]["MergeConflict"];
+            /** @description Credential value write (E13) or create with value only: true when the value was stored but the commit failed (04 §4.3.5); the stored value is already the new one and the user retries the save. */
+            valueStored?: boolean;
             /** @description 409 `inUse` - objects the object holds a relationship to. */
             contains?: components["schemas"]["ObjRef"][];
             /** @description 409 `inUse` - objects that hold a relationship to it. */
@@ -1015,6 +1022,8 @@ export interface components {
             /** @description Names an Endpoint cannot have (DM-INV-39). */
             reservedEndpointNames: string[];
             kindDefaults: components["schemas"]["KindDefaults"];
+            /** @description Helm `gitRepositories.cloneRoot` (00 §20.9, §20.21). The GitRepository page shows the read-only clone directory `<gitCloneRoot>/<name>`. */
+            gitCloneRoot: string;
         };
         InboundSide: {
             /** @description Endpoint URL = `<baseUrl>/<endpoint>/<worker>-<model>`. */
@@ -1232,7 +1241,7 @@ export interface components {
             type: components["schemas"]["CredentialType"];
             /**
              * Format: int64
-             * @description Counter incremented on every value write. Set by the console.
+             * @description Counter incremented on every value write. Set by the console; a value sent in a write request is ignored, not rejected.
              */
             readonly valueVersion?: number;
         };
@@ -1484,6 +1493,10 @@ export interface components {
             /** @description Mirrors `spec.permissions`. */
             flags: components["schemas"]["Flags"];
             spec: components["schemas"]["EndpointSpec"];
+            /** @description Derived from the type (FR-186), never stored (E40, UI-7). */
+            readonly modes: components["schemas"]["Mode"][];
+            /** @description `spec.internal || spec.external` (E40, UI-7). */
+            readonly enabled: boolean;
             allowedActions: components["schemas"]["AllowedActions"];
             usedBy?: components["schemas"]["UsedBy"];
         };
@@ -1550,6 +1563,7 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     authCallback: {
@@ -1569,6 +1583,7 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     authLogout: {
@@ -1588,6 +1603,7 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     getMe: {
@@ -1609,6 +1625,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     getConfig: {
@@ -1630,6 +1647,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     getPlatform: {
@@ -1651,6 +1669,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     listModelProviders: {
@@ -1672,6 +1691,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     listWorkers: {
@@ -1701,6 +1721,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     createWorker: {
@@ -1736,6 +1757,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     getWorker: {
@@ -1762,6 +1784,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     updateWorker: {
@@ -1800,6 +1823,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     deleteWorker: {
@@ -1831,6 +1855,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     patchWorker: {
@@ -1869,6 +1894,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     listWorkerReferrers: {
@@ -1895,6 +1921,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     setWorkerFlags: {
@@ -1933,6 +1960,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     getWorkerEndpoints: {
@@ -1959,6 +1987,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     listModels: {
@@ -1988,6 +2017,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     createModel: {
@@ -2023,6 +2053,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     getModel: {
@@ -2049,6 +2080,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     updateModel: {
@@ -2087,6 +2119,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     deleteModel: {
@@ -2118,6 +2151,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     patchModel: {
@@ -2156,6 +2190,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     listModelReferrers: {
@@ -2182,6 +2217,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     setModelFlags: {
@@ -2220,6 +2256,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     listConnections: {
@@ -2249,6 +2286,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     createConnection: {
@@ -2284,6 +2322,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     getConnection: {
@@ -2310,6 +2349,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     updateConnection: {
@@ -2348,6 +2388,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     deleteConnection: {
@@ -2379,6 +2420,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     patchConnection: {
@@ -2417,6 +2459,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     listConnectionReferrers: {
@@ -2443,6 +2486,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     setConnectionFlags: {
@@ -2481,6 +2525,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     listGitRepositories: {
@@ -2510,6 +2555,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     createGitRepository: {
@@ -2545,6 +2591,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     getGitRepository: {
@@ -2571,6 +2618,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     updateGitRepository: {
@@ -2609,6 +2657,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     deleteGitRepository: {
@@ -2640,6 +2689,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     patchGitRepository: {
@@ -2678,6 +2728,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     listGitRepositoryReferrers: {
@@ -2704,6 +2755,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     setGitRepositoryFlags: {
@@ -2742,6 +2794,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     listPrompts: {
@@ -2771,6 +2824,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     createPrompt: {
@@ -2806,6 +2860,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     getPrompt: {
@@ -2832,6 +2887,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     updatePrompt: {
@@ -2870,6 +2926,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     deletePrompt: {
@@ -2901,6 +2958,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     patchPrompt: {
@@ -2939,6 +2997,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     listPromptReferrers: {
@@ -2965,6 +3024,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     setPromptFlags: {
@@ -3003,6 +3063,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     listCredentials: {
@@ -3032,6 +3093,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     createCredential: {
@@ -3067,6 +3129,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     getCredential: {
@@ -3093,6 +3156,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     updateCredential: {
@@ -3131,6 +3195,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     deleteCredential: {
@@ -3162,6 +3227,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     patchCredential: {
@@ -3200,6 +3266,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     listCredentialReferrers: {
@@ -3226,6 +3293,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     setCredentialFlags: {
@@ -3264,6 +3332,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     getCredentialValueMeta: {
@@ -3290,6 +3359,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     setCredentialValue: {
@@ -3328,6 +3398,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     displayCredentialValue: {
@@ -3357,6 +3428,7 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     listEndpoints: {
@@ -3386,6 +3458,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     createEndpoint: {
@@ -3421,6 +3494,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     getEndpoint: {
@@ -3447,6 +3521,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     updateEndpoint: {
@@ -3485,6 +3560,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     deleteEndpoint: {
@@ -3516,6 +3592,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     patchEndpoint: {
@@ -3554,6 +3631,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     listEndpointReferrers: {
@@ -3580,6 +3658,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     setEndpointFlags: {
@@ -3618,6 +3697,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
     getEndpointUrls: {
@@ -3644,6 +3724,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
         };
     };
 }

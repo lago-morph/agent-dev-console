@@ -4,18 +4,17 @@ import (
 	"context"
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
+	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
 	"github.com/lago-morph/agent-dev-console/pkg/inbound"
 	"github.com/lago-morph/agent-dev-console/pkg/prompt"
 )
 
-// Manifest is one generated object, serialised for the GitOps repo: one file
-// per object under console/generated/<namespace>/<kind-lowercase>/<name>.yaml
-// (docs/05 §8.1; docs/04 §3.6, D-Q-44).
-type Manifest struct {
-	APIVersion, Kind, Namespace, Name string
-	Body                              []byte // canonical YAML
-}
+// Manifest is one generated object, serialised for the GitOps repo (docs/04
+// §4.2.8). It is an alias of core.Manifest, so that package objectstore does
+// not import this package and the generator core (package runtime/generator)
+// can use objectstore.Snapshot.
+type Manifest = core.Manifest
 
 // Capabilities describes a Runtime Adapter. It is constant per process.
 type Capabilities struct {
@@ -73,13 +72,33 @@ type SecretKeyRef struct {
 	FromCredential string // console Credential name; "" for a secretRef
 }
 
-// ConnectionDesired is the input of GenerateConnection for one Connection or
-// GitRepository (egress only).
+// ConnectionDesired is the fully-resolved desired state of one Connection or
+// GitRepository (egress only), built by the generator core (docs/04 §3.6) and
+// translated by GenerateConnection into docs/04 §3.7 ConnectionSync / docs/06
+// §3.4–§3.5. The generator core builds it only for a Connection or
+// GitRepository attached to at least one Worker with Runtime Agents (docs/06
+// §3.4: "generated only when >= 1 Runtime Agent uses <c>").
 //
-// The docs name this type (docs/04 §4.2.8) but do not define its fields, so
-// none are declared: question on bead adc-zrd. What the generator produces
-// from it is docs/04 §3.7 ConnectionSync and docs/06 §3.4–§3.5.
-type ConnectionDesired struct{}
+// The docs name this type without fields; the fields below are what docs/06
+// §3.4, §3.5 and §2.4 item 3 read (provisional R0 decision, bead adc-mee,
+// docs/owner-review/2026-12-14-orch/adc-mee.md).
+type ConnectionDesired struct {
+	// Exactly one of Connection / GitRepository is set. The object carries
+	// its console name in metadata.name.
+	Connection    *v1alpha1.Connection
+	GitRepository *v1alpha1.GitRepository
+	// Credential is the resolved credential slot (Connection spec.credential,
+	// GitRepository spec.auth) as a Secret in the console namespace:
+	// adc-cred-<cred> / value for a credentialRef, the named Secret / key for
+	// a secretRef (docs/06 §3.1). nil when the object has no credential. How
+	// it is sent (in / name / format, scheme / username / headerName) stays
+	// in the object.
+	Credential *SecretKeyRef
+	// RuntimeAgents are the Runtime Agents (<worker>-<model>) of every Worker
+	// attached to the object, sorted: the keys of ExternalSecret
+	// adc-gwkeys-<c> (docs/06 §2.4 item 3).
+	RuntimeAgents []string
+}
 
 // EndpointDesired is the fully-resolved desired state of one Endpoint
 // (docs/05 §3.8), built by the generator core (docs/04 §3.6).
@@ -148,9 +167,16 @@ type TemplateSummary struct {
 type RuntimeAdapter interface {
 	// Capabilities is constant per process.
 	Capabilities() Capabilities
-	// GenerateCredential returns one ExternalSecret adc-cred-<name> per
-	// consuming namespace, for a Credential referenced through credentialRef
-	// by at least one consumer; nothing for secretRef slots.
+	// GenerateCredential is called for every Credential of the tree. It
+	// returns one ExternalSecret adc-cred-<name> per consuming namespace
+	// (consumerNamespaces: the namespaces of the consumers that reference the
+	// Credential through credentialRef; may be empty; secretRef slots
+	// generate nothing) and, when the configured store is outside Kubernetes,
+	// the PushSecret adc-push-<id> in the console namespace (docs/04 §3.5,
+	// D-Q-48; docs/06 §3.1.1), whether or not the Credential has consumers.
+	// The stable id is c.Labels[v1alpha1.LabelID] (docs/05 §2.0). Provisional
+	// R0 decision (bead adc-mee): docs/04 §4.2.8 lists only the
+	// ExternalSecrets, but no other method can return the PushSecret.
 	GenerateCredential(c *v1alpha1.Credential, consumerNamespaces []string) ([]Manifest, error)
 	// GenerateModel returns the runtime's model object for a valid Model
 	// (DM-INV-41), with cred as its inference credential. Errors:

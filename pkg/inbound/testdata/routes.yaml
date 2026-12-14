@@ -2,7 +2,7 @@ endpoints:
 - credential:
     key: value
     secret: adc-cred-api-bearer-token
-  hash: sha256:1111111111111111111111111111111111111111111111111111111111111111
+  hash: sha256:dd887575af05dffd3b4875e25398b08d9c69bd5604e55df805b2bd4356130451
   name: api
   sides:
   - internal
@@ -11,7 +11,7 @@ endpoints:
 - credential:
     key: value
     secret: adc-cred-github-webhook-secret
-  hash: sha256:2222222222222222222222222222222222222222222222222222222222222222
+  hash: sha256:36bc4a05dc91f2653293662679625e4f63590cd86a805b5654d8111eaa1b3e4d
   name: github
   sides:
   - external
@@ -20,12 +20,12 @@ endpoints:
     forwardHeaders:
     - X-GitHub-Event
     - X-GitHub-Delivery
-- hash: sha256:3333333333333333333333333333333333333333333333333333333333333333
+- hash: sha256:8db0ea7677091d4ed64fd63097806751926d24a1a62e73e1b459c73346d201fb
   name: public
   sides:
   - internal
   type: open
-hash: sha256:4444444444444444444444444444444444444444444444444444444444444444
+hash: sha256:9d3e08004c525029e72f7aaf8e106a85e1de3a07d71e398305ece368fcc9631b
 identity:
   subjectPrefix: 'endpoint:'
 routes:
