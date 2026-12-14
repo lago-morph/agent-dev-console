@@ -55,8 +55,9 @@ merged tree): it touches C2, C4 and C5, about a day of work.
 
 6. **`pkg/models` had no owning epic; F0's `pkg/*/` did not cover deeper packages.**
    Choice: `pkg/models/**` (the ModelCatalog implementation from the Helm values) belongs
-   to C5 (adc-b1y), the main consumer (E45, DM-INV-41 validation); the F0 row now names
-   the contract files at any depth. Cost to change: edit AGENTS.md.
+   to C1 (adc-5fz), whose epic already lists "model catalog and field definitions"
+   (first assigned to C5 in PR #58, corrected); the F0 row now names the contract files
+   at any depth. Cost to change: edit AGENTS.md.
 
 7. **R-7, misleading comment at `pkg/runtime/adapter.go` (GenerateCredential).**
    Rewritten with item 17.

@@ -48,11 +48,11 @@ ones. The repo layout follows `docs/04-detailed-design.md` §2.
 | Epic | Bead | Owned paths |
 |---|---|---|
 | F0 Foundations and contracts | adc-xq7 | `go.mod`, `Makefile`, `.golangci.yml`, `.github/**`, `AGENTS.md`, `api/**`, the F0 contract files listed under Layout (interface and error files at any depth under `pkg/`, incl. `pkg/core/**`, `pkg/inbound/routetable.go`, `pkg/inbound/webhook/verifier.go`, `pkg/runtime/kagent/inboundpolicy/generator.go`), `pkg/contracttest/**`, `pkg/telemetry/**`, `web/` skeleton, `charts/` skeleton, `docs/**` (docs beads) |
-| C1 Object model and storage | adc-5fz | `pkg/storage/**`, the object-model types wherever F0 put them (coordinate through F0's interface files) |
+| C1 Object model and storage | adc-5fz | `pkg/storage/**`, `pkg/models/**` (ModelCatalog implementation from the Helm values; the interface file is F0's), the object-model types wherever F0 put them (coordinate through F0's interface files) |
 | C2 Object Store and GitOps writer | adc-8b9 | `pkg/objectstore/**` |
 | C3 Authentication and PolicyEngine | adc-24f | `pkg/authz/**` |
 | C4 Generator core, Prompt Renderer, Endpoint URL Resolver | adc-r6u | `pkg/prompt/**`, `pkg/endpoints/**`, `pkg/runtime/generator/**` (the neutral generator core; it may import `pkg/objectstore`), other non-interface files of `pkg/runtime/` (not `pkg/runtime/kagent`) |
-| C5 Console API server | adc-b1y | `cmd/adc-console/**`, `pkg/api/**` (handlers), `pkg/models/**` (ModelCatalog implementation from the Helm values; the interface file is F0's), `api/openapi.yaml` after R0 (tell C6) |
+| C5 Console API server | adc-b1y | `cmd/adc-console/**`, `pkg/api/**` (handlers), `api/openapi.yaml` after R0 (tell C6) |
 | C6 Console UI | adc-pyt | `web/**` |
 | C7 Inbound Auth Proxy and side ingress | adc-vg1 | `cmd/adc-inbound-proxy/**`, `pkg/inbound/**`, `charts/adc-inbound-proxy/**` (chart values with C9) |
 | C8 Harness image | adc-5u6 | `images/harness/**` |
