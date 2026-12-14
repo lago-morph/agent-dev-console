@@ -1,71 +1,75 @@
 package egress
 
 import (
-	"strings"
-
-	"github.com/lago-morph/agent-dev-console/pkg/credentials"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kobj"
+	"strconv"
 )
 
 // Config is the Helm configuration the egress generator uses (docs/04 §9.1
-// runtime.egressGateway.*, secrets.*). Empty fields with a Helm default get
-// that default in New.
+// runtime.egressGateway.*). Empty fields with a Helm default get that
+// default in New and in the URL helpers.
+//
+// The agentgateway egress is interim: it goes once kagent EgressPolicy can
+// filter paths itself (owner decision A6, docs/00 §25; docs/06 §2).
 type Config struct {
 	ConsoleNamespace string // <console-ns>
 	RuntimeNamespace string // namespaces.runtime
 
 	// GatewayName is runtime.egressGateway.name (default adc-egress): the
 	// Gateway every generated route attaches to, listener "http" (docs/06
-	// §2.2).
+	// §2.2), and the prefix of the per-Connection Services <gw>-<c>.
 	GatewayName string
-	// BaseURL is runtime.egressGateway.baseUrl (default
-	// http://<GatewayName>.<console-ns>.svc.cluster.local:8080): the origin
-	// of every Runtime Agent's EgressPolicy destination (docs/06 §2.2, §4).
-	BaseURL string
-	// TokenHeader is runtime.egressGateway.tokenHeader (default
-	// X-ADC-Gateway-Token): the gateway-token header (docs/06 §2.4).
-	TokenHeader string
-
-	// TokenStore is secrets.storeRef: the ESO store the gateway tokens are
-	// read from (docs/06 §2.4 item 1).
-	TokenStore kobj.StoreRef
-	// TokenStoreInKubernetes is true when TokenStore is the chart's
-	// Kubernetes-backed store: the ExternalSecrets then read the token value
-	// Secret itself and no PushSecret is generated (G1 SP-15; as for
-	// Credentials, docs/06 §3.1).
-	TokenStoreInKubernetes bool
-	// RemoteKeyPrefix is secrets.remoteKeyPrefix (e.g. "adc/"): tokens live
-	// under <prefix>gateway-tokens/<a> (docs/06 §2.4 item 1).
-	RemoteKeyPrefix string
+	// ListenerPort is runtime.egressGateway.listenerPort (default 8080): the
+	// port of the Gateway's listener and of every per-Connection Service.
+	ListenerPort int
 }
 
 // Helm defaults (docs/04 §9.1).
 const (
-	DefaultGatewayName = "adc-egress"
-	DefaultTokenHeader = "X-ADC-Gateway-Token"
+	DefaultGatewayName  = "adc-egress"
+	DefaultListenerPort = 8080
 	// GatewayListener is the listener of the egress Gateway the generated
 	// routes attach to (docs/06 §2.2).
 	GatewayListener = "http"
 )
 
-// Generator generates the egress objects. Package kagent calls Connection
-// from GenerateConnection and Worker from GenerateWorker.
-type Generator struct {
-	cfg   Config
-	store credentials.CredentialStore
-}
-
-// New returns an egress generator; store writes the gateway tokens.
-func New(cfg Config, store credentials.CredentialStore) *Generator {
+func (cfg Config) withDefaults() Config {
 	if cfg.GatewayName == "" {
 		cfg.GatewayName = DefaultGatewayName
 	}
-	if cfg.BaseURL == "" {
-		cfg.BaseURL = "http://" + cfg.GatewayName + "." + cfg.ConsoleNamespace + ".svc.cluster.local:8080"
+	if cfg.ListenerPort == 0 {
+		cfg.ListenerPort = DefaultListenerPort
 	}
-	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
-	if cfg.TokenHeader == "" {
-		cfg.TokenHeader = DefaultTokenHeader
-	}
-	return &Generator{cfg: cfg, store: store}
+	return cfg
+}
+
+// ServiceName is the per-Connection Service <gw>-<c> of Connection or
+// GitRepository c (docs/06 §1.2, §2.3).
+func (cfg Config) ServiceName(c string) string {
+	return cfg.withDefaults().GatewayName + "-" + c
+}
+
+// Host is the agent-facing hostname of c,
+// <gw>-<c>.<console-ns>.svc.cluster.local: the HTTPRoute hostname and the
+// host of the EgressPolicy destination (docs/06 §2.3, §4).
+func (cfg Config) Host(c string) string {
+	return cfg.ServiceName(c) + "." + cfg.ConsoleNamespace + ".svc.cluster.local"
+}
+
+// ConnectionURL is the agent-facing origin of c,
+// http://<gw>-<c>.<console-ns>.svc.cluster.local:<listenerPort> (docs/06
+// §2.3): the EgressPolicy destination; the base URL of origin <o> is
+// ConnectionURL(c) + "/" + <o>.
+func (cfg Config) ConnectionURL(c string) string {
+	return "http://" + cfg.Host(c) + ":" + strconv.Itoa(cfg.withDefaults().ListenerPort)
+}
+
+// Generator generates the egress objects. Package kagent calls Connection
+// from GenerateConnection and Worker from GenerateWorker.
+type Generator struct {
+	cfg Config
+}
+
+// New returns an egress generator.
+func New(cfg Config) *Generator {
+	return &Generator{cfg: cfg.withDefaults()}
 }

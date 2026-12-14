@@ -3,15 +3,13 @@ apiVersion: v1
 data:
   connections: |-
     ## Available connections (system-generated)
-    You can reach external systems ONLY through the URLs below. Send the header
-    "X-ADC-Gateway-Token: kagent-credential-injected" on every request to these URLs; the
-    platform replaces it with your gateway token. Never add credentials yourself: they are
-    injected by the gateway. If a response contains an absolute URL for the same system
+    You can reach external systems ONLY through the URLs below. Never add credentials yourself:
+    they are injected by the gateway. If a response contains an absolute URL for the same system
     (for example a pagination Link header), replace its origin with the base URL listed here.
     Use curl for HTTP requests (jq is available for JSON, git for repositories).
 
     - github-api: GitHub API
-      Base URL: http://adc-egress.adc-system.svc.cluster.local:8080/c/github-api/api  (= https://api.github.com)
+      Base URL: http://adc-egress-github-api.adc-system.svc.cluster.local:8080/api  (= https://api.github.com)
       Allowed: GET /repos/…
   git.widgets: |-
     ## Git repository widgets (system-generated)
@@ -19,8 +17,7 @@ data:
       if [ -d /data/workspace/repos/widgets/.git ]; then
         git -C /data/workspace/repos/widgets fetch origin && git -C /data/workspace/repos/widgets remote set-head origin --auto && git -C /data/workspace/repos/widgets checkout --detach origin/HEAD
       else
-        git -c http.extraHeader="X-ADC-Gateway-Token: kagent-credential-injected" clone http://adc-egress.adc-system.svc.cluster.local:8080/c/widgets/git/acme/widgets /data/workspace/repos/widgets
-        git -C /data/workspace/repos/widgets config http.extraHeader "X-ADC-Gateway-Token: kagent-credential-injected"
+        git clone http://adc-egress-widgets.adc-system.svc.cluster.local:8080/git/acme/widgets /data/workspace/repos/widgets
       fi
   inline-2: INLINE-1
 kind: ConfigMap

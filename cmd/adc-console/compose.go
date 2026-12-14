@@ -26,6 +26,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/prompt"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/generator"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/egress"
 	"github.com/lago-morph/agent-dev-console/pkg/storage"
 	"github.com/lago-morph/agent-dev-console/pkg/storage/configmap"
 	"github.com/lago-morph/agent-dev-console/pkg/storage/defaults"
@@ -119,7 +120,6 @@ func Compose(ctx context.Context, cfg *Config, o Options) (*Console, error) {
 	}
 	renderer, err := prompt.New(prompt.Config{
 		CloneInstructionsTemplate: cfg.GitRepositories.CloneInstructionsTemplate,
-		GatewayHeaderName:         cfg.Runtime.EgressGateway.TokenHeader,
 	})
 	if err != nil {
 		return nil, err
@@ -259,7 +259,9 @@ func resolverConfig(cfg *Config) endpoints.Config {
 func generatorConfig(cfg *Config, ns string) generator.Config {
 	gc := generator.Config{
 		ConsoleNamespace: ns, RuntimeNamespace: cfg.Namespaces.Runtime,
-		EgressBaseURL: cfg.Runtime.EgressGateway.BaseURL, CloneRoot: cfg.GitRepositories.CloneRoot,
+		CloneRoot: cfg.GitRepositories.CloneRoot,
+		EgressURL: egress.Config{ConsoleNamespace: ns, GatewayName: cfg.Runtime.EgressGateway.Name,
+			ListenerPort: cfg.Runtime.EgressGateway.ListenerPort}.ConnectionURL,
 		Sides: map[endpoints.Side]generator.SideConfig{},
 	}
 	if g := cfg.Inbound.IngressGateway; g.Name != "" {

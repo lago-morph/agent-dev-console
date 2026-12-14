@@ -1,0 +1,31 @@
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: EgressPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-alpha
+  name: review-alpha-egress
+  namespace: adc-runtime
+spec:
+  destinations:
+  - origin: http://adc-egress-github-api-ro.adc-system.svc.cluster.local:8080
+  - origin: http://adc-egress-widgets-repo.adc-system.svc.cluster.local:8080
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: EgressPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-beta
+  name: review-beta-egress
+  namespace: adc-runtime
+spec:
+  destinations:
+  - origin: http://adc-egress-github-api-ro.adc-system.svc.cluster.local:8080

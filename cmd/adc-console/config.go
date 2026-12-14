@@ -53,9 +53,11 @@ type Config struct {
 				Name string `json:"name"`
 			} `json:"defaultTemplate"`
 		} `json:"kagent"`
+		// EgressGateway: the agent-facing Connection URLs derive from the
+		// Gateway name and listener port (docs/06 §2.3, owner decision A6).
 		EgressGateway struct {
-			BaseURL     string `json:"baseUrl"`
-			TokenHeader string `json:"tokenHeader"`
+			Name         string `json:"name"`
+			ListenerPort int    `json:"listenerPort"`
 		} `json:"egressGateway"`
 	} `json:"runtime"`
 

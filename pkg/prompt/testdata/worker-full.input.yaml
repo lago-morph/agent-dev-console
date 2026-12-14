@@ -12,7 +12,7 @@ Connections:
 - Name: github-api-ro
   Description: Read-only GitHub REST API for acme/widgets (issues, PRs, contents)
   Origins:
-  - BaseURL: http://adc-egress.adc-system.svc.cluster.local:8080/c/github-api-ro/api
+  - BaseURL: http://adc-egress-github-api-ro.adc-system.svc.cluster.local:8080/api
     Origin: https://api.github.com
     Rules:
     - Methods: [GET, HEAD]
@@ -21,19 +21,19 @@ Connections:
       Path: /rate_limit
 - Name: status-page
   Origins:
-  - BaseURL: http://adc-egress.adc-system.svc.cluster.local:8080/c/status-page/www
+  - BaseURL: http://adc-egress-status-page.adc-system.svc.cluster.local:8080/www
     Origin: https://status.example.com
 - Name: widgets
   Description: The widgets repository
   Origins:
-  - BaseURL: http://adc-egress.adc-system.svc.cluster.local:8080/c/widgets/git
+  - BaseURL: http://adc-egress-widgets.adc-system.svc.cluster.local:8080/git
     Origin: https://github.com
     Rules:
     - Methods: [GET, POST]
       Path: /acme/widgets.git
 - Name: widgets-fork
   Origins:
-  - BaseURL: http://adc-egress.adc-system.svc.cluster.local:8080/c/widgets-fork/git
+  - BaseURL: http://adc-egress-widgets-fork.adc-system.svc.cluster.local:8080/git
     Origin: https://gitlab.example.com
     Rules:
     - Methods: [GET, POST]
@@ -41,9 +41,9 @@ Connections:
 GitRepos:
 - Name: widgets
   RemoteURL: https://github.com/acme/widgets.git
-  GatewayURL: http://adc-egress.adc-system.svc.cluster.local:8080/c/widgets/git/acme/widgets.git
+  GatewayURL: http://adc-egress-widgets.adc-system.svc.cluster.local:8080/git/acme/widgets.git
   CloneDirectory: /data/workspace/repos/widgets
 - Name: widgets-fork
   RemoteURL: https://gitlab.example.com/team/widgets.git
-  GatewayURL: http://adc-egress.adc-system.svc.cluster.local:8080/c/widgets-fork/git/team/widgets.git
+  GatewayURL: http://adc-egress-widgets-fork.adc-system.svc.cluster.local:8080/git/team/widgets.git
   CloneDirectory: /data/workspace/repos/widgets-fork

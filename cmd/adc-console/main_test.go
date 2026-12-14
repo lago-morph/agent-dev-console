@@ -47,7 +47,7 @@ runtime:
   kagent:
     harness: {name: adc-kagent, image: registry.example.com/adc/kagent-harness:1}
     defaultTemplate: {name: adc-default-kagent}
-  egressGateway: {baseUrl: "http://adc-egress.adc-system.svc.cluster.local:8080", tokenHeader: X-ADC-Gateway-Token}
+  egressGateway: {name: adc-egress, listenerPort: 8080}
 endpoints:
   external: {url: "https://console.example.com"}
 inbound:

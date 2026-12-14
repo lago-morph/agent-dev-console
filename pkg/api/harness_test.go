@@ -134,7 +134,8 @@ func testGenerator(t *testing.T, e endpoints.EndpointResolver, a runtime.Runtime
 		t.Fatal(err)
 	}
 	return generator.New(generator.Config{
-		ConsoleNamespace: "adc-system", RuntimeNamespace: "adc-runtime", EgressBaseURL: "http://adc-egress.adc-system.svc:8080",
+		ConsoleNamespace: "adc-system", RuntimeNamespace: "adc-runtime",
+		EgressURL: func(c string) string { return "http://adc-egress-" + c + ".adc-system.svc.cluster.local:8080" },
 		CloneRoot: "/data/workspace/repos", InboundUpstream: "http://adc-ingress.adc-system.svc.cluster.local:8080",
 	}, r, e, a)
 }

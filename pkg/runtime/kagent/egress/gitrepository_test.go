@@ -21,7 +21,7 @@ var gitToken = &runtime.SecretKeyRef{Name: "adc-cred-github-widgets-token", Key:
 
 // IT-RAG-12: per GitRepository AgentgatewayBackend <c>-git, HTTPRoute <c>-git
 // with exactly the rules git-get / git-post (G1 SP-39) on the url path,
-// <c>-git-access and, per scheme, <c>-git-cred.
+// on the hostname of Service <gw>-<c> and, per scheme, <c>-git-cred.
 func TestGitRepositoryBearer(t *testing.T) {
 	gr := gitRepo("widgets-repo", "https://github.com/acme/widgets", &v1alpha1.GitAuth{Scheme: "bearer"})
 	generate(t, testConfig(), runtime.ConnectionDesired{GitRepository: gr, Credential: gitToken, RuntimeAgents: agents}, "gitrepository-bearer")
@@ -31,7 +31,7 @@ func TestGitRepositoryHeader(t *testing.T) {
 	gr := gitRepo("widgets-gitlab", "https://gitlab.example.com/acme/widgets.git", &v1alpha1.GitAuth{Scheme: "header", HeaderName: "PRIVATE-TOKEN"})
 	generate(t, testConfig(), runtime.ConnectionDesired{GitRepository: gr, Credential: gitToken, RuntimeAgents: agents[:1]}, "gitrepository-header")
 	gr.Spec.Auth.Format = "token {{value}}"
-	out, err := New(testConfig(), nil).Connection(runtime.ConnectionDesired{GitRepository: gr, Credential: gitToken, RuntimeAgents: agents[:1]})
+	out, err := New(testConfig()).Connection(runtime.ConnectionDesired{GitRepository: gr, Credential: gitToken, RuntimeAgents: agents[:1]})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestGitRepositoryBasic(t *testing.T) {
 // No auth (public repository): no credential policy.
 func TestGitRepositoryNoAuth(t *testing.T) {
 	gr := gitRepo("public", "https://github.com/acme/public", nil)
-	out, err := New(testConfig(), nil).Connection(runtime.ConnectionDesired{GitRepository: gr, RuntimeAgents: agents})
+	out, err := New(testConfig()).Connection(runtime.ConnectionDesired{GitRepository: gr, RuntimeAgents: agents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,11 +60,11 @@ func TestGitRepositoryNoAuth(t *testing.T) {
 	for _, m := range out {
 		names = append(names, m.Kind+"/"+m.Name)
 	}
-	want := "AgentgatewayBackend/public-git HTTPRoute/public-git AgentgatewayPolicy/public-git-access ExternalSecret/adc-gwkeys-public"
+	want := "Service/adc-egress-public AgentgatewayBackend/public-git HTTPRoute/public-git"
 	if got := strings.Join(names, " "); got != want {
 		t.Errorf("objects = %s, want %s", got, want)
 	}
-	if _, err := New(testConfig(), nil).Connection(runtime.ConnectionDesired{GitRepository: gr, Credential: gitToken}); err == nil {
+	if _, err := New(testConfig()).Connection(runtime.ConnectionDesired{GitRepository: gr, Credential: gitToken}); err == nil {
 		t.Error("resolved Secret without auth: no error")
 	}
 }

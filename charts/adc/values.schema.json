@@ -506,13 +506,10 @@
               "maximum": 65535
             },
             "baseUrl": {
-              "type": "string",
-              "pattern": "^$|^https?://[^/?#\\s]+(/[^?#\\s]*)?$",
-              "description": "absolute http(s) URL without query or fragment, or \"\""
+              "description": "withdrawn: none: per-Connection URLs derive from runtime.egressGateway.name and listenerPort (owner decision A6)"
             },
             "tokenHeader": {
-              "type": "string",
-              "minLength": 1
+              "description": "withdrawn: none: gateway tokens withdrawn (owner decision A6)"
             },
             "llmListenerPort": {
               "description": "withdrawn: none: inference not routed through agentgateway"

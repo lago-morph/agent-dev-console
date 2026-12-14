@@ -20,10 +20,11 @@
 //     ExternalSecrets / PushSecrets, and per Worker the Agent, the merged
 //     AgentTemplate and the ConfigMap adc-worker-<w> (docs/06 §3.1-§3.3,
 //     §3.6, §5.1).
-//   - egress (C14): Connection and GitRepository objects (docs/06 §3.4,
-//     §3.5) and, per Runtime Agent with egress, the gateway token, the
-//     EgressPolicy <a>-egress and the ExternalSecret <a>-gw-token (docs/06
-//     §2.4, §4).
+//   - egress (C14): Connection and GitRepository objects (the Service
+//     <gw>-<c> and the agentgateway backends, routes and credential
+//     policies, docs/06 §2.3, §3.4, §3.5) and, per Runtime Agent with
+//     egress, the EgressPolicy <a>-egress (docs/06 §4). Interim until kagent
+//     EgressPolicy filters paths itself (owner decision A6).
 //   - ingress (C15): the side routes adc-ep-<e>-<side>, the per Runtime Agent
 //     inbound route <a>-inbound with its policies, and the routing table
 //     ConfigMap (docs/06 §6.2-§6.5). The InboundPolicyGenerator

@@ -211,16 +211,19 @@ func TestRender_IT_PRS_10(t *testing.T) {
 		t.Fatalf("segment 3 is %s", conn.Name)
 	}
 	for _, want := range []string{"curl", "jq", "git",
-		"X-ADC-Gateway-Token: kagent-credential-injected",
-		"  Base URL: http://adc-egress.adc-system.svc.cluster.local:8080/c/github-api-ro/api  (= https://api.github.com)\n  Allowed: GET, HEAD /repos/acme/widgets/…; GET /rate_limit/…\n",
-		"- status-page\n  Base URL: http://adc-egress.adc-system.svc.cluster.local:8080/c/status-page/www  (= https://status.example.com)\n  Allowed: any method, any path\n",
+		"  Base URL: http://adc-egress-github-api-ro.adc-system.svc.cluster.local:8080/api  (= https://api.github.com)\n  Allowed: GET, HEAD /repos/acme/widgets/…; GET /rate_limit/…\n",
+		"- status-page\n  Base URL: http://adc-egress-status-page.adc-system.svc.cluster.local:8080/www  (= https://status.example.com)\n  Allowed: any method, any path\n",
 	} {
 		if !strings.Contains(conn.Text, want) {
 			t.Errorf("connections section lacks %q", want)
 		}
 	}
+	// No gateway-token header any more (owner decision A6).
+	if strings.Contains(conn.Text, "X-ADC-Gateway-Token") || strings.Contains(conn.Text, "Send the header") {
+		t.Errorf("connections section names a header:\n%s", conn.Text)
+	}
 	for _, tool := range []string{"read_file", "bash tool", "wget", "kagent"} {
-		if strings.Contains(strings.ReplaceAll(conn.Text, "kagent-credential-injected", ""), tool) {
+		if strings.Contains(conn.Text, tool) {
 			t.Errorf("connections section names %q", tool)
 		}
 	}
@@ -263,7 +266,7 @@ func TestRender_IT_PRS_12(t *testing.T) {
 
 // The Helm template replaces the built-in one; a broken one fails New.
 func TestNew_CloneTemplate(t *testing.T) {
-	r, err := New(Config{CloneInstructionsTemplate: "clone {{.CloneURL}} into {{.Directory}} with {{.GatewayHeaderName}}", GatewayHeaderName: "X-Tok"})
+	r, err := New(Config{CloneInstructionsTemplate: "clone {{.CloneURL}} into {{.Directory}} as {{.Name}}"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,10 +274,11 @@ func TestNew_CloneTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Text != "clone http://gw/c/g/git/r into /d/g with X-Tok\n" {
+	if out.Text != "clone http://gw/c/g/git/r into /d/g as g\n" {
 		t.Fatalf("got %q", out.Text)
 	}
-	for _, broken := range []string{"{{.Broken", "{{.NoSuchVariable}}"} {
+	// .GatewayHeaderName / .GatewayHeaderPlaceholder are withdrawn (A6).
+	for _, broken := range []string{"{{.Broken", "{{.NoSuchVariable}}", "{{.GatewayHeaderName}}", "{{.GatewayHeaderPlaceholder}}"} {
 		if _, err := New(Config{CloneInstructionsTemplate: broken}); err == nil || !strings.Contains(err.Error(), "gitRepositories.cloneInstructionsTemplate") {
 			t.Errorf("template %q: %v", broken, err)
 		}

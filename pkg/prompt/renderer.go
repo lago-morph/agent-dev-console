@@ -49,7 +49,8 @@ type ConnectionInfo struct {
 // one derived origin "git", docs/06 §3.5).
 type OriginInfo struct {
 	// BaseURL is the agent-facing base URL
-	// <runtime.egressGateway.baseUrl>/c/<c>/<o>, computed by the generator core.
+	// http://<gw>-<c>.<console-ns>.svc.cluster.local:<port>/<o> (docs/06
+	// §2.3), computed by the generator core.
 	BaseURL string
 	Origin  string // the real origin, e.g. https://api.github.com
 	// Rules are the allowed method/path-prefix pairs; empty = any method, any

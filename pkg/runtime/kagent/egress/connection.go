@@ -48,10 +48,8 @@ type routeRule struct {
 
 // Connection returns the egress objects of one Connection or GitRepository
 // (runtime.RuntimeAdapter.GenerateConnection; docs/04 §3.7 ConnectionSync,
-// docs/06 §3.4, §3.5): per origin <o> the AgentgatewayBackend, HTTPRoute,
-// access policy and credential policy (if any) of <c>-<o>, then the ExternalSecret adc-gwkeys-<c>. The
-// route and its access policy are always generated together (a route
-// without its access policy is open, docs/09 A-54).
+// docs/06 §3.4, §3.5): the Service <gw>-<c>, then per origin <o> the
+// AgentgatewayBackend, HTTPRoute and credential policy (if any) of <c>-<o>.
 func (g *Generator) Connection(d runtime.ConnectionDesired) ([]core.Manifest, error) {
 	switch {
 	case d.Connection != nil && d.GitRepository == nil:
@@ -64,7 +62,7 @@ func (g *Generator) Connection(d runtime.ConnectionDesired) ([]core.Manifest, er
 		if err != nil {
 			return nil, err
 		}
-		return g.egressObjects(kobj.Owner{Kind: core.KindConnection, Name: c.Name}, c.Name, origins, cr, d.RuntimeAgents)
+		return g.egressObjects(kobj.Owner{Kind: core.KindConnection, Name: c.Name}, c.Name, origins, cr)
 	case d.GitRepository != nil && d.Connection == nil:
 		gr := d.GitRepository
 		cr, err := gitCredential(gr, d.Credential)
@@ -75,28 +73,42 @@ func (g *Generator) Connection(d runtime.ConnectionDesired) ([]core.Manifest, er
 		if err != nil {
 			return nil, err
 		}
-		return g.egressObjects(kobj.Owner{Kind: core.KindGitRepository, Name: gr.Name}, gr.Name, []origin{o}, cr, d.RuntimeAgents)
+		return g.egressObjects(kobj.Owner{Kind: core.KindGitRepository, Name: gr.Name}, gr.Name, []origin{o}, cr)
 	}
 	return nil, fmt.Errorf("egress: ConnectionDesired needs exactly one of Connection and GitRepository")
 }
 
-// egressObjects returns the objects of every origin - with the credential
-// policy <c>-<o>-cred, identical on every origin, when cr is set - then
-// adc-gwkeys-<c>.
-func (g *Generator) egressObjects(owner kobj.Owner, c string, origins []origin, cr *credential, runtimeAgents []string) ([]core.Manifest, error) {
-	var objs []*unstructured.Unstructured
+// egressObjects returns the Service <gw>-<c>, then the objects of every
+// origin, with the credential policy <c>-<o>-cred, identical on every
+// origin, when cr is set.
+func (g *Generator) egressObjects(owner kobj.Owner, c string, origins []origin, cr *credential) ([]core.Manifest, error) {
+	objs := []*unstructured.Unstructured{g.service(owner, c)}
 	for _, o := range origins {
 		name := c + "-" + o.name
 		objs = append(objs,
 			g.backend(owner, name, o),
-			g.route(owner, name, c, o),
-			g.accessPolicy(owner, name, c))
+			g.route(owner, name, c, o))
 		if cr != nil {
 			objs = append(objs, g.credentialPolicy(owner, name, cr))
 		}
 	}
-	objs = append(objs, g.gatewayKeys(owner, c, runtimeAgents))
 	return kobj.Manifests(objs...)
+}
+
+// service is Service <gw>-<c>: the per-Connection name of the egress
+// Gateway's pods (docs/06 §2.3; G1 SP-A6). The agent's EgressPolicy lists
+// its host; the routes of <c> match it in hostnames.
+func (g *Generator) service(owner kobj.Owner, c string) *unstructured.Unstructured {
+	u := kobj.New("v1", "Service", g.cfg.ConsoleNamespace, g.cfg.ServiceName(c), owner)
+	port := int64(g.cfg.ListenerPort)
+	u.Object["spec"] = map[string]any{
+		"type":     "ClusterIP",
+		"selector": map[string]any{"gateway.networking.k8s.io/gateway-name": g.cfg.GatewayName},
+		"ports": []any{map[string]any{
+			"name": GatewayListener, "protocol": "TCP", "port": port, "targetPort": port,
+		}},
+	}
+	return u
 }
 
 // connectionOrigins translates the origins of a Connection: an origin
@@ -181,10 +193,10 @@ func (g *Generator) backend(owner kobj.Owner, name string, o origin) *unstructur
 	return u
 }
 
-// route is HTTPRoute <c>-<o> on the egress Gateway's listener http, without
-// hostnames (path-prefix scheme, docs/06 §2.3, §3.4).
+// route is HTTPRoute <c>-<o> on the egress Gateway's listener http for the
+// hostname of <c>; paths below /<o> (docs/06 §2.3, §3.4).
 func (g *Generator) route(owner kobj.Owner, name, c string, o origin) *unstructured.Unstructured {
-	prefix := "/c/" + c + "/" + o.name
+	prefix := "/" + o.name
 	rules := o.rules
 	if len(rules) == 0 {
 		rules = []routeRule{{name: AllRuleName, path: "/"}}
@@ -203,9 +215,6 @@ func (g *Generator) route(owner kobj.Owner, name, c string, o origin) *unstructu
 					"hostname": o.host,
 					"path":     map[string]any{"type": "ReplacePrefixMatch", "replacePrefixMatch": r.path},
 				}},
-				map[string]any{"type": "RequestHeaderModifier", "requestHeaderModifier": map[string]any{
-					"remove": []any{g.cfg.TokenHeader},
-				}},
 			},
 			"backendRefs": []any{map[string]any{"group": agentgatewayGroup, "kind": "AgentgatewayBackend", "name": name}},
 		})
@@ -213,13 +222,14 @@ func (g *Generator) route(owner kobj.Owner, name, c string, o origin) *unstructu
 	u := kobj.New(HTTPRouteAPIVersion, "HTTPRoute", g.cfg.ConsoleNamespace, name, owner)
 	u.Object["spec"] = map[string]any{
 		"parentRefs": []any{map[string]any{"name": g.cfg.GatewayName, "sectionName": GatewayListener}},
+		"hostnames":  []any{g.cfg.Host(c)},
 		"rules":      out,
 	}
 	return u
 }
 
-// matchPath is the prefixed path of a rule: /c/<c>/<o><path>, and
-// /c/<c>/<o> for the path "/" (PathPrefix matches whole segments).
+// matchPath is the prefixed path of a rule: /<o><path>, and /<o> for the
+// path "/" (PathPrefix matches whole segments).
 func matchPath(prefix, path string) string {
 	if path == "/" {
 		return prefix
@@ -231,30 +241,4 @@ func matchPath(prefix, path string) string {
 // (the whole route, no sectionName).
 func routeTarget(name string) []any {
 	return []any{map[string]any{"group": gatewayAPIGroup, "kind": "HTTPRoute", "name": name}}
-}
-
-// accessPolicy is AgentgatewayPolicy <c>-<o>-access: the gateway token
-// checked against the key set adc-gwkeys-<c> (docs/06 §2.4 item 3; G1
-// SP-01: no prefix, secretRef without key).
-func (g *Generator) accessPolicy(owner kobj.Owner, name, c string) *unstructured.Unstructured {
-	u := kobj.New(AgentgatewayAPIVersion, "AgentgatewayPolicy", g.cfg.ConsoleNamespace, name+"-access", owner)
-	u.Object["spec"] = map[string]any{
-		"targetRefs": routeTarget(name),
-		"traffic": map[string]any{"apiKeyAuthentication": map[string]any{
-			"secretRef": map[string]any{"name": GatewayKeysName(c)},
-			"location":  map[string]any{"header": map[string]any{"name": g.cfg.TokenHeader}},
-		}},
-	}
-	return u
-}
-
-// gatewayKeys is ExternalSecret adc-gwkeys-<c>: one key per Runtime Agent
-// allowed to use <c> (key = <a>, value = that agent's token; docs/06 §2.4
-// item 3).
-func (g *Generator) gatewayKeys(owner kobj.Owner, c string, runtimeAgents []string) *unstructured.Unstructured {
-	data := make([]kobj.ExternalSecretData, 0, len(runtimeAgents))
-	for _, a := range runtimeAgents {
-		data = append(data, kobj.ExternalSecretData{SecretKey: a, RemoteKey: g.tokenStoreKey(a), Property: TokenProperty})
-	}
-	return kobj.ExternalSecret(g.cfg.ConsoleNamespace, GatewayKeysName(c), owner, g.cfg.TokenStore, data, nil)
 }
