@@ -7,7 +7,10 @@
 package graph
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"reflect"
 	"sort"
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
@@ -71,7 +74,7 @@ func New(objs []storage.Object) *Graph {
 		kinds: map[core.Kind][]*object{},
 	}
 	for _, o := range sorted {
-		obj := &object{rec: o, ref: core.ObjectRef{Kind: o.GetKind(), Name: o.GetName()}}
+		obj := &object{Object: o, ref: core.ObjectRef{Kind: o.GetKind(), Name: o.GetName()}}
 		if _, dup := g.byName[key{o.GetKind(), o.GetName()}]; !dup {
 			g.byName[key{o.GetKind(), o.GetName()}] = obj
 			g.kinds[o.GetKind()] = append(g.kinds[o.GetKind()], obj)
@@ -82,7 +85,11 @@ func New(objs []storage.Object) *Graph {
 	}
 	for _, kind := range storage.Kinds {
 		for _, obj := range g.kinds[kind] {
-			obj.flags, obj.assocs = g.describe(obj)
+			var err error
+			obj.flags, obj.assocs, err = describe(obj.ref, obj.SpecAny(), g.NameOf)
+			if err != nil {
+				panic(err.Error())
+			}
 			g.indexRelations(obj)
 		}
 	}
@@ -142,7 +149,7 @@ func (g *Graph) Stored(ref core.ObjectRef) (storage.Object, bool) {
 	if !ok {
 		return nil, false
 	}
-	return o.rec, true
+	return o.Object, true
 }
 
 // List returns the objects of a kind sorted by name.
@@ -160,7 +167,7 @@ func (g *Graph) IDOf(kind core.Kind, name string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return o.rec.GetID(), true
+	return o.GetID(), true
 }
 
 // NameOf maps a stable id to the current name (DM-INV-43).
@@ -238,16 +245,38 @@ func sortRefs(rs []core.ObjectRef) []core.ObjectRef {
 	return rs
 }
 
-// describe computes the flags and associations of an object.
-func (g *Graph) describe(o *object) (core.Flags, []core.Association) {
+// View returns the core.Object view of one stored object (docs/04 §4.1):
+// Ref, Flags (spec.permissions) and Associations AS-1..AS-12 in the
+// canonical order of Graph.Get, with the ids its relations store resolved to
+// console names through names (DM-INV-43). An id names does not know gives
+// an association with an empty target name (cross-object validation reports
+// it, DM-INV-06). The result also implements storage.Object (the object it
+// was built from), so that a Mutation.Build can return it for the codec to
+// encode. SpecAny of o must be a pointer to the v1alpha1 spec of its kind.
+func View(o storage.Object, names func(kind core.Kind, id string) (string, bool)) (core.Object, error) {
+	if o == nil {
+		return nil, errors.New("graph: nil object")
+	}
+	ref := core.ObjectRef{Kind: o.GetKind(), Name: o.GetName()}
+	flags, assocs, err := describe(ref, o.SpecAny(), names)
+	if err != nil {
+		return nil, err
+	}
+	return &object{Object: o, ref: ref, flags: flags, assocs: assocs}, nil
+}
+
+// describe computes the flags and associations of an object; names resolves
+// a relation's id to the target's name.
+func describe(ref core.ObjectRef, spec any, names func(kind core.Kind, id string) (string, bool)) (core.Flags, []core.Association, error) {
 	var p v1alpha1.Permissions
 	var as []core.Association
 	add := func(a core.Association) {
-		a.Source = o.ref
+		a.Source = ref
 		as = append(as, a)
 	}
 	target := func(kind core.Kind, id string) core.ObjectRef {
-		return core.ObjectRef{Kind: kind, Name: g.name(kind, id)}
+		n, _ := names(kind, id)
+		return core.ObjectRef{Kind: kind, Name: n}
 	}
 	refs := func(kind core.Kind, role, as string, list []v1alpha1.WorkerRef) {
 		var group []core.Association
@@ -273,7 +302,10 @@ func (g *Graph) describe(o *object) (core.Flags, []core.Association) {
 			add(core.Association{Role: role, AS: as, Attrs: attrs, AdminRelate: isTrue(locked)})
 		}
 	}
-	switch s := o.rec.SpecAny().(type) {
+	if want := storage.NewSpec(ref.Kind); want == nil || reflect.TypeOf(want) != reflect.TypeOf(spec) {
+		return core.Flags{}, nil, fmt.Errorf("graph: %s %q has spec type %T", ref.Kind, ref.Name, spec)
+	}
+	switch s := spec.(type) {
 	case *v1alpha1.WorkerSpec:
 		p = s.Permissions
 		for i, item := range s.SystemPrompt {
@@ -309,17 +341,16 @@ func (g *Graph) describe(o *object) (core.Flags, []core.Association) {
 		p = s.Permissions
 	case *v1alpha1.CredentialSpec:
 		p = s.Permissions
-	default:
-		panic(fmt.Sprintf("graph: %s %q has spec type %T", o.ref.Kind, o.ref.Name, s))
 	}
-	return core.Flags{AdminEdit: isTrue(p.AdminEdit), AdminConnect: isTrue(p.AdminConnect)}, as
+	return core.Flags{AdminEdit: isTrue(p.AdminEdit), AdminConnect: isTrue(p.AdminConnect)}, as, nil
 }
 
 func isTrue(b *bool) bool { return b != nil && *b }
 
-// object is the core.Object view of one stored object.
+// object is the core.Object view of one stored object; it is also that
+// storage.Object.
 type object struct {
-	rec    storage.Object
+	storage.Object
 	ref    core.ObjectRef
 	flags  core.Flags
 	assocs []core.Association
@@ -328,11 +359,8 @@ type object struct {
 func (o *object) Ref() core.ObjectRef { return o.ref }
 func (o *object) Flags() core.Flags   { return o.flags }
 
-// ID returns the stable id.
-func (o *object) GetID() string { return o.rec.GetID() }
-
 // Stored returns the storage object behind the view.
-func (o *object) Stored() storage.Object { return o.rec }
+func (o *object) Stored() storage.Object { return o.Object }
 
 func (o *object) Associations() []core.Association {
 	out := make([]core.Association, len(o.assocs))
@@ -342,11 +370,42 @@ func (o *object) Associations() []core.Association {
 	return out
 }
 
+// DeepCopyObject copies the view and the stored object behind it (as a
+// storage.Record; the spec through its JSON form).
 func (o *object) DeepCopyObject() core.Object {
 	c := *o
 	c.assocs = o.Associations()
+	c.Object = copyStored(o.Object)
 	return &c
 }
+
+func copyStored(s storage.Object) storage.Object {
+	spec := storage.NewSpec(s.GetKind())
+	b, err := json.Marshal(s.SpecAny())
+	if err == nil {
+		err = json.Unmarshal(b, spec)
+	}
+	if err != nil {
+		// Unreachable for the v1alpha1 specs View accepts.
+		panic(fmt.Sprintf("graph: copy %s %q: %v", s.GetKind(), s.GetName(), err))
+	}
+	var ann map[string]string
+	if a := s.GetAnnotations(); a != nil {
+		ann = make(map[string]string, len(a))
+		for k, v := range a {
+			ann[k] = v
+		}
+	}
+	return &storage.Record{
+		Kind: s.GetKind(), ID: s.GetID(), Name: s.GetName(), SchemaVersion: s.GetSchemaVersion(),
+		Annotations: ann, Spec: spec,
+	}
+}
+
+var (
+	_ core.Object    = (*object)(nil)
+	_ storage.Object = (*object)(nil)
+)
 
 func copyAssoc(a core.Association) core.Association {
 	if a.Attrs != nil {
