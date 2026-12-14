@@ -120,16 +120,15 @@ func TestHarnessAndTemplate(t *testing.T) {
 }
 
 // IT-HELM-08: runtime objects in namespaces.runtime (also team-agents),
-// everything else in namespaces.console (ArgoCD objects in its own
-// namespace); the chart creates exactly these two Namespaces (owner decision
-// 2026-12-14, review B7).
+// everything else in the release namespace (ArgoCD objects in its own
+// namespace); the only Namespace object is the runtime namespace.
 func TestNamespacesPlacement(t *testing.T) {
 	objs := wantOK(t, nest("namespaces.runtime", "team-agents"))
 	for _, o := range objs {
 		ns := str(o, "metadata", "namespace")
 		switch k := o.kind(); {
 		case k == "Namespace":
-			if n := str(o, "metadata", "name"); n != "adc-system" && n != "team-agents" {
+			if n := str(o, "metadata", "name"); n != "team-agents" {
 				t.Errorf("Namespace %s rendered", n)
 			}
 		case k == "Harness" || k == "AgentTemplate":
@@ -171,35 +170,26 @@ func TestDNSSettings(t *testing.T) {
 	wantErr(t, "inbound.external.dns", nest("inbound.external.dns.provider", "route53"))
 }
 
-// Owner decision 2026-12-14 (review B7): the chart creates the console and
-// runtime namespaces, kept on uninstall, with their extra labels; neither may
-// be the release namespace; the proxy sub-chart follows namespaces.console.
+// Owner decision 2026-12-14 (review B7): the chart creates the runtime
+// namespace, kept on uninstall, with its extra labels; the console namespace is
+// the release namespace (helm --create-namespace), so the chart renders no
+// Namespace for it; the runtime namespace must differ from it.
 func TestNamespaces(t *testing.T) {
-	objs := wantOK(t, nest("namespaces.labels.console", map[string]string{"team": "a"}))
-	for _, n := range []string{"adc-system", "adc-runtime"} {
-		ns := mustFind(t, objs, "Namespace", n)
-		if str(ns, "metadata", "annotations", "helm.sh/resource-policy") != "keep" {
-			t.Errorf("Namespace %s not kept on uninstall", n)
-		}
+	objs := wantOK(t)
+	ns := mustFind(t, objs, "Namespace", "adc-runtime")
+	if str(ns, "metadata", "annotations", "helm.sh/resource-policy") != "keep" {
+		t.Error("runtime Namespace not kept on uninstall")
 	}
-	if str(mustFind(t, objs, "Namespace", "adc-runtime"), "metadata", "labels", "ate.dev/api-access") != "true" ||
-		str(mustFind(t, objs, "Namespace", "adc-system"), "metadata", "labels", "team") != "a" {
-		t.Error("namespace labels not rendered")
+	if str(ns, "metadata", "labels", "ate.dev/api-access") != "true" {
+		t.Error("runtime namespace label not rendered")
+	}
+	for _, o := range objs {
+		if o.kind() == "Namespace" && str(o, "metadata", "name") != "adc-runtime" {
+			t.Errorf("Namespace %s rendered", str(o, "metadata", "name"))
+		}
 	}
 	if str(mustFind(t, objs, "Deployment", "adc-inbound"), "metadata", "namespace") != "adc-system" {
-		t.Error("proxy not in the console namespace")
+		t.Error("proxy not in the release namespace")
 	}
-	objs = wantOK(t, nest("namespaces.console", "team-console"), nest("adc-inbound-proxy.namespace", "team-console"))
-	for _, k := range []struct{ kind, name string }{{"Deployment", "adc-console"}, {"Deployment", "adc-inbound"}, {"Gateway", "adc-egress"}, {"Job", "adc-models-check"}} {
-		if ns := str(mustFind(t, objs, k.kind, k.name), "metadata", "namespace"); ns != "team-console" {
-			t.Errorf("%s %s in %q", k.kind, k.name, ns)
-		}
-	}
-	if str(consoleConfig(t, objs), "consoleNamespace") != "team-console" {
-		t.Error("consoleNamespace not in adc-config")
-	}
-	wantErr(t, "namespaces.console: \"default\" is the release namespace", nest("namespaces.console", "default"), nest("adc-inbound-proxy.namespace", "default"))
-	wantErr(t, "namespaces.runtime: \"default\" is the release namespace", nest("namespaces.runtime", "default"))
-	wantErr(t, "namespaces.runtime: must differ from namespaces.console", nest("namespaces.runtime", "adc-system"))
-	wantErr(t, "adc-inbound-proxy.namespace: must equal namespaces.console", nest("namespaces.console", "team-console"))
+	wantErr(t, "namespaces.runtime: must differ from the console namespace", nest("namespaces.runtime", "adc-system"))
 }
