@@ -3,7 +3,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: adc-config
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ (include "adc.consoleNs" .) }}
   labels:
     {{- include "adc.labels" . | nindent 4 }}
     app.kubernetes.io/name: adc-console
@@ -15,7 +15,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: adc-admins
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ (include "adc.consoleNs" .) }}
   labels:
     {{- include "adc.labels" . | nindent 4 }}
     app.kubernetes.io/name: adc-console

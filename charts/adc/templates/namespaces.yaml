@@ -1,0 +1,20 @@
+{{- /*
+The console and runtime namespaces (owner decision 2026-12-14, review B7: the
+chart creates the system-specific namespaces; only what a production cluster
+already has is owned outside the chart). Kept on helm uninstall, so platform
+objects in them and the console's Secrets are not deleted with the release.
+*/ -}}
+{{- range $role := list "console" "runtime" }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ index $.Values.namespaces $role }}
+  labels:
+    {{- include "adc.labels" $ | nindent 4 }}
+    {{- with index ($.Values.namespaces.labels | default dict) $role }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  annotations:
+    helm.sh/resource-policy: keep
+{{- end }}

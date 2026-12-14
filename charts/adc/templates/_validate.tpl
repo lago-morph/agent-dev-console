@@ -4,6 +4,19 @@ adc.validate: the checks values.schema.json cannot express (docs/04 §3.16
 */}}
 {{- define "adc.validate" -}}
 {{- $errs := list -}}
+{{- /* namespaces: the chart creates both, so neither may be the release namespace (Helm stores the release there first) */ -}}
+{{- range $role := list "console" "runtime" -}}
+{{- if eq (index $.Values.namespaces $role) $.Release.Namespace -}}
+{{- $errs = append $errs (printf "namespaces.%s: %q is the release namespace; the chart creates this namespace, install the release into another one (helm install -n <other>)" $role $.Release.Namespace) -}}
+{{- end -}}
+{{- end -}}
+{{- if eq .Values.namespaces.console .Values.namespaces.runtime -}}
+{{- $errs = append $errs "namespaces.runtime: must differ from namespaces.console (docs/00 §19.5)" -}}
+{{- end -}}
+{{- $proxyNs := index .Values "adc-inbound-proxy" -}}
+{{- if and $proxyNs.enabled (ne ($proxyNs.namespace | default "") .Values.namespaces.console) -}}
+{{- $errs = append $errs (printf "adc-inbound-proxy.namespace: must equal namespaces.console (%q)" .Values.namespaces.console) -}}
+{{- end -}}
 {{- /* withdrawn keys */ -}}
 {{- range $path, $why := include "adc.withdrawnKeys" . | fromYaml -}}
 {{- $cur := $.Values -}}

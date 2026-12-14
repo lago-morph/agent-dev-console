@@ -20,8 +20,9 @@ Items marked OWNER need a review; ACCEPTED items are recorded only.
 3. ACCEPTED: **Withdrawn keys** are accepted by `values.schema.json` only so that
    `templates/_validate.tpl` can fail with "<key>: withdrawn key; replacement: ..." (A-08 (a));
    the list is `templates/_withdrawn.tpl`, and a test keeps both in step. Any other unknown key
-   fails in the schema (`additionalProperties: false`) naming it. `namespaces.create` is
-   withdrawn (adc-w0t C-5: the chart renders no Namespace).
+   fails in the schema (`additionalProperties: false`) naming it. *(Superseded by item 23:
+   `namespaces.create` was withdrawn here; there is no create switch now, the chart always
+   creates the namespaces.)*
 4. ACCEPTED: **Keys not built:** `cluster.*` and `cloud.*` (in-cluster console, no cloud
    credential in the MVP; nothing reads them). Adding them later is additive.
 5. ACCEPTED: **`ingress.cloudflareTunnel.enabled` accepts only `false`** (cloudflared is the
@@ -117,3 +118,25 @@ Items marked OWNER need a review; ACCEPTED items are recorded only.
     `adc-console models-check --current=... --next=... --namespace=<release ns>` (contract in C5
     bead adc-b1y.13). Hook objects are deleted before a re-run and after success; a failed Job
     stays for its log until the next upgrade.
+
+## Owner decision 2026-12-14 (review B7): the chart creates the namespaces
+
+23. OWNER-DECIDED: **The chart creates the console and runtime namespaces** (supersedes
+    adc-w0t C-5 on namespaces; cloudflared, the tunnel to `adc-edge` port 80 and the console in
+    `adc-system` stay). Rule: only what a production cluster already has is owned outside the
+    chart. Implementation (ACCEPTED details):
+    - New value `namespaces.console` (default `adc-system`) next to `namespaces.runtime`; every
+      console object (console, proxy, Gateways, hook, ExternalSecrets, store) goes there, not
+      into the release namespace. `docs/00` §19.6 ("console namespace = release namespace")
+      cannot hold: Helm stores the release in its namespace before it creates any object, so a
+      chart cannot create its own release namespace. The release lives in another existing
+      namespace (MVP: `helm install adc charts/adc -n default -f charts/adc/ci/values-mvp.yaml`);
+      the chart fails if either namespace equals the release namespace.
+    - Namespace objects carry `helm.sh/resource-policy: keep` (uninstall does not delete the
+      platform objects and Secrets in them) and `namespaces.labels.{console,runtime}`; the MVP
+      values set `ate.dev/api-access: "true"` on the runtime namespace.
+    - The proxy sub-chart (C7 path, changed here) gets value `namespace` (default "" = release
+      namespace); the parent sets `adc-inbound-proxy.namespace` and checks it equals
+      `namespaces.console`.
+    - The platform still creates both namespaces today; C11 bead adc-njl.17 moves that out and
+      settles the order (kagent needs the runtime namespace at install time).
