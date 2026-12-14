@@ -1,0 +1,18 @@
+# Values for the spike deployment in kind-agent-dev-console-dev (deploy.sh).
+image:
+  repository: adc-inbound-proxy
+  tag: dev
+  pullPolicy: Never
+instances:
+  - name: adc-inbound
+    sides: [internal, external]
+    replicas: 1
+    ports: {internal: 8080, external: 8081, ops: 9090}
+identityJwt:
+  signingKey:
+    secretName: adc-inbound-identity-key
+    externalSecret: {enabled: false}   # deploy.sh creates the Secret with a random key
+configSecretWait: 10s
+telemetry:
+  otlpEndpoint: http://otel-collector.otel.svc:4317
+  resourceAttributes: {deployment.environment: dev}

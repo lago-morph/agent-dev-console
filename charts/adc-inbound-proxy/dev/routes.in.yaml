@@ -1,0 +1,27 @@
+# Hand-written routing table of the spike deployment (docs/06 §6.5 format).
+# deploy.sh fills in the hashes (rehash/) and applies it as ConfigMap
+# adc-inbound-routes. Runtime Agents:
+#   gw-smoke       kagent Agent adc-runtime/gw-smoke (through the kagent rewrite)
+#   recorder-stub  agent-recorder in adc-stubs (no rewrite: records what agentgateway forwards)
+version: 1
+hash: ""
+sides:
+  internal: {basePath: "", port: 8080, instance: adc-inbound}
+  external: {basePath: "", port: 8081, instance: adc-inbound}
+upstream: http://adc-ingress.adc-system.svc.cluster.local:8080
+identity: {subjectPrefix: "endpoint:"}
+endpoints:
+- name: ep-bearer
+  type: bearer-token
+  sides: [internal, external]
+  credential: {secret: adc-cred-ep-bearer-token, key: value}
+  hash: ""
+- name: ep-open
+  type: open
+  sides: [internal, external]
+  hash: ""
+routes:
+- {endpoint: ep-bearer, runtimeAgent: gw-smoke, worker: gw, upstreamPath: /ep-bearer/gw-smoke}
+- {endpoint: ep-bearer, runtimeAgent: recorder-stub, worker: recorder, upstreamPath: /ep-bearer/recorder-stub}
+- {endpoint: ep-open, runtimeAgent: gw-smoke, worker: gw, upstreamPath: /ep-open/gw-smoke}
+- {endpoint: ep-open, runtimeAgent: recorder-stub, worker: recorder, upstreamPath: /ep-open/recorder-stub}
