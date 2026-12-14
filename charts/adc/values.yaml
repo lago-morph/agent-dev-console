@@ -213,7 +213,7 @@ ingress:
   gateway:
     create: true
     name: adc-edge
-    listenerPort: 8443
+    listenerPort: 80    # owner B7 (docs/00 §26.2 item 7; docs/04 §9.1): the tunnel forwards to port 80
     # TLS Secret of the listener; "" = plain http listener.
     tls: {secretName: adc-edge-tls}
     annotations: {}
