@@ -13,25 +13,79 @@ queue in which the owner reviews them.
 
 Open product-owner questions are also listed in `docs/09-open-questions.md` §A.
 
-## How the review works
+## Start here
 
-The queue is the beads epic **adc-f2v.3** "Owner review queue 2026-12-14". Each chunk is a
-decision bead (labels `mvp`, `owner-review`) of at most about 10 minutes: 4-8 decisions, each with
-its file and line or item id, the current provisional choice and the beads it affects.
+The owner reviews two chunks, highest impact first (triage of 2026-12-14; the owner declined to
+review all 22 earlier chunks):
 
-1. `bd ready --label owner-review` lists the chunks that can be reviewed now.
-2. The interviewer puts each item of one chunk to the owner and records the answers as a comment
-   on the chunk bead.
-3. The answers go into `docs/00-inputs.md` as a new section through a docs PR (answered `09` §A ids
-   are marked there too). Then the chunk is closed.
-4. Closing a chunk makes its "Apply Review N answers" task ready: it compares the answers with the
-   provisional choices and creates or updates beads in the owning epics.
+1. **Review A** (bead `adc-f2v.3.45`, ~10 min): proxy identity JWT `iss`; agent-to-kagent A2A
+   reachability and egress bypass; admin role whitelist; session cookies; proxy reading all
+   Secrets; egress fail-open; git CLI instead of go-git.
+2. **Review B** (bead `adc-f2v.3.46`, ~10 min): owner-held credentials; Model fields that do not
+   work (A-68, A-69); `in: query` (A-56); Credential value changes to Vault (A-59..A-62); the
+   storage format in git; the R0 contract changes; chart vs platform ownership.
+3. **Review C** (bead `adc-f2v.3.49`, optional, skim only): eight low-impact lines.
 
-Reviews 20 and 21 become ready when the bead that writes their log is closed. Review 22 is a
-recurring sweep of `2026-12-14-orch/` for logs no other chunk covers. adc-f2v.1 (owner answers to
-the two cloud-session files) waits on Reviews 1-19.
+Each item in A and B gives the question, the provisional choice, the alternatives, the cost if
+changed later, the beads it affects and a pointer (file#item). Answers go as one comment on the
+chunk bead, then into `docs/00-inputs.md` through a docs PR; closing A or B makes "Apply Review
+A/B answers" (`adc-f2v.3.47`, `adc-f2v.3.48`) ready. adc-f2v.1 waits on A and B only.
 
-## Chunks
+Reviews 1-21 (`adc-f2v.3.1`..`.41`, odd) and their apply beads were closed as triaged. Every item
+is either in A, B or C, or listed below. `adc-f2v.3.43` stays open as an agent task (no longer
+`owner-review`): later logs are swept with the same rule, high-impact items to a new owner chunk,
+the rest added to the table below.
+
+## Answered by the owner
+
+| Item | Answer |
+|---|---|
+| `2026-12-14-orch/adc-njl.13.md#1` rebuild `agent-dev-console-mvp` from scratch | Approved 2026-12-14: a third Let's Encrypt certificate this week and a new console login client id are fine |
+
+## Accepted without owner review
+
+Provisional choices taken as the plan (triage 2026-12-14). Apply Review B records them in
+`docs/00-inputs.md` as accepted, not as owner answers. Old review numbers in brackets.
+
+| Item | Accepted choice |
+|---|---|
+| F0 Q1 / `adc-mee.md#1` (R1) | `ObjectCodec.Schema` not declared |
+| F0 Q4 / `adc-mee.md#4` (R1) | Routing-table hash: sha256 of compact JSON, `inbound.SetHashes` |
+| F0 Q5, Q6 / `adc-mee.md#5-6` (R1) | depguard exception for `inboundpolicy`; `pkg/models/**` owned by C1 |
+| F0 Q7 / `adc-mee.md#8` (R1) | Credential `spec.source` not in the OpenAPI |
+| F0 Q9-Q10, Q12, Q15-Q16 / `adc-mee.md#10,11,13,16,R-j` (R2) | `timeout` code + 504; Model name `providers` reserved; `Config` names as `04`; log redaction by key; canary misses wrapped base64/hex |
+| F0 Q14 / `adc-mee.md#15`, `adc-vg1.md#9` (R2) | OTLP only, no Prometheus `/metrics` |
+| F0 Q20 b-j / `adc-mee.md#20b-j`, R-a..R-i (R3, R20) | As logged |
+| Platform E, F, G (R5) | ArgoCD API server kept (ClusterIP); proxy label `app.kubernetes.io/name=adc-inbound-proxy`; stub-llm `#script:http` takes a base URL |
+| Platform H, I, K, L, M, N (R6) | As logged in `2026-12-12-decisions.md` lines 227-237; one cluster at a time runs external-dns with the `adc-mvp-*` owner ids |
+| Host ops 3, 4 (R7) | Telemetry retention at chart defaults; Vault path `~/.secrets/agent-dev-console-mvp/vault` |
+| MVP names #1-#7 (R8) | As in `2026-12-12-decisions.md` lines 28-41 (FYI in Review C) |
+| C10 Q1-Q6 (R9) | Service names in `adc-stubs`; plain-HTTP stub-llm; `CANARY-` form only; `kubectl logs`; GitOps token of adc-njl.8; C10 closes on self-tests + stubs smoke |
+| stub-llm git 1-4 / `adc-tiy.5.md`, `adc-w0t.md#C6,C10` (R10) | URL from the `git.<c>` prompt section; push `HEAD` without a commit; two calls of one context; `cloneRoot` `/data/workspace/repos` |
+| Test cut list 1-7 (R11) | `docs/10` as the working plan (FYI in Review C) |
+| A-50, A-51, A-52, A-53 (R12) | Always strip `X-Share-Token`; `maxBytes` one constant 16Mi; lossy UTF-8; JSON-RPC errors passed through |
+| Q-60, Q-62, Q-64 (R13) | `uuid()` messageId; forwarding headers passed as they arrive, none trusted; no orphan-TXT cleanup, DNS state stays withdrawn |
+| A-58 (R14) | Runtime Agent attribution in egress telemetry not required for the MVP |
+| A-63, A-65 (R16) | kagent logs from stdout only; router span gap accepted |
+| A-71 (R17) | Blank `maxTokens` = runtime default 8192; docs text to be aligned |
+| Session decisions 1-6 (R18), self-merged PRs 1-6 (R19) | As logged (FYI in Review C) |
+| `adc-w0t.md#C1,C2,C9,D6` (R21) | S1 waits on adc-tiy.6; adc-8yj P1; epic guidance as rewritten; retire the dev cluster after G2 |
+| `adc-24f.md#1-5,10-13` | As logged (adminConnect "add", lock editing, actions, matrix fixture, local returnTo, display name, go-oidc + oauth2 with PKCE, IdP unreachable = not ready) |
+| `adc-5fz.md` all but #7, #9, #13 | As logged (fixtures, catalog, YAML library `go.yaml.in/yaml/v4`, validators, codes, defaults, graph) |
+| `adc-6yi.md#1-12` | As logged (sub-package layout of `pkg/runtime/kagent`, C13 generates ExternalSecrets/PushSecrets, labels only, CRDs in `kagenttest`, ...) |
+| `adc-8b9.md#2-16` | As logged (token via `http.extraHeader`, temporary branch, push-retry, commit messages, periodic fetch, ...) |
+| `adc-b1y.md` all but #10, #14 | As logged |
+| `adc-njl.9.md#2-3` | Vault property `clientSecret` (+ `clientId`); script `idp/install.sh` |
+| `adc-pyt.md#2-13` | As logged (sign-in screen, hash routes, `openapi-fetch`, ...) |
+| `adc-r6u.md#1-17`, `adc-xq7.1.md#1` | As logged |
+| `adc-vg1.md#3-7, #10-13` | As logged (header handling, `client-go`, last good table kept, sub-chart, distroless image) |
+
+Moved to Review A, B or C (not accepted here): A-49, A-54..A-57, A-59..A-62, A-64, A-66..A-70,
+Q-61, Q-63; platform A-D, J; host ops 1, 2, 5, 6; `adc-mee.md#2,3,9,12,14,17-19,20a`;
+`adc-w0t.md#C3-C5,C7(A-49),C8(A-66,A-67),D1-D5,E`; `adc-24f.md#6-9`; `adc-5fz.md#7,9,13`;
+`adc-b1y.md#10,14`; `adc-8b9.md#1`; `adc-njl.9.md#1`; `adc-pyt.md#1`; `adc-vg1.md#1,2,8`.
+
+## Former chunks (1-21 closed as triaged 2026-12-14; 22 open as an agent sweep)
 
 | Review | Chunk bead | Topic | Apply bead |
 |---|---|---|---|
@@ -56,4 +110,4 @@ the two cloud-session files) waits on Reviews 1-19.
 | 19 | adc-f2v.3.37 | Self-merged PRs #35-#50 | adc-f2v.3.38 |
 | 20 | adc-f2v.3.39 | R0 contract-review provisional decisions (adc-mee log) | adc-f2v.3.40 |
 | 21 | adc-f2v.3.41 | G1 replan provisional changes (adc-w0t log) | adc-f2v.3.42 |
-| 22 | adc-f2v.3.43 | Sweep - provisional decisions in docs/owner-review/2026-12-14-orch/ not yet covered by another chunk | adc-f2v.3.44 |
+| 22 | adc-f2v.3.43 | Sweep of `2026-12-14-orch/` (agent task, open; see Start here) | adc-f2v.3.44 |
