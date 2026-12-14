@@ -249,6 +249,7 @@ const (
 	ProblemCodeNotFound               ProblemCode = "notFound"
 	ProblemCodePreconditionRequired   ProblemCode = "preconditionRequired"
 	ProblemCodeSecretStoreUnavailable ProblemCode = "secretStoreUnavailable"
+	ProblemCodeTimeout                ProblemCode = "timeout"
 	ProblemCodeUnauthenticated        ProblemCode = "unauthenticated"
 	ProblemCodeUnsupportedByRuntime   ProblemCode = "unsupportedByRuntime"
 	ProblemCodeValidation             ProblemCode = "validation"
@@ -278,6 +279,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodePreconditionRequired:
 		return true
 	case ProblemCodeSecretStoreUnavailable:
+		return true
+	case ProblemCodeTimeout:
 		return true
 	case ProblemCodeUnauthenticated:
 		return true
@@ -397,7 +400,9 @@ type AllowedActions struct {
 	// ChangeContainedLists False only when the principal may not update the object (adminEdit).
 	ChangeContainedLists bool `json:"changeContainedLists"`
 	ChangeFlags          bool `json:"changeFlags"`
-	Delete               bool `json:"delete"`
+
+	// Delete Authorization only (adminEdit, 04 §4.2.2). Relationships are not considered: a delete of an object that holds or is held by a relationship is refused with 409 `inUse` for every actor; the UI reads them from the referrers operation (UI-40).
+	Delete bool `json:"delete"`
 
 	// DenialHints Why `update` / `delete` are false.
 	DenialHints []Violation `json:"denialHints"`
@@ -408,7 +413,7 @@ type AllowedActions struct {
 	// EditRelateFlags The principal may set and clear Admin relate on relationships (admin only).
 	EditRelateFlags bool `json:"editRelateFlags"`
 
-	// ProtectedAssociations Relationships with Admin relate set, locked for a user. Prompt chain entries stay movable.
+	// ProtectedAssociations Relationships with Admin relate set, locked for a user. Prompt chain entries stay movable; a chain entry's `role` index is that of the stored object, so after a reorder the UI reads the lock from the entry's own `adminRelate`.
 	ProtectedAssociations []AssociationRef `json:"protectedAssociations"`
 	Update                bool             `json:"update"`
 
@@ -438,6 +443,9 @@ type Config struct {
 
 	// ConsoleUrl External URL of the console.
 	ConsoleUrl string `json:"consoleUrl"`
+
+	// GitCloneRoot Helm `gitRepositories.cloneRoot` (00 §20.9, §20.21). The GitRepository page shows the read-only clone directory `<gitCloneRoot>/<name>`.
+	GitCloneRoot string `json:"gitCloneRoot"`
 
 	// Harness Name of the platform harness.
 	Harness string `json:"harness"`
@@ -609,7 +617,7 @@ type CredentialSpec struct {
 	// Type Immutable.
 	Type CredentialType `json:"type"`
 
-	// ValueVersion Counter incremented on every value write. Set by the console.
+	// ValueVersion Counter incremented on every value write. Set by the console; a value sent in a write request is ignored, not rejected.
 	ValueVersion *int64 `json:"valueVersion,omitempty"`
 }
 
@@ -681,10 +689,16 @@ type EndpointFlagsResult struct {
 	// AllowedActions What the logged-in principal may do with the object; the UI greys out from it.
 	AllowedActions AllowedActions `json:"allowedActions"`
 
+	// Enabled `spec.internal || spec.external` (E40, UI-7).
+	Enabled *bool `json:"enabled,omitempty"`
+
 	// Flags Mirrors `spec.permissions`.
 	Flags    Flags    `json:"flags"`
 	Kind     Kind     `json:"kind"`
 	Metadata Metadata `json:"metadata"`
+
+	// Modes Derived from the type (FR-186), never stored (E40, UI-7).
+	Modes *[]Mode `json:"modes,omitempty"`
 
 	// Spec `webhook` and `bearer-token`: exactly one of `credentialRef` / `secretRef`; `open`: neither.
 	Spec EndpointSpec `json:"spec"`
@@ -705,10 +719,16 @@ type EndpointResource struct {
 	// AllowedActions What the logged-in principal may do with the object; the UI greys out from it.
 	AllowedActions AllowedActions `json:"allowedActions"`
 
+	// Enabled `spec.internal || spec.external` (E40, UI-7).
+	Enabled *bool `json:"enabled,omitempty"`
+
 	// Flags Mirrors `spec.permissions`.
 	Flags    Flags    `json:"flags"`
 	Kind     Kind     `json:"kind"`
 	Metadata Metadata `json:"metadata"`
+
+	// Modes Derived from the type (FR-186), never stored (E40, UI-7).
+	Modes *[]Mode `json:"modes,omitempty"`
 
 	// Spec `webhook` and `bearer-token`: exactly one of `credentialRef` / `secretRef`; `open`: neither.
 	Spec EndpointSpec `json:"spec"`
@@ -1155,7 +1175,7 @@ type Problem struct {
 	FieldErrors *[]FieldError `json:"fieldErrors,omitempty"`
 	Instance    *string       `json:"instance,omitempty"`
 
-	// MergeConflict Details of a 409 `mergeConflict` (00 §19.5).
+	// MergeConflict 409 `mergeConflict`: the conflicts, the change commit and the target commit. Also set on a 422 whose `fieldErrors` contain the code `mergeValidationFailed` (validation of the merged tree failed, D-Q-47): then `conflicts` is empty and the two commits are named.
 	MergeConflict *MergeConflict `json:"mergeConflict,omitempty"`
 
 	// Referrers 409 `inUse` - objects that hold a relationship to it.
@@ -1164,6 +1184,9 @@ type Problem struct {
 	Title     string    `json:"title"`
 	TraceId   string    `json:"traceId"`
 	Type      string    `json:"type"`
+
+	// ValueStored Credential value write (E13) or create with value only: true when the value was stored but the commit failed (04 §4.3.5); the stored value is already the new one and the user retries the save.
+	ValueStored *bool `json:"valueStored,omitempty"`
 
 	// Violations Reasons of a 403.
 	Violations *[]Violation `json:"violations,omitempty"`

@@ -66,3 +66,11 @@ type SecretKeyRef struct {
 	// +kubebuilder:validation:MaxLength=253
 	Key string `json:"key"`
 }
+
+// LabelID is the label that carries an object's stable id (docs/05 §2.0,
+// DM-INV-43). Whoever builds a v1alpha1 root object from a stored object
+// (ObjectCodec, generator core) sets it in ObjectMeta.Labels, so that
+// consumers of the v1alpha1 types (e.g. the Runtime Adapter naming PushSecret
+// adc-push-<id>) read the id from there (provisional R0 decision, bead
+// adc-mee).
+const LabelID = "console.adc.dev/id"

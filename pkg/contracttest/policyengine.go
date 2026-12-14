@@ -133,9 +133,12 @@ func PolicyEngineStub(t *testing.T, newEngine func(t *testing.T, d authz.KindDef
 // permission matrix (docs/02 §5) is the table-driven test of the PolicyEngine
 // epic (docs/10 §4).
 //
-// Not covered: the order of Decision.Reasons ("sorted by (code, resource)":
-// the docs do not say which order of codes); DisplayValue / WriteValue of
-// AllowedActions for an object that is not a Credential.
+// The order of Decision.Reasons follows the provisional R0 decision (bead
+// adc-mee): byte order of the code, then resource kind and name, then
+// association role.
+//
+// Not covered: DisplayValue / WriteValue of AllowedActions for an object that
+// is not a Credential.
 //
 // No fake runs this suite (bead adc-4jv: a fake PolicyEngine is not wanted).
 // Until the real engine lands only PolicyEngineStub has been executed.
@@ -292,6 +295,31 @@ func PolicyEngine(t *testing.T, newEngine func(t *testing.T, d authz.KindDefault
 		}
 		if again := pe.AuthorizeChange(policyUser, before, after, flags); !reflect.DeepEqual(d, again) {
 			t.Errorf("two evaluations differ: %+v and %+v", d, again)
+		}
+		less := func(a, b authz.DenialReason) bool {
+			if a.Code != b.Code {
+				return a.Code < b.Code
+			}
+			if a.Resource.Kind != b.Resource.Kind {
+				return a.Resource.Kind < b.Resource.Kind
+			}
+			if a.Resource.Name != b.Resource.Name {
+				return a.Resource.Name < b.Resource.Name
+			}
+			ra, rb := "", ""
+			if a.Association != nil {
+				ra = a.Association.Role
+			}
+			if b.Association != nil {
+				rb = b.Association.Role
+			}
+			return ra < rb
+		}
+		for i := 1; i < len(d.Reasons); i++ {
+			if less(d.Reasons[i], d.Reasons[i-1]) {
+				t.Errorf("Reasons not sorted by (code, kind, name, role): %v", reasonCodes(d))
+				break
+			}
 		}
 	})
 

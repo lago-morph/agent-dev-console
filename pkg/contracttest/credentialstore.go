@@ -181,6 +181,10 @@ func CredentialStore(t *testing.T, newStore func(t *testing.T) credentials.Crede
 		if err := s.DeleteSystemValue(ctx, "adc/gateway-tokens/review-alpha"); err != nil {
 			t.Fatalf("DeleteSystemValue: %v", err)
 		}
+		// Idempotent (provisional R0 decision, bead adc-mee).
+		if err := s.DeleteSystemValue(ctx, "adc/gateway-tokens/review-alpha"); err != nil {
+			t.Fatalf("second DeleteSystemValue: %v", err)
+		}
 	})
 }
 

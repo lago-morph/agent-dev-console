@@ -52,6 +52,7 @@ type CredentialStore interface {
 	// Runtime Adapter's generation. Errors: *errs.UnavailableError.
 	WriteSystemValue(ctx context.Context, remoteKey, property string, v []byte, labels map[string]string) error
 	// DeleteSystemValue removes a gateway token. Called only by the Runtime
-	// Adapter's generation. Errors: *errs.UnavailableError.
+	// Adapter's generation. Idempotent like Delete (provisional R0 decision,
+	// bead adc-mee). Errors: *errs.UnavailableError.
 	DeleteSystemValue(ctx context.Context, remoteKey string) error
 }

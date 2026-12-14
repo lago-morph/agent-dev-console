@@ -15,14 +15,17 @@ import (
 )
 
 // AuthenticatorConfig is what the suite configures an Authenticator with: the
-// Helm values auth.oidc.* and auth.adminGroup (docs/04 §9.1) and the URL the
-// IdP sends the browser back to.
+// Helm values auth.oidc.* and auth.adminGroup (docs/04 §9.1), the admin
+// subject list (docs/00 §23; provisional: ConfigMap adc-admins, bead adc-mee)
+// and the URL the IdP sends the browser back to.
 type AuthenticatorConfig struct {
 	IssuerURL    string // auth.oidc.issuerURL (a mockoidc provider)
 	ClientID     string // auth.oidc.clientID
 	ClientSecret string // the value of auth.oidc.clientSecret
-	GroupsClaim  string // auth.oidc.groupsClaim
+	GroupsClaim  string // auth.oidc.groupsClaim; "" = no group rule
 	AdminGroup   string // auth.adminGroup
+	// AdminSubjects is the content of the admin subject list: IdP sub values.
+	AdminSubjects []string
 	// RedirectURL is the console's callback URL; the suite passes the request
 	// that arrives there to CompleteLogin.
 	RedirectURL string
@@ -36,30 +39,36 @@ type AuthenticatorConfig struct {
 // FR-002, A-23). newAuth returns an Authenticator for the given
 // configuration.
 //
-// The suite drives a login through the interface alone: it follows the URL
-// from BeginLogin to the IdP and hands the IdP's redirect to CompleteLogin.
+// The suite drives a login through the interface alone, like a browser: it
+// keeps the cookies every method sets on its ResponseWriter, follows the URL
+// from BeginLogin to the IdP, hands the IdP's redirect (with the cookies) to
+// CompleteLogin, then calls Authenticate and Logout with the cookies.
 //
-// Not covered, because session, cookie and token handling are outside the
-// interface (docs/00 §19.1.3): Authenticate for a logged-in request, and
-// Logout. Also not covered: *errs.UnavailableError{idp}.
+// Not covered: *errs.UnavailableError{idp}.
 func Authenticator(t *testing.T, newAuth func(t *testing.T, cfg AuthenticatorConfig) authz.Authenticator) {
 	ctx := context.Background()
 	const redirectURL = "http://console.test/auth/callback"
 
-	setup := func(t *testing.T, adminGroup string) (*mockoidc.Provider, authz.Authenticator) {
+	setupWith := func(t *testing.T, adminGroup string, adminSubjects []string) (*mockoidc.Provider, authz.Authenticator) {
 		t.Helper()
 		idp := mockoidc.New(t)
 		return idp, newAuth(t, AuthenticatorConfig{
 			IssuerURL: idp.Issuer(), ClientID: "adc-console", ClientSecret: "client-secret",
-			GroupsClaim: "groups", AdminGroup: adminGroup,
+			GroupsClaim: "groups", AdminGroup: adminGroup, AdminSubjects: adminSubjects,
 			RedirectURL: redirectURL, HTTPClient: idp.Client(),
 		})
 	}
+	setup := func(t *testing.T, adminGroup string) (*mockoidc.Provider, authz.Authenticator) {
+		t.Helper()
+		return setupWith(t, adminGroup, nil)
+	}
 	// callback begins a login, lets the IdP sign the person in and returns
 	// the request the IdP sends the browser back with.
-	callback := func(t *testing.T, idp *mockoidc.Provider, a authz.Authenticator) *http.Request {
+	callback := func(t *testing.T, idp *mockoidc.Provider, a authz.Authenticator, jar cookieJar) *http.Request {
 		t.Helper()
-		to, err := a.BeginLogin(ctx, "/workers")
+		w := httptest.NewRecorder()
+		to, err := a.BeginLogin(ctx, w, "/workers")
+		jar.update(w)
 		if err != nil {
 			t.Fatalf("BeginLogin: %v", err)
 		}
@@ -79,14 +88,25 @@ func Authenticator(t *testing.T, newAuth func(t *testing.T, cfg AuthenticatorCon
 		if resp.StatusCode != http.StatusFound || !strings.HasPrefix(back, redirectURL+"?") {
 			t.Fatalf("the IdP answered %d with Location %q, want a redirect to %s", resp.StatusCode, back, redirectURL)
 		}
-		return httptest.NewRequest(http.MethodGet, back, nil)
+		return jar.request(back)
 	}
-	login := func(t *testing.T, idp *mockoidc.Provider, a authz.Authenticator) core.Principal {
+	loginJar := func(t *testing.T, idp *mockoidc.Provider, a authz.Authenticator) (core.Principal, cookieJar) {
 		t.Helper()
-		p, err := a.CompleteLogin(ctx, callback(t, idp, a))
+		jar := cookieJar{}
+		w := httptest.NewRecorder()
+		p, returnTo, err := a.CompleteLogin(ctx, w, callback(t, idp, a, jar))
 		if err != nil {
 			t.Fatalf("CompleteLogin: %v", err)
 		}
+		if returnTo != "/workers" {
+			t.Errorf("CompleteLogin returnTo = %q, want the /workers given to BeginLogin", returnTo)
+		}
+		jar.update(w)
+		return p, jar
+	}
+	login := func(t *testing.T, idp *mockoidc.Provider, a authz.Authenticator) core.Principal {
+		t.Helper()
+		p, _ := loginJar(t, idp, a)
 		return p
 	}
 
@@ -138,9 +158,9 @@ func Authenticator(t *testing.T, newAuth func(t *testing.T, cfg AuthenticatorCon
 			"bad signature": func(idp *mockoidc.Provider) { idp.SetBadSignature(true) },
 		} {
 			idp, a := setup(t, "adc-admins")
-			r := callback(t, idp, a)
+			r := callback(t, idp, a, cookieJar{})
 			prepare(idp)
-			_, err := a.CompleteLogin(ctx, r)
+			_, _, err := a.CompleteLogin(ctx, httptest.NewRecorder(), r)
 			if err == nil {
 				t.Errorf("%s: CompleteLogin succeeded", name)
 				continue
@@ -152,8 +172,50 @@ func Authenticator(t *testing.T, newAuth func(t *testing.T, cfg AuthenticatorCon
 	t.Run("CompleteLoginWithoutBeginLogin", func(t *testing.T) {
 		_, a := setup(t, "adc-admins")
 		r := httptest.NewRequest(http.MethodGet, redirectURL+"?code=never-issued&state=never-issued", nil)
-		_, err := a.CompleteLogin(ctx, r)
+		_, _, err := a.CompleteLogin(ctx, httptest.NewRecorder(), r)
 		requireErr[*errs.UnauthenticatedError](t, err)
+	})
+
+	t.Run("AdminSubjects", func(t *testing.T) {
+		// docs/00 §23: admin iff the sub is in the admin subject list (or in
+		// the admin group, above).
+		for _, c := range []struct {
+			name     string
+			subjects []string
+			want     core.Role
+		}{
+			{"listed", []string{"sub-bob", "sub-alice"}, core.RoleAdmin},
+			{"not listed", []string{"sub-bob"}, core.RoleUser},
+			{"empty list", nil, core.RoleUser},
+		} {
+			idp, a := setupWith(t, "adc-admins", c.subjects)
+			idp.SetClaims(map[string]any{"sub": "sub-alice"})
+			if p := login(t, idp, a); p.Role != c.want {
+				t.Errorf("%s: Role = %q, want %q", c.name, p.Role, c.want)
+			}
+		}
+	})
+
+	t.Run("AuthenticateAfterLoginAndLogout", func(t *testing.T) {
+		idp, a := setupWith(t, "adc-admins", []string{"sub-alice"})
+		idp.SetClaims(map[string]any{"sub": "sub-alice"})
+		p, jar := loginJar(t, idp, a)
+		got, err := a.Authenticate(ctx, jar.request("http://console.test/api/v1/me"))
+		if err != nil {
+			t.Fatalf("Authenticate after login: %v", err)
+		}
+		if got.Subject != p.Subject || got.Issuer != p.Issuer || got.Role != p.Role {
+			t.Errorf("Authenticate = %+v, want the Principal of the login %+v", got, p)
+		}
+		w := httptest.NewRecorder()
+		if err := a.Logout(ctx, w, jar.request("http://console.test/auth/logout")); err != nil {
+			t.Fatalf("Logout: %v", err)
+		}
+		old := jar.request("http://console.test/api/v1/me")
+		jar.update(w)
+		_, err = a.Authenticate(ctx, jar.request("http://console.test/api/v1/me"))
+		requireErr[*errs.UnauthenticatedError](t, err)
+		_ = old // a stateless implementation may still accept the cookies sent before Logout
 	})
 
 	t.Run("AuthenticateWhenNotLoggedIn", func(t *testing.T) {
@@ -161,4 +223,28 @@ func Authenticator(t *testing.T, newAuth func(t *testing.T, cfg AuthenticatorCon
 		_, err := a.Authenticate(ctx, httptest.NewRequest(http.MethodGet, "http://console.test/api/v1/workers", nil))
 		requireErr[*errs.UnauthenticatedError](t, err)
 	})
+}
+
+// cookieJar keeps the cookies a browser would: name -> value.
+type cookieJar map[string]string
+
+// update applies the Set-Cookie headers of a response; a cookie with
+// MaxAge < 0 or an expiry in the past is removed.
+func (j cookieJar) update(w *httptest.ResponseRecorder) {
+	for _, c := range w.Result().Cookies() {
+		if c.MaxAge < 0 || (!c.Expires.IsZero() && c.Expires.Before(time.Now())) {
+			delete(j, c.Name)
+			continue
+		}
+		j[c.Name] = c.Value
+	}
+}
+
+// request returns a GET request to u carrying the jar's cookies.
+func (j cookieJar) request(u string) *http.Request {
+	r := httptest.NewRequest(http.MethodGet, u, nil)
+	for name, value := range j {
+		r.AddCookie(&http.Cookie{Name: name, Value: value})
+	}
+	return r
 }

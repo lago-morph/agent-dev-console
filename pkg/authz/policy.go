@@ -47,7 +47,8 @@ type DenialReason = errs.DenialReason
 type Decision struct {
 	Allowed bool
 	// Reasons holds all violations, not only the first (the UI shows all),
-	// sorted by (code, resource).
+	// sorted by code (byte order of the code string), then resource kind and
+	// name, then association role (provisional R0 decision, bead adc-mee).
 	Reasons []DenialReason
 }
 

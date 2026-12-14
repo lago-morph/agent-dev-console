@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sort"
 	"sync"
@@ -103,7 +104,7 @@ func (s *ObjectStore) Mutate(_ context.Context, m objectstore.Mutation) (objects
 	s.mu.Unlock()
 	if !ok {
 		return objectstore.CommitResult{}, &errs.ValidationError{Fields: []errs.FieldError{
-			{Path: "baseCommit", Message: "unknown commit"},
+			{Path: "baseCommit", Code: errs.CodeUnknownCommit, Message: "unknown commit"},
 		}}
 	}
 	cs, err := m.Build(&snapshot{commit: m.BaseCommit, tree: base})
@@ -161,6 +162,10 @@ func (s *ObjectStore) Mutate(_ context.Context, m objectstore.Mutation) (objects
 	s.generated[change] = append([]runtime.Manifest(nil), cs.Generated...)
 
 	if s.head == m.BaseCommit {
+		// Fast-forward: the merged tree is the change commit's tree.
+		if err := s.revalidate(m, change, s.head, change, changed); err != nil {
+			return objectstore.CommitResult{}, err
+		}
 		s.head = change
 		return objectstore.CommitResult{ChangeCommit: change, MergeCommit: change}, nil
 	}
@@ -187,18 +192,49 @@ func (s *ObjectStore) Mutate(_ context.Context, m objectstore.Mutation) (objects
 			Conflicts: conflicts, ChangeCommit: change, TargetCommit: s.head,
 		}
 	}
-	s.head = s.newCommit(merged)
+	mergeCommit := s.newCommit(merged)
+	if err := s.revalidate(m, change, s.head, mergeCommit, merged); err != nil {
+		return objectstore.CommitResult{}, err
+	}
+	s.head = mergeCommit
 	return objectstore.CommitResult{ChangeCommit: change, MergeCommit: s.head}, nil
 }
 
-// Generated returns the ChangeSet.Generated of the mutation that produced the
-// change commit: the complete set of generated manifests after that change
-// (docs/04 §3.6; a manifest absent from it is one the real store deletes). The
-// Snapshot interface gives no access to generated manifests; tests use this.
-func (s *ObjectStore) Generated(change core.CommitSHA) []runtime.Manifest {
+// revalidate runs m.Revalidate on the merged tree (D-Q-47). On success the
+// returned set is the generated set of the merge result; on failure the
+// error is a *errs.ValidationError with field code mergeValidationFailed
+// naming the change and target commits, and the head does not move.
+func (s *ObjectStore) revalidate(m objectstore.Mutation, change, target, result core.CommitSHA, merged tree) error {
+	if m.Revalidate == nil {
+		s.generated[result] = s.generated[change]
+		return nil
+	}
+	gen, err := m.Revalidate(&snapshot{commit: result, tree: merged})
+	if err != nil {
+		fields := []errs.FieldError{{Code: errs.CodeMergeValidationFailed,
+			Message: fmt.Sprintf("validation of the merge of %s into %s failed", change, target)}}
+		var ve *errs.ValidationError
+		if errors.As(err, &ve) {
+			fields = append(fields, ve.Fields...)
+		} else {
+			return err
+		}
+		return &errs.ValidationError{Fields: fields, ChangeCommit: change, TargetCommit: target}
+	}
+	s.generated[result] = append([]runtime.Manifest(nil), gen...)
+	return nil
+}
+
+// Generated returns, for a change commit, the ChangeSet.Generated of the
+// mutation that produced it, and for a merge result (MergeCommit) the set
+// Mutation.Revalidate returned on the merged tree (or Build's set when
+// Revalidate is nil): the complete set of generated manifests (docs/04 §3.6;
+// a manifest absent from it is one the real store deletes). The Snapshot
+// interface gives no access to generated manifests; tests use this.
+func (s *ObjectStore) Generated(commit core.CommitSHA) []runtime.Manifest {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]runtime.Manifest(nil), s.generated[change]...)
+	return append([]runtime.Manifest(nil), s.generated[commit]...)
 }
 
 // snapshot is the immutable view of one tree. Trees are never changed after

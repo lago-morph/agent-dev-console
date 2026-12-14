@@ -27,12 +27,26 @@ import (
 
 // testAuthenticator is a minimal OIDC client that exists only to run the
 // Authenticator suite and package mockoidc in this package. It is not the
-// console's Authenticator and not a fake of it: it keeps no session.
+// console's Authenticator and not a fake of it: it keeps logins and sessions
+// in memory, with a session cookie.
 type testAuthenticator struct {
 	cfg contracttest.AuthenticatorConfig
 
-	mu     sync.Mutex
-	nonces map[string]string // state -> nonce of a begun login
+	mu       sync.Mutex
+	logins   map[string]begun          // state -> begun login
+	sessions map[string]core.Principal // session cookie value -> Principal
+}
+
+type begun struct{ nonce, returnTo string }
+
+const sessionCookie = "adc_test_session"
+
+func randomHex(n int) (string, error) {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
 }
 
 type discovery struct {
@@ -64,7 +78,7 @@ func (a *testAuthenticator) discover(ctx context.Context) (discovery, error) {
 	return d, err
 }
 
-func (a *testAuthenticator) BeginLogin(ctx context.Context, _ string) (string, error) {
+func (a *testAuthenticator) BeginLogin(ctx context.Context, _ http.ResponseWriter, returnTo string) (string, error) {
 	d, err := a.discover(ctx)
 	if err != nil {
 		return "", err
@@ -75,7 +89,7 @@ func (a *testAuthenticator) BeginLogin(ctx context.Context, _ string) (string, e
 	}
 	state, nonce := hex.EncodeToString(b[:16]), hex.EncodeToString(b[16:])
 	a.mu.Lock()
-	a.nonces[state] = nonce
+	a.logins[state] = begun{nonce: nonce, returnTo: returnTo}
 	a.mu.Unlock()
 	q := url.Values{
 		"response_type": {"code"}, "scope": {"openid"}, "client_id": {a.cfg.ClientID},
@@ -84,17 +98,33 @@ func (a *testAuthenticator) BeginLogin(ctx context.Context, _ string) (string, e
 	return d.AuthorizationEndpoint + "?" + q.Encode(), nil
 }
 
-func (a *testAuthenticator) CompleteLogin(ctx context.Context, r *http.Request) (core.Principal, error) {
-	fail := func(cause error) (core.Principal, error) {
-		return core.Principal{}, &errs.UnauthenticatedError{Cause: cause}
-	}
+func (a *testAuthenticator) CompleteLogin(ctx context.Context, w http.ResponseWriter, r *http.Request) (core.Principal, string, error) {
 	state := r.URL.Query().Get("state")
 	a.mu.Lock()
-	nonce, begun := a.nonces[state]
-	delete(a.nonces, state)
+	b, ok := a.logins[state]
+	delete(a.logins, state)
 	a.mu.Unlock()
-	if !begun {
-		return fail(errors.New("unknown state"))
+	if !ok {
+		return core.Principal{}, "", &errs.UnauthenticatedError{Cause: errors.New("unknown state")}
+	}
+	p, err := a.complete(ctx, r, b.nonce)
+	if err != nil {
+		return core.Principal{}, "", err
+	}
+	id, err := randomHex(16)
+	if err != nil {
+		return core.Principal{}, "", err
+	}
+	a.mu.Lock()
+	a.sessions[id] = p
+	a.mu.Unlock()
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: id, Path: "/", HttpOnly: true})
+	return p, b.returnTo, nil
+}
+
+func (a *testAuthenticator) complete(ctx context.Context, r *http.Request, nonce string) (core.Principal, error) {
+	fail := func(cause error) (core.Principal, error) {
+		return core.Principal{}, &errs.UnauthenticatedError{Cause: cause}
 	}
 	d, err := a.discover(ctx)
 	if err != nil {
@@ -129,10 +159,17 @@ func (a *testAuthenticator) CompleteLogin(ctx context.Context, r *http.Request) 
 	}
 	p := core.Principal{Issuer: d.Issuer, Role: core.RoleUser}
 	p.Subject, _ = claims["sub"].(string)
-	if groups, ok := claims[a.cfg.GroupsClaim].([]any); ok {
-		for _, g := range groups {
-			if g == a.cfg.AdminGroup {
-				p.Role = core.RoleAdmin
+	for _, s := range a.cfg.AdminSubjects {
+		if s == p.Subject {
+			p.Role = core.RoleAdmin
+		}
+	}
+	if a.cfg.GroupsClaim != "" {
+		if groups, ok := claims[a.cfg.GroupsClaim].([]any); ok {
+			for _, g := range groups {
+				if g == a.cfg.AdminGroup {
+					p.Role = core.RoleAdmin
+				}
 			}
 		}
 	}
@@ -191,14 +228,32 @@ func (a *testAuthenticator) verify(ctx context.Context, d discovery, token strin
 	return claims, nil
 }
 
-func (a *testAuthenticator) Authenticate(context.Context, *http.Request) (core.Principal, error) {
-	return core.Principal{}, &errs.UnauthenticatedError{}
+func (a *testAuthenticator) Authenticate(_ context.Context, r *http.Request) (core.Principal, error) {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return core.Principal{}, &errs.UnauthenticatedError{}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	p, ok := a.sessions[c.Value]
+	if !ok {
+		return core.Principal{}, &errs.UnauthenticatedError{}
+	}
+	return p, nil
 }
 
-func (a *testAuthenticator) Logout(context.Context, *http.Request) error { return nil }
+func (a *testAuthenticator) Logout(_ context.Context, w http.ResponseWriter, r *http.Request) error {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		a.mu.Lock()
+		delete(a.sessions, c.Value)
+		a.mu.Unlock()
+	}
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1})
+	return nil
+}
 
 func TestAuthenticatorSuite(t *testing.T) {
 	contracttest.Authenticator(t, func(_ *testing.T, cfg contracttest.AuthenticatorConfig) authz.Authenticator {
-		return &testAuthenticator{cfg: cfg, nonces: map[string]string{}}
+		return &testAuthenticator{cfg: cfg, logins: map[string]begun{}, sessions: map[string]core.Principal{}}
 	})
 }

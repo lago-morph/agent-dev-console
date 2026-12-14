@@ -26,21 +26,19 @@ import (
 // "review" with the Models "alpha" and "beta" and no Connections, so
 // GenerateWorker needs no gateway token.
 //
-// Open point, not decided here: the PushSecret adc-push-<cred-id> of a
-// Credential in a store outside Kubernetes is generated and committed with the
-// Credential (docs/04 §3.5, §4.2.6; docs/06 §3.1.1), but docs/04 §4.2.8 gives
-// GenerateCredential only the ExternalSecrets as output and no other method
-// can return it. The GenerateCredential case therefore looks only at the
-// ExternalSecrets in the output and accepts manifests of other kinds.
+// GenerateCredential also returns the PushSecret adc-push-<id> when the store
+// is outside Kubernetes (provisional R0 decision, bead adc-mee); the suite
+// does not know the store, so it accepts a PushSecret but does not require
+// one, and requires that it carries the stable id.
 //
-// Not covered: GenerateConnection (runtime.ConnectionDesired has no fields
-// yet); *errs.UnsupportedError and *errs.UnavailableError; the content of
-// routes.yaml (its hash input is not defined, bead adc-mee).
+// Not covered: *errs.UnsupportedError and *errs.UnavailableError; the
+// field-level content of routes.yaml (the kagent golden suite).
 func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeAdapter) {
 	ctx := context.Background()
 
+	const credID = "11111111-1111-4111-8111-111111111111"
 	credential := &v1alpha1.Credential{
-		ObjectMeta: metav1.ObjectMeta{Name: "api-bearer-token"},
+		ObjectMeta: metav1.ObjectMeta{Name: "api-bearer-token", Labels: map[string]string{v1alpha1.LabelID: credID}},
 		Spec: v1alpha1.CredentialSpec{
 			Type: v1alpha1.CredentialTypeBearerToken,
 			Source: v1alpha1.CredentialSource{RemoteRef: v1alpha1.CredentialRemoteRef{
@@ -60,6 +58,30 @@ func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeA
 		},
 	}
 	modelCred := runtime.SecretKeyRef{Name: "anthropic", Key: "api-key"}
+	connection := runtime.ConnectionDesired{
+		Connection: &v1alpha1.Connection{
+			ObjectMeta: metav1.ObjectMeta{Name: "github-api"},
+			Spec: v1alpha1.ConnectionSpec{
+				Egress: v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{{
+					Name: "api", Origin: "https://api.github.com",
+					Rules: []v1alpha1.EgressRule{{ID: "r1", Path: "/repos", Methods: []v1alpha1.HTTPMethod{"GET"}}},
+				}}},
+				Credential: &v1alpha1.CredentialBinding{
+					CredentialRef: &v1alpha1.LocalObjectRef{ID: credID},
+					In:            "header", Name: "Authorization", Format: "Bearer {{value}}",
+				},
+			},
+		},
+		Credential:    &runtime.SecretKeyRef{Name: "adc-cred-api-bearer-token", Key: "value", FromCredential: "api-bearer-token"},
+		RuntimeAgents: []string{"review-alpha", "review-beta"},
+	}
+	gitRepo := runtime.ConnectionDesired{
+		GitRepository: &v1alpha1.GitRepository{
+			ObjectMeta: metav1.ObjectMeta{Name: "docs"},
+			Spec:       v1alpha1.GitRepositorySpec{URL: "https://github.com/acme/docs.git"},
+		},
+		RuntimeAgents: []string{"review-alpha"},
+	}
 	promptObj := &v1alpha1.Prompt{
 		ObjectMeta: metav1.ObjectMeta{Name: "base-rules"},
 		Spec:       v1alpha1.PromptSpec{Text: "Be brief.\n"},
@@ -124,6 +146,12 @@ func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeA
 		}},
 		{"GeneratePrompt", func(a runtime.RuntimeAdapter) ([]runtime.Manifest, error) {
 			return a.GeneratePrompt(promptObj)
+		}},
+		{"GenerateConnection", func(a runtime.RuntimeAdapter) ([]runtime.Manifest, error) {
+			return a.GenerateConnection(connection)
+		}},
+		{"GenerateConnection(GitRepository)", func(a runtime.RuntimeAdapter) ([]runtime.Manifest, error) {
+			return a.GenerateConnection(gitRepo)
 		}},
 		{"GenerateWorker", func(a runtime.RuntimeAdapter) ([]runtime.Manifest, error) {
 			return a.GenerateWorker(ctx, worker)
@@ -223,13 +251,26 @@ func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeA
 	})
 
 	t.Run("GenerateCredential", func(t *testing.T) {
-		// One ExternalSecret adc-cred-<name> per consuming namespace. Other
-		// kinds in the output are not judged here (see the PushSecret note in
-		// the suite's comment).
+		// One ExternalSecret adc-cred-<name> per consuming namespace, none
+		// without consumers; a PushSecret, if any, is adc-push-<id> (see the
+		// suite's comment).
+		none := generate(t, func() ([]runtime.Manifest, error) {
+			return newAdapter(t).GenerateCredential(credential, nil)
+		})
+		for _, m := range none {
+			if m.Kind == "ExternalSecret" {
+				t.Errorf("without consumers: got ExternalSecret %s/%s", m.Namespace, m.Name)
+			}
+		}
 		out := generate(t, func() ([]runtime.Manifest, error) {
 			return newAdapter(t).GenerateCredential(credential, []string{"ns-one", "ns-two"})
 		})
 		var namespaces []string
+		for _, m := range append(out, none...) {
+			if m.Kind == "PushSecret" && m.Name != "adc-push-"+credID {
+				t.Errorf("got PushSecret %s/%s, want the name adc-push-%s", m.Namespace, m.Name, credID)
+			}
+		}
 		for _, m := range out {
 			if m.Kind != "ExternalSecret" {
 				continue

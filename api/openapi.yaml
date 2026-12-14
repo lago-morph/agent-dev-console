@@ -26,6 +26,11 @@ info:
       05 §2.3). Object ids are never shown.
     * The API never returns a Credential value except from
       `displayCredentialValue`.
+    * Every response carries `Cache-Control: no-store` (04 §4.3.1).
+    * Every operation may answer with a `Problem`; besides the codes listed
+      per operation: 500 `internal`, 503 (`*Unavailable`), 504 `timeout`.
+    * `/healthz`, `/readyz` and `/metrics` (E34, E35) are operational
+      endpoints, not part of the UI contract, and are left out on purpose.
   license:
     name: MIT
     identifier: MIT
@@ -58,6 +63,7 @@ paths:
       tags: [session]
       summary: Start the OIDC login (E36)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "302":
           description: Redirect to the identity provider.
         "401": {$ref: "#/components/responses/Problem"}
@@ -67,6 +73,7 @@ paths:
       tags: [session]
       summary: OIDC redirect target (E36)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "302":
           description: Logged in; redirect to the console.
         "401": {$ref: "#/components/responses/Problem"}
@@ -76,6 +83,7 @@ paths:
       tags: [session]
       summary: Log out (E36)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "204":
           description: Logged out.
         "401": {$ref: "#/components/responses/Problem"}
@@ -85,6 +93,7 @@ paths:
       tags: [session]
       summary: Principal and role (E1)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The logged-in principal.
           content:
@@ -97,6 +106,7 @@ paths:
       tags: [config]
       summary: UI configuration, including the per-kind defaults (E2)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Configuration from the Helm values.
           content:
@@ -109,6 +119,7 @@ paths:
       tags: [config]
       summary: Platform harness, read-only (E38)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The platform harness from the Helm values.
           content:
@@ -120,7 +131,12 @@ paths:
       operationId: listModelProviders
       tags: [models]
       summary: Configured providers, model ids and fields for the Model form (E45)
+      description: >-
+        This path shadows a Model named `providers`, so that name is reserved:
+        creating or renaming a Model to `providers` is a 422 with field code
+        `ReservedName` (provisional R0 decision, bead adc-mee).
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The model catalog from the Helm values (`models.providers`, `models.commonFields`).
           content:
@@ -139,6 +155,7 @@ paths:
         - {$ref: "#/components/parameters/ListSort"}
         - {$ref: "#/components/parameters/ListUsedBy"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The Workers in git.
           headers:
@@ -160,6 +177,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/WorkerWriteRequest"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "201":
           description: Created; one change commit merged.
           headers:
@@ -182,6 +200,7 @@ paths:
       tags: [workers]
       summary: Read a Worker (E5)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The Worker in git.
           headers:
@@ -206,6 +225,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/WorkerWriteRequest"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Updated; one change commit merged.
           headers:
@@ -235,6 +255,7 @@ paths:
           application/merge-patch+json:
             schema: {$ref: "#/components/schemas/MergePatch"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Updated; one change commit merged.
           headers:
@@ -259,6 +280,7 @@ paths:
       parameters:
         - {$ref: "#/components/parameters/BaseCommit"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Deleted; one change commit merged.
           headers:
@@ -277,6 +299,7 @@ paths:
       tags: [workers]
       summary: Objects that reference a Worker (E9)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The "used by" list from git.
           headers:
@@ -301,6 +324,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/Flags"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Flags changed; one change commit merged.
           headers:
@@ -323,6 +347,7 @@ paths:
       tags: [workers]
       summary: Endpoint URLs of a Worker, per Runtime Agent and subscribed Endpoint (E37)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Computed from git and the Helm values; no side effects.
           headers:
@@ -342,6 +367,7 @@ paths:
         - {$ref: "#/components/parameters/ListSort"}
         - {$ref: "#/components/parameters/ListUsedBy"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The Models in git.
           headers:
@@ -363,6 +389,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/ModelWriteRequest"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "201":
           description: Created; one change commit merged.
           headers:
@@ -385,6 +412,7 @@ paths:
       tags: [models]
       summary: Read a Model (E5)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The Model in git.
           headers:
@@ -409,6 +437,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/ModelWriteRequest"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Updated; one change commit merged.
           headers:
@@ -438,6 +467,7 @@ paths:
           application/merge-patch+json:
             schema: {$ref: "#/components/schemas/MergePatch"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Updated; one change commit merged.
           headers:
@@ -462,6 +492,7 @@ paths:
       parameters:
         - {$ref: "#/components/parameters/BaseCommit"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Deleted; one change commit merged.
           headers:
@@ -480,6 +511,7 @@ paths:
       tags: [models]
       summary: Objects that reference a Model (E9)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The "used by" list from git.
           headers:
@@ -504,6 +536,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/Flags"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Flags changed; one change commit merged.
           headers:
@@ -528,6 +561,7 @@ paths:
         - {$ref: "#/components/parameters/ListSort"}
         - {$ref: "#/components/parameters/ListUsedBy"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The Connections in git.
           headers:
@@ -549,6 +583,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/ConnectionWriteRequest"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "201":
           description: Created; one change commit merged.
           headers:
@@ -571,6 +606,7 @@ paths:
       tags: [connections]
       summary: Read a Connection (E5)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The Connection in git.
           headers:
@@ -595,6 +631,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/ConnectionWriteRequest"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Updated; one change commit merged.
           headers:
@@ -624,6 +661,7 @@ paths:
           application/merge-patch+json:
             schema: {$ref: "#/components/schemas/MergePatch"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Updated; one change commit merged.
           headers:
@@ -648,6 +686,7 @@ paths:
       parameters:
         - {$ref: "#/components/parameters/BaseCommit"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Deleted; one change commit merged.
           headers:
@@ -666,6 +705,7 @@ paths:
       tags: [connections]
       summary: Objects that reference a Connection (E9)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The "used by" list from git.
           headers:
@@ -690,6 +730,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/Flags"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Flags changed; one change commit merged.
           headers:
@@ -714,6 +755,7 @@ paths:
         - {$ref: "#/components/parameters/ListSort"}
         - {$ref: "#/components/parameters/ListUsedBy"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The GitRepositories in git.
           headers:
@@ -735,6 +777,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/GitRepositoryWriteRequest"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "201":
           description: Created; one change commit merged.
           headers:
@@ -757,6 +800,7 @@ paths:
       tags: [gitrepositories]
       summary: Read a GitRepository (E5)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The GitRepository in git.
           headers:
@@ -781,6 +825,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/GitRepositoryWriteRequest"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Updated; one change commit merged.
           headers:
@@ -810,6 +855,7 @@ paths:
           application/merge-patch+json:
             schema: {$ref: "#/components/schemas/MergePatch"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Updated; one change commit merged.
           headers:
@@ -834,6 +880,7 @@ paths:
       parameters:
         - {$ref: "#/components/parameters/BaseCommit"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Deleted; one change commit merged.
           headers:
@@ -852,6 +899,7 @@ paths:
       tags: [gitrepositories]
       summary: Objects that reference a GitRepository (E9)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The "used by" list from git.
           headers:
@@ -876,6 +924,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/Flags"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Flags changed; one change commit merged.
           headers:
@@ -900,6 +949,7 @@ paths:
         - {$ref: "#/components/parameters/ListSort"}
         - {$ref: "#/components/parameters/ListUsedBy"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The Prompts in git.
           headers:
@@ -921,6 +971,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/PromptWriteRequest"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "201":
           description: Created; one change commit merged.
           headers:
@@ -943,6 +994,7 @@ paths:
       tags: [prompts]
       summary: Read a Prompt (E5)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The Prompt in git.
           headers:
@@ -967,6 +1019,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/PromptWriteRequest"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Updated; one change commit merged.
           headers:
@@ -996,6 +1049,7 @@ paths:
           application/merge-patch+json:
             schema: {$ref: "#/components/schemas/MergePatch"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Updated; one change commit merged.
           headers:
@@ -1020,6 +1074,7 @@ paths:
       parameters:
         - {$ref: "#/components/parameters/BaseCommit"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Deleted; one change commit merged.
           headers:
@@ -1038,6 +1093,7 @@ paths:
       tags: [prompts]
       summary: Objects that reference a Prompt (E9)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The "used by" list from git.
           headers:
@@ -1062,6 +1118,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/Flags"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Flags changed; one change commit merged.
           headers:
@@ -1086,6 +1143,7 @@ paths:
         - {$ref: "#/components/parameters/ListSort"}
         - {$ref: "#/components/parameters/ListUsedBy"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The Credentials in git.
           headers:
@@ -1107,6 +1165,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/CredentialCreateRequest"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "201":
           description: Created; one change commit merged.
           headers:
@@ -1129,6 +1188,7 @@ paths:
       tags: [credentials]
       summary: Read a Credential (E5)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The Credential in git.
           headers:
@@ -1153,6 +1213,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/CredentialWriteRequest"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Updated; one change commit merged.
           headers:
@@ -1182,6 +1243,7 @@ paths:
           application/merge-patch+json:
             schema: {$ref: "#/components/schemas/MergePatch"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Updated; one change commit merged.
           headers:
@@ -1206,6 +1268,7 @@ paths:
       parameters:
         - {$ref: "#/components/parameters/BaseCommit"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Deleted; one change commit merged.
           headers:
@@ -1224,6 +1287,7 @@ paths:
       tags: [credentials]
       summary: Objects that reference a Credential (E9)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The "used by" list from git.
           headers:
@@ -1248,6 +1312,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/Flags"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Flags changed; one change commit merged.
           headers:
@@ -1270,6 +1335,7 @@ paths:
       tags: [credentials]
       summary: Metadata of a Credential value, never the value (E12)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Value version and last writer, from git.
           headers:
@@ -1295,6 +1361,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/CredentialValueInput"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Value written.
           headers:
@@ -1320,6 +1387,7 @@ paths:
         POST so that the response is not cacheable. Allowed to anyone
         permitted to set the value, at any time.
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The value.
           headers:
@@ -1343,6 +1411,7 @@ paths:
         - {$ref: "#/components/parameters/ListSort"}
         - {$ref: "#/components/parameters/ListUsedBy"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The Endpoints in git.
           headers:
@@ -1364,6 +1433,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/EndpointWriteRequest"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "201":
           description: Created; one change commit merged.
           headers:
@@ -1386,6 +1456,7 @@ paths:
       tags: [endpoints]
       summary: Read a Endpoint (E5, E41)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The Endpoint in git.
           headers:
@@ -1410,6 +1481,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/EndpointWriteRequest"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Updated; one change commit merged.
           headers:
@@ -1439,6 +1511,7 @@ paths:
           application/merge-patch+json:
             schema: {$ref: "#/components/schemas/MergePatch"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Updated; one change commit merged.
           headers:
@@ -1463,6 +1536,7 @@ paths:
       parameters:
         - {$ref: "#/components/parameters/BaseCommit"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Deleted; one change commit merged.
           headers:
@@ -1481,6 +1555,7 @@ paths:
       tags: [endpoints]
       summary: Objects that reference a Endpoint (E9)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: The "used by" list from git.
           headers:
@@ -1505,6 +1580,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/Flags"}
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Flags changed; one change commit merged.
           headers:
@@ -1527,6 +1603,7 @@ paths:
       tags: [endpoints]
       summary: Endpoint URLs of an Endpoint, per subscribed Runtime Agent and enabled side (E44)
       responses:
+        default: {$ref: "#/components/responses/Problem"}
         "200":
           description: Computed from git and the Helm values; no side effects.
           headers:
@@ -1689,7 +1766,13 @@ components:
       required: [update, delete, changeFlags, changeContainedLists, protectedAssociations, editRelateFlags, denialHints]
       properties:
         update: {type: boolean}
-        delete: {type: boolean}
+        delete:
+          description: >-
+            Authorization only (adminEdit, 04 §4.2.2). Relationships are not
+            considered: a delete of an object that holds or is held by a
+            relationship is refused with 409 `inUse` for every actor; the UI
+            reads them from the referrers operation (UI-40).
+          type: boolean
         changeFlags: {type: boolean}
         changeContainedLists:
           description: False only when the principal may not update the object (adminEdit).
@@ -1697,7 +1780,11 @@ components:
         displayValue: {type: boolean, description: Credential only.}
         writeValue: {type: boolean, description: Credential only.}
         protectedAssociations:
-          description: Relationships with Admin relate set, locked for a user. Prompt chain entries stay movable.
+          description: >-
+            Relationships with Admin relate set, locked for a user. Prompt chain
+            entries stay movable; a chain entry's `role` index is that of the
+            stored object, so after a reorder the UI reads the lock from the
+            entry's own `adminRelate`.
           type: array
           items: {$ref: "#/components/schemas/AssociationRef"}
         editRelateFlags:
@@ -1778,6 +1865,7 @@ components:
             - kubernetesUnavailable
             - secretStoreUnavailable
             - idpUnavailable
+            - timeout
             - internal
         traceId: {type: string}
         violations:
@@ -1788,7 +1876,19 @@ components:
           description: Field errors of a 422.
           type: array
           items: {$ref: "#/components/schemas/FieldError"}
-        mergeConflict: {$ref: "#/components/schemas/MergeConflict"}
+        mergeConflict:
+          description: >-
+            409 `mergeConflict`: the conflicts, the change commit and the target
+            commit. Also set on a 422 whose `fieldErrors` contain the code
+            `mergeValidationFailed` (validation of the merged tree failed,
+            D-Q-47): then `conflicts` is empty and the two commits are named.
+          $ref: "#/components/schemas/MergeConflict"
+        valueStored:
+          description: >-
+            Credential value write (E13) or create with value only: true when
+            the value was stored but the commit failed (04 §4.3.5); the stored
+            value is already the new one and the user retries the save.
+          type: boolean
         contains:
           description: 409 `inUse` - objects the object holds a relationship to.
           type: array
@@ -1811,7 +1911,7 @@ components:
     Config:
       description: Installation configuration from the Helm values (E2).
       type: object
-      required: [limits, consoleUrl, inbound, harness, capabilities, reservedEndpointNames, kindDefaults]
+      required: [limits, consoleUrl, inbound, harness, capabilities, reservedEndpointNames, kindDefaults, gitCloneRoot]
       properties:
         limits:
           type: object
@@ -1847,6 +1947,11 @@ components:
           type: array
           items: {type: string}
         kindDefaults: {$ref: "#/components/schemas/KindDefaults"}
+        gitCloneRoot:
+          description: >-
+            Helm `gitRepositories.cloneRoot` (00 §20.9, §20.21). The GitRepository
+            page shows the read-only clone directory `<gitCloneRoot>/<name>`.
+          type: string
     InboundSide:
       type: object
       required: [baseUrl, ingress, dns]
@@ -2218,7 +2323,9 @@ components:
           description: Immutable.
           $ref: "#/components/schemas/CredentialType"
         valueVersion:
-          description: Counter incremented on every value write. Set by the console.
+          description: >-
+            Counter incremented on every value write. Set by the console; a
+            value sent in a write request is ignored, not rejected.
           type: integer
           format: int64
           minimum: 1
@@ -2616,7 +2723,7 @@ components:
         - {$ref: "#/components/schemas/AffectedWorkers"}
     EndpointResource:
       type: object
-      required: [kind, metadata, flags, spec, allowedActions]
+      required: [kind, metadata, flags, spec, modes, enabled, allowedActions]
       properties:
         kind: {$ref: "#/components/schemas/Kind"}
         metadata: {$ref: "#/components/schemas/Metadata"}
@@ -2624,6 +2731,15 @@ components:
           description: Mirrors `spec.permissions`.
           $ref: "#/components/schemas/Flags"
         spec: {$ref: "#/components/schemas/EndpointSpec"}
+        modes:
+          description: Derived from the type (FR-186), never stored (E40, UI-7).
+          type: array
+          readOnly: true
+          items: {$ref: "#/components/schemas/Mode"}
+        enabled:
+          description: "`spec.internal || spec.external` (E40, UI-7)."
+          type: boolean
+          readOnly: true
         allowedActions: {$ref: "#/components/schemas/AllowedActions"}
         usedBy: {$ref: "#/components/schemas/UsedBy"}
     EndpointList:

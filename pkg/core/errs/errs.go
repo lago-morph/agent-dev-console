@@ -72,7 +72,8 @@ const (
 	CodeModelNotAvailable        = "ModelNotAvailable"        // DM-INV-41
 	CodeFieldNotAvailable        = "FieldNotAvailable"        // DM-INV-41
 	CodeBaseURLRequired          = "BaseUrlRequired"          // A-30
-	CodeMergeValidationFailed    = "mergeValidationFailed"    // validation failed on the merged tree (D-Q-47); the message also names the change and target commits
+	CodeMergeValidationFailed    = "mergeValidationFailed"    // validation failed on the merged tree (D-Q-47); ValidationError.ChangeCommit / TargetCommit are set
+	CodeUnknownCommit            = "UnknownCommit"            // Mutation.BaseCommit is not known to the ObjectStore (provisional R0 decision, adc-mee)
 	CodeEnvelopeInvalid          = "EnvelopeInvalid"          // ObjectCodec.Decode
 	CodeUnsupportedSchemaVersion = "UnsupportedSchemaVersion" // ObjectCodec.Decode
 	CodeInvalidSpec              = "InvalidSpec"              // ObjectCodec.Decode
@@ -81,6 +82,11 @@ const (
 // ValidationError: the input is invalid (HTTP 422).
 type ValidationError struct {
 	Fields []FieldError
+	// ChangeCommit and TargetCommit are set only for a failed validation of
+	// the merged tree (field code CodeMergeValidationFailed, D-Q-47): the
+	// commit of the change and the commit it attempted to merge into. The
+	// API reports them in the Problem's mergeConflict object.
+	ChangeCommit, TargetCommit core.CommitSHA
 }
 
 func (e *ValidationError) Error() string {
