@@ -78,3 +78,22 @@ choice, why, what changes if the owner picks otherwise, cost of rework.
    field name that would be both a value and an object (`a` and `a.b`) is an error. `stream` is
    written only when set (`06` §3.2 r7 replaces the constant `stream: true` that `04` §3.7
    still mentions). Cost to change: trivial.
+
+## Worker objects (adc-6yi.4)
+
+8. **Include lines and the `06` §9 example.** The worked example (`06` §9.1) shows blank lines
+   between the `{{include}}` lines and a `|-` block; `06` §5.1 (Q-48, later) says each item is
+   one include line followed by exactly one newline. Choice: §5.1 — `systemPrompt` is the
+   include lines each followed by `"\n"`; a test expands the includes with the generated values
+   and compares with `prompt.Rendered.Text` byte for byte. Cost to change: one format string.
+9. **`adc-worker-<w>` without inline text or generated sections.** `06` §1.2 generates it for
+   every Worker with a Runtime Agent; `06` §5.1 always lists it as a data source. Choice: the
+   ConfigMap is always generated (maybe with empty `data`), but it is a data source only when an
+   include uses it (saves one of kagent's 20 data sources). Cost to change: trivial.
+10. **Worker description.** `06` §3.6 maps the Worker `description` to
+    `AgentTemplate.spec.description`, but `runtime.WorkerDesired` (`04` §4.2.8) carries no
+    description. Choice: until F0 bead adc-xq7.4 adds the field, the default template's
+    `description` is kept; then one line in `agent.template`. Cost: trivial.
+11. **Default-template alias collision** (`06` §3.6.1 "aliases must not collide") is an error of
+    `GenerateWorker`, so a bad Helm default template fails generation instead of producing an
+    AgentTemplate kagent rejects. Cost to change: trivial.
