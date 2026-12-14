@@ -1,0 +1,71 @@
+# The permission matrix of docs/02 §5 (docs baseline 00e3e90), withdrawn rows removed
+# (docs/10 §4). One row per (kind, action). Columns: admin, user with the governing
+# flag unset, user with it set. Y allowed, N denied, "-" not applicable. deny: the
+# reason code a user's N cell must carry. For create the governing flag is the
+# configured kind default adminEdit: the test reads the column that matches the
+# configured default, under the shipped and the flipped defaults.
+# read and view-urls are not PolicyEngine decisions (read access is unconditional);
+# they are listed so the table is complete.
+rows:
+  # Worker
+  - {kind: Worker, action: create,       admin: "Y", unset: "Y", set: "N", deny: adminOnlyKind}
+  - {kind: Worker, action: read,         admin: "Y", unset: "Y", set: "Y"}
+  - {kind: Worker, action: update,       admin: "Y", unset: "Y", set: "N", deny: adminEdit}
+  - {kind: Worker, action: delete,       admin: "Y", unset: "Y", set: "N", deny: adminEdit}
+  - {kind: Worker, action: connect,      admin: "Y", unset: "Y", set: "N", deny: adminConnect}
+  - {kind: Worker, action: relate-edit,  admin: "Y", unset: "Y", set: "N", deny: adminRelate}
+  - {kind: Worker, action: reorder,      admin: "Y", unset: "Y", set: "N", deny: adminEdit}
+  - {kind: Worker, action: view-urls,    admin: "Y", unset: "Y", set: "Y"}
+  - {kind: Worker, action: subscribe,    admin: "Y", unset: "Y", set: "N", deny: adminConnect}
+  - {kind: Worker, action: unsubscribe,  admin: "Y", unset: "Y", set: "N", deny: adminRelate}
+  - {kind: Worker, action: change-flags, admin: "Y", unset: "N", set: "N", deny: flagsAdminOnly}
+  # Prompt
+  - {kind: Prompt, action: create,       admin: "Y", unset: "Y", set: "N", deny: adminOnlyKind}
+  - {kind: Prompt, action: read,         admin: "Y", unset: "Y", set: "Y"}
+  - {kind: Prompt, action: update,       admin: "Y", unset: "Y", set: "N", deny: adminEdit}
+  - {kind: Prompt, action: delete,       admin: "Y", unset: "Y", set: "N", deny: adminEdit}
+  - {kind: Prompt, action: connect,      admin: "Y", unset: "Y", set: "N", deny: adminConnect}
+  - {kind: Prompt, action: relate-edit,  admin: "-", unset: "-", set: "-"}
+  - {kind: Prompt, action: change-flags, admin: "Y", unset: "N", set: "N", deny: flagsAdminOnly}
+  # Model
+  - {kind: Model, action: create,        admin: "Y", unset: "Y", set: "N", deny: adminOnlyKind}
+  - {kind: Model, action: read,          admin: "Y", unset: "Y", set: "Y"}
+  - {kind: Model, action: update,        admin: "Y", unset: "Y", set: "N", deny: adminEdit}
+  - {kind: Model, action: delete,        admin: "Y", unset: "Y", set: "N", deny: adminEdit}
+  - {kind: Model, action: connect,       admin: "Y", unset: "Y", set: "N", deny: adminConnect}
+  - {kind: Model, action: relate-edit,   admin: "Y", unset: "Y", set: "N", deny: adminRelate}
+  - {kind: Model, action: change-flags,  admin: "Y", unset: "N", set: "N", deny: flagsAdminOnly}
+  # Connection
+  - {kind: Connection, action: create,       admin: "Y", unset: "Y", set: "N", deny: adminOnlyKind}
+  - {kind: Connection, action: read,         admin: "Y", unset: "Y", set: "Y"}
+  - {kind: Connection, action: update,       admin: "Y", unset: "Y", set: "N", deny: adminEdit}
+  - {kind: Connection, action: delete,       admin: "Y", unset: "Y", set: "N", deny: adminEdit}
+  - {kind: Connection, action: connect,      admin: "Y", unset: "Y", set: "N", deny: adminConnect}
+  - {kind: Connection, action: relate-edit,  admin: "Y", unset: "Y", set: "N", deny: adminRelate}
+  - {kind: Connection, action: change-flags, admin: "Y", unset: "N", set: "N", deny: flagsAdminOnly}
+  # GitRepository
+  - {kind: GitRepository, action: create,       admin: "Y", unset: "Y", set: "N", deny: adminOnlyKind}
+  - {kind: GitRepository, action: read,         admin: "Y", unset: "Y", set: "Y"}
+  - {kind: GitRepository, action: update,       admin: "Y", unset: "Y", set: "N", deny: adminEdit}
+  - {kind: GitRepository, action: delete,       admin: "Y", unset: "Y", set: "N", deny: adminEdit}
+  - {kind: GitRepository, action: connect,      admin: "Y", unset: "Y", set: "N", deny: adminConnect}
+  - {kind: GitRepository, action: relate-edit,  admin: "Y", unset: "Y", set: "N", deny: adminRelate}
+  - {kind: GitRepository, action: change-flags, admin: "Y", unset: "N", set: "N", deny: flagsAdminOnly}
+  # Endpoint
+  - {kind: Endpoint, action: create,         admin: "Y", unset: "Y", set: "N", deny: adminOnlyKind}
+  - {kind: Endpoint, action: read,           admin: "Y", unset: "Y", set: "Y"}
+  - {kind: Endpoint, action: update,         admin: "Y", unset: "Y", set: "N", deny: adminEdit}
+  - {kind: Endpoint, action: enable-disable, admin: "Y", unset: "Y", set: "N", deny: adminEdit}
+  - {kind: Endpoint, action: delete,         admin: "Y", unset: "Y", set: "N", deny: adminEdit}
+  - {kind: Endpoint, action: connect,        admin: "Y", unset: "Y", set: "N", deny: adminConnect}
+  - {kind: Endpoint, action: relate-edit,    admin: "Y", unset: "Y", set: "N", deny: adminRelate}
+  - {kind: Endpoint, action: change-flags,   admin: "Y", unset: "N", set: "N", deny: flagsAdminOnly}
+  # Credential
+  - {kind: Credential, action: create,        admin: "Y", unset: "Y", set: "N", deny: adminOnlyKind}
+  - {kind: Credential, action: read,          admin: "Y", unset: "Y", set: "Y"}
+  - {kind: Credential, action: display-value, admin: "Y", unset: "Y", set: "N", deny: credentialValue}
+  - {kind: Credential, action: set-value,     admin: "Y", unset: "Y", set: "N", deny: credentialValue}
+  - {kind: Credential, action: delete,        admin: "Y", unset: "Y", set: "N", deny: adminEdit}
+  - {kind: Credential, action: connect,       admin: "Y", unset: "Y", set: "N", deny: adminConnect}
+  - {kind: Credential, action: relate-edit,   admin: "-", unset: "-", set: "-"}
+  - {kind: Credential, action: change-flags,  admin: "Y", unset: "N", set: "N", deny: flagsAdminOnly}

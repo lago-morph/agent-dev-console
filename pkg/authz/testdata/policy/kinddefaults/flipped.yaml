@@ -1,0 +1,8 @@
+# shipped.yaml with every adminEdit default inverted (docs/04 §4.2.2 test obligation, IT-PE-29).
+worker:        {permissions: {adminEdit: true,  adminConnect: false}}
+prompt:        {permissions: {adminEdit: true,  adminConnect: false}}
+model:         {permissions: {adminEdit: false, adminConnect: false}}
+connection:    {permissions: {adminEdit: false, adminConnect: false}}
+gitrepository: {permissions: {adminEdit: false, adminConnect: false}}
+credential:    {permissions: {adminEdit: false, adminConnect: false}}
+endpoint:      {permissions: {adminEdit: false, adminConnect: false}}
