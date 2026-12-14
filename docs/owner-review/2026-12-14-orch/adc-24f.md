@@ -36,3 +36,46 @@ Decisions taken while the owner was away (orchestrator brief). Each is cheap to 
    docs/10 §4 names `test/fixtures/policy/matrix.yaml`, which is C10's path (AGENTS.md).
    Choice: `pkg/authz/testdata/policy/` (owned by C3; Go's testdata convention).
    If otherwise: move the directory and one path in the test. Cost: none.
+
+## OIDC Authenticator (adc-24f.2)
+
+Session, cookie and key handling are outside this effort (`00` §19.1.3) and are the
+implementation's own; these are the choices made, all in `pkg/authz/oidc`.
+
+6. **Stateless login in signed cookies.** The login in progress (`adc_login`: state, nonce,
+   PKCE verifier, returnTo; 10 min) and the login (`adc_session`: sub, iss, display name,
+   whether the groups claim held the admin group; 12 h) are JSON in HMAC-SHA256-signed cookies,
+   `HttpOnly`, `SameSite=Lax`, `Secure` when the callback URL is https. Options: server-side
+   sessions (lost on restart anyway with one replica; more code). Consequence: Logout clears
+   the cookie but cannot revoke a copy taken before (the contract suite allows this).
+   If otherwise: replace `cookie.go` / the session struct. Cost: small.
+
+7. **Session key.** `Config.SessionKey`; empty = a random key per process, so a console restart
+   ends every login (console `replicas: 1`, `04` §9.1). A key from a Secret would need a chart
+   value (C9) and a Credential-like secret; not added. If otherwise: one chart value and one
+   line in `cmd/adc-console`. Cost: small.
+
+8. **Session lifetime 12 h** (`SessionLifetime`), independent of the ID token's `exp`
+   (Cloudflare / Google ID tokens last about an hour, which would log people out hourly).
+   D-Q-05 (session lifetime rule) is withdrawn, so no doc value exists. If otherwise: one
+   constant. Cost: none.
+
+9. **Role resolved on every request.** The session stores the subject and the group result;
+   `Authenticate` checks the admin subject list each time, so editing ConfigMap `adc-admins`
+   takes effect without a new login. The list file is re-read when its mtime or size changes;
+   an unreadable or missing file is an empty list. The group rule is evaluated at login (it
+   needs the ID token). If otherwise: resolve at login only. Cost: none.
+
+10. **returnTo is restricted to a local path** ("/..." but not "//..."); anything else becomes
+    "/" (no open redirect via the login). If otherwise: one function. Cost: none.
+
+11. **Display name** = the `name` claim, else `email` (Cloudflare sends `email`, SP-40). UI only.
+
+12. **Libraries:** `github.com/coreos/go-oidc/v3` (discovery, JWKS, ID token verification) and
+    `golang.org/x/oauth2` (code exchange, PKCE S256), added to `go.mod`. PKCE is sent although
+    the prescribed flow details are withdrawn: both MVP IdPs accept it and it costs nothing.
+
+13. **An IdP unreachable at start-up** makes `oidc.New` fail with `*errs.UnavailableError{idp}`
+    (`04` §3.3: not ready). A token endpoint that cannot be reached during a login is
+    `*errs.UnavailableError{idp}`; an error answer from it, or a bad ID token, is
+    `*errs.UnauthenticatedError`.
