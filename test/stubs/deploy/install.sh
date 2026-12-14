@@ -66,4 +66,15 @@ for s in $STUBS; do
   k -n "$NS" rollout status "deploy/$s" --timeout=180s >/dev/null || die "deploy/$s not ready"
   log "deploy/$s ready"
 done
+# echo-origin starts its https listener only once kubelet has put the Secret into the pod (it may
+# appear after the pod starts): wait for it, so smoke.sh right after install.sh finds it up.
+if [ -n "$(k -n "$NS" get secret echo-origin-tls --ignore-not-found -o name 2>/dev/null)" ] \
+   && [[ " $STUBS " == *" echo-origin "* ]]; then
+  waited=0
+  until k -n "$NS" logs deploy/echo-origin 2>/dev/null | grep -q '"listener": "https", "port"'; do
+    [ "$waited" -lt 180 ] || die "echo-origin https listener not up after 180 s"
+    sleep 3; waited=$((waited + 3))
+  done
+  log "echo-origin https listener up"
+fi
 log "stubs installed in namespace $NS (context $CTX)"
