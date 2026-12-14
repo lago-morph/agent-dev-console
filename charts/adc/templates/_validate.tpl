@@ -30,6 +30,13 @@ adc.validate: the checks values.schema.json cannot express (docs/04 §3.16
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- /* a side on the edge Gateway names the edge listener (adc.edgeListener) */ -}}
+{{- range $side := list "internal" "external" -}}
+{{- $i := (index $.Values.inbound $side).ingress -}}
+{{- if and $i $i.create (eq $i.gateway.name $.Values.ingress.gateway.name) (ne ($i.gateway.sectionName | default "") (include "adc.edgeListener" $)) -}}
+{{- $errs = append $errs (printf "inbound.%s.ingress.gateway.sectionName: must be %q, the listener of the edge Gateway %s" $side (include "adc.edgeListener" $) $.Values.ingress.gateway.name) -}}
+{{- end -}}
+{{- end -}}
 {{- /* mvp strictness (docs/04 §9.1, §9.3) */ -}}
 {{- if eq .Values.global.environment "mvp" -}}
 {{- if not (regexMatch "@sha256:[0-9a-f]{64}$" .Values.runtime.kagent.harness.image) -}}

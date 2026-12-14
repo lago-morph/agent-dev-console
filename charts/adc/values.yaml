@@ -82,6 +82,11 @@ runtime:
       # REQUIRED: this project's harness image; digest-pinned
       # (<repo>@sha256:<digest>) in mvp.
       image: ""
+      # Substrate settings of the Harness (both required by kagent): the
+      # WorkerPool of the runtime namespace (created by the platform) and the
+      # snapshot location (the platform's bundled bucket).
+      workerPool: kagent-default
+      snapshotLocation: s3://ate-snapshots/kagent/
     defaultTemplate:
       name: adc-default-kagent
       spec: {}

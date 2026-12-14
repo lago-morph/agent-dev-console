@@ -70,3 +70,20 @@ Items marked OWNER need a review; ACCEPTED items are recorded only.
     `console`, recursive) and the repository-credential ExternalSecret `adc-gitops-repo` (as
     `platform/argocd/smoke.sh`) live in `gitops.argocd.namespace`; ArgoCD requires that. These
     are the only objects outside the two namespaces.
+
+## adc-b82.4 Gateways and runtime objects
+
+15. ACCEPTED: **Harness Substrate settings as values.** kagent requires
+    `spec.substrate.workerPoolRef` and `snapshotPolicy.location` on a Harness; new keys
+    `runtime.kagent.harness.workerPool` (default `kagent-default`, the WorkerPool the platform
+    creates in the runtime namespace) and `runtime.kagent.harness.snapshotLocation` (default
+    `s3://ate-snapshots/kagent/`, as the platform's `kagent/kagent-default` Harness).
+16. ACCEPTED: **Edge Gateway.** Rendered from `ingress.gateway` unless `ingress.profile` is
+    `none`; listener `http` (no TLS Secret) or `https` (with one), default Service type (the
+    tunnel targets port 80); the console route `adc-console` attaches to it with the host of
+    `endpoints.external.url`. A side whose `ingress.gateway.name` is the edge's must name the
+    edge listener as `sectionName`; other side Gateways (`adc-internal`) are rendered from
+    their side settings. Only `adc-egress` / `adc-ingress` get the ClusterIP parameters
+    (SP-16).
+17. ACCEPTED: **Tracing policy** `adc-gateways-tracing` targets every chart-rendered Gateway
+    (same form as the dev cluster's), protocol from `telemetry.otlp.protocol`.

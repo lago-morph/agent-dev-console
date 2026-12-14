@@ -390,11 +390,22 @@
                   "type": "string",
                   "minLength": 1,
                   "pattern": "^\\S+$"
+                },
+                "workerPool": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                  "maxLength": 63
+                },
+                "snapshotLocation": {
+                  "type": "string",
+                  "pattern": "^\\S+$"
                 }
               },
               "required": [
                 "name",
-                "image"
+                "image",
+                "workerPool",
+                "snapshotLocation"
               ]
             },
             "defaultTemplate": {

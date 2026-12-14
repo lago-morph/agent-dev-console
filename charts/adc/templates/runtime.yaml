@@ -1,0 +1,23 @@
+{{- /* The single Harness and the default AgentTemplate in the runtime namespace (docs/06 §3.6, §3.6.1, §5.2.1). */ -}}
+{{- with .Values.runtime.kagent }}
+apiVersion: api.kagent.dev/v1alpha3
+kind: Harness
+metadata:
+  name: {{ .harness.name }}
+  namespace: {{ $.Values.namespaces.runtime }}
+  labels: {{- include "adc.labels" $ | nindent 4 }}
+spec:
+  kagent: {}
+  workload: {image: {{ .harness.image | quote }}}
+  substrate:
+    workerPoolRef: {name: {{ .harness.workerPool }}}
+    snapshotPolicy: {location: {{ .harness.snapshotLocation | quote }}}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: AgentTemplate
+metadata:
+  name: {{ .defaultTemplate.name }}
+  namespace: {{ $.Values.namespaces.runtime }}
+  labels: {{- include "adc.labels" $ | nindent 4 }}
+spec: {{- toYaml (.defaultTemplate.spec | default dict) | nindent 2 }}
+{{- end }}
