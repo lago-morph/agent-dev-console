@@ -1147,9 +1147,12 @@ A Connection is **outbound only**; inbound configuration is on Endpoints (inputs
 * **FR-105 Connection is outbound only (inputs §14.1).** A Worker's Connection list only grants
   egress.
 * **FR-106 Per-Runtime-Agent egress authorization.** The egress path MUST allow each Runtime Agent
-  only the Connections and GitRepositories of its Worker. Whether the runtime can express this as
-  designed (`06` §2.4) is unknown — spike required (see 09 group B). *(2026-12-12 G1, SP-01,
-  SP-02: it can, as designed; open: a route without its access policy is open, Q-65.)*
+  only the Connections and GitRepositories of its Worker. *(Rewritten 2026-12-14, owner decision
+  A6, inputs §25:)* each Connection and GitRepository has its own hostname on the egress gateway,
+  and each Runtime Agent's runtime egress policy grants exactly the hostnames of its Worker's
+  Connections and GitRepositories (`06` §2.3, §4; verified by SP-A6). There is no per-agent
+  gateway token. *(Superseded: per-Runtime-Agent gateway token checked by the gateway, `06`
+  §2.4 — withdrawn 2026-12-14, A6.)*
 * **FR-205 HTTPS only (new 2026-12-12 r8, inputs §20.4).** All egress is HTTPS; HTTP is not
   supported for now. The console accepts only `https` URLs in Connection origins, the
   GitRepository remote URL, the Model base URL and the Endpoint external configuration URL, and
@@ -1969,7 +1972,7 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | Q-57 | Pre-existing secret/ESO entries as Credentials (new r7, consistency pass) | **CLOSED r7 — Design default (r7, not a product-owner decision):** a console Credential is always created and owned by the console; attaching a pre-existing entry is withdrawn; externally managed values use a Kubernetes Secret name + key (FR-040, FR-046, FR-048). |
 | Q-58 | GitHub as a `webhook` sender (new r7, after inputs §19.6 Q-50) | **RESOLVED r7** (inputs §19.7): `webhook` Endpoints also accept GitHub's `X-Hub-Signature-256` signature, verified with the same credential; a call is authenticated by a valid signature in either format; no per-Endpoint format setting (FR-172, FR-191). |
 | Q-59 | Basic header built from a stored token (new 2026-12-12 r8, inputs §20.12) | **RESOLVED 2026-12-12 G1 (SP-39): yes** (`06` §3.5, FR-217). *Was:* **OPEN — unknown — spike required (see 09 group B, SP-39):** can agentgateway build `Authorization: Basic base64(<username>:<token>)` from a stored token and the GitRepository's username, for the Basic scheme (FR-217)? The console computes no encodings (FR-049); no fallback is specified. |
-| Q-65 | Egress route without its access policy / missing credential Secret (new 2026-12-12 G1, SP-01, SP-19, SP-39) | **OPEN — product owner (`09` A-54):** a missing access policy leaves the route open; a missing credential Secret sends an empty credential. Options and facts in `09` A-54 (FR-106, FR-094). |
+| Q-65 | Egress route without its access policy / missing credential Secret (new 2026-12-12 G1, SP-01, SP-19, SP-39) | **OPEN — product owner (`09` A-54):** ~~a missing access policy leaves the route open~~ (moot 2026-12-14, A6: no access policies); a missing credential Secret sends an empty credential. Options and facts in `09` A-54 (FR-106, FR-094). |
 | Q-66 | Egress outside the egress gateway (new 2026-12-12 G1, SP-03, SP-27) | **OPEN — product owner (`09` A-55):** Model origin usable by tool code with the injected key, `api.anthropic.com` always reachable, template MCP origins open to any agent code (FR-053, FR-091). |
 | Q-67 | `in: query` credential injection (new 2026-12-12 G1, SP-19) | **OPEN — product owner (`09` A-56):** expressible, but only `{{value}}` and with the whole client query re-encoded; offer it or not (FR-090). |
 | Q-68 | git / S3 skill sources in the default template (new 2026-12-12 G1, SP-27) | **OPEN — product owner (`09` A-57):** they never work; the chart rejects them or documents "OCI only" (FR-079). |
