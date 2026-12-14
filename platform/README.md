@@ -442,7 +442,7 @@ cluster running external-dns with owner ids `adc-mvp-external` / `adc-mvp-intern
 | idp | 12 (13 since the token-endpoint check, added after these runs) |
 | netpol | 24 |
 
-idp (`idp/smoke.sh`, bead adc-njl.9):
+idp (`idp/smoke.sh`, bead adc-njl.9), its run after the token-endpoint check was added (13 PASS):
 
 ```
 PASS issuer discovery reachable, issuer https://dash.cloudflare.com
