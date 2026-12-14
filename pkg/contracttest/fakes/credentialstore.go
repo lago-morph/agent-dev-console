@@ -15,13 +15,6 @@ import (
 type CredentialStore struct {
 	mu     sync.Mutex
 	values map[string]credentials.Value
-	system map[string]map[string]SystemValue
-}
-
-// SystemValue is one entry written with WriteSystemValue.
-type SystemValue struct {
-	Value  []byte
-	Labels map[string]string
 }
 
 var _ credentials.CredentialStore = (*CredentialStore)(nil)
@@ -30,7 +23,6 @@ var _ credentials.CredentialStore = (*CredentialStore)(nil)
 func NewCredentialStore() *CredentialStore {
 	return &CredentialStore{
 		values: map[string]credentials.Value{},
-		system: map[string]map[string]SystemValue{},
 	}
 }
 
@@ -69,38 +61,6 @@ func (s *CredentialStore) Delete(_ context.Context, c credentials.CredentialRef)
 	defer s.mu.Unlock()
 	delete(s.values, c.ID)
 	return nil
-}
-
-// WriteSystemValue implements credentials.CredentialStore.
-func (s *CredentialStore) WriteSystemValue(_ context.Context, remoteKey, property string, v []byte, labels map[string]string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.system[remoteKey] == nil {
-		s.system[remoteKey] = map[string]SystemValue{}
-	}
-	l := make(map[string]string, len(labels))
-	for k, val := range labels {
-		l[k] = val
-	}
-	s.system[remoteKey][property] = SystemValue{Value: append([]byte(nil), v...), Labels: l}
-	return nil
-}
-
-// DeleteSystemValue implements credentials.CredentialStore.
-func (s *CredentialStore) DeleteSystemValue(_ context.Context, remoteKey string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.system, remoteKey)
-	return nil
-}
-
-// SystemValue returns what WriteSystemValue stored under (remoteKey,
-// property). The interface has no read method for it; tests use this.
-func (s *CredentialStore) SystemValue(remoteKey, property string) (SystemValue, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	v, ok := s.system[remoteKey][property]
-	return v, ok
 }
 
 func copyValue(v credentials.Value) credentials.Value {

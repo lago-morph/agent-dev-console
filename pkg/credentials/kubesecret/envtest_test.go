@@ -123,46 +123,6 @@ func TestEnvtestContract(t *testing.T) {
 			t.Errorf("Secret adc-push-%s still there: %v", id, err)
 		}
 	})
-
-	// IT-SW-21: a system value written twice is stored with its system
-	// label, is not displayable as a Credential, and its delete is
-	// idempotent. (Whether a second write replaces the value is the unit
-	// test's: adc-xq7.5.)
-	t.Run("IT-SW-21", func(t *testing.T) {
-		ns := newNamespace(t, cs)
-		s := New(cs, ns)
-		const key = "adc/gateway-tokens/review-alpha"
-		labels := map[string]string{"console.adc.dev/type": "gateway-token"}
-		for i := 0; i < 2; i++ {
-			if err := s.WriteSystemValue(ctx, key, "token", []byte(canary), labels); err != nil {
-				t.Fatalf("WriteSystemValue: %v", err)
-			}
-		}
-		sec := get(t, ns, credentials.SystemSecretName(key))
-		if sec.Labels["console.adc.dev/type"] != "gateway-token" {
-			t.Errorf("labels = %v, want console.adc.dev/type=gateway-token", sec.Labels)
-		}
-		if len(sec.Data) != 1 || string(sec.Data["token"]) != canary {
-			t.Errorf("data keys = %v, want exactly token with the value written", keys(sec.Data))
-		}
-		list, err := cs.CoreV1().Secrets(ns).List(ctx, metav1.ListOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, sec := range list.Items {
-			if strings.HasPrefix(sec.Name, "adc-push-") {
-				t.Errorf("a system value created Credential Secret %s", sec.Name)
-			}
-		}
-		for i := 0; i < 2; i++ {
-			if err := s.DeleteSystemValue(ctx, key); err != nil {
-				t.Errorf("DeleteSystemValue #%d: %v", i+1, err)
-			}
-		}
-		if _, err := cs.CoreV1().Secrets(ns).Get(ctx, sec.Name, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
-			t.Errorf("system Secret still there: %v", err)
-		}
-	})
 }
 
 // TestEnvtestUnavailable: IT-SW-14. With the API server stopped, every method
@@ -204,12 +164,6 @@ func TestEnvtestUnavailable(t *testing.T) {
 		"Put":     {5 * time.Second, func(ctx context.Context) error { return s.Put(ctx, ref(), value(canary)) }},
 		"Display": {3 * time.Second, func(ctx context.Context) error { _, err := s.Display(ctx, ref()); return err }},
 		"Delete":  {5 * time.Second, func(ctx context.Context) error { return s.Delete(ctx, ref()) }},
-		"WriteSystemValue": {5 * time.Second, func(ctx context.Context) error {
-			return s.WriteSystemValue(ctx, "adc/gateway-tokens/a", "token", []byte(canary), nil)
-		}},
-		"DeleteSystemValue": {5 * time.Second, func(ctx context.Context) error {
-			return s.DeleteSystemValue(ctx, "adc/gateway-tokens/a")
-		}},
 	}
 	for op, o := range ops {
 		ctx, cancel := context.WithTimeout(context.Background(), o.deadline)
