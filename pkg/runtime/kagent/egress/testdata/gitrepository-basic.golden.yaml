@@ -1,0 +1,157 @@
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: GitRepository
+    console.adc.dev/owner-name: widgets-fork
+  name: widgets-fork-git
+  namespace: adc-system
+spec:
+  policies:
+    tls:
+      sni: git.example.com
+  static:
+    host: git.example.com
+    port: 8443
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: GitRepository
+    console.adc.dev/owner-name: widgets-fork
+  name: widgets-fork-git
+  namespace: adc-system
+spec:
+  parentRefs:
+  - name: adc-egress
+    sectionName: http
+  rules:
+  - backendRefs:
+    - group: agentgateway.dev
+      kind: AgentgatewayBackend
+      name: widgets-fork-git
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        hostname: git.example.com
+        path:
+          replacePrefixMatch: /other/widgets
+          type: ReplacePrefixMatch
+    - requestHeaderModifier:
+        remove:
+        - X-ADC-Gateway-Token
+      type: RequestHeaderModifier
+    matches:
+    - method: GET
+      path:
+        type: PathPrefix
+        value: /c/widgets-fork/git/other/widgets
+    name: git-get
+  - backendRefs:
+    - group: agentgateway.dev
+      kind: AgentgatewayBackend
+      name: widgets-fork-git
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        hostname: git.example.com
+        path:
+          replacePrefixMatch: /other/widgets
+          type: ReplacePrefixMatch
+    - requestHeaderModifier:
+        remove:
+        - X-ADC-Gateway-Token
+      type: RequestHeaderModifier
+    matches:
+    - method: POST
+      path:
+        type: PathPrefix
+        value: /c/widgets-fork/git/other/widgets
+    name: git-post
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: GitRepository
+    console.adc.dev/owner-name: widgets-fork
+  name: widgets-fork-git-access
+  namespace: adc-system
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: widgets-fork-git
+  traffic:
+    apiKeyAuthentication:
+      location:
+        header:
+          name: X-ADC-Gateway-Token
+      secretRef:
+        name: adc-gwkeys-widgets-fork
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: GitRepository
+    console.adc.dev/owner-name: widgets-fork
+  name: widgets-fork-git-cred
+  namespace: adc-system
+spec:
+  backend:
+    auth:
+      location:
+        header:
+          name: X-ADC-Git-Token
+      secretRef:
+        key: value
+        name: adc-cred-github-widgets-token
+    transformation:
+      request:
+        remove:
+        - X-ADC-Git-Token
+        set:
+        - name: Authorization
+          value: '"Basic " + base64.encode(bytes("x-access-token:" + request.headers["x-adc-git-token"]))'
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: widgets-fork-git
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: GitRepository
+    console.adc.dev/owner-name: widgets-fork
+  name: adc-gwkeys-widgets-fork
+  namespace: adc-system
+spec:
+  data:
+  - remoteRef:
+      key: adc/gateway-tokens/review-alpha
+      property: token
+    secretKey: review-alpha
+  - remoteRef:
+      key: adc/gateway-tokens/review-beta
+      property: token
+    secretKey: review-beta
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: adc-store
+  target:
+    creationPolicy: Owner
+    name: adc-gwkeys-widgets-fork

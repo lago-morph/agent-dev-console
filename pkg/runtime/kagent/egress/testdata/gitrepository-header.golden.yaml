@@ -1,0 +1,146 @@
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: GitRepository
+    console.adc.dev/owner-name: widgets-gitlab
+  name: widgets-gitlab-git
+  namespace: adc-system
+spec:
+  policies:
+    tls:
+      sni: gitlab.example.com
+  static:
+    host: gitlab.example.com
+    port: 443
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: GitRepository
+    console.adc.dev/owner-name: widgets-gitlab
+  name: widgets-gitlab-git
+  namespace: adc-system
+spec:
+  parentRefs:
+  - name: adc-egress
+    sectionName: http
+  rules:
+  - backendRefs:
+    - group: agentgateway.dev
+      kind: AgentgatewayBackend
+      name: widgets-gitlab-git
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        hostname: gitlab.example.com
+        path:
+          replacePrefixMatch: /acme/widgets.git
+          type: ReplacePrefixMatch
+    - requestHeaderModifier:
+        remove:
+        - X-ADC-Gateway-Token
+      type: RequestHeaderModifier
+    matches:
+    - method: GET
+      path:
+        type: PathPrefix
+        value: /c/widgets-gitlab/git/acme/widgets.git
+    name: git-get
+  - backendRefs:
+    - group: agentgateway.dev
+      kind: AgentgatewayBackend
+      name: widgets-gitlab-git
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        hostname: gitlab.example.com
+        path:
+          replacePrefixMatch: /acme/widgets.git
+          type: ReplacePrefixMatch
+    - requestHeaderModifier:
+        remove:
+        - X-ADC-Gateway-Token
+      type: RequestHeaderModifier
+    matches:
+    - method: POST
+      path:
+        type: PathPrefix
+        value: /c/widgets-gitlab/git/acme/widgets.git
+    name: git-post
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: GitRepository
+    console.adc.dev/owner-name: widgets-gitlab
+  name: widgets-gitlab-git-access
+  namespace: adc-system
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: widgets-gitlab-git
+  traffic:
+    apiKeyAuthentication:
+      location:
+        header:
+          name: X-ADC-Gateway-Token
+      secretRef:
+        name: adc-gwkeys-widgets-gitlab
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: GitRepository
+    console.adc.dev/owner-name: widgets-gitlab
+  name: widgets-gitlab-git-cred
+  namespace: adc-system
+spec:
+  backend:
+    auth:
+      location:
+        header:
+          name: PRIVATE-TOKEN
+      secretRef:
+        key: value
+        name: adc-cred-github-widgets-token
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: widgets-gitlab-git
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: GitRepository
+    console.adc.dev/owner-name: widgets-gitlab
+  name: adc-gwkeys-widgets-gitlab
+  namespace: adc-system
+spec:
+  data:
+  - remoteRef:
+      key: adc/gateway-tokens/review-alpha
+      property: token
+    secretKey: review-alpha
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: adc-store
+  target:
+    creationPolicy: Owner
+    name: adc-gwkeys-widgets-gitlab

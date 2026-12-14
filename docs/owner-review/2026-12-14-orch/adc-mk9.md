@@ -39,3 +39,12 @@ review; "ACCEPTED:" items are recorded only.
    than 16 method entries generates an HTTPRoute the API server rejects when ArgoCD applies it;
    the console does not check it (`06` §1.2: invalid generated objects are not checked, A-28).
    Options if this matters: a save-time check (DM-INV), or splitting the route. Nothing built.
+
+## GitRepository objects (adc-mk9.3)
+
+6. **ACCEPTED: how the Basic username enters the policy** (`06` §3.5 open design choice; the
+   epic asked for the cheaper option). Options: a CEL string literal in the transformation, or a
+   header set by an HTTPRoute `RequestHeaderModifier` and removed by the transformation (both
+   worked in SP-39). Choice: the CEL literal, as in the `06` §9.2 example, with `\` and `"`
+   escaped (the username pattern already excludes `:` and whitespace). One object fewer to keep
+   in step. If changed: one function and the Basic golden. Cost: trivial.

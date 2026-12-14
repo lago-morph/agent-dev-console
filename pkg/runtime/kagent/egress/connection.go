@@ -66,7 +66,16 @@ func (g *Generator) Connection(d runtime.ConnectionDesired) ([]core.Manifest, er
 		}
 		return g.egressObjects(kobj.Owner{Kind: core.KindConnection, Name: c.Name}, c.Name, origins, cr, d.RuntimeAgents)
 	case d.GitRepository != nil && d.Connection == nil:
-		return nil, fmt.Errorf("egress: GitRepository %q: %w", d.GitRepository.Name, errNotImplemented)
+		gr := d.GitRepository
+		cr, err := gitCredential(gr, d.Credential)
+		if err != nil {
+			return nil, err
+		}
+		o, err := gitOrigin(gr)
+		if err != nil {
+			return nil, err
+		}
+		return g.egressObjects(kobj.Owner{Kind: core.KindGitRepository, Name: gr.Name}, gr.Name, []origin{o}, cr, d.RuntimeAgents)
 	}
 	return nil, fmt.Errorf("egress: ConnectionDesired needs exactly one of Connection and GitRepository")
 }
@@ -113,6 +122,32 @@ func connectionOrigins(c string, in []v1alpha1.EgressOrigin) ([]origin, error) {
 		out = append(out, o)
 	}
 	return out, nil
+}
+
+// GitOriginName is the fixed origin name of a GitRepository's derived
+// egress (docs/06 §3.5).
+const GitOriginName = "git"
+
+// gitOrigin derives the one origin of a GitRepository from its url: route
+// rules git-get and git-post on the url path (docs/06 §3.5; G1 SP-39), so
+// smart-HTTP clone, fetch and push pass and everything else is denied.
+func gitOrigin(gr *v1alpha1.GitRepository) (origin, error) {
+	u, err := url.Parse(gr.Spec.URL)
+	if err != nil {
+		return origin{}, fmt.Errorf("egress: GitRepository %q url: %w", gr.Name, err)
+	}
+	path := strings.TrimSuffix(u.Path, "/")
+	if path == "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		return origin{}, fmt.Errorf("egress: GitRepository %q url: need https://host[:port]/path", gr.Name) // DM-INV-19
+	}
+	host, port, err := parseOrigin(u.Scheme + "://" + u.Host)
+	if err != nil {
+		return origin{}, fmt.Errorf("egress: GitRepository %q url: %w", gr.Name, err)
+	}
+	return origin{name: GitOriginName, host: host, port: port, rules: []routeRule{
+		{name: "git-get", method: "GET", path: path},
+		{name: "git-post", method: "POST", path: path},
+	}}, nil
 }
 
 // parseOrigin splits https://host[:port] (port default 443, docs/06 §3.4).
