@@ -15,7 +15,8 @@ Open product-owner questions are also listed in `docs/09-open-questions.md` §A.
 
 ## Start here
 
-The owner reviews two chunks, highest impact first (triage of 2026-12-14; the owner declined to
+*Reviews A, B and C were answered by the owner on 2026-12-14 (`docs/00-inputs.md` §25, §26; table
+"Answered by the owner" below).* The owner reviews two chunks, highest impact first (triage of 2026-12-14; the owner declined to
 review all 22 earlier chunks):
 
 1. **Review A** (bead `adc-f2v.3.45`, ~10 min): proxy identity JWT `iss`; agent-to-kagent A2A
@@ -41,6 +42,9 @@ the rest added to the table below.
 | Item | Answer |
 |---|---|
 | `2026-12-14-orch/adc-njl.13.md#1` rebuild `agent-dev-console-mvp` from scratch | Approved 2026-12-14: a third Let's Encrypt certificate this week and a new console login client id are fine |
+| Review A (`adc-f2v.3.45`) A1-A7 | 2026-12-14: A1, A2, A4, A5, A7 accepted; A3 accepted and `auth.adminGroup` kept (Keycloak soon after the MVP; Cloudflare sign-in for development and acceptance only); A6 per-Connection egress hostnames replace per-agent gateway keys (`docs/00-inputs.md` §25, §26.1) |
+| Review B (`adc-f2v.3.46`) B1-B7 | 2026-12-14: B1 keep the Vault root token, token lifetimes not our concern; B2 drop `temperature`/`topP`/`topK` and `tls.disableVerify`; B3 offer `in: query`; B4, B5 accepted; B6 R0 contract approved; B7 the chart creates the namespaces, release installed into `adc-system` with `--create-namespace` (`docs/00-inputs.md` §26.2) |
+| Review C (`adc-f2v.3.49`) C1-C8 | 2026-12-14: all accepted; C3 (SSE keep-alive) and C5 (agent git identity) changed as recommended (`docs/00-inputs.md` §26.3) |
 | `2026-12-14-orch/adc-knf.md#1`, `09` A-72 egress trace correlation | Withdrawn 2026-12-14: runtime concern, not console scope; the console's tests cover the telemetry the console and its own components emit plus what the runtime emits by default (`00` §24.1) |
 | `09` A-74 agents' clone root | 2026-12-14: all of `/data` persists; use the console's own directory, default `/data/adc/repos` (`00` §24.2) |
 
@@ -65,8 +69,8 @@ Connection credentials through `adc-egress-<c>`; a security posture choice).
 
 ## Accepted without owner review
 
-Provisional choices taken as the plan (triage 2026-12-14). Apply Review B records them in
-`docs/00-inputs.md` as accepted, not as owner answers. Old review numbers in brackets.
+Provisional choices taken as the plan (triage 2026-12-14). Recorded in `docs/00-inputs.md` §26.4
+as accepted, not as owner answers. Old review numbers in brackets.
 
 | Item | Accepted choice |
 |---|---|
