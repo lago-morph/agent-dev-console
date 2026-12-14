@@ -20,13 +20,14 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/objectstore"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/generator"
 	"github.com/lago-morph/agent-dev-console/pkg/storage"
+	"github.com/lago-morph/agent-dev-console/pkg/storage/defaults"
+	"github.com/lago-morph/agent-dev-console/pkg/storage/validate"
 )
 
 // Field error codes of the API's own checks. Codes of the other components
 // are theirs (errs.Code*, generator.Code*).
 const (
 	CodeInvalidName       = "InvalidName"       // not a DNS label (FR-030, DM-INV-01)
-	CodeDuplicateName     = "DuplicateName"     // DM-INV-04, A-22 (also a rename onto an existing name)
 	CodeFlagsMismatch     = "FlagsMismatch"     // spec.permissions differs from flags (docs/04 §4.3.1)
 	CodeLabelsUnsupported = "LabelsUnsupported" // metadata.labels has nowhere to be stored (adc-b1y.md item 14)
 	CodeRequired          = "Required"
@@ -162,7 +163,12 @@ func (s *Server) spec(f *fieldErrors, t *tree, kind core.Kind, id string, raw js
 		assignRuleIDs(m)
 	}
 	if before == nil {
-		s.applyDefaults(f, kind, m)
+		// The configured create-time defaults (Helm defaults.<kind>, e.g.
+		// Endpoint internal / external) where the request left them out
+		// (docs/04 §3.2 step 4).
+		if err := defaults.ApplyCreate(kind, m, s.d.KindDefaults); err != nil {
+			f.add("spec", errs.CodeInvalidSpec, "%v", err)
+		}
 	}
 	data, err := json.Marshal(m)
 	if err != nil {
@@ -174,26 +180,6 @@ func (s *Server) spec(f *fieldErrors, t *tree, kind core.Kind, id string, raw js
 		f.add("spec", errs.CodeInvalidSpec, "%v", err)
 	}
 	return out
-}
-
-// applyDefaults fills the configured create-time defaults of the kind (Helm
-// defaults.<kind>, KindDefault.Other, e.g. Endpoint internal / external)
-// into the fields the request left out (docs/04 §3.2 step 4).
-func (s *Server) applyDefaults(f *fieldErrors, kind core.Kind, m map[string]any) {
-	other := s.d.KindDefaults[kind].Other
-	if len(other) == 0 {
-		return
-	}
-	var d map[string]any
-	if err := json.Unmarshal(other, &d); err != nil {
-		f.add("spec", errs.CodeInvalidSpec, "defaults.%s: %v", storage.KindLower(kind), err)
-		return
-	}
-	for k, v := range d {
-		if _, set := m[k]; !set {
-			m[k] = v
-		}
-	}
 }
 
 // dropEmptyFields removes Model fields without a value: an unset field is
@@ -277,9 +263,18 @@ func (s *Server) effectiveFlags(f *fieldErrors, kind core.Kind, req writeRequest
 	return s.d.KindDefaults[kind].Permissions
 }
 
-// validateObject runs the kind's own rules (docs/05 §3, via the codec) and,
-// for a Model, the model catalogue (DM-INV-41).
-func (s *Server) validateObject(f *fieldErrors, rec *storage.Record) error {
+// validateObject runs the kind's own rules (docs/05 §3 through
+// pkg/storage/validate, and the codec's Encode / Decode, docs/04 §3.2 step
+// 5), the transition rules of an update (before non-nil) and, for a Model,
+// the model catalogue (DM-INV-41).
+func (s *Server) validateObject(f *fieldErrors, rec *storage.Record, before storage.Object) error {
+	*f = append(*f, validate.Object(rec)...)
+	if before != nil {
+		*f = append(*f, validate.Change(before, rec)...)
+	}
+	if len(*f) > 0 {
+		return nil // the codec would report the same rules without codes
+	}
 	if s.d.Codec != nil {
 		data, err := s.d.Codec.Encode(rec)
 		if err == nil {
@@ -307,10 +302,18 @@ func (s *Server) validateObject(f *fieldErrors, rec *storage.Record) error {
 }
 
 // validateTree runs the cross-object validation of a tree (docs/04 §3.2
-// step 5: names unique, references, Runtime Agent ids) and returns the
-// complete set of generated manifests for it.
-func (s *Server) validateTree(ctx context.Context, f *fieldErrors, t *tree) ([]core.Manifest, error) {
-	*f = append(*f, t.duplicateNames()...)
+// step 5; docs/05 §7 through pkg/storage/validate: names unique, references,
+// credential types, Runtime Agent ids) for the violations that involve the
+// changed objects (changed[0] is the primary object, whose field paths are
+// not prefixed), then returns the complete set of generated manifests.
+func (s *Server) validateTree(ctx context.Context, f *fieldErrors, t *tree, changed ...core.ObjectRef) ([]core.Manifest, error) {
+	if err := f.addErr(validate.Tree(t.objs, changed...)); err != nil {
+		return nil, err
+	}
+	if len(*f) > 0 {
+		f.documentedCodes()
+		return nil, nil
+	}
 	gen, err := s.d.Generator.Generate(ctx, t)
 	if err := f.addErr(err); err != nil {
 		return nil, err
@@ -318,16 +321,30 @@ func (s *Server) validateTree(ctx context.Context, f *fieldErrors, t *tree) ([]c
 	return gen, nil
 }
 
+// documentedCodes replaces the Runtime Agent id codes of pkg/storage/validate
+// by the ones docs/04 §4.3.3 and docs/07 IT-API-50 name (the generator's).
+func (f fieldErrors) documentedCodes() {
+	for i := range f {
+		switch f[i].Code {
+		case validate.CodeRuntimeAgentIDTaken:
+			f[i].Code = generator.CodeRuntimeAgentNameCollision
+		case validate.CodeRuntimeAgentIDInvalid:
+			f[i].Code = generator.CodeRuntimeAgentNameInvalid
+		}
+	}
+}
+
 // revalidate is Mutation.Revalidate for a create or update: the save
-// validation on the merged tree (D-Q-47).
-func (s *Server) revalidate(ctx context.Context) func(objectstore.Snapshot) ([]core.Manifest, error) {
+// validation on the merged tree (D-Q-47), for the changed objects (by their
+// names after the change).
+func (s *Server) revalidate(ctx context.Context, changed ...core.ObjectRef) func(objectstore.Snapshot) ([]core.Manifest, error) {
 	return func(merged objectstore.Snapshot) ([]core.Manifest, error) {
 		t, err := newTree(merged)
 		if err != nil {
 			return nil, err
 		}
 		var f fieldErrors
-		gen, err := s.validateTree(ctx, &f, t)
+		gen, err := s.validateTree(ctx, &f, t, changed...)
 		if err != nil {
 			return nil, err
 		}
@@ -396,7 +413,7 @@ func (s *Server) save(ctx context.Context, p core.Principal, kind core.Kind, bef
 			if beforeName == "" {
 				return cs, &errs.AlreadyExistsError{Ref: core.ObjectRef{Kind: kind, Name: name}}
 			}
-			f.add("metadata.name", CodeDuplicateName, "%s %q already exists", kind, name)
+			f.add("metadata.name", validate.CodeNameTaken, "%s %q already exists", kind, name)
 		}
 		flags := s.effectiveFlags(&f, kind, req, current)
 		spec := s.spec(&f, t, kind, id, req.Spec, flags, beforeSpec)
@@ -404,11 +421,14 @@ func (s *Server) save(ctx context.Context, p core.Principal, kind core.Kind, bef
 			return cs, f.err()
 		}
 		rec := &storage.Record{Kind: kind, ID: id, Name: name, SchemaVersion: storage.SchemaV1Alpha1, Spec: spec}
-		if err := s.validateObject(&f, rec); err != nil {
+		if err := s.validateObject(&f, rec, beforeRec); err != nil {
 			return cs, err
 		}
+		if len(f) > 0 {
+			return cs, f.err()
+		}
 		after := t.with(rec, nil)
-		gen, err := s.validateTree(ctx, &f, after)
+		gen, err := s.validateTree(ctx, &f, after, core.ObjectRef{Kind: kind, Name: name})
 		if err != nil {
 			return cs, err
 		}
@@ -530,7 +550,7 @@ func (s *Server) remove(ctx context.Context, p core.Principal, ref core.ObjectRe
 			return cs, err
 		}
 		var f fieldErrors
-		gen, err := s.validateTree(ctx, &f, after)
+		gen, err := s.validateTree(ctx, &f, after, ref)
 		if err != nil {
 			return cs, err
 		}
@@ -554,7 +574,7 @@ func (s *Server) revalidateDelete(ctx context.Context, ref core.ObjectRef) func(
 			return nil, err
 		}
 		var f fieldErrors
-		gen, err := s.validateTree(ctx, &f, t)
+		gen, err := s.validateTree(ctx, &f, t, ref)
 		if err != nil {
 			return nil, err
 		}
@@ -580,7 +600,7 @@ func (s *Server) setFlags(ctx context.Context, p core.Principal, ref core.Object
 		setPermissions(rec.Spec, flags)
 		after := t.with(rec, nil)
 		var f fieldErrors
-		gen, err := s.validateTree(ctx, &f, after)
+		gen, err := s.validateTree(ctx, &f, after, ref)
 		if err != nil {
 			return cs, err
 		}
