@@ -69,6 +69,10 @@ Where documents disagree and `00` does not settle it, the disagreement is an ope
 * **Inventories (consistency pass):** `07` §0 Blocked 44 → 15, On hold 0 → 10 (parts waiting
   for `09` §A owner decisions); `08` §5.0 Pending spike 23 → 1 (AC-PROMPT-04), and AC-PERM-24,
   AC-CRED-07, -08 wait for owner decisions `09` A-59…A-61. ID totals unchanged.
+* **G1 runtime objects and identity (2026-12-14, adc-az3):** SP-12, SP-17, SP-18, SP-34 and the
+  new SP-40 are written into `02`, `04`, `06`–`10`; the owner's admin-role decision is `00`
+  §23. `09` group A now holds 28 open questions (A-63…A-71 added). `07` §0 Blocked 15 → 13,
+  On hold 10 → 13; `08` §5.0 Pending spike 1 → 0, pending owner decision 3 → 5.
 
 ## Round 9 (2026-12-12, `00` §21, MVP deployment, providers and spikes)
 

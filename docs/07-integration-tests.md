@@ -263,7 +263,7 @@ Counts are computed from the rows of this document (*recomputed for the r7 third
 
 | Suite | Section | Component / interface | Total IDs | Withdrawn | Withdrawn r7 | Added r7 | Revised r7 | Blocked | On hold | Active | Post-MVP |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| IT-AUTHN | §2.1 | Authenticator (C3) | 12 | 10 | 10 | 0 | 2 | 0 | 0 | 2 | 0 |
+| IT-AUTHN | §2.1 | Authenticator (C3) | 12 | 10 | 10 | 0 | 2 | 0 | 1 | 2 | 0 |
 | IT-PE | §2.2 | PolicyEngine (C3) | 33 | 5 | 3 | 2 | 3 | 0 | 0 | 28 | 0 |
 | IT-OS | §2.3 | ObjectStore (C4) | 25 | 14 | 14 | 1 | 5 | 0 | 0 | 11 | 0 |
 | IT-GOW | §2.4 | GitOpsWriter (C4) | 13 | 4 | 4 | 0 | 4 | 0 | 0 | 9 | 0 |
@@ -288,12 +288,12 @@ Counts are computed from the rows of this document (*recomputed for the r7 third
 | IT-WCONV | §2.14.6 | WebhookConverter (C17) — withdrawn | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-EP | §2.15 | EndpointResolver (C18) | 12 | 2 | 1 | 0 | 3 | 0 | 0 | 10 | 0 |
 | IT-IPG | §2.16 | InboundPolicyGenerator (C18) | 8 | 0 | 0 | 0 | 5 | 0 | 1 | 8 | 0 |
-| IT-MCAT | §2.17 | ModelCatalog (models.providers) | 7 | 1 | 1 | 1 | 5 | 1 | 0 | 6 | 0 |
+| IT-MCAT | §2.17 | ModelCatalog (models.providers) | 7 | 1 | 1 | 1 | 5 | 0 | 0 | 6 | 0 |
 | IT-PM | §3.1.1 | API ↔ PolicyEngine matrix | 16 | 1 | 0 | 0 | 6 | 0 | 0 | 15 | 0 |
 | IT-API | §3.1.2 | Mutation pipeline / REST | 57 | 17 | 15 | 11 | 19 | 0 | 0 | 40 | 0 |
 | IT-GIT | §3.2 | API ↔ GitOpsWriter ↔ git | 19 | 5 | 5 | 2 | 7 | 0 | 0 | 14 | 0 |
 | IT-ESO | §3.3 | CredentialStore ↔ ESO | 17 | 9 | 8 | 2 | 6 | 0 | 1 | 8 | 0 |
-| IT-RAG | §3.4 | Adapter goldens | 57 | 15 | 8 | 5 | 22 | 3 | 1 | 42 | 4 |
+| IT-RAG | §3.4 | Adapter goldens | 57 | 15 | 8 | 5 | 22 | 2 | 2 | 42 | 4 |
 | IT-CTRL | §3.5 | Change propagation (former C6) | 20 | 15 | 15 | 0 | 5 | 1 | 0 | 5 | 0 |
 | IT-SWAP | §3.5.1 | Storage-backend swap | 7 | 2 | 2 | 0 | 2 | 0 | 0 | 5 | 0 |
 | IT-ADM | §3.6 | Admission (C8) — withdrawn r7 | 18 | 18 | 17 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -308,10 +308,10 @@ Counts are computed from the rows of this document (*recomputed for the r7 third
 | IT-PRS | §3.11 | Prompt rendering integration | 12 | 6 | 4 | 0 | 2 | 0 | 0 | 6 | 0 |
 | IT-TEL | §3.12 | Telemetry (C15) | 17 | 13 | 10 | 0 | 3 | 2 | 0 | 4 | 0 |
 | IT-UI | §3.13 | UI components (C1) | 40 | 3 | 2 | 6 | 9 | 0 | 0 | 37 | 1 |
-| IT-HELM | §3.14 | Helm values validation | 22 | 2 | 2 | 4 | 7 | 0 | 0 | 20 | 0 |
+| IT-HELM | §3.14 | Helm values validation | 22 | 2 | 2 | 4 | 7 | 0 | 1 | 20 | 0 |
 | IT-HIMG | §3.15 | Harness image | 5 | 1 | 1 | 0 | 1 | 0 | 0 | 4 | 0 |
 | IT-FI | §5 | Fault injection | 33 | 17 | 16 | 0 | 13 | 0 | 1 | 16 | 0 |
-| **Total** | | | **807** | **373** | **227** | **38** | **201** | **15** | **10** | **434** | **5** |
+| **Total** | | | **807** | **373** | **227** | **38** | **201** | **13** | **13** | **434** | **5** |
 
 Before the r7 revision the plan had 762 IDs (145 withdrawn, 602 active incl. 15 Conditional).
 *Round 8 (2026-12-12, `00` §20):* the r7 columns are not re-based; Total IDs and Active include
@@ -346,9 +346,14 @@ count was also stale for IT-PROXY (IT-PROXY-11 and -41 were blocked before G1). 
 update, A-59), IT-RA-07, IT-EGW-09 (query part runs only if offered, A-56), IT-IDF-02 (signature,
 A-49), IT-IPG-02, IT-RAG-48 (`maxBytes` value, A-51), IT-IGW-05 (A-51, A-52), IT-IGW-06 (A-53),
 IT-FI-28 (orphan TXT, Q-64).
+*(2026-12-14 G1 runtime and identity, adc-az3; recounted from the rows; no ID added or
+withdrawn.)* **Blocked 15 → 13** — IT-MCAT-06 (SP-34) and IT-RAG-26 (SP-18) are written. **On
+hold 10 → 13** — added: IT-RAG-26 (conversations already open, A-67), IT-AUTHN-05 and
+IT-HELM-21 (admin role, A-70; `00` §23).
 Spikes: SP-01…SP-39 (§6; SP-38 added r7; SP-39 added r8; SP-04, SP-08, SP-09, SP-10, SP-14, SP-20, SP-22, SP-25,
 SP-28 withdrawn; SP-33 closed; *r9:* SP-06, SP-37, SP-38 deferred to post-MVP — 25 spikes for
-the MVP, `00` §21.10).
+the MVP, `00` §21.10) and SP-40 (*added in the MVP planning session, `00` §22 item 5; row added
+2026-12-14 G1*).
 
 ---
 
@@ -519,7 +524,7 @@ are never console principals, 04 §4.1).
 | IT-AUTHN-02 | BeginLogin postconditions | — | — | **Withdrawn (2026-12-11 r7: not requested — authentication design beyond `00` §19.3 A-23 is outside this effort, §19.1 item 3)** | — |
 | IT-AUTHN-03 | BeginLogin with IdP discovery down | — | — | **Withdrawn (2026-12-11 r7: not requested — authentication design beyond `00` §19.3 A-23 is outside this effort, §19.1 item 3)** | — |
 | IT-AUTHN-04 | OIDC login round trip (*Revised 2026-12-11 r7*) | T1 | `mock-oidc`: valid login; ID token with wrong `aud`, wrong `iss`, expired, bad signature | valid → session established; each invalid case → 401, no session | CompleteLogin; FR-001; `00` §19.3 A-23 |
-| IT-AUTHN-05 | Admin group from the Helm values (*Revised 2026-12-11 r7*) | T1 | Helm admin group `adc-admins` (IT-HELM-21); `mock-oidc` tokens with groups `[adc-admins]`, `[other]`, no groups claim; then the Helm value changed to `other` | admin / user / user; after the change `[other]` is admin and `[adc-admins]` is user | CompleteLogin; FR-002, FR-003; `00` §19.3 A-23 |
+| IT-AUTHN-05 | Admin group from the Helm values (*Revised 2026-12-11 r7*) | T1 | Helm admin group `adc-admins` (IT-HELM-21); `mock-oidc` tokens with groups `[adc-admins]`, `[other]`, no groups claim; then the Helm value changed to `other` | admin / user / user; after the change `[other]` is admin and `[adc-admins]` is user. **On hold (`09` A-70; 2026-12-14 G1, SP-40, `00` §23):** neither MVP provider sends a groups claim and admin roles come from a whitelist of subjects in a ConfigMap; this row is rewritten when A-70 is answered. | CompleteLogin; FR-002, FR-003; `00` §19.3 A-23 |
 | IT-AUTHN-06 | CompleteLogin is single-use | — | — | **Withdrawn (2026-12-11 r7: not requested — authentication design beyond `00` §19.3 A-23 is outside this effort, §19.1 item 3)** | — |
 | IT-AUTHN-07 | Authenticate cookie failures | — | — | **Withdrawn (2026-12-11 r7: not requested — authentication design beyond `00` §19.3 A-23 is outside this effort, §19.1 item 3)** | — |
 | IT-AUTHN-08 | Key rotation and sliding renewal | — | — | **Withdrawn (2026-12-11 r7: not requested — authentication design beyond `00` §19.3 A-23 is outside this effort, §19.1 item 3)** | — |
@@ -1147,7 +1152,7 @@ and the kagent adapter's `Capabilities` (`EffortValues`: `anthropic` → `defaul
 | IT-MCAT-03 | DefaultEffort | — | — | **Withdrawn (2026-12-11 r7: not requested — default effort; effort is no console concept, `00` §19.4)** | — |
 | IT-MCAT-04 | Start-up validation (*Revised 2026-12-11 r7*) | T0 | `models.providers` with: a provider other than the three (*r9, `00` §21.7, §21.8:* in the MVP also `bedrock` or `openai`); a field without `type`; an enum field without `values`; a `default` not matching the type | each fails naming the Helm key; the console does not start | NewModelCatalog; DM-INV-41; FR-056 |
 | IT-MCAT-05 | Purity and concurrency (*Revised 2026-12-11 r7*) | T1 (`-race`) | 64 goroutines × 10 000 `Check`/`List` | no race; `List` returns copies (mutating the result does not change later results) *r7:* the catalog lists models and field definitions. | List / Check concurrency |
-| IT-MCAT-06 | Capabilities match the kagent CRD (*Revised 2026-12-11 r7*) | T2 | read the `ModelConfig` CRD schema (envtest, pinned kagent) | **Blocked on SP-34 (re-scoped r7: chart fields vs the installed ModelConfig CRD)** — the spike establishes which provider-block fields the installed kagent CRD has; no expected result is fixed before it reports (no fallback). | 06 §3.2; FR-056; SP-34 |
+| IT-MCAT-06 | Capabilities match the kagent CRD (*Revised 2026-12-11 r7*) | T2 | read the `ModelConfig` CRD schema (envtest, pinned kagent) | *(Written 2026-12-14 G1, SP-34; was "Blocked on SP-34".)* for each entry of `models.providers.anthropic.fields[]` and `models.commonFields` the CRD (`v1alpha3`) has `spec.anthropic.<name>` / `spec.<name>` (`.` = nesting) with the mapped type — `integer` → integer, `decimal` → string, `boolean` → boolean, `enum` → string with the same `enum` values, `json` → object of strings; chart defaults equal CRD defaults (`promptCaching` false, `cacheTTL` `5m`, `stream` true, `tls.disableVerify` false); the CRD's `spec.anthropic` has no property besides `baseUrl` that the chart lacks. Which fields the chart ships is open for `temperature` / `topP` / `topK` and `tls.disableVerify` (`09` A-68, A-69); the check runs over whatever is shipped. | 06 §3.2; FR-056; SP-34 |
 | IT-MCAT-07 | Field types and enum values (new r7) | T0 | each field type of `05` §3.2.1 (`integer`, `decimal`, `boolean`, `string`, enum, `json`) with valid and invalid values | valid values accepted; invalid → `FieldNotAvailable`; `decimal` rendered as string, `json` as object (IT-RAG-54) | Check; DM-INV-41; 06 §3.2 |
 
 ---
@@ -1403,7 +1408,7 @@ reject.
 | IT-RAG-23 | No-op reconcile (*Revised 2026-12-10*) | — | — | **Withdrawn (2026-12-11 r7: not requested — no-op reconcile)** | — |
 | IT-RAG-24 | Ownership metadata (*Revised 2026-12-10*) | T2 | all goldens | every generated object has the 06 §1.3 labels/annotations incl. `console.adc.dev/owner-spec-hash`; none has ArgoCD tracking labels | 06 §1.3 |
 | IT-RAG-25 | Last-known-good on invalid input (*Revised 2026-12-10 r2–r5*) | — | — | **Withdrawn (2026-12-11 r7: not requested — last-known-good reconcile with status, `00` §19.5)** | — |
-| IT-RAG-26 | Prompt change propagation (*Revised 2026-12-11 r7*) | T2 | edit Prompt text | **Blocked on SP-18 (GAP-26, V-15)** — the spike establishes whether a prompt-library change reaches the running agent; no expected result is fixed before it reports (no fallback). | FR-066; SP-18 |
+| IT-RAG-26 | Prompt change propagation (*Revised 2026-12-11 r7*) | T2 | edit Prompt text | *(Written 2026-12-14 G1, SP-18; was "Blocked on SP-18".)* after the edit the kagent Agent reaches `latestSuccessfulRevision == desiredRevision` with `Ready=True` (the spike saw 12.9–18.2 s); a **new** conversation then answers with the new text; the Agent's generation is unchanged and no runtime pod restarted. Fixtures that call a real model need `maxTokens` of a few hundred (with 16 or 64 the spike got completed tasks without text). **On hold (`09` A-67):** what a conversation opened before the edit must show (the spike: the old text until `UpgradeSession`). | FR-066; SP-18 |
 | IT-RAG-27 | Goldens accepted by real kagent (*Revised 2026-12-11 r7*) | T3 | sync each kagent golden from the GitOps repo (ModelConfig `anthropic.baseUrl` → `stub-llm`) | the test observes every Agent `Accepted=True` and `Ready=True` within `Tc_ready`, ModelConfig `Accepted`, merged AgentTemplate and Harness accepted (observed by the test only; the console reads no status) | goldens validity; R-05 |
 | IT-RAG-28 | Goldens accepted by real agentgateway and ingress (*Revised 2026-12-10 r6*) (*Revised 2026-12-11 r7*) | T3 | apply agentgateway goldens (egress on `adc-egress`, inbound routes and the generated `<a>-inbound-rewrite` / `<a>-ep-<e>-webhook` policies on `adc-ingress`) and ingress goldens (`adc-ep-*` on `adc-internal`/`adc-edge`) | every HTTPRoute parent `Accepted=True`, `ResolvedRefs=True`; AgentgatewayPolicies (incl. rewrite and webhook policies) `Accepted`; gateway config dump contains the routes and the transformations; the side Gateways route `<basePath>/<e>` to the serving proxy instance *(2026-12-12 G1, SP-36 / SP-35:)* rewrite and webhook policies `Accepted=True` and `Attached=True` ("Attached to all targets") on ancestor `adc-ingress`; routes `ResolvedRefs=True` without any ReferenceGrant (SP-16). | goldens validity; V-26, V-30, V-32 |
 | IT-RAG-29 | Runtime-neutral console status (*Revised 2026-12-10 r2–r5*) | — | — | **Withdrawn (2026-12-11 r7: not requested — status back-mapping; A-28 rejected, `00` §19.5)** | — |
@@ -1929,7 +1934,7 @@ console start-up checks (FR-144) with rendered values. Values files under
 | IT-HELM-18 | Configuration delivery (*Revised 2026-12-11 r7*) | T0 | default values; change `models.providers` or `defaults` | `adc-config` ConfigMap contains both (mounted in the console); the pod template carries a checksum annotation that changes with either (IT-CTRL-20) | 04 D-Q-41 |
 | IT-HELM-19 | Upgrade fails when it would invalidate a Model (new r7; *revised 2026-12-12 r9, `00` §21.8:* the MVP uses model `claude-fable-5-2` for `stub-o1` and field `cacheTTL: 1h` / value `1h` for `reasoningEffort: high` / `high`; the OpenAI variant is post-MVP) | T3 (variant M) | install with the fixture `models.providers`; create Models using model `stub-o1`, field `reasoningEffort: high`, field `topK`; `helm upgrade` with values that (a) remove `stub-o1`, (b) remove `high` from `reasoningEffort.values`, (c) remove field `topK`, (d) remove an unused model / field; *(r7 third set)* (e) unset the external base URL while an Endpoint has `external: true` | (a)–(c), (e): the upgrade fails (pre-upgrade hook `adc-models-check`, which reads the console-object ConfigMaps from the cluster), the error names the blocking Model / Endpoint and the model id / value / field / base URL; the release stays on the previous revision; (d) succeeds | 05 §3.2.1; FR-056, FR-174; DM-INV-41; `00` §19.3 A-42, §19.4 |
 | IT-HELM-20 | r7 withdrawn keys rejected (new r7) | T0 | values setting any of: rate-limit, dedupe, accept-timeout, reveal, idle-timeout, `tls.caBundleRef`, gateway-token rotation, audit, `limits.*`, `models.available`, effort defaults, a second console namespace; *(r7 third set)* `inbound.proxy.maxBodyBytes`, `defaults.endpoint.webhook.*`, a console namespace other than the release namespace | schema error naming the key | 04 §9.1; `00` §19.1, §19.5 |
-| IT-HELM-21 | OIDC and admin group (new r7) | T0 | values without the OIDC issuer / client; without the admin group; with both | the first two fail naming the key; the admin group value is rendered into the console configuration | 04 §9.1; FR-002, FR-003; `00` §19.3 A-23 |
+| IT-HELM-21 | OIDC and admin group (new r7) | T0 | values without the OIDC issuer / client; without the admin group; with both | the first two fail naming the key; the admin group value is rendered into the console configuration. **On hold (`09` A-70; 2026-12-14 G1, `00` §23):** the admin-group part waits for the relation of the subject whitelist to A-23. | 04 §9.1; FR-002, FR-003; `00` §19.3 A-23 |
 | IT-HELM-22 | Runtime namespace from values (new r7) | T0 | `namespaces.runtime` unset; set to `team-agents` | unset fails naming the key (or uses the documented chart default, `04` §9.1); set → see IT-HELM-08 | 04 §9.1; `00` §19.5 |
 
 ### 3.15 Harness image — IT-HIMG (new 2026-12-10 r2–r5)
@@ -2084,13 +2089,13 @@ backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), 
 | SP-08 | 06 GAP-21 | — | — | **Withdrawn (2026-12-11 r7: not requested — token-usage metric, FR-153)** |
 | SP-09, SP-10 | 06 GAP-16, GAP-22 | — | — | **Withdrawn (2026-12-10)** |
 | **SP-11** | 06 GAP-23 | one call with an egress call yields one trace id across side ingress → proxy → `adc-ingress` → kagent → egress route → `echo-origin` | IT-TEL-05, IT-TEL-06 | NFR-020 trace continuity (06 GAP-23) |
-| SP-12 | 06 GAP-24 | attribute carrying the agent name on kagent spans/logs | — (dashboards) | 06 GAP-24 |
+| SP-12 | 06 GAP-24 | attribute carrying the agent name on kagent spans/logs | — (dashboards) | 06 GAP-24. **Done 2026-12-12 (G1; written in 2026-12-14):** resource `service.namespace` + `service.name` on runtime spans; `gen_ai.conversation.id`, `a2a.task.id` on `a2a.request` (run.sh S1 / S2); no blocked rows; owner questions `09` A-63…A-65. [`test/spikes/sp-12/RESULTS.md`](../test/spikes/sp-12/RESULTS.md) |
 | SP-13 | 06 GAP-25 | agentgateway tracing/access-log attribute names (route, rule `sectionName`, status) | — | 06 GAP-25. **Done 2026-12-12 (G1, egress side):** names in 06 GAP-25; no blocked rows; owner question `09` A-58. [`test/spikes/sp-13/RESULTS.md`](../test/spikes/sp-13/RESULTS.md) |
 | SP-14 | 04 ASM-02, ASM-03 | — | — | **Withdrawn (2026-12-11 r7: not requested — ArgoCD status and refresh, `00` §19.5)** |
 | SP-15 | 06 V-1 | ESO fields used by the generated manifests: `force-sync` annotation, `target.template.data` with `b64enc`, `remoteRef.property`; Kubernetes-backed store key mapping | IT-ESO-07, goldens with ExternalSecrets | 06 V-1, I-06-8. *(2026-12-12 G1: reported, [`test/spikes/sp-15/RESULTS.md`](../test/spikes/sp-15/RESULTS.md) — V-1 and I-06-8 resolved; goldens with ExternalSecrets / PushSecrets can use the `06` §3.1, §3.1.1, §9 shapes as written (`property: value` required); IT-ESO-07 stays withdrawn; owner decisions `09` A-59, A-60.)* |
 | SP-16 | 06 V-2, V-10 | Service names/ports for Gateways `adc-egress` and `adc-ingress`; kagent A2A Service; ReferenceGrant needs for inbound routes *(r7: policy/backend status part withdrawn with V-12 / GAP-15, A-28)* | goldens | 06 V-2 (default egress base URL, proxy upstream). **Done 2026-12-12 G1** (`test/spikes/sp-16/RESULTS.md`): Service = Gateway name, port `listener-8080`, ClusterIP needs `AgentgatewayParameters`; `kagent-controller.kagent.svc.cluster.local:8083`; no ReferenceGrant on the inbound path — goldens use these values. |
-| SP-17 | 06 V-11 | effect of Agent delete/recreate (Worker delete + re-create) on Sessions and running tasks (*r8, `00` §20.3:* an Agent is deleted when its Model is removed from the Worker; a Worker with Models cannot be deleted) | — | UI-15 delete-confirmation text |
-| **SP-18** | 06 GAP-26; V-15 | editing an included prompt-library ConfigMap reaches the running agent (new revision or read per request) | IT-RAG-26 | FR-066; 06 GAP-26 |
+| SP-17 | 06 V-11 | effect of Agent delete/recreate (Worker delete + re-create) on Sessions and running tasks (*r8, `00` §20.3:* an Agent is deleted when its Model is removed from the Worker; a Worker with Models cannot be deleted) | — | UI-15 delete-confirmation text. **Done 2026-12-12 (G1; written in 2026-12-14):** test cases = run.sh C1–C14; facts in 06 V-11; no blocked rows; the wording and what the console does on removal wait for `09` A-66. [`test/spikes/sp-17/RESULTS.md`](../test/spikes/sp-17/RESULTS.md) |
+| **SP-18** | 06 GAP-26; V-15 | editing an included prompt-library ConfigMap reaches the running agent (new revision or read per request) | IT-RAG-26 | FR-066; 06 GAP-26. **Done 2026-12-12 (G1; written in 2026-12-14):** new revision, new conversations only; IT-RAG-26 written, its open-conversation part on hold (`09` A-67). [`test/spikes/sp-18/RESULTS.md`](../test/spikes/sp-18/RESULTS.md) |
 | SP-19 | 06 GAP-13; V-7 | query-parameter credential injection field in `backend.auth` | IT-RA-07 (query), IT-EGW-09 (query) | whether `in: query` is offered (06 GAP-13). **Done 2026-12-12 (G1):** expressible (`location.queryParameter`); rows unblocked, run only if `in: query` is offered (`09` A-56). [`test/spikes/sp-19/RESULTS.md`](../test/spikes/sp-19/RESULTS.md) |
 | SP-20 | 04 ASM-09 | — | — | **Withdrawn (2026-12-11 r7: not requested — accept timeout, A-40)** |
 | SP-21 | 06 GAP-27; V-28 | this project's harness image runs as UID 65532; a `stub-llm`-driven agent can use `curl` with the placeholder header and `git` with `http.extraHeader` | IT-HIMG-01…04 | 06 V-28 |
@@ -2106,12 +2111,13 @@ backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), 
 | **SP-31** | 06 V-24 | `/<e>/<a>/x/%2F?b=2&a=1` passes side ingress and proxy and reaches agentgateway byte for byte; what the A2A backend (`agent-recorder`, variant R) receives | IT-PROXY-17 (T3), IT-PROXY-46 (T3), IT-EDGE-01 (kagent part) *(2026-12-12 G1 consistency: IT-IGW-01 is written from SP-36 and keeps only a pointer to SP-31 for what real kagent does)* | FR-187; 06 V-24 |
 | **SP-32** | 06 V-25; GAP-35 | whether kagent returns immediately for `SendMessage` + `configuration.returnImmediately: true`; plain `SendMessage` returns the final result; `SendStreamingMessage` streams; what a webhook sender receives | IT-PROXY-19, IT-IGW-02, IT-IGW-03…06/08/09 (with SP-35) | A-40 (whether kagent returns immediately; all webhook response decisions wait); the webhook response status is design-owned (`00` §19.6 Q-55). **Done 2026-12-12 G1** (`test/spikes/sp-32/RESULTS.md`): all three forms honoured; `returnImmediately` → `SUBMITTED` after ≈1 s accept; kagent never answers `202`; rows written (CancelTask / push: `06` V-37). Open: `09` Q-60 (NFR-044 needs no decision: withdrawn r7). |
 | SP-33 | 06 V-29 | — | — | **Closed r6 (documentation only); not run** |
-| SP-34 | 06 §3.2; V-31 (CRD side) | *(Re-scoped r7.)* *(Narrowed 2026-12-12 r9, `00` §21.10: Anthropic fields and `models.commonFields` only.)* every field of the shipped `models.providers.<p>.fields[]` exists in the installed kagent `ModelConfig` CRD with the same type and enum values | IT-MCAT-06 | FR-056 shipped field set incl. `models.commonFields` (`00` §19.6 Q-53) |
+| SP-34 | 06 §3.2; V-31 (CRD side) | *(Re-scoped r7.)* *(Narrowed 2026-12-12 r9, `00` §21.10: Anthropic fields and `models.commonFields` only.)* every field of the shipped `models.providers.<p>.fields[]` exists in the installed kagent `ModelConfig` CRD with the same type and enum values | IT-MCAT-06 | FR-056 shipped field set incl. `models.commonFields` (`00` §19.6 Q-53). **Done 2026-12-12 (G1; written in 2026-12-14):** all shipped fields exist with the same type, enum values and defaults; IT-MCAT-06 written; owner questions `09` A-68, A-69, A-71. [`test/spikes/sp-34/RESULTS.md`](../test/spikes/sp-34/RESULTS.md) |
 | **SP-35** | 06 GAP-38; V-32 | whether an agentgateway policy can wrap **any** webhook body (incl. an A2A JSON-RPC body, A-41) as the message body of a new A2A 1.0 `SendMessage` with the correct fields; how non-POST requests are answered; what is returned to the sender | IT-IPG-02…04, IT-IPG-08, IT-IGW-03…06/08/09, IT-RAG-48, IT-RA-30 (webhook part), IT-FI-32 | A-41 implementation location (Q-43 resolved r6: agentgateway; feasibility open); Q-55. **Done 2026-12-12 G1** (`test/spikes/sp-35/RESULTS.md`): feasible in agentgateway with four shape corrections (`06` §6.4); `202 {taskId}`, `405`, non-UTF-8 lossy, whole body buffered; rows written; IT-FI-32 stays withdrawn. Open: `09` A-51, A-52, A-53. |
 | **SP-36** | 06 V-30 | whether `AgentgatewayPolicy <a>-inbound-rewrite` (`:path` set by `sectionName`) replaces path **and** query; order relative to `URLRewrite`; one policy with several `targetRefs` | IT-IPG-01, IT-IGW-01, IT-RAG-47, IT-RA-30 (rewrite part), IT-PROXY-17/46 (T3) | FR-187; 06 V-30. **Done 2026-12-12 G1** (`test/spikes/sp-36/RESULTS.md`): `:path` replaces path and query and runs before the `URLRewrite`; works with the `a2a` backend and one policy with several `targetRefs`; R-26 does not occur; rows written (kagent half stays with SP-31). |
 | SP-37 — **post-MVP** (deferred 2026-12-12 r9, `00` §21.8) | 06 V-31 | which `openAI.*` fields (incl. `reasoningEffort`, `apiFormat`) reach the provider and under which name (`reasoning_effort` / `reasoning.effort`) | IT-RAG-51 | FR-054 for OpenAI; 06 V-31 |
 | **SP-38** (new r7) — **post-MVP** (deferred 2026-12-12 r9, `00` §21.7) | 06 V-33; GAP-39 | how kagent authenticates to Bedrock (`apiKeySecret` vs AWS credentials) and whether / how a custom endpoint URL can be set for `BedrockConfig` | IT-RA-05 (Bedrock), IT-RAG-57 | Bedrock field mapping (fields shown, provider-required defaults in the values file, `00` §19.6 Q-52); 06 GAP-39 |
 | **SP-39** (new 2026-12-12 r8) | 06 V-34; GAP-40 | whether agentgateway can send `Authorization: Basic base64(<username>:<token>)` built from a stored token (Secret value) and a configured username — e.g. a request transformation with base64 over the Secret value, or a native basic-auth backend option — verified with `git ls-remote` / `git push` against Gitea over the egress route | IT-EGW-18 (Basic part), IT-RAG-12 (Basic credential policy) | GitRepository `auth.scheme: basic` mapping (06 §3.5); 02 Q-59; `00` §20.12. **Done 2026-12-12 (G1):** feasible (header bytes proven; real git end to end is 06 V-40); rows unblocked; 06 §3.4/§3.5 route shape corrected (one rule per method). [`test/spikes/sp-39/RESULTS.md`](../test/spikes/sp-39/RESULTS.md) |
+| SP-40 (new 2026-12-12, MVP planning session, `00` §22 item 5; row added 2026-12-14 G1) | `00` §19.3 A-23; FR-002 | claims of the ID token and userinfo of Sign in with Cloudflare (names and shapes, never values); the same for Google OIDC from its documentation; whether either supplies a claim usable as "the group that grants admin" | — (IT-AUTHN-05, IT-HELM-21 on hold, `09` A-70) | how the admin role is resolved without a group claim. **Done 2026-12-14:** neither provider sends a group or role claim; Cloudflare's ID token carried `sub`, `email`, `email_verified` in the one captured login; Google from documentation only; owner decision `00` §23 (whitelist of subjects in a ConfigMap), details open `09` A-70. [`test/spikes/sp-40/RESULTS.md`](../test/spikes/sp-40/RESULTS.md) |
 
 **GAP / V coverage** (*rebuilt 2026-12-11 r7*). Every open 06 item maps to a spike or a test:
 
@@ -2204,7 +2210,7 @@ backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), 
 | RuntimeAdapter.Capabilities | IT-RA-01 |
 | RuntimeAdapter.ApplyCredential (`credentialRef` → ExternalSecret; `secretRef` → nothing) | IT-RA-02; IT-ESO-01/15/16; IT-RAG-41/53/55/56 |
 | RuntimeAdapter.ApplyModel (provider, `modelId`, `baseUrl`, slot, non-empty fields) | IT-RA-05; IT-RAG-01/02/49/50/53/54; IT-RAG-51 (blocked SP-37); IT-RAG-57 (blocked SP-38); IT-EGW-17 (*unblocked 2026-12-12 G1, SP-03*); post-MVP (`00` §21.7, §21.8): IT-RAG-49/50/51/57 |
-| RuntimeAdapter.ApplyPrompt | IT-RA-06; IT-RAG-04; IT-RAG-26 (blocked SP-18) |
+| RuntimeAdapter.ApplyPrompt | IT-RA-06; IT-RAG-04; IT-RAG-26 (SP-18 done 2026-12-14 G1; open-conversation part on hold, `09` A-67) |
 | RuntimeAdapter.ApplyConnection | IT-RA-07/08; IT-RAG-09…12/55; IT-EGW-01…03/05/08/09/13/14 |
 | RuntimeAdapter.ApplyWorker | IT-RA-09/10/26/30/31; IT-RAG-05…08/15/19/32/34/38/43/45; IT-RAG-35; IT-RAG-47/48 (unblocked 2026-12-12 G1) |
 | RuntimeAdapter.ApplyEndpoint | IT-RA-23/24/29; IT-RAG-39/40/43/44/52/56; IT-RA-25, IT-RAG-42 (SP-29 done 2026-12-12 G1); IT-EDGE-01/05/07/08 |
@@ -2216,7 +2222,7 @@ backends), SP-28 (concurrency limit, A-18), SP-33 (closed, documentation only), 
 | EndpointAuthenticator (`open`, `bearer-token`, `webhook`) | IT-EAUTH-01…04/06/08; IT-PROXY-01/02/40/42 |
 | HeaderFilter.Filter | IT-PROXY-56; IT-IDF-01/05; IT-IGW-11 |
 | InboundPolicyGenerator.Generate | IT-IPG-05…07; IT-IPG-01…04/08 (SP-35/SP-36 done 2026-12-12 G1) |
-| ModelCatalog.List / Check / start-up | IT-MCAT-01/02/04/05/07; IT-MCAT-06 (blocked SP-34); IT-API-40/41; IT-UI-19; IT-HELM-16 |
+| ModelCatalog.List / Check / start-up | IT-MCAT-01/02/04/05/07; IT-MCAT-06 (SP-34 done 2026-12-14 G1); IT-API-40/41; IT-UI-19; IT-HELM-16 |
 | IdentityForwarder.Forward | IT-IDF-01/03/05/06; IT-IDF-02 (SP-05 done 2026-12-12 G1) |
 | EndpointResolver | IT-EP-01…04/06…10/12; IT-API-22/36; IT-UI-16 |
 | (non-interface) change propagation in the commit | IT-CTRL-01/11/19/20; IT-GIT-19 |
