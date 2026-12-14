@@ -1,0 +1,8 @@
+## Git repository {{.Name}} (system-generated)
+Before working on this repository, make sure you have an up-to-date clone in {{.Directory}}:
+  if [ -d {{.Directory}}/.git ]; then
+    git -C {{.Directory}} fetch origin && git -C {{.Directory}} remote set-head origin --auto && git -C {{.Directory}} checkout --detach origin/HEAD
+  else
+    git -c http.extraHeader="{{.GatewayHeaderName}}: {{.GatewayHeaderPlaceholder}}" clone {{.CloneURL}} {{.Directory}}
+    git -C {{.Directory}} config http.extraHeader "{{.GatewayHeaderName}}: {{.GatewayHeaderPlaceholder}}"
+  fi
