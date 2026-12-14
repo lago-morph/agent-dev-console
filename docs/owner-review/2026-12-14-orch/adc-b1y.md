@@ -203,3 +203,16 @@ options, choice, why, what changes if the owner picks otherwise, cost of rework.
     - `UsedBy.referrers` and `Provider.label` are **not** added, because no doc section asks for
       them (04 §4.3.2 `ProviderDTO` has no label, and E9 is the referrer list).
     Cost to change: one schema each, plus `make generate`.
+
+## adc-b1y.11 CredentialStore
+
+36. ACCEPTED: **CredentialStore wiring.** The console always uses the C12 CredentialStore
+    (`pkg/credentials/kubesecret`, docs/04 §3.5, §4.2.6) on the console namespace, with the
+    in-cluster Kubernetes client of its service account (the chart's Role `adc-console`: get,
+    create, update and delete on secrets). The in-memory credential fake is removed, so
+    `--dev-fakes` (item 33) now covers only the RuntimeAdapter, and start-up outside a cluster
+    fails, naming the CredentialStore client. There is no kubeconfig flag for running outside a
+    cluster, because no doc asks for one. Cost to change: one flag in `cmd/adc-console`.
+37. ACCEPTED: **Bead dependency.** adc-b1y.11 depended on epic adc-pyd, which stays open only for
+    its envtest bead. The dependency now points to adc-pyd.1 (closed), the bead that delivered
+    `pkg/credentials/kubesecret` (PR #109).

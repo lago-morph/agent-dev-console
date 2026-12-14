@@ -36,7 +36,7 @@ func run(log *slog.Logger, args []string) error {
 		secretFile = fs.String("oidc-client-secret-file", "", "file holding auth.oidc.clientSecret")
 		adminsFile = fs.String("admin-subjects-file", "", "admin subject list (ConfigMap adc-admins, key subjects)")
 		sessionKey = fs.String("session-key-file", "", "file holding the session cookie key (at least 32 bytes; empty: random per process)")
-		devFakes   = fs.Bool("dev-fakes", false, "DEVELOPMENT ONLY: in-memory credential values, placeholder runtime manifests")
+		devFakes   = fs.Bool("dev-fakes", false, "DEVELOPMENT ONLY: placeholder runtime manifests")
 	)
 	if err := fs.Parse(args); err != nil {
 		return err

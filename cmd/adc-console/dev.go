@@ -2,70 +2,13 @@ package main
 
 import (
 	"context"
-	"maps"
-	"slices"
-	"sync"
 
 	"sigs.k8s.io/yaml"
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
-	"github.com/lago-morph/agent-dev-console/pkg/core"
-	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
-	"github.com/lago-morph/agent-dev-console/pkg/credentials"
 	"github.com/lago-morph/agent-dev-console/pkg/inbound"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 )
-
-// devCredentials is the CredentialStore of --dev-fakes: values in memory,
-// lost on restart.
-type devCredentials struct {
-	mu     sync.Mutex
-	values map[string]credentials.Value // by RemoteKey
-}
-
-var _ credentials.CredentialStore = (*devCredentials)(nil)
-
-func newDevCredentials() *devCredentials {
-	return &devCredentials{values: map[string]credentials.Value{}}
-}
-
-func (d *devCredentials) Put(_ context.Context, c credentials.CredentialRef, v credentials.Value) error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.values[c.RemoteKey] = maps.Clone(v)
-	return nil
-}
-
-func (d *devCredentials) Display(_ context.Context, c credentials.CredentialRef) (credentials.Value, error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	v, ok := d.values[c.RemoteKey]
-	if !ok {
-		return nil, &errs.NotFoundError{Ref: core.ObjectRef{Kind: core.KindCredential, Name: c.Name}}
-	}
-	return maps.Clone(v), nil
-}
-
-func (d *devCredentials) Delete(_ context.Context, c credentials.CredentialRef) error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	delete(d.values, c.RemoteKey)
-	return nil
-}
-
-func (d *devCredentials) WriteSystemValue(_ context.Context, remoteKey, property string, v []byte, _ map[string]string) error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.values[remoteKey] = credentials.Value{property: slices.Clone(v)}
-	return nil
-}
-
-func (d *devCredentials) DeleteSystemValue(_ context.Context, remoteKey string) error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	delete(d.values, remoteKey)
-	return nil
-}
 
 // devAdapter is the RuntimeAdapter of --dev-fakes: one placeholder
 // ConfigMap per Runtime Agent and nothing else, so that saves exercise the
