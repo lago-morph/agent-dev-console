@@ -6,6 +6,7 @@ import type { Schemas } from '../api/client.ts'
 import { canCreate, KIND_LABELS, listObjects, type AnyResource, type Kind, type ResourceMap } from '../api/kinds.ts'
 import { useApiStatus } from '../app/apiStatus.ts'
 import { ErrorBox } from '../app/ErrorBox.tsx'
+import { useFlash } from '../app/flash.ts'
 import { hrefNew, hrefObject } from '../app/route.ts'
 import { useSession } from '../app/session.ts'
 
@@ -59,6 +60,7 @@ type Load = { state: 'loading' } | Result
 export function ListPage({ kind }: { kind: Kind }) {
   const { me, config } = useSession()
   const { attempt } = useApiStatus()
+  const flash = useFlash()
   const [reload, setReload] = useState(0)
   // The result is kept with the request it answers; a newer request shows "Loading".
   const request = `${kind}/${attempt}/${reload}`
@@ -88,6 +90,7 @@ export function ListPage({ kind }: { kind: Kind }) {
           <span className="muted">Only an admin can create a {kind}.</span>
         )}
       </div>
+      {flash !== null && <p className="flash">{flash}</p>}
       {load.state === 'loading' && <p className="muted">Loading…</p>}
       {load.state === 'failed' && <ErrorBox error={load.error} onRetry={() => setReload((n) => n + 1)} />}
       {load.state === 'ok' && load.items.length === 0 && <p className="hint">No {kind} yet.</p>}

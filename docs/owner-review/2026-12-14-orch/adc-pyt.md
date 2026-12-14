@@ -67,3 +67,26 @@ another option.
 9. **Credential slot switching.** IT-UI-30 "switching clears the other": switching between
    "Console Credential" and "Kubernetes Secret" empties the slot; the entered values of the
    other choice are not kept for switching back. Cost to change: minutes.
+
+## adc-pyt.3 object page frame
+
+10. **Flags on an edit.** A write request may carry `flags`, and E11 changes them alone.
+    IT-UI-02 says toggling sends `flags` on create and E11 on edit. Choice: create sends `flags`
+    in the body; an edit sends the replace (E6, without `flags`) if anything else changed, then
+    E11 at the commit the replace returned. Two commits when both change. If the owner prefers
+    one commit: send `flags` in the E6 body. Cost: minutes.
+
+11. **Base commit of a create form.** Every write needs `X-ADC-Base-Commit`. A create page has
+    no object to read, so it reads the kind's list (E3) and uses its commit. Cost to change:
+    minutes.
+
+12. **"It holds" on the page (UI-40).** The page lists what the object holds from its own spec
+    (references to console objects: Worker references, `credentialRef`s; not `secretRef`s or
+    inline prompt text, which are not objects) and what uses it from E9. The server's 409
+    `inUse` remains the authority. Cost to change: per kind module, minutes.
+
+13. **Dialogs.** Delete and save confirmations use the browser's `confirm()` (as the
+    prototype). Delete text: "Delete <Kind> '<name>'? Only this object is removed." plus "Its
+    value is deleted as well." for a Credential; neutral about runtime objects (SP-17).
+    A save with no change sends nothing and says "No changes to save.". Cost: an hour for an
+    in-page dialog.

@@ -10,20 +10,30 @@ import { ThemeSwitch } from './app/ThemeSwitch.tsx'
 import { UnreachableBanner } from './app/UnreachableBanner.tsx'
 import { KIND_LABELS } from './api/kinds.ts'
 import { ListPage } from './pages/ListPage.tsx'
+import { ObjectPage } from './pages/ObjectPage.tsx'
+import { KIND_MODULES } from './pages/registry.ts'
+import { setFlash } from './app/flash.ts'
 
-function Page({ route }: { route: Route }) {
+function Page({ route, go }: { route: Route; go: (hash: string, flash: string) => void }) {
   switch (route.page) {
     case 'list':
       return <ListPage kind={route.kind} />
     case 'new':
-    case 'object':
-      // Object pages arrive with the object page frame (bead adc-pyt.3).
+    case 'object': {
+      const module = KIND_MODULES[route.kind]
+      if (module !== undefined) {
+        return (
+          <ObjectPage kind={route.kind} name={route.page === 'new' ? null : route.name} module={module} go={go} />
+        )
+      }
+      // The kind's form arrives with its own bead (adc-pyt.4 … adc-pyt.8).
       return (
         <div>
           <p className="notice">This page is not available yet.</p>
           <a href={hrefList(route.kind)}>← {KIND_LABELS[route.kind]}</a>
         </div>
       )
+    }
   }
 }
 
@@ -32,6 +42,13 @@ export default function App() {
   const { attempt } = useApiStatus()
   const [session, setSession] = useState<SessionState>({ state: 'loading' })
   const [reload, setReload] = useState(0)
+  // Bumped to remount the page when a save returns to the same route.
+  const [pageKey, setPageKey] = useState(0)
+  const go = useCallback((hash: string, flash: string) => {
+    setFlash(flash)
+    if (window.location.hash === hash) setPageKey((n) => n + 1)
+    else window.location.hash = hash
+  }, [])
 
   useEffect(() => {
     let live = true
@@ -81,7 +98,7 @@ export default function App() {
       body = (
         <SessionContext.Provider value={session.session}>
           <Shell current={route.kind} onSignOut={onSignOut}>
-            <Page route={route} />
+            <Page key={`${JSON.stringify(route)}/${pageKey}`} route={route} go={go} />
           </Shell>
         </SessionContext.Provider>
       )
