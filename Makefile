@@ -1,5 +1,5 @@
 # Agent Dev Console: build, lint, test and generate for the Go module, web/
-# and charts/adc.
+# and the charts (charts/adc, charts/adc-inbound-proxy).
 #
 # Each tool runs from PATH when it is installed; otherwise it runs in the
 # pinned Docker image below (the only requirement is a working `docker`).
@@ -44,13 +44,13 @@ GOLANGCI_LINT := $(call tool,golangci-lint,$(GOLANGCI_LINT_IMAGE))
 NPM           := $(call tool,npm,$(NODE_IMAGE))
 HELM          := $(call tool,helm,$(HELM_IMAGE))
 
-.PHONY: all build lint test generate go-generate api-generate go-build go-lint go-test web-deps web-build web-lint web-test chart-lint api-deps api-lint harness-image harness-check clean
+.PHONY: all build lint test generate go-generate api-generate go-build go-lint go-test web-deps web-build web-lint web-test chart-lint chart-test api-deps api-lint harness-image harness-check clean
 
 all: build lint test
 
 build: go-build web-build
 lint: go-lint web-lint chart-lint api-lint
-test: go-test web-test
+test: go-test web-test chart-test
 
 # Code generated from api/openapi.yaml (docs/04 §4.3) is checked in:
 # pkg/api/openapi.gen.go (oapi-codegen, pinned in go.mod) and
@@ -91,8 +91,32 @@ web-lint: web-deps
 web-test: web-deps
 	$(NPM) --prefix web test
 
+# charts/adc is linted with its MVP values file once it exists (its required
+# keys have no defaults); the sub-chart with the one value it requires.
+CHART_ADC_VALUES := $(wildcard charts/adc/ci/values-mvp.yaml)
+
 chart-lint: | $(CACHE)
-	$(HELM) lint charts/adc
+	$(HELM) lint charts/adc $(if $(CHART_ADC_VALUES),-f $(CHART_ADC_VALUES))
+	$(HELM) lint charts/adc-inbound-proxy --set telemetry.otlpEndpoint=http://x:4317
+
+# Chart render tests (charts/*/chart_test.go) run `helm template`, so they need
+# helm next to go. Locally both come from PATH; otherwise the helm binary is
+# copied out of the pinned helm image into .cache/helm-<version> and put on the PATH of
+# the Go image. -count=1: the tests read chart files through helm, which the
+# Go test cache does not track.
+ifeq ($(and $(if $(DOCKER),,x),$(shell command -v go 2>/dev/null),$(shell command -v helm 2>/dev/null)),)
+chart-test: $(CACHE)/helm-$(HELM_VERSION)/helm
+	$(DOCKER_RUN) -e PATH=/src/.cache/helm-$(HELM_VERSION):/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+		--entrypoint go $(GO_IMAGE) test -count=1 ./charts/...
+else
+chart-test:
+	go test -count=1 ./charts/...
+endif
+
+$(CACHE)/helm-$(HELM_VERSION)/helm: | $(CACHE)
+	@mkdir -p $(dir $@)
+	docker run --rm --entrypoint cat $(HELM_IMAGE) /usr/bin/helm >$@.tmp
+	chmod +x $@.tmp && mv $@.tmp $@
 
 api/node_modules/.package-lock.json: api/package.json api/package-lock.json | $(CACHE)
 	$(NPM) --prefix api ci --no-audit --no-fund
