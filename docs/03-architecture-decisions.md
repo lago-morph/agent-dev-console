@@ -185,10 +185,16 @@ withdrawn (ADR-008).
   kagent EgressPolicy that allows **only** the in-cluster agentgateway egress origin (plain
   HTTP is allowed for in-cluster origins). Agents address each Connection origin by a path
   prefix on that single origin, `<egress base URL>/c/<connection>/<origin-name>/<path>`
-  (`06` §2.3, chosen over per-Connection hostnames). The egress Gateway originates TLS to the
+  (`06` §2.3, chosen over per-Connection hostnames). *(Superseded 2026-12-14, owner decision
+  A6, `00` §25: each Connection/GitRepository has its own hostname on the egress Gateway (one
+  Service per Connection) and each agent's EgressPolicy allows exactly those hostnames,
+  `http://<gw>-<c>.<console-ns>.svc.cluster.local:8080/<origin-name>/<path>`; interim until
+  kagent path-based EgressPolicy, `06` §2.)* The egress Gateway originates TLS to the
   real origin and injects the Connection's Credential; the agent never sees external
   credentials. The egress Gateway terminates no public inbound traffic; inbound calls enter
   through the Endpoint ingress and the Inbound Auth Proxy (ADR-004).
+* *(Withdrawn 2026-12-14, owner decision A6, `00` §25: the next two bullets — gateway token and
+  placeholder header — no longer apply; isolation is by per-Connection hostnames, above.)*
 * **Per-agent authorization**: the kagent EgressPolicy for the gateway origin injects a
   per-Runtime-Agent **gateway token** as header `X-ADC-Gateway-Token`. The token is generated
   by the adapter and stored in secret/ESO (ADR-005), materialised by ESO into the runtime
@@ -400,7 +406,8 @@ entries" design).*
   when the PushSecret changes or refreshes (default 1 h) — owner decisions `09` A-59, A-60,
   A-62; `06` §3.1.1.)*
 * Gateway tokens (ADR-003) are written by the Runtime Adapter through the same CredentialStore
-  library and follow the same rule (never in git).
+  library and follow the same rule (never in git). *(Withdrawn 2026-12-14, owner decision A6,
+  `00` §25: there are no gateway tokens.)*
 
 *Revised:* gateway-token storage added (`06` §2.4 is authoritative for it). *Rewritten
 (2026-12-10):* read/write of existing entries via PushSecret/ExternalSecret. *Revised

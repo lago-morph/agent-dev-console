@@ -1,0 +1,16 @@
+# SP-A6 phase 3: without the gateway token, any pod that can reach the Gateway's pods could use a
+# Connection's credential. This policy admits only Substrate's egress gateway (the hop every
+# Runtime Agent request takes) to the Gateway's pods (proposed for adc-egress in platform/netpol).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: sa6-egress-from-substrate, namespace: spike-sa6}
+spec:
+  podSelector:
+    matchLabels: {gateway.networking.k8s.io/gateway-name: sa6-egress}
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: ate-system}
+      podSelector:
+        matchLabels: {app: atenet-egress}

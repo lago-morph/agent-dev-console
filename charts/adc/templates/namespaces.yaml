@@ -1,20 +1,18 @@
 {{- /*
-The console and runtime namespaces (owner decision 2026-12-14, review B7: the
-chart creates the system-specific namespaces; only what a production cluster
-already has is owned outside the chart). Kept on helm uninstall, so platform
-objects in them and the console's Secrets are not deleted with the release.
-*/ -}}
-{{- range $role := list "console" "runtime" }}
----
+The runtime namespace (owner decision 2026-12-14, review B7: the chart creates
+the system-specific namespaces). The console namespace is the release
+namespace, created by helm install --create-namespace (docs/00 §19.6). Kept on
+helm uninstall, so kagent objects and Model credential Secrets in it are not
+deleted with the release.
+*/}}
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: {{ index $.Values.namespaces $role }}
+  name: {{ .Values.namespaces.runtime }}
   labels:
-    {{- include "adc.labels" $ | nindent 4 }}
-    {{- with index ($.Values.namespaces.labels | default dict) $role }}
+    {{- include "adc.labels" . | nindent 4 }}
+    {{- with (.Values.namespaces.labels | default dict).runtime }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
   annotations:
     helm.sh/resource-policy: keep
-{{- end }}

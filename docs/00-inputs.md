@@ -699,3 +699,204 @@ work (bead adc-az3).
    * *Recording note (not decided by these words; open in `09` §A, A-70):* which ConfigMap it
      is, its name, namespace and format; who writes it; and how it relates to "the group that
      grants admin is set in the Helm values file" (§19.3 A-23).
+
+## 24. Decisions of 2026-12-14 — runtime scope and the agents' clone root (supersede anything above that conflicts)
+
+Decisions of the product owner on 2026-12-14, relayed by the orchestrator after the G2 spike
+results (bead adc-knf; recorded on bead adc-f2v.3.46). They answer the owner questions `09`
+A-72 and A-74, which the owner said should not have been asked: the console is a **static
+configuration console**; how the runtime behaves (its traces, its filesystem) is kagent/runtime
+configuration, not console scope.
+
+1. **Egress trace correlation (`09` A-72) — withdrawn, not a console question.** How runtime
+   traces are handled is kagent/runtime configuration. The console's tests cover only the
+   telemetry the console and its own components (console, Inbound Auth Proxy) emit, plus
+   whatever the runtime emits by default; there is **no requirement for one trace across the
+   egress hop** (SP-11: an egress call made by an agent's tool is its own trace). Applied to
+   `08` AC-OBS-01, `07` IT-TEL-05 and the S4 smoke set of `10` (the egress clauses are removed)
+   and to the S4 epic (adc-bvw).
+2. **Agents' git clone root (`09` A-74) — default `/data/adc/repos`.** In agent-substrate all of
+   `/data` persists between turns. `/data/workspace` belongs to another feature (kagent's
+   workspace checkout) and is not used. The console uses its own directory under `/data`: the
+   Helm default of `gitRepositories.cloneRoot` is **`/data/adc/repos`** (supersedes the
+   `/tmp/repos` of §20.9 and the prototype's `/workspace/repos`; the key itself is unchanged).
+   * *Recording note (research, not the owner's words):* in the kagent source, `/data` is the
+     actor's durable mount (`go/core/internal/substrate/actor_template.go`, `durableDataMount`);
+     the names kagent and its harnesses use under it are `workspace`, `.kagent-workspace`,
+     `kagent`, `plugins`, `guest-logs`, `sessions.db`, `adapter`, `codex` and `generated`;
+     nothing uses `adc`.
+
+## 25. Decision of 2026-12-14 — Review A6: egress isolation by per-Connection hostnames (supersedes anything above that conflicts)
+
+Decisions of the product owner on 2026-12-14 in owner review A (item A6, bead adc-f2v.3.45),
+relayed by the orchestrator. Quoted text is the owner's own words. Checked on the dev cluster by
+spike SP-A6 (`test/spikes/sp-a6/RESULTS.md`).
+
+1. **Per-agent gateway keys dropped.** The per-Runtime-Agent gateway-token mechanism of FR-106
+   (header `X-ADC-Gateway-Token`, gateway tokens written through the CredentialStore and pushed
+   with a PushSecret, ExternalSecrets `<a>-gw-token` and `adc-gwkeys-<c>`, the
+   `apiKeyAuthentication` access policies `<c>-<o>-access`) is removed. The owner never asked for
+   it: "an over-eager agent added a requirement; I really don't like those."
+2. **Replacement:** Connections are isolated by **per-Connection hostnames** on the egress
+   Gateway: one Kubernetes Service per Connection (and per GitRepository) selecting the
+   Gateway's pods, and each Runtime Agent's kagent EgressPolicy lists exactly the hostnames of
+   its Worker's Connections and GitRepositories (kagent EgressPolicy is default deny; a
+   non-granted hostname does not resolve). The Gateway keeps doing only path/method filtering
+   and credential injection (§1). Model inference egress is unchanged (kagent adds the model
+   origin itself).
+3. **Interim design:** kagent (about release 1.2) will ship path-based EgressPolicies; when it
+   does, the agentgateway egress is removed (pointing each agent's EgressPolicy at the Gateway is
+   a bypass the owner does not want long-term). Keep the agentgateway egress minimal and easy to
+   delete: per-Connection hostnames and EgressPolicy grants for isolation, path/method filtering
+   and credential injection on the Gateway, **nothing more** (no extra policies, security layers
+   or telemetry extras), isolated in the kagent adapter's egress part.
+4. Credential injection with `in: query` stays (owner leaning yes; `09` A-56).
+
+## 26. Decisions of 2026-12-14 — owner reviews A, B and C (supersede anything above that conflicts)
+
+Answers of the product owner on 2026-12-14 to owner reviews A (bead adc-f2v.3.45), B
+(adc-f2v.3.46) and C (adc-f2v.3.49), relayed by the orchestrator and recorded as comments on
+those beads. Quoted text is the owner's own words. Each review item stated a provisional choice
+(what was already built); "accepted" means that choice is now the plan. Item A6 is recorded in
+§25; the withdrawn questions `09` A-72 and A-74 in §24. §26.4 records the provisional choices the
+owner did **not** review but that were accepted by the triage of 2026-12-14.
+
+### 26.1 Review A
+
+1. **Proxy identity JWT (A1; `09` A-49) — accepted.** The Inbound Auth Proxy keeps signing the
+   identity JWT (HS256, key `inbound.proxy.identityJwt.signingKey`, 5 min lifetime); its `iss` is
+   the fixed constant `adc-inbound-proxy` (not a Helm value). Changing `iss` later orphans every
+   existing kagent session and task.
+2. **Agent reach to kagent's A2A port and egress bypass (A2; `09` A-55) — accepted for the
+   MVP.** A Runtime Agent can reach kagent's A2A port (8083) through Substrate's egress gateway
+   and post with a forged identity JWT (SP-03, SP-05; NetworkPolicy cannot narrow it); egress that
+   bypasses `adc-egress` (the Model origin with the injected key, `api.anthropic.com` always
+   reachable, default-template MCP origins) is accepted. No mitigation is built; the `04` threat
+   model states the accepted risk (T-05, T-10, T-17, R-03).
+3. **Admin role (A3; `09` A-70; completes §23) — accepted, and `auth.adminGroup` stays.** The
+   whitelist is ConfigMap `adc-admins` in the console namespace, data key `subjects`, one OIDC
+   `sub` per line, mounted into the console as a file and re-read on change; the chart renders it
+   from the Helm value `auth.adminSubjects`. `auth.adminGroup` (§19.3 A-23) is **kept in the
+   MVP** beside it: a person is admin if their `sub` is listed **or**, when a groups claim is
+   configured (`auth.oidc.groupsClaim`), they are in the admin group. Reason: the owner plans
+   Keycloak as an IdP broker soon after the MVP. **Sign in with Cloudflare is for development and
+   the owner's acceptance testing only.** The login client asks only for `user-details.read` (no
+   `memberships.read`).
+   * *Recording note (not the owner's words):* the first admin's `sub` has to be learned from a
+     first login before it can be listed.
+4. **Console login sessions (A4) — accepted.** Stateless HMAC-signed cookies, 12 h lifetime
+   (independent of the ID token's ~1 h `exp`), key random per process; Logout clears the cookie
+   but cannot revoke a copied one; every console restart logs everyone out; the role is
+   re-checked on each request.
+5. **Inbound proxy reads Secrets (A5) — accepted.** The proxy may get/list/watch all Secrets of
+   the console namespace (a namespace-wide Role; RBAC cannot grant by name prefix); it reads only
+   the ones its routing table names.
+6. **Egress fail-open (A6; `09` A-54) — see §25.** The per-agent gateway keys and their access
+   policies are removed, so "a route without its access policy lets every caller through" no
+   longer applies. Nothing else is built for the remaining case (a missing credential Secret
+   sends an empty credential; route, policy and Secrets are applied together from git): the
+   interim egress stays minimal (§25.3).
+7. **GitOps writer (A7) — accepted.** The writer uses the `git` command (plumbing on a bare
+   clone, `merge-tree --write-tree`), not go-git (supersedes `04` §2 "go-git/v5 with git CLI as
+   fallback"), because go-git merges only by fast-forward and A-31 needs a line-based three-way
+   merge. The console image needs git ≥ 2.38.
+
+### 26.2 Review B
+
+Already answered before the review: rebuilding the MVP cluster `agent-dev-console-mvp` from
+scratch is approved (a third Let's Encrypt certificate this week and a new console login client
+id are fine; bead adc-njl.13).
+
+1. **Owner-held credentials (B1).** (a) The dev Vault's initial root token is **kept**; the
+   platform scripts keep using it. (b) The fine-grained GitHub token for
+   `lago-morph/adc-gitops-mvp` already exists (30-day lifetime); the item was stale. (c) Token
+   lifetimes (the Cloudflare API token and the like) "are not our concern": nothing is planned
+   for them; the account-wide Cloudflare token stays.
+2. **Model fields that do not work (B2; `09` A-68, A-69) — dropped.** `temperature`, `topP` and
+   `topK` are removed from the shipped `models.providers.anthropic.fields[]`, and
+   `tls.disableVerify` from the shipped `models.commonFields` (the chart defaults of `04` §9.1 /
+   `05` §3.2.1). Fields stay configuration (§19.4): an installer may still add them.
+3. **Connection credential `in: query` (B3; `09` A-56) — offered** (as §25.4). Only
+   `format: "{{value}}"` can be expressed for it; the gateway re-encodes the whole client query,
+   and the value may show in traces — both are documented limitations.
+4. **Credential value changes to Vault and consumers (B4; `09` A-59…A-62) — accepted.** The
+   `write-value` commit bumps a force-sync annotation on the PushSecret (this also clears a sticky
+   `SourceDeleted`); ArgoCD sync waves put the PushSecret before the consumers' ExternalSecrets;
+   running conversations keep the old key for up to about 5 minutes (A-61); deleting the value
+   Secret alone deletes the Vault entry (A-62; no other design).
+5. **Storage format in git (B5) — accepted.** The ConfigMap envelope is exactly `05` §2.0 (kind
+   and schema-version annotations only; no change-id or sync-wave annotations); Decode is strict
+   (any other label, annotation or metadata is `EnvelopeInvalid`); free labels (FR-033) are not
+   stored and a write with labels is rejected `422 LabelsUnsupported`; the kind rules are
+   hand-written Go validators, not a generated JSON Schema + CEL engine.
+6. **R0 contract changes (B6) — approved.** The interface changes made by the contract review R0
+   (bead adc-mee; `docs/owner-review/2026-12-14-orch/adc-mee.md`) and the later F0 changes are the
+   documented contract; `04` §4 now matches the code (bead adc-xq7.6).
+7. **Chart vs platform ownership (B7; `09` Q-63).** Rule: "only what a production cluster would
+   already have is owned outside the chart". So the **adc Helm chart creates the namespaces**
+   `adc-system` (console) and `adc-runtime` (runtime); the release is installed into the console
+   namespace with `helm install … -n adc-system --create-namespace` (the owner's correction of a
+   first reading that had the chart avoid its release namespace). cloudflared stays owned by the
+   platform (`ingress.cloudflareTunnel.enabled=false`); `adc-edge` serves the tunnel on port 80
+   (not 8443 as `04` §9.1 said); the console is installed in `adc-system`, the side Gateways'
+   namespace, so their listeners keep `from: Same` (`09` Q-63 option a).
+
+### 26.3 Review C (optional list; "the rest are fine")
+
+The owner accepted every item; for items 3 and 5 the recommendation was to change the
+provisional choice, and that recommendation is accepted.
+
+1. **`user.id` on kagent telemetry (`09` A-64)** stays as kagent writes it (decodable,
+   `b64url("trusted-proxy:<iss>").b64url(<sub>)`), not hashed.
+2. **Removed Runtime Agents and Prompt edits (`09` A-66, A-67).** A removed Runtime Agent's
+   conversations are left to kagent (the console deletes no Sessions); a Prompt edit reaches new
+   conversations only. The UI text (UI-15 / UI-40) and FR-066 / AC-PROMPT-04 say so.
+3. **SSE keep-alive (`09` Q-61) — changed.** The Inbound Auth Proxy sends an SSE comment on idle
+   streams every `inbound.proxy.streaming.keepAliveInterval` (default 30 s), so Cloudflare does
+   not cut streams that are silent for about 125 s (bead adc-vg1.9).
+4. **Git or S3 skill sources in `runtime.kagent.defaultTemplate` (`09` A-57):** the chart
+   neither rejects nor documents them (only OCI works on kagent v1.1.0-beta1).
+5. **Agents' git commit identity (`09` A-73) — changed.** Agents get one: the clone-instructions
+   template sets `user.name` = the Worker name and `user.email` = `<worker>@noreply.invalid`
+   (beads adc-6yi.9, adc-r6u.6). The clone root is §24.2.
+6. **MVP names (adc-njl.1):** console `adc.shareplay.com`, external `adc-api.shareplay.com`,
+   internal zone `mvp.int.shareplay.com`, GitOps repo `lago-morph/adc-gitops-mvp`, bot author
+   `adc-console-bot`.
+7. **Test plan:** the cut list of `10` is the working plan; Google OIDC is not in acceptance; UI
+   tests use Vitest + jsdom + MSW in the PR gate instead of Playwright component tests (no layout
+   checks).
+8. **Process:** self-merge after an independent review and the PR gate continues; Proposed ADRs
+   are the build baseline.
+
+### 26.4 Provisional choices accepted without owner review (triage of 2026-12-14)
+
+Not owner answers: the owner declined to review these one by one and had the high-impact items
+batched into reviews A and B; the rest were accepted as the plan. Full table with pointers:
+`docs/owner-review/README.md`, "Accepted without owner review" (files under
+`docs/owner-review/`). In short:
+
+* **F0 contract (`adc-mee.md`):** `ObjectCodec.Schema` not declared; routing-table hash = sha256
+  of compact JSON (`inbound.SetHashes`); depguard exception for `inboundpolicy`; `pkg/models/**`
+  owned by C1; Credential `spec.source` not in the OpenAPI; `timeout` code + 504; Model name
+  `providers` reserved; `Config` names as `04`; log redaction by key; the canary misses wrapped
+  base64/hex; OTLP only, no Prometheus `/metrics`; F0 Q20 b–j and R-a…R-i as logged.
+* **Platform (C11):** decisions E, F, G (ArgoCD API server kept as ClusterIP; proxy label
+  `app.kubernetes.io/name=adc-inbound-proxy`; stub-llm `#script:http` takes a base URL) and H, I,
+  K, L, M, N as logged in `2026-12-12-decisions.md`; one cluster at a time runs external-dns with
+  the `adc-mvp-*` owner ids; telemetry retention at chart defaults; Vault path
+  `~/.secrets/agent-dev-console-mvp/vault`.
+* **Test environment (C10) and stub-llm git directive:** as logged (service names in
+  `adc-stubs`, plain-HTTP stub-llm, `CANARY-` form only, `kubectl logs`, the GitOps token of
+  adc-njl.8; the git URL from the `git.<c>` prompt section, push `HEAD` without a commit, two
+  calls of one context). The clone root there is superseded by §24.2.
+* **`09` §A questions:** A-50 always strip `X-Share-Token`; A-51 `maxBytes` one constant 16Mi
+  (`413` above it); A-52 lossy UTF-8; A-53 JSON-RPC errors passed through (`200` + error body);
+  Q-60 `uuid()` messageId (no dedupe); Q-62 forwarding headers passed as they arrive, none
+  trusted; Q-64 no orphan-TXT cleanup, DNS state stays withdrawn; A-58 Runtime Agent attribution
+  in egress telemetry not required; A-63 kagent logs from stdout only; A-65 the Substrate router
+  span gap accepted; A-71 a blank `maxTokens` = the runtime default (8192; "the provider decides"
+  texts to be aligned).
+* **Component logs (as logged in `2026-12-14-orch/`):** `adc-w0t.md` C1, C2, C9, D6; `adc-24f.md`
+  1–5, 10–13; `adc-5fz.md` all but 7, 9, 13 (those are B5); `adc-6yi.md` 1–12; `adc-8b9.md` 2–16;
+  `adc-b1y.md` all but 10, 14 (B5); `adc-njl.9.md` 2–3; `adc-pyt.md` 2–13; `adc-r6u.md` 1–17;
+  `adc-xq7.1.md` 1; `adc-vg1.md` 3–7, 10–13.

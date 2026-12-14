@@ -2,10 +2,12 @@
 # unknown keys; withdrawn keys fail with a message naming the replacement
 # (templates/_validate.tpl). The MVP install values are in ci/values-mvp.yaml.
 #
-# Namespaces (owner decision 2026-12-14, review B7): the chart creates the
-# console namespace and the runtime namespace. Helm stores the release in the
-# release namespace before it creates anything, so install the release into
-# another, existing namespace (e.g. helm install adc charts/adc -n default).
+# Namespaces: the console namespace is the release namespace (docs/00 §19.6),
+# created by Helm: helm install adc charts/adc -n adc-system --create-namespace
+# (ArgoCD: syncOptions CreateNamespace=true). The chart creates the runtime
+# namespace namespaces.runtime (owner decision 2026-12-14, review B7), kept on
+# helm uninstall.
+
 # ---- Global -------------------------------------------------------------------
 global:
   # dev | mvp: strictness (harness image digest, kagent authMode).
@@ -14,14 +16,11 @@ global:
   imagePullSecrets: []
 
 namespaces:
-  # The console namespace: console, proxy, Gateways, console-object ConfigMaps,
-  # Credential value Secrets. Must differ from the release namespace.
-  console: adc-system
   # REQUIRED: the runtime namespace (kagent objects, Model credential Secrets).
+  # Must differ from the console (release) namespace (docs/00 §19.5).
   runtime: ""
-  # Extra labels of the two Namespace objects (e.g. what the runtime needs).
+  # Extra labels of the runtime Namespace object (e.g. what the runtime needs).
   labels:
-    console: {}
     runtime: {}
 
 # ---- Storage backend (ADR-001) -------------------------------------------------
@@ -101,7 +100,8 @@ runtime:
     name: adc-egress
     gatewayClassName: agentgateway
     listenerPort: 8080
-    # Agent-facing Connection base URL; "" = http://<name>.<namespaces.console>.svc.cluster.local:<listenerPort> (docs/06 V-2).
+    # Agent-facing Connection base URL; "" = http://<name>.<release
+    # namespace>.svc.cluster.local:<listenerPort> (docs/06 V-2).
     baseUrl: ""
     tokenHeader: X-ADC-Gateway-Token
 
@@ -120,7 +120,7 @@ inbound:
     baseUrl: ""
     ingress:
       create: false
-      # The side Gateway rendered in the console namespace; a gateway with the
+      # The side Gateway rendered in the release namespace; a gateway with the
       # name of ingress.gateway is the edge Gateway (no second one rendered).
       gateway:
         name: adc-internal
@@ -151,8 +151,6 @@ inbound:
 # inbound.proxy. The sub-chart's defaults apply to keys not set here.
 adc-inbound-proxy:
   enabled: true
-  # Must equal namespaces.console (a sub-chart cannot read the parent's values).
-  namespace: adc-system
   # One Deployment + Service per instance (FR-188); 1-2 entries, each side with
   # a baseUrl served by exactly one instance with a port for it.
   instances:
@@ -234,9 +232,10 @@ secrets:
   remoteKeyPrefix: "adc/"
 
 gitRepositories:
-  # Agents clone into <cloneRoot>/<GitRepository name>; only /data/workspace
-  # survives a turn (SP-21, adc-w0t.md C-6).
-  cloneRoot: /data/workspace/repos
+  # Agents clone into <cloneRoot>/<GitRepository name>. All of /data persists
+  # between turns; /data/workspace is kagent's, so the console uses its own
+  # directory (owner decision, docs/00 §24.2).
+  cloneRoot: /data/adc/repos
   # "" = built-in template (docs/06 §5.2).
   cloneInstructionsTemplate: ""
 

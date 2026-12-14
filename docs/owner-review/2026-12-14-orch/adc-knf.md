@@ -20,7 +20,13 @@ P3; the bytes on the wire are right).
 
 ## B. Decisions
 
-1. **OWNER: egress trace correlation (`09` A-72; S4, AC-OBS-01, IT-TEL-05).**
+1. **ANSWERED by the owner 2026-12-14 (`00` §24.1; `09` A-72 withdrawn): not a console
+   question.** The console is a static configuration console; how runtime traces are handled
+   is kagent/runtime configuration. The console's tests cover only the telemetry the console
+   and its own components (console, Inbound Auth Proxy) emit, plus what the runtime emits by
+   default; no trace across the egress hop is required. AC-OBS-01's egress clauses and
+   IT-TEL-05's egress half are removed (not on hold); the S4 exit criterion is updated on
+   adc-bvw. Original entry, for the record — egress trace correlation (S4, AC-OBS-01, IT-TEL-05):
    - Question: SP-11 shows an agent's egress call is its own trace. How, if at all, is it tied to
      the inbound call?
    - Options: (a) accept separate traces, correlated by time and Connection (route / `url.path`);
@@ -46,7 +52,8 @@ P3; the bytes on the wire are right).
 
 4. **ACCEPTED: agent git identity (`09` A-73) stays without a default** (as adc-w0t E): S2 pushes
    `HEAD` without a new commit. `cloneRoot` (`09` A-74) keeps the adc-w0t C-6 default
-   `/data/workspace/repos`.
+   `/data/workspace/repos`. *Both superseded 2026-12-14 by the owner: A-73 answered (Review C
+   item 5, bead adc-6yi.9); A-74 withdrawn, default `/data/adc/repos` (`00` §24.2).*
 
 ## C. Replan
 
@@ -56,11 +63,12 @@ P3; the bytes on the wire are right).
 | S4 adc-bvw | Exit criterion read per decision 1 (bead comment). Attribute names: proxy spans carry `adc.endpoint`, `adc.runtime_agent`; runtime spans carry `user.id` = the trusted-proxy principal and `gen_ai.conversation.id`. Substrate hops leave parent gaps (`09` A-65). |
 | C7 adc-vg1 | New bug bead adc-vg1.7 (span attributes). Otherwise the built proxy matched every spike expectation. |
 | C15 adc-bbt | No change: SP-31 confirms the `06` §6.3 rewrite shape (`POST` match, `ReplaceFullPath`, `:path` policy) against real kagent. |
-| ACC adc-cqp | AC-OBS-01 is pending owner decision A-72 (`08` count 5 → 6). |
+| ACC adc-cqp | AC-OBS-01 is pending owner decision A-72 (`08` count 5 → 6). *2026-12-14: no longer pending (`00` §24.1; count 6 → 5).* |
 
 No epic became unnecessary and no new epic is needed. The dev cluster `agent-dev-console-dev`
 has no remaining spike users after this gate (adc-w0t D-6: retire it once adc-6qj.1 is settled).
 
 ## D. Needs owner
 
-- `09` A-72 (decision 1), A-73, A-74.
+- `09` A-72 (decision 1), A-73, A-74. *All answered 2026-12-14: A-72 and A-74 withdrawn
+  (`00` §24), A-73 answered (bead adc-6yi.9).*

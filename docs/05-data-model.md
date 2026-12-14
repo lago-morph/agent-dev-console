@@ -1248,7 +1248,7 @@ its scheme); it has **no `egress`** and **no `cloneInstructions`**.
   `header` `PRIVATE-TOKEN`; Bitbucket Cloud → `basic` / `x-token-auth`) is UI text only; nothing
   is auto-filled per host.
 * **Clone location** (§20.9): `<clone root>/<name>`, where the clone root is the Helm value
-  `gitRepositories.cloneRoot` (proposed key, `04` §9.1; proposed default `/tmp/repos`, DM-Q-8;
+  `gitRepositories.cloneRoot` (proposed key, `04` §9.1; proposed default `/tmp/repos`, DM-Q-8 — *default `/data/adc/repos` since 2026-12-14, `00` §24.2*;
   the prototype's stand-in is `GIT_CLONE_ROOT=/workspace/repos`). A rename changes the
   directory in the regenerated clone section (DM-INV-43).
 
@@ -1376,7 +1376,8 @@ type CloneInstructionsSpec struct {
     // Override of the instruction template (console text/template, NOT runtime templating).
     // Empty = Helm value gitRepositories.cloneInstructionsTemplate (default in 06 §5.2).
     // Variables: .Name .CloneURL .Directory .GatewayHeaderName .GatewayHeaderPlaceholder
-    // (revised 2026-12-10 r2: .DefaultBranch, .AccessMode, .BranchPrefix withdrawn).
+    // (revised 2026-12-10 r2: .DefaultBranch, .AccessMode, .BranchPrefix withdrawn;
+    // 2026-12-14 A6: .GatewayHeaderName, .GatewayHeaderPlaceholder withdrawn, 06 §5.2).
     // +optional
     Template string `json:"template,omitempty"`
     // Enabled — Withdrawn (2026-12-10 r2: the clone instructions are the GitRepository's only
@@ -2296,7 +2297,7 @@ when a switch is decided.)*
 | DM-Q-5 | Max counts | **Withdrawn (2026-12-11 r7: not requested)** — no list counts or field lengths beyond Kubernetes validity (`00` §19.1). |
 | DM-Q-6 | Rotation overlap | **Withdrawn (2026-12-11 r7: not requested)** — A-15. |
 | DM-Q-7 | Branch prefix default | **Withdrawn (2026-12-10 r2: Workers do not get their own branches; no branch convention, `00` §14.2).** |
-| DM-Q-8 | Clone directory | `/tmp/repos/<gitrepository-name>` default. Depends on the runtime's writable filesystem. *Decided 2026-12-12 r8 (`00` §20.9):* no per-object directory; the clone root is a values-file setting (`gitRepositories.cloneRoot`, proposed default `/tmp/repos`, writable in the harness image, SP-21) and each GitRepository goes into `<clone root>/<name>`. |
+| DM-Q-8 | Clone directory | `/tmp/repos/<gitrepository-name>` default. Depends on the runtime's writable filesystem. *Decided 2026-12-12 r8 (`00` §20.9):* no per-object directory; the clone root is a values-file setting (`gitRepositories.cloneRoot`, proposed default `/tmp/repos`, writable in the harness image, SP-21) and each GitRepository goes into `<clone root>/<name>`. *2026-12-14 owner decision (`00` §24.2):* default `/data/adc/repos` (all of `/data` persists between turns; `/data/workspace` is kagent's). |
 | DM-Q-9 | Profiles | **Withdrawn (2026-12-10 r2: no harness profiles or override; one harness set in the Helm values, `00` §14.5).** |
 | DM-Q-10 | Audit annotations | **Withdrawn (2026-12-11 r7: not requested)** — A-29; annotations removed (§2.1). |
 | DM-Q-11 | ConfigMap envelope keys | Name `<kind>.<name>` (*revised 2026-12-11 r7:* `<kind>.<id>`, plus label `console.adc.dev/id`, `00` §19.6 Q-47); annotations `console.adc.dev/kind`, `console.adc.dev/schema-version`; labels `console.adc.dev/managed`, `console.adc.dev/kind`, `console.adc.dev/name`; data key `spec.yaml` (§2.0). **Accepted 2026-12-11 r7** (A-31; group placeholder `console.adc.dev`). |

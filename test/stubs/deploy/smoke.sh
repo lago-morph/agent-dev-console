@@ -131,7 +131,7 @@ check "stub-llm: sh directive calls the tool bash with the command, answers the 
   tool_turns "#script:sh 'curl -s -H \"X: y\" $gw/items/1 | jq .id'" \
   "sh -c 'curl -s -H \"X: y\" $gw/items/1 | jq .id'; echo \"exit=\$?\""
 # The git section as the console renders it (06 §5.2 template, Helm default), for GitRepository widgets.
-gdir="/data/workspace/repos/widgets"
+gdir="/data/adc/repos/widgets"
 ghdr="X-ADC-Gateway-Token: kagent-credential-injected"
 gsteps="if [ -d $gdir/.git ]; then
   git -C $gdir fetch origin && git -C $gdir remote set-head origin --auto && git -C $gdir checkout --detach origin/HEAD

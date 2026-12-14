@@ -47,7 +47,7 @@ export function config(overrides: Partial<Schemas['Config']> = {}): Schemas['Con
       credential: kindDefault(true),
       endpoint: { ...kindDefault(true), other: { internal: true, external: false } },
     },
-    gitCloneRoot: '/workspace/repos',
+    gitCloneRoot: '/data/adc/repos',
     ...overrides,
   }
 }

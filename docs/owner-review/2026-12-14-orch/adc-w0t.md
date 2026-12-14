@@ -91,7 +91,9 @@ picks another option, and the cost of rework.
      code into the chart.
    - Cost if reversed: moderate. It means chart templates plus removing the platform steps.
 6. **`gitRepositories.cloneRoot` default:** `/data/workspace/repos` instead of the proposed
-   `/tmp/repos` (05 DM-Q-8; SP-21: only `/data/workspace` survives a turn).
+   `/tmp/repos` (05 DM-Q-8; SP-21: only `/data/workspace` survives a turn). *Superseded
+   2026-12-14 by the owner (`00` §24.2): `/data/adc/repos` — all of `/data` persists;
+   `/data/workspace` is kagent's.*
    - Applies to: C9 values and the C14 prompt section.
    - Undo: one default value plus goldens.
 7. **Webhook and proxy defaults where 09 §A is open:** C15 and C7 build what the docs say today
@@ -151,4 +153,5 @@ picks another option, and the cost of rework.
 
 - Answers to 09 §A A-49…A-71 and Q-60…Q-64 (adc-f2v.1). The defaults above hold until then.
 - Agent git commit identity (SP-21). No default was chosen: the S2 smoke pushes `HEAD` without a
-  new commit, as SP-21 did, so nothing waits on it.
+  new commit, as SP-21 did, so nothing waits on it. *Answered 2026-12-14 (Review C item 5):
+  author/committer = the Worker name, bead adc-6yi.9.*

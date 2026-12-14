@@ -12,7 +12,7 @@ spec:
   description: Agent Dev Console objects and generated manifests
   sourceRepos: [{{ $.Values.gitops.repoUrl | quote }}]
   destinations:
-    - {server: https://kubernetes.default.svc, namespace: {{ (include "adc.consoleNs" $) }}}
+    - {server: https://kubernetes.default.svc, namespace: {{ $.Release.Namespace }}}
     - {server: https://kubernetes.default.svc, namespace: {{ $.Values.namespaces.runtime }}}
   clusterResourceWhitelist: []
   namespaceResourceWhitelist:
@@ -36,7 +36,7 @@ spec:
     directory: {recurse: true}
   destination:
     server: https://kubernetes.default.svc
-    namespace: {{ (include "adc.consoleNs" $) }}
+    namespace: {{ $.Release.Namespace }}
   {{- with .syncPolicy }}
   syncPolicy: {{- toYaml . | nindent 4 }}
   {{- end }}
