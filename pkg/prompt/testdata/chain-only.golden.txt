@@ -1,0 +1,2 @@
+{{ .Values }} {{include "x/y"}}
+Literal {{ .Values.secret }} and `backticks`.
