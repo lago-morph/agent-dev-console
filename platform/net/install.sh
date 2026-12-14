@@ -213,7 +213,7 @@ edns external cloudflare-api-token ${ext_extra[@]+"${ext_extra[@]}"}
 
 # -------- 3d. wildcard certificate of the internal zone
 log "Certificate $CONSOLE_NS/adc-internal-tls: *.$INT_ZONE from letsencrypt-cloudflare"
-k get namespace "$CONSOLE_NS" >/dev/null 2>&1 || die "namespace $CONSOLE_NS does not exist: run platform/namespaces/install.sh first (charts/adc owns it)"
+k get namespace "$CONSOLE_NS" >/dev/null 2>&1 || die "namespace $CONSOLE_NS does not exist: run platform/namespaces/install.sh first (the adc release namespace)"
 retry k apply -f "$NET/certificates.yaml" >/dev/null
 # The first issue takes 1-3 min (DNS-01 through Cloudflare); later runs find it Ready.
 k -n "$CONSOLE_NS" wait --for=condition=Ready certificate/adc-internal-tls --timeout=600s >/dev/null \

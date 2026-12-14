@@ -104,8 +104,8 @@ external-dns-internal within a minute). Then `platform/smoke.sh`.
 | --- | --- | --- |
 | console host, `endpoints.external.url` | `https://adc.shareplay.com` | adc-njl.1, tunnel rule |
 | `inbound.external.baseUrl` | `https://adc-api.shareplay.com` | adc-njl.1, tunnel rule |
-| `namespaces.console`, `namespaces.runtime` | `adc-system`, `adc-runtime`: the chart's (owner decision B7); area `namespaces` applies them from the chart first with Helm ownership for release `adc` in `default`, so the install adopts them | namespaces (adc-njl.17) |
-| release | `helm install adc charts/adc -n default -f charts/adc/ci/values-mvp.yaml` (name and namespace must match `ADC_RELEASE` / `ADC_RELEASE_NS` of area namespaces, defaults `adc` / `default`) | namespaces |
+| `namespaces.runtime`, `namespaces.labels.runtime` | `adc-runtime`, `ate.dev/api-access: "true"`: the chart's runtime Namespace (owner decision B7); area `namespaces` applies it from the chart first with Helm ownership for release `adc` in `adc-system`, so the install adopts it | namespaces (adc-njl.17) |
+| release | `helm install adc charts/adc -n adc-system --create-namespace -f charts/adc/ci/values-mvp.yaml`: the release namespace is the console namespace `adc-system` (made by area `namespaces` as a plain Namespace; `--create-namespace` reuses it). Name and namespace must match `ADC_RELEASE` / `ADC_RELEASE_NS` of area namespaces, defaults `adc` / `adc-system` | namespaces |
 | annotation on Gateway `adc-edge` | `external-dns.kubernetes.io/target: <id>.cfargotunnel.com`, id from ConfigMap `cloudflared/tunnel-info` key `id` (2026-12-14: `e0ca3b1c-b233-46ec-98af-bc551995c1f6`) | tunnel |
 | tunnel origin | `adc-edge` Service port 80 in `adc-system` (`http://adc-edge.adc-system.svc.cluster.local:80`) | tunnel |
 | `ingress.cloudflareTunnel.enabled` | `false` (cloudflared is the platform's, namespace `cloudflared`) | tunnel |
@@ -121,31 +121,44 @@ external-dns-internal within a minute). Then `platform/smoke.sh`.
 
 ## namespaces (`namespaces/`, bead adc-njl.17)
 
-Owner decision 2026-12-14 (review B7): the console and runtime namespaces `adc-system` and
-`adc-runtime` belong to the adc chart (`charts/adc/templates/namespaces.yaml`, values
-`namespaces.console` / `namespaces.runtime` / `namespaces.labels`); only what a production
-cluster would already have is outside the chart. The platform puts objects into them before
-the chart is installed (Certificate `adc-internal-tls`, ConfigMaps `adc-private-ca`, kagent's
-Roles, the WorkerPool, the NetworkPolicies), so this area runs **first**:
+Owner decision 2026-12-14 (review B7): the system-specific namespaces belong to the adc
+chart's install; only what a production cluster would already have is outside the chart. The
+chart is installed with `helm install adc charts/adc -n adc-system --create-namespace -f
+charts/adc/ci/values-mvp.yaml`: the console namespace `adc-system` is the release namespace
+(made by `--create-namespace`), and the chart templates only the runtime Namespace `adc-runtime`
+(`charts/adc/templates/namespaces.yaml`, values `namespaces.runtime` /
+`namespaces.labels.runtime`, `helm.sh/resource-policy: keep`). The platform puts objects into
+both before the chart is installed (Certificate `adc-internal-tls`, ConfigMaps `adc-private-ca`,
+kagent's Roles, the WorkerPool, the NetworkPolicies), so this area runs **first**:
 
-* `namespaces/install.sh` renders the two Namespaces from the chart itself (`helm template ...
-  --show-only templates/namespaces.yaml` with `charts/adc/ci/values-mvp.yaml`), adds Helm's
-  ownership annotations `meta.helm.sh/release-name: adc`, `meta.helm.sh/release-namespace:
-  default` (the chart sets `app.kubernetes.io/managed-by: Helm`) and applies them. `helm
-  install adc charts/adc -n default -f charts/adc/ci/values-mvp.yaml` then adopts them instead
-  of failing with "exists and cannot be imported" (checked with `helm install --dry-run=server`;
-  without the metadata it fails). It also adopts namespaces made by the platform before this
-  bead. Settings: `ADC_RELEASE`, `ADC_RELEASE_NS`, `ADC_VALUES`.
+* `namespaces/install.sh` creates `adc-system` as a plain Namespace (`helm install
+  --create-namespace` accepts one that exists; Helm ownership metadata left by the earlier
+  version of this area is removed). It renders the runtime Namespace from the chart itself
+  (`helm template ... -n adc-system --show-only templates/namespaces.yaml` with
+  `charts/adc/ci/values-mvp.yaml`), adds Helm's ownership annotations
+  `meta.helm.sh/release-name: adc`, `meta.helm.sh/release-namespace: adc-system` (the chart
+  sets `app.kubernetes.io/managed-by: Helm`) and applies it. The install then adopts it
+  instead of failing with "exists and cannot be imported" (checked with `helm install
+  --dry-run=server`; with `release-namespace: default` it fails). Settings: `ADC_RELEASE`,
+  `ADC_RELEASE_NS`, `ADC_VALUES`.
 * No other area creates them: `net`, `gateway` and `netpol` stop with an error if they are
   missing.
-* `namespaces/smoke.sh` (9 checks): the chart renders two Namespaces; each exists, carries the
-  chart's labels, `helm.sh/resource-policy: keep` and the ownership of release `adc` in `default`.
+* `namespaces/smoke.sh` (7 checks): `adc-system` exists without Helm ownership metadata; the
+  chart renders one Namespace; `adc-runtime` exists, carries the chart's labels,
+  `helm.sh/resource-policy: keep` and the ownership of release `adc` in `adc-system`.
 
 Recorded 2026-12-14 (host): on the rebuilt cluster `install.sh` adopted the existing namespaces;
 then `adc-runtime` was deleted and `up.sh` (3m45s, exit 0) made it again through this area
 before kagent (Roles, ServiceAccount, WorkerPool and CA ConfigMap back); `platform/smoke.sh`
 PLATFORM PASS, 223 PASS, 0 FAIL (214 + 9 of this area). `adc-system` was not deleted: that
 would issue a fourth Let's Encrypt certificate this week.
+
+Corrected 2026-12-14 (host, after charts/adc PR #145 made the release namespace `adc-system`):
+`install.sh` removed the old ownership metadata from `adc-system` and moved `adc-runtime` to
+release `adc` in `adc-system` (rerun: unchanged); `helm install adc charts/adc -n adc-system
+--create-namespace -f charts/adc/ci/values-mvp.yaml --dry-run=server` passes, and fails with
+"cannot be imported" while `adc-runtime` still says `release-namespace: default`;
+`namespaces/smoke.sh` ALL PASS (7); `platform/smoke.sh` PLATFORM PASS, 221 PASS, 0 FAIL.
 
 ## Net (`net/`, bead adc-njl.4)
 
