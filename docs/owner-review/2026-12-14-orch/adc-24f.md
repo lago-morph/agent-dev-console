@@ -15,12 +15,18 @@ Decisions taken while the owner was away (orchestrator brief). Each is cheap to 
    Why: `02` §5 makes reordering a matter of the Worker's adminEdit only (FR-195, `00` §20.17).
    If otherwise: one function (`connectReasons` in `pkg/authz/engine.go`). Cost: small.
 
-2. **Editing the text of a locked inline chain item gives two reasons.**
-   The locked item of `before` has no match (step 4, `adminRelate`) and the locked item of
-   `after` matches no locked item of `before` (step 2 r8, `flagsAdminOnly`). Both follow the
-   algorithm's text; the same holds for changing the sending fields of a locked credential.
-   Option: report only `adminRelate` when a locked item is replaced in place.
-   Choice: both, as written. If otherwise: one condition in `update`. Cost: small.
+2. **Editing and unlocking a locked relationship (revised in adc-24f.3).**
+   Step 2 (r8) says a locked association of `after` that matches no locked one of `before` is
+   `flagsAdminOnly` (the user locked it); step 4 says a lost locked association is
+   `adminRelate`. Editing a locked item in place (text, target, sending fields) hits both,
+   but IT-PE-07 (i) and IT-PE-11 (a) expect one `adminRelate` reason; and clearing the lock
+   (IT-PE-07 k) expects `flagsAdminOnly`, which step 4 alone does not give.
+   Choice: a locked association of `after` in the same role (position) as a lost locked one
+   is an edit of that relationship: `adminRelate` only. A lost locked association that is
+   still there in the same role, same target and attrs, but unlocked, gets `adminRelate`
+   (step 4) and `flagsAdminOnly` (the lock was cleared). A duplicate elsewhere in the chain
+   does not count as the unlocked copy (IT-PE-07 h).
+   If otherwise: two loops in `update` (`pkg/authz/engine.go`). Cost: small.
 
 3. **`AuthorizeAction` with an action other than displayValue / writeValue.**
    docs/04 defines only those two (invoke withdrawn: denied with no reason).

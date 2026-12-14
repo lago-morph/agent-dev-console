@@ -108,16 +108,37 @@ func update(before, after core.Object, flags TargetFlags) []DenialReason {
 	}
 	beforeAssocs, afterAssocs := before.Associations(), after.Associations()
 	lockedBefore, lockedAfter := locked(beforeAssocs), locked(afterAssocs)
-	// Step 2 (r8): a locked association of after that matches no locked
-	// association of before was locked by the user (FR-194).
-	for _, a := range unmatched(lockedAfter, lockedBefore) {
-		reasons = append(reasons, assocReason(ReasonFlagsAdminOnly, ref, a))
-	}
 	// Step 4: every locked association of before must survive unchanged and
 	// still locked; chain items may move (FR-017, FR-018, FR-020, FR-193,
 	// FR-195, DM-INV-12).
-	for _, a := range unmatched(lockedBefore, lockedAfter) {
+	lost := unmatched(lockedBefore, lockedAfter)
+	for _, a := range lost {
 		reasons = append(reasons, assocReason(ReasonAdminRelate, ref, a))
+	}
+	// Step 2 (r8): only an admin sets or clears Admin relate (FR-194). A
+	// locked association of after that matches no locked association of
+	// before was locked by the user, unless it stands in the place (same
+	// role) of a lost locked one: that is an edit of a locked relationship,
+	// already reported by step 4 (IT-PE-07 i, IT-PE-11 a). A lost locked
+	// association that stays in its place (same role, target and attrs) but
+	// unlocked was unlocked by the user (IT-PE-07 k); a duplicate elsewhere
+	// in the chain does not count (IT-PE-07 h).
+	lostRoles := map[string]bool{}
+	for _, a := range lost {
+		lostRoles[a.Role] = true
+	}
+	for _, a := range unmatched(lockedAfter, lockedBefore) {
+		if !lostRoles[a.Role] {
+			reasons = append(reasons, assocReason(ReasonFlagsAdminOnly, ref, a))
+		}
+	}
+	for _, a := range lost {
+		for _, b := range afterAssocs {
+			if b.Role == a.Role && !b.AdminRelate && sameRelation(a, b) {
+				reasons = append(reasons, assocReason(ReasonFlagsAdminOnly, ref, a))
+				break
+			}
+		}
 	}
 	// Step 5: adminConnect of each added contained object.
 	return append(reasons, connectReasons(beforeAssocs, afterAssocs, flags)...)
