@@ -875,7 +875,7 @@ models:
     anthropic:                       # kagent ModelConfig provider Anthropic, block "anthropic"
       models: [claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5, claude-fable-5-2]
       fields:                        # name = field below the provider block; "." = nesting
-      - {name: maxTokens,     type: integer}   # no default (2026-12-12 round 8, 00 §20.19; was 8192): left blank, the provider decides
+      - {name: maxTokens,     type: integer}   # no default (2026-12-12 round 8, 00 §20.19; was 8192): left blank, the runtime default (8192) applies (09 A-71)
       - {name: promptCaching, type: boolean, default: false}
       - {name: cacheTTL,      type: enum, values: ["5m", "1h"], default: "5m"}
     bedrock:                         # provider Bedrock, block "bedrock" — post-MVP (00 §21.7)
@@ -912,7 +912,7 @@ Field definition: `name` (the ModelConfig field below the provider block, `.` fo
 allowed values), `default` (the kagent default from research, shown in the form as a hint only;
 it is never stored or sent — an empty field means "runtime default"; *revised 2026-12-12 round 8,
 `00` §20.19:* Anthropic `maxTokens` has no chart default — left blank, it is not stored or sent
-and the provider decides, `00` §19.4), `required` (*new
+and the runtime default applies, 8192, *2026-12-14, `00` §26.4, `09` A-71*), `required` (*new
 2026-12-11 r7, `00` §19.6 Q-52:* the API provider requires the field; the values file must give
 it a `default` — the Helm schema rejects a required field without one — and the form pre-fills
 the field with that default, which is then stored like an entered value). `commonFields` are
@@ -1133,7 +1133,8 @@ type CredentialBinding struct {
     // +kubebuilder:default=header
     // 2026-12-12 G1 (SP-19): query maps to agentgateway backend.auth.location.queryParameter,
     // which has no prefix (only Format "{{value}}" can be expressed) and re-encodes the whole
-    // client query; whether query is offered: open (09 A-56, 02 Q-67).
+    // client query; 2026-12-14 (00 §25.4, §26.2 item 3; 09 A-56, 02 Q-67): query is offered on
+    // these terms; the re-encoded client query and the value in traces are documented limitations.
     In string `json:"in"`
 
     // Header or query-parameter name.
