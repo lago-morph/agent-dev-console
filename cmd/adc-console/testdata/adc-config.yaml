@@ -99,19 +99,10 @@ models:
     type: boolean
   - name: defaultHeaders
     type: json
-  - default: false
-    name: tls.disableVerify
-    type: boolean
   providers:
     anthropic:
       fields:
       - name: maxTokens
-        type: integer
-      - name: temperature
-        type: decimal
-      - name: topP
-        type: decimal
-      - name: topK
         type: integer
       - default: false
         name: promptCaching

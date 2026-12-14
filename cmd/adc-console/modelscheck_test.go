@@ -120,7 +120,7 @@ func TestModelsCheck(t *testing.T) {
 		{"used base URL emptied", replace("baseUrl: https://adc-api.mvp.int.shareplay.com", `baseUrl: ""`),
 			"Endpoint api uses inbound.internal.baseUrl, which the new values remove"},
 		{"unused model removed", replace("      - claude-opus-5-5\n", ""), ""},
-		{"unused field removed", replace("      - name: topK\n        type: integer\n", ""), ""},
+		{"unused field removed", replace("      - default: false\n        name: promptCaching\n        type: boolean\n", ""), ""},
 		{"unused base URL emptied", replace("baseUrl: https://adc-api.shareplay.com", `baseUrl: ""`), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
