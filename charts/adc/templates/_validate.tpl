@@ -60,6 +60,23 @@ adc.validate: the checks values.schema.json cannot express (docs/04 §3.16
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- /* field names unique per provider, incl. models.commonFields (docs/04 §9.1) */ -}}
+{{- $common := list -}}
+{{- range (.Values.models.commonFields | default list) -}}
+{{- if has .name $common -}}
+{{- $errs = append $errs (printf "models.commonFields: field %q is defined twice" .name) -}}
+{{- end -}}
+{{- $common = append $common .name -}}
+{{- end -}}
+{{- range $p, $prov := (.Values.models.providers | default dict) -}}
+{{- $seen := $common -}}
+{{- range ($prov.fields | default list) -}}
+{{- if has .name $seen -}}
+{{- $errs = append $errs (printf "models.providers.%s.fields: field %q is defined twice (incl. models.commonFields)" $p .name) -}}
+{{- end -}}
+{{- $seen = append $seen .name -}}
+{{- end -}}
+{{- end -}}
 {{- /* mvp strictness (docs/04 §9.1, §9.3) */ -}}
 {{- if eq .Values.global.environment "mvp" -}}
 {{- if not (regexMatch "@sha256:[0-9a-f]{64}$" .Values.runtime.kagent.harness.image) -}}

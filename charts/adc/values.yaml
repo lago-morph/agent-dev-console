@@ -158,6 +158,51 @@ adc-inbound-proxy:
     # cannot read the parent's values).
     otlpEndpoint: http://otel-collector.observability.svc:4317
 
+# ---- Model providers, models and fields (docs/04 §9.1; docs/05 §3.2.1; docs/00 §19.4) ----
+# Fields per provider are configuration, not code (chart defaults = what kagent
+# ModelConfig supports); an installer may remove fields. "default" is a UI hint
+# only; a field with required: true must have a default (Q-52). A helm upgrade
+# that removes a model id, field or enum value a Model uses fails (pre-upgrade
+# hook adc-models-check). The MVP ships the anthropic provider only (docs/00
+# §21.7, §21.8); bedrock and openai are rejected until they are added.
+models:
+  commonFields:
+    - {name: stream, type: boolean, default: true}
+    - {name: defaultHeaders, type: json}
+    - {name: tls.disableVerify, type: boolean, default: false}
+  providers:
+    anthropic:
+      models: [claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5, claude-fable-5-2]
+      fields:
+        # No default: left blank = not stored or sent (docs/00 §20.19).
+        - {name: maxTokens, type: integer}
+        - {name: temperature, type: decimal}
+        - {name: topP, type: decimal}
+        - {name: topK, type: integer}
+        - {name: promptCaching, type: boolean, default: false}
+        - {name: cacheTTL, type: enum, values: ["5m", "1h"], default: "5m"}
+
+# ---- Per-kind defaults (docs/00 §18.6; ADR-011; FR-011, FR-012, FR-145; docs/05 §2.2.1) ----
+# Every console kind with both permission flags; Endpoint also the side flags
+# preselected on create.
+defaults:
+  worker:
+    permissions: {adminEdit: false, adminConnect: false}
+  prompt:
+    permissions: {adminEdit: false, adminConnect: false}
+  model:
+    permissions: {adminEdit: true, adminConnect: false}
+  connection:
+    permissions: {adminEdit: true, adminConnect: false}
+  gitrepository:
+    permissions: {adminEdit: true, adminConnect: false}
+  credential:
+    permissions: {adminEdit: true, adminConnect: false}
+  endpoint:
+    permissions: {adminEdit: true, adminConnect: false}
+    internal: true
+    external: false
+
 # ---- Ingress edge (FR-143; docs/04 §9.3) ------------------------------------------
 ingress:
   # cloudflare-tunnel (MVP) | none

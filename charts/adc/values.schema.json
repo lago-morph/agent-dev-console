@@ -1070,13 +1070,429 @@
       "properties": {
         "available": {
           "description": "withdrawn: models.providers"
+        },
+        "commonFields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "type"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*)*$"
+              },
+              "type": {
+                "enum": [
+                  "string",
+                  "integer",
+                  "decimal",
+                  "boolean",
+                  "enum",
+                  "json"
+                ]
+              },
+              "values": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "default": {},
+              "required": {
+                "type": "boolean"
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "enum"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "values"
+                  ]
+                },
+                "else": {
+                  "not": {
+                    "required": [
+                      "values"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "required": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "required"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "default"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "providers": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "anthropic": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "models"
+              ],
+              "properties": {
+                "models": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "fields": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "type"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*)*$"
+                      },
+                      "type": {
+                        "enum": [
+                          "string",
+                          "integer",
+                          "decimal",
+                          "boolean",
+                          "enum",
+                          "json"
+                        ]
+                      },
+                      "values": {
+                        "type": "array",
+                        "minItems": 1,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "default": {},
+                      "required": {
+                        "type": "boolean"
+                      }
+                    },
+                    "allOf": [
+                      {
+                        "if": {
+                          "properties": {
+                            "type": {
+                              "const": "enum"
+                            }
+                          }
+                        },
+                        "then": {
+                          "required": [
+                            "values"
+                          ]
+                        },
+                        "else": {
+                          "not": {
+                            "required": [
+                              "values"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "if": {
+                          "properties": {
+                            "required": {
+                              "const": true
+                            }
+                          },
+                          "required": [
+                            "required"
+                          ]
+                        },
+                        "then": {
+                          "required": [
+                            "default"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
         }
       },
-      "description": "model catalogue (adc-b82.2)"
+      "additionalProperties": false,
+      "required": [
+        "providers"
+      ]
     },
     "defaults": {
       "type": "object",
-      "description": "per-kind defaults (adc-b82.2)"
+      "additionalProperties": false,
+      "required": [
+        "worker",
+        "prompt",
+        "model",
+        "connection",
+        "gitrepository",
+        "credential",
+        "endpoint"
+      ],
+      "properties": {
+        "worker": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "permissions"
+          ],
+          "properties": {
+            "permissions": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "adminEdit",
+                "adminConnect"
+              ],
+              "properties": {
+                "adminEdit": {
+                  "type": "boolean"
+                },
+                "adminConnect": {
+                  "type": "boolean"
+                },
+                "adminRelate": {
+                  "description": "withdrawn: none: no adminRelate default (docs/00 §20.1)"
+                }
+              }
+            }
+          }
+        },
+        "prompt": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "permissions"
+          ],
+          "properties": {
+            "permissions": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "adminEdit",
+                "adminConnect"
+              ],
+              "properties": {
+                "adminEdit": {
+                  "type": "boolean"
+                },
+                "adminConnect": {
+                  "type": "boolean"
+                },
+                "adminRelate": {
+                  "description": "withdrawn: none: no adminRelate default (docs/00 §20.1)"
+                }
+              }
+            }
+          }
+        },
+        "model": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "permissions"
+          ],
+          "properties": {
+            "permissions": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "adminEdit",
+                "adminConnect"
+              ],
+              "properties": {
+                "adminEdit": {
+                  "type": "boolean"
+                },
+                "adminConnect": {
+                  "type": "boolean"
+                },
+                "adminRelate": {
+                  "description": "withdrawn: none: no adminRelate default (docs/00 §20.1)"
+                }
+              }
+            },
+            "effort": {
+              "description": "withdrawn: models.providers"
+            }
+          }
+        },
+        "connection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "permissions"
+          ],
+          "properties": {
+            "permissions": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "adminEdit",
+                "adminConnect"
+              ],
+              "properties": {
+                "adminEdit": {
+                  "type": "boolean"
+                },
+                "adminConnect": {
+                  "type": "boolean"
+                },
+                "adminRelate": {
+                  "description": "withdrawn: none: no adminRelate default (docs/00 §20.1)"
+                }
+              }
+            }
+          }
+        },
+        "gitrepository": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "permissions"
+          ],
+          "properties": {
+            "permissions": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "adminEdit",
+                "adminConnect"
+              ],
+              "properties": {
+                "adminEdit": {
+                  "type": "boolean"
+                },
+                "adminConnect": {
+                  "type": "boolean"
+                },
+                "adminRelate": {
+                  "description": "withdrawn: none: no adminRelate default (docs/00 §20.1)"
+                }
+              }
+            },
+            "cloneInstructions": {
+              "description": "withdrawn: gitRepositories.cloneRoot (docs/00 §20.9)"
+            }
+          }
+        },
+        "credential": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "permissions"
+          ],
+          "properties": {
+            "permissions": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "adminEdit",
+                "adminConnect"
+              ],
+              "properties": {
+                "adminEdit": {
+                  "type": "boolean"
+                },
+                "adminConnect": {
+                  "type": "boolean"
+                },
+                "adminRelate": {
+                  "description": "withdrawn: none: no adminRelate default (docs/00 §20.1)"
+                }
+              }
+            },
+            "rotation": {
+              "description": "withdrawn: none: rotation policies not requested"
+            },
+            "generation": {
+              "description": "withdrawn: none: generation policies not requested"
+            }
+          }
+        },
+        "endpoint": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "permissions"
+          ],
+          "properties": {
+            "permissions": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "adminEdit",
+                "adminConnect"
+              ],
+              "properties": {
+                "adminEdit": {
+                  "type": "boolean"
+                },
+                "adminConnect": {
+                  "type": "boolean"
+                },
+                "adminRelate": {
+                  "description": "withdrawn: none: no adminRelate default (docs/00 §20.1)"
+                }
+              }
+            },
+            "internal": {
+              "type": "boolean"
+            },
+            "external": {
+              "type": "boolean"
+            },
+            "webhook": {
+              "description": "withdrawn: none: Standard Webhooks v1 fixed, no payload limits (docs/00 §19.6 Q-50)"
+            }
+          }
+        }
+      }
     },
     "admission": {
       "description": "withdrawn: none: admission withdrawn (r7)"
