@@ -1,0 +1,34 @@
+# Read-only: the routing-table ConfigMap and the Secrets of the console
+# namespace (the Endpoint credential Secrets are named by the routing table at
+# run time, so they cannot be listed here by name).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: adc-inbound-proxy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "adc-inbound-proxy.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [{{ .Values.routesConfigMap | quote }}]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: adc-inbound-proxy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "adc-inbound-proxy.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: adc-inbound-proxy
+subjects:
+  - kind: ServiceAccount
+    name: adc-inbound-proxy
+    namespace: {{ .Release.Namespace }}

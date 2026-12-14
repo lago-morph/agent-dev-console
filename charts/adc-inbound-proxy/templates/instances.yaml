@@ -1,0 +1,121 @@
+{{- if not .Values.telemetry.otlpEndpoint }}
+{{- fail "telemetry.otlpEndpoint is required" }}
+{{- end }}
+{{- $seen := dict }}
+{{- if or (lt (len .Values.instances) 1) (gt (len .Values.instances) 2) }}
+{{- fail "instances: one or two entries" }}
+{{- end }}
+{{- range $inst := .Values.instances }}
+{{- if not $inst.sides }}
+{{- fail (printf "instances[%s].sides is empty" $inst.name) }}
+{{- end }}
+{{- $sides := list }}
+{{- range $side := $inst.sides }}
+{{- if not (has $side (list "internal" "external")) }}
+{{- fail (printf "instances[%s]: unknown side %s" $inst.name $side) }}
+{{- end }}
+{{- if hasKey $seen $side }}
+{{- fail (printf "side %s is served by more than one instance" $side) }}
+{{- end }}
+{{- $_ := set $seen $side true }}
+{{- if not (index $inst.ports $side) }}
+{{- fail (printf "instances[%s].ports.%s is missing" $inst.name $side) }}
+{{- end }}
+{{- $sides = append $sides (printf "%s=%v" $side (index $inst.ports $side)) }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $inst.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "adc-inbound-proxy.labels" $ | nindent 4 }}
+    adc.dev/proxy-instance: {{ $inst.name }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: adc-inbound-proxy
+    adc.dev/proxy-instance: {{ $inst.name }}
+  ports:
+    {{- range $side := $inst.sides }}
+    - name: {{ $side }}
+      port: {{ index $inst.ports $side }}
+      targetPort: {{ $side }}
+    {{- end }}
+    - name: ops
+      port: {{ $inst.ports.ops | default 9090 }}
+      targetPort: ops
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $inst.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "adc-inbound-proxy.labels" $ | nindent 4 }}
+    adc.dev/proxy-instance: {{ $inst.name }}
+spec:
+  replicas: {{ $inst.replicas | default 2 }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: adc-inbound-proxy
+      adc.dev/proxy-instance: {{ $inst.name }}
+  template:
+    metadata:
+      labels:
+        {{- include "adc-inbound-proxy.labels" $ | nindent 8 }}
+        adc.dev/proxy-instance: {{ $inst.name }}
+    spec:
+      serviceAccountName: adc-inbound-proxy
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: proxy
+          image: {{ include "adc-inbound-proxy.image" $ }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          args:
+            - -namespace=$(POD_NAMESPACE)
+            - -routes-configmap={{ $.Values.routesConfigMap }}
+            - -sides={{ join "," $sides }}
+            - -ops-port={{ $inst.ports.ops | default 9090 }}
+            - -identity-key-file=/var/run/adc-identity/key
+            - -identity-ttl={{ $.Values.identityJwt.ttl }}
+            - -config-secret-wait={{ $.Values.configSecretWait }}
+            - -otlp-endpoint={{ $.Values.telemetry.otlpEndpoint }}
+            {{- with $.Values.telemetry.resourceAttributes }}
+            - -resource-attributes={{ $attrs := list }}{{ range $k, $v := . }}{{ $attrs = append $attrs (printf "%s=%s" $k $v) }}{{ end }}{{ join "," $attrs }}
+            {{- end }}
+          env:
+            - name: POD_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+          ports:
+            {{- range $side := $inst.sides }}
+            - name: {{ $side }}
+              containerPort: {{ index $inst.ports $side }}
+            {{- end }}
+            - name: ops
+              containerPort: {{ $inst.ports.ops | default 9090 }}
+          livenessProbe:
+            httpGet: {path: /healthz, port: ops}
+          readinessProbe:
+            httpGet: {path: /readyz, port: ops}
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          {{- with $.Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: identity-key
+              mountPath: /var/run/adc-identity
+              readOnly: true
+      volumes:
+        - name: identity-key
+          secret:
+            secretName: {{ $.Values.identityJwt.signingKey.secretName }}
+{{- end }}
