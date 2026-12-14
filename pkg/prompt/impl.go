@@ -15,7 +15,9 @@ import (
 // DefaultCloneInstructionsTemplate is the built-in clone-instructions template
 // (docs/06 §5.2), used when Helm gitRepositories.cloneInstructionsTemplate is
 // "". Variables: .Name .CloneURL .Directory .GatewayHeaderName
-// .GatewayHeaderPlaceholder.
+// .GatewayHeaderPlaceholder .WorkerName. The built-in template sets the
+// clone's git identity to the Worker: user.name <worker>, user.email
+// <worker>@noreply.invalid (docs/09 A-73; bead adc-6yi.9).
 //
 //go:embed templates/git.tmpl
 var DefaultCloneInstructionsTemplate string
@@ -143,7 +145,7 @@ func (r *renderer) Render(_ context.Context, in RenderInput) (Rendered, error) {
 	}
 	for _, g := range in.GitRepos {
 		text, err := r.execute(r.git, gitData{
-			Name: g.Name, CloneURL: g.GatewayURL, Directory: g.CloneDirectory,
+			Name: g.Name, CloneURL: g.GatewayURL, Directory: g.CloneDirectory, WorkerName: in.WorkerName,
 			GatewayHeaderName: r.cfg.GatewayHeaderName, GatewayHeaderPlaceholder: r.cfg.GatewayHeaderPlaceholder,
 		})
 		if err != nil {
@@ -176,7 +178,7 @@ func (r *renderer) execute(t *template.Template, data any) (string, error) {
 }
 
 type gitData struct {
-	Name, CloneURL, Directory                   string
+	Name, CloneURL, Directory, WorkerName       string
 	GatewayHeaderName, GatewayHeaderPlaceholder string
 }
 
