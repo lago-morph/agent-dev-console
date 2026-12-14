@@ -174,7 +174,8 @@ R-j. **Canary: line-wrapped base64/hex not detected.** Kept, documented in its R
     `sub` (Google's advice; Cloudflare sends it); (4) `auth.adminGroup` stays beside it,
     used only when `auth.oidc.groupsClaim` is set: admin iff listed **or** in the group.
     Why: the owner's words, with the fewest new mechanisms; keeping A-23 avoids removing a
-    documented feature. Implemented in the interface doc and the Authenticator suite
+    documented feature. Same as the G1 replan default (`adc-w0t.md` item 3), plus how the
+    console reads the list (mounted file). Implemented in the interface doc and the Authenticator suite
     (`AuthenticatorConfig.AdminSubjects`).
     If otherwise: C3 (resolution), C9 (chart values / ConfigMap), C11 platform docs,
     IT-AUTHN-05 / AC-AUTH-03. Cost: small to medium; the interface does not change.
@@ -236,4 +237,5 @@ R-j. **Canary: line-wrapped base64/hex not detected.** Kept, documented in its R
 
 `docs/04` is not edited (the docs baseline stays `00e3e90`). Where the code now differs
 from `04` §4 (items 2, 3, 17, 18, 20a, R-c), the doc comments say so; folding these into
-`04` belongs to the owner review of this file (bead adc-f2v.1).
+`04` belongs to the owner review of this file (Review 20, bead adc-f2v.3.39; apply bead
+adc-f2v.3.40).
