@@ -492,7 +492,10 @@ entirely by the Inbound Auth Proxy, agentgateway and the runtime (inputs §15.1,
   * 1c. *New 2026-12-12 r8 (inputs §20.3):* the Worker still holds or is held by any relationship
     → Delete is disabled and the page lists the relationships to remove (UI-40); a direct API
     delete, by a user or an admin, is rejected with `409 inUse` (FR-200).
-  * 2a. What happens to in-flight agent tasks is unknown — spike required (see 09 group B).
+  * 2a. *(Answered 2026-12-14 G1, SP-17; was "unknown — spike required".)* Agent tasks in flight
+    when a Runtime Agent is removed (step 1) are not cancelled: they run to completion, and
+    existing conversations are not deleted by the runtime (`06` V-11). Whether the console
+    leaves it at that is an open product-owner question (09 A-66).
 * **Postconditions:** **[GitOps]**; Prompts/Models/Connections/GitRepositories/Endpoints it once
   referenced are unaffected.
 
@@ -711,7 +714,9 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   authenticated by the Inbound Auth Proxy (FR-088, FR-179).
 * **FR-002** Every authenticated person has role **user**. A person is additionally **admin** if
   they belong to the group that grants admin, which is set in the Helm values file (accepted
-  2026-12-11 r7, A-23).
+  2026-12-11 r7, A-23). *(2026-12-14, inputs §23, after SP-40:* admin roles can come from a
+  whitelist of subjects in a ConfigMap on the cluster; which ConfigMap, who writes it and how
+  it relates to the Helm admin group are open, 09 A-70; this requirement is rewritten then.)*
 * **FR-003** admin ⊇ user: every action permitted to a user is permitted to an admin.
 * **FR-004** User identity (IdP subject) is recorded in GitOps commit messages; it is not
   otherwise used for authorization (no ownership: a user can edit a Worker created by another
@@ -1010,8 +1015,10 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 * **FR-064** Withdrawn (2026-12-11 r7: not requested — duplicate-Prompt warning).
 * **FR-065** Withdrawn (2026-12-11 r7: not requested — live preview, counts).
 * **FR-066** Editing a Prompt changes the rendered system prompt of every referencing Worker
-  (UC-17). Whether the runtime picks up such a change without another change is unknown — spike
-  required (see 09 group B).
+  (UC-17). *(Answered 2026-12-14 G1, SP-18; was "unknown — spike required".)* The runtime picks
+  up such a change without another change, for conversations started after it (within about
+  20 s in the spike). Conversations already open keep the old prompt; whether the change must
+  reach them is an open product-owner question (09 A-67).
 * **FR-067** Withdrawn (2026-12-11 r7: not requested — rendered-size and distinct-Prompt caps, A-26).
 
 ### 4.7 Worker and its Runtime Agents (one per Model)

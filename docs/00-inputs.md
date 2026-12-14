@@ -685,3 +685,17 @@ round-9 decisions (§21). Quoted text is the owner's own words. Not yet applied 
    the spike epic are converted).
 7. **Plan structure approved:** foundations, parallel component epics, integration slices,
    spike incorporation split by topic (G1) plus a second gate (G2), progress reviews.
+
+## 23. Decision of 2026-12-14 — admin role after SP-40 (supersedes anything above that conflicts)
+
+Decision of the product owner on 2026-12-14, after the result of spike SP-40
+(`test/spikes/sp-40/RESULTS.md`: no group or role claim in the one captured Sign in with
+Cloudflare login, scopes `openid user-details.read`; none in Google OIDC per Google's
+documentation, no real token taken). Quoted text is the owner's own words, as relayed to the G1 runtime-and-identity
+work (bead adc-az3).
+
+1. **Admin role:** "admin roles can come from a whitelist of subjects in a configmap on the
+   cluster."
+   * *Recording note (not decided by these words; open in `09` §A, A-70):* which ConfigMap it
+     is, its name, namespace and format; who writes it; and how it relates to "the group that
+     grants admin is set in the Helm values file" (§19.3 A-23).

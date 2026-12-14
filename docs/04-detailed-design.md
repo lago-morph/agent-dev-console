@@ -3478,6 +3478,13 @@ entry.)*
 *Reduced 2026-12-11 r7 (`00` §19.1.3, §19.3 A-23):* authentication / authorization design is
 outside this effort except: **console login via OIDC**, and the IdP group that grants the admin
 role is set in the Helm values (`auth.adminGroup`). Everyone else who logs in has the user role.
+*(2026-12-14 G1, SP-40 and `00` §23:* no group or role claim was found for either MVP provider — Sign in with Cloudflare: one
+captured login, scopes `openid user-details.read`; Google OIDC: documentation only
+(`test/spikes/sp-40/RESULTS.md`; `09` §B SP-40). The product owner decided
+that admin roles can come from a whitelist of subjects in a ConfigMap on the cluster (`00` §23).
+Which ConfigMap, its format and writer, and what becomes of `auth.adminGroup` /
+`auth.oidc.groupsClaim` (A-23) are open (`09` A-70); the `auth.adminGroup` text here, in C3 and
+in §9.1 is not rewritten until then.)*
 *(Withdrawn 2026-12-11 r7: the BFF / PKCE sequence, cookie names and contents, session TTLs,
 session keyset, bearer-token API clients, CSRF.)*
 
@@ -4246,7 +4253,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | R-22 | `06` GAP-33 / V-26 / V-27: side ingress and DNS mechanics unverified. **Retired 2026-12-12 G1** (SP-29 DNS, SP-30 path/SSE verified); residual: orphan ownership TXT after a provider refusal (`09` Q-64). | Endpoints unreachable or streaming broken at the edge. | Medium | One DNS record per side hostname; early spike. |
 | R-23 | Own harness image must be rebuilt for every kagent release (`06` V-28). | Agent pods fail after a kagent upgrade. | Medium | CI builds the image per kagent version; upgrade runbook pins kagent and image together. |
 | R-24 | `06` GAP-38 / V-32: webhook body wrap into A2A cannot be generated as assumed. **Does not occur (2026-12-12 G1, SP-35:** the wrap runs in agentgateway with the corrected shape, `06` §6.4). | Webhook deliveries not converted. | Medium | Spike SP-35 (§10.3); T-28. *(Fallback D-Q-39: Withdrawn r7.)* |
-| R-25 | Helm `models.providers` lists a model id or field value a provider rejects (`06` V-31). | Inference errors at runtime. | Low | Smoke test per listed model; removals blocked by the pre-upgrade hook (A-42). |
+| R-25 | Helm `models.providers` lists a model id or field value a provider rejects (`06` V-31). *(2026-12-14 G1, SP-34: the shipped model ids answer; `temperature`, `topP`, `topK` are rejected for every shipped model id — `09` A-68.)* | Inference errors at runtime. | Low | Smoke test per listed model; removals blocked by the pre-upgrade hook (A-42). |
 | R-26 | `06` V-30: `:path` transformation does not drop the query on the `a2a` backend. **Does not occur (2026-12-12 G1, SP-36).** | Query strings reach kagent (ignored). | Low | V-30 e2e test; IT-IGW-01 stays as regression guard (the order policy → `URLRewrite` is agentgateway v1.8.1 behaviour, not a contract). |
 | R-27 | *(New r7.)* With one console namespace (`00` §19.5) the Inbound Auth Proxy's Secret read access covers every Secret in it (bindings, gateway keys, value Secrets). | Proxy compromise exposes all console Secrets. | Medium (noted by the product owner; not an MVP concern, `00` §19.6) | NetworkPolicies on the proxy; namespace split withdrawn by product owner. |
 
@@ -4264,6 +4271,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | SP-05 (`06` V-9, GAP-18) | Header and JWT format kagent expects in `trusted-proxy` mode. | `inbound.proxy.identityHeader`; JWT claims forwarded by the proxy (§3.17). **Done 2026-12-12 G1:** `Authorization: Bearer <JWT>` (one), claims `iss` (constant), `sub`, `exp` (§3.17); strip list + `X-Share-Token`. Open: `09` A-49 (signing, `iss` value), A-50 (`X-Share-Token`). |
 | SP-39 (`06` V-34, GAP-40; *new 2026-12-12 r8*, `00` §20.12) | Whether agentgateway can build `Authorization: Basic base64(<username>:<token>)` from a stored token. | ConnectionSync output for a GitRepository with `auth.scheme: basic` (§3.7); `02` Q-59. **Result 2026-12-12 G1 (`test/spikes/sp-39/RESULTS.md`): yes** — `<c>-git-cred` with `backend.auth` (temporary header) + backend-phase `transformation` (`06` §3.5); `02` Q-59 answered. Open: how the username is written into the policy (design choice, `06` §3.5). |
 | SP-03, SP-19, SP-27, SP-13 egress side (`06` V-13, V-7, GAP-17, GAP-13, GAP-28, GAP-25) *(row added 2026-12-12 G1)* | Model origin with `egressPolicyRefs`; query-parameter injection; default-template tools/skills egress; egress telemetry attributes. | **Results 2026-12-12 G1:** Model origin stays reachable, nothing added by the console (`06` §3.6); `in: query` expressible with limits — whether it is offered is open (`09` A-56); template MCP tools and OCI skills work, git/S3 sources do not — chart rule open (`09` A-57), MCP/model-origin exposure open (`09` A-55); egress spans/logs name gateway, route, rule, status — per-agent attribution open (`09` A-58). |
+| SP-12, SP-17, SP-18, SP-34, SP-40 (`06` GAP-24, V-11, GAP-26 / V-15, §3.2) *(row added 2026-12-14 G1, adc-az3)* | Agent name on kagent telemetry; Agent delete / re-create and Sessions; prompt-library edits; shipped Anthropic fields against the ModelConfig CRD; claims of the MVP OIDC providers. | **Results (`test/spikes/<sp-id>/RESULTS.md`):** the agent is the runtime's OTel resource (`service.namespace` + `service.name`), session / task / principal are span attributes, controller spans join by trace id only (`06` GAP-24) — OTLP logs, `user.id` and the router span open (`09` A-63…A-65). Deleting an Agent stops only new conversations (`06` V-11) — what the console does on removal and the UI-15 / UI-40 wording open (`09` A-66). A Prompt edit needs nothing from `RuntimeAdapter.ApplyPrompt` beyond writing the ConfigMap, for new conversations (`06` GAP-26) — open conversations open (`09` A-67). The shipped field set matches the CRD (`06` §3.2) — `temperature` / `topP` / `topK`, `tls.disableVerify` and the blank-`maxTokens` behaviour open (`09` A-68, A-69, A-71). No group claim was found for either MVP OIDC provider (limits: `09` §B SP-40); admin roles can come from a whitelist of subjects in a ConfigMap (`00` §23) — the ConfigMap, its writer and the relation to `auth.adminGroup` open (`09` A-70; §7.1). Side fact (SP-17, SP-34): inside the runtime sandbox `*.svc` short names do not resolve; in-cluster URLs a runtime calls need `*.svc.cluster.local`. |
 
 ---
 
@@ -4376,6 +4384,9 @@ V-12, V-16, V-17, V-18, V-20 (VAP), V-21 (finalizers), V-22 (*r7: as `06`*); V-1
 *(2026-12-12 G1 egress:* GAP-07, GAP-13, GAP-17, GAP-25, GAP-28, GAP-40 resolved and V-3, V-4,
 V-7, V-13, V-34 answered by SP-01, SP-02, SP-03, SP-13, SP-19, SP-27, SP-39; new `06` V-40…V-42;
 open owner questions `09` A-54…A-58.)
+*(2026-12-14 G1 runtime and identity, adc-az3:* GAP-24, GAP-26 resolved and V-11, V-15 answered by
+SP-12, SP-17, SP-18; the CRD side of the shipped Anthropic fields confirmed by SP-34; SP-40 and
+`00` §23 for the admin role; open owner questions `09` A-63…A-71.)
 
 Former IDs of this document map as follows:
 
@@ -4392,7 +4403,7 @@ Former IDs of this document map as follows:
 | GAP-09 | ~~A2A streaming event types~~ | GAP-16 (withdrawn) | — |
 | GAP-10 | ~~`ListTasks` filtering/retention~~ | GAP-22 (withdrawn) | — |
 | GAP-11 | trace propagation through Substrate egress | GAP-23 | SP-11 |
-| GAP-12 | agent-name attribute on kagent spans | GAP-24 | SP-12 |
+| GAP-12 | agent-name attribute on kagent spans | GAP-24 | SP-12 (*closed 2026-12-14 G1: `06` GAP-24 — resource `service.namespace` + `service.name`; kagent continues an incoming `traceparent`; open `09` A-63…A-65*) |
 | GAP-13 | agentgateway tracing/access-log attribute names | GAP-25 | SP-13 (*closed 2026-12-12 G1, egress side: `06` GAP-25 — Connection/origin from `url.path` `/c/<c>/<o>/…` (or `route`), rule from `route_rule`, status, `error.type`; the §9 tracing policy shape (`frontend.tracing` with `url`, `protocol: GRPC`, `resources`, optional `attributes.add`) is confirmed; per-agent attribution open, `09` A-58*) |
 
 Assumptions about external systems not covered by the research:

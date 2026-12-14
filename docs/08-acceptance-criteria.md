@@ -567,7 +567,7 @@ spike* lines and "Withdrawn"/"New" markers.
 | AC-PERM | 32 | 5 | 1 | 0 | 27 | 27 | 0 | 0 | 0 |
 | AC-CRED | 24 | 12 | 10 | 2 | 12 | 12 | 0 | 0 | 0 |
 | AC-MODEL | 20 | 5 | 1 | 2 | 15 | 14 | 0 | 1 | 0 |
-| AC-PROMPT | 11 | 4 | 4 | 0 | 7 | 7 | 0 | 0 | 1 |
+| AC-PROMPT | 11 | 4 | 4 | 0 | 7 | 7 | 0 | 0 | 0 |
 | AC-WORKER | 23 | 4 | 3 | 2 | 19 | 18 | 1 | 0 | 0 |
 | AC-EGRESS | 17 | 3 | 3 | 0 | 14 | 13 | 1 | 0 | 0 |
 | AC-GITREPO | 15 | 6 | 0 | 0 | 9 | 8 | 1 | 0 | 0 |
@@ -582,7 +582,7 @@ spike* lines and "Withdrawn"/"New" markers.
 | AC-NFR | 14 | 8 | 6 | 0 | 6 | 4 | 2 | 0 | 0 |
 | AC-UI | 8 | 2 | 2 | 0 | 6 | 6 | 0 | 0 | 0 |
 | AC-ENDPOINT | 37 | 2 | 2 | 2 | 35 | 34 | 1 | 0 | 0 |
-| **Total** | **320** | **121** | **56** | **9** | **199** | **184** | **14** | **1** | **1** |
+| **Total** | **320** | **121** | **56** | **9** | **199** | **184** | **14** | **1** | **0** |
 
 Before round 7: 309 IDs, 244 active (202 MVP-must + 1 split, 41 MVP-should), 65 withdrawn.
 Round 7 withdrew 48 ACs, added 6 (AC-CRED-23, -24, AC-MODEL-19, -20, AC-WORKER-22,
@@ -620,6 +620,9 @@ AC-GITREPO-09, -10, -13, -15 (SP-39), AC-INVOKE-15, -16, -17, AC-NFR-10, AC-ENDP
 still confirmed by SP-31), AC-DEL-05 (SP-24). **Pending owner decision: 3** — AC-PERM-24,
 AC-CRED-07 (`09` A-59, A-60) and AC-CRED-08 (`09` A-59, A-60, A-61): SP-07 answered FR-044 for
 kagent and agentgateway; how a changed value reaches Vault is the owner's decision.
+*2026-12-14 G1 runtime and identity (adc-az3; no new or withdrawn ACs):* **Pending spike 1 → 0**
+— AC-PROMPT-04: SP-18 answered FR-066 for new conversations. **Pending owner decision: 3 → 5**
+— added AC-PROMPT-04 (`09` A-67) and AC-AUTH-03 (`09` A-70; `00` §23).
 
 ### 5.1 Installation and bootstrap via Helm (AC-INST)
 
@@ -760,6 +763,7 @@ Withdrawn (2026-12-11 r7: not requested — least-privilege review of the consol
 #### AC-AUTH-03 Admin role from the group set in the Helm values
 *Trace:* FR-001, FR-002, FR-141, UI-1, Q-7, UC-1 (step 4) · *Priority:* MVP-must · *Verify:* automated e2e
 *Revised 2026-12-11 r7 (A-23 accepted: OIDC login; the admin group is set in the Helm values).*
+*Pending owner decision (2026-12-14 G1, SP-40):* `09` A-70 — no group claim was found for either MVP provider (limits: `09` §B SP-40); admin roles can come from a whitelist of subjects in a ConfigMap (`00` §23); the AC is rewritten when A-70 is answered.
 - **Given** the fixture values set the admin group to `adc-admins`; `alice` is in `adc-admins`,
   `carol` only in `adc-ops`
 - **When** `alice` and `carol` log in via OIDC; the operator sets the admin group to `adc-ops` by
@@ -1608,7 +1612,7 @@ OpenAI fields. The Bedrock and OpenAI parts below are a **Post-MVP clause**.*
 - **Then** an error is returned; no commit.
 
 #### AC-PROMPT-04 Editing a shared Prompt updates all referencing Runtime Agents
-*Trace:* UC-17, FR-066 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* FR-066 (pick-up without another change, `09` group B)
+*Trace:* UC-17, FR-066 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-066 (pick-up without another change, `09` group B)~~ — *answered 2026-12-14 G1 (SP-18): picked up without another change, by new conversations* · *Pending owner decision (2026-12-14 G1):* `09` A-67 (conversations already open keep the old prompt)
 *Revised 2026-12-11 r7 ("Used by" count removed: not requested; no timing parameter).*
 - **Given** `p-style` is used by `at-alpha` (2 Runtime Agents) and Worker `at-gamma` (1 Runtime
   Agent)
@@ -2497,7 +2501,7 @@ is removed in cascade).*
   and deleting the Worker removed them.)*
 
 #### AC-DEL-02 Delete a Worker with in-flight agent tasks (withdrawn)
-Withdrawn (2026-12-11 r7: not requested — in-flight-task warning; in-flight behaviour is a spike, UC-13 2a)
+Withdrawn (2026-12-11 r7: not requested — in-flight-task warning; in-flight behaviour is a spike, UC-13 2a) *(2026-12-14 G1: SP-17 reported, `06` V-11; `09` A-66.)*
 
 #### AC-DEL-03 Objects in use cannot be deleted
 *Trace:* FR-037, FR-183, FR-200, UI-15, UI-40 · *Priority:* MVP-must · *Verify:* automated e2e
@@ -3708,7 +3712,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 |---|---|---|
 | FR-114 (map GitRepositories to kagent workspaces) | Not tested | Future behaviour (kagent 1.2 multi-repo); not MVP. |
 | Withdrawn spec items (listed as "Withdrawn in `02`" in §7) | Withdrawn in `02` | Traced by no active AC; the corresponding ACs are withdrawn (§5). |
-| Spike-dependent requirements (FR-066; UC-13 2a in-flight tasks) *(2026-12-12 G1 consistency: FR-044, FR-053, FR-088, FR-106, FR-180 `returnImmediately` and Q-41 request form answered by SP-01, SP-02, SP-03, SP-07, SP-32, SP-35, SP-36; FR-044 for a store outside Kubernetes waits for owner decisions `09` A-59, A-60, and A-61 for running conversations — AC-PERM-24, AC-CRED-07, -08)* | *Pending spike* | The ACs marked *Pending spike* assert only the requirement; they are decided when the spikes of `09` group B report (§2.2). UC-13 2a (in-flight tasks on Worker deletion, SP-17) has no AC: `02` defines no behaviour. |
+| Spike-dependent requirements (FR-066; UC-13 2a in-flight tasks) *(2026-12-14 G1: both answered by SP-18 and SP-17 — FR-066 for new conversations, `09` A-67 for open ones (AC-PROMPT-04); UC-13 2a facts in `06` V-11, owner decision `09` A-66, still no AC)* *(2026-12-12 G1 consistency: FR-044, FR-053, FR-088, FR-106, FR-180 `returnImmediately` and Q-41 request form answered by SP-01, SP-02, SP-03, SP-07, SP-32, SP-35, SP-36; FR-044 for a store outside Kubernetes waits for owner decisions `09` A-59, A-60, and A-61 for running conversations — AC-PERM-24, AC-CRED-07, -08)* | *Pending spike* | The ACs marked *Pending spike* assert only the requirement; they are decided when the spikes of `09` group B report (§2.2). UC-13 2a (in-flight tasks on Worker deletion, SP-17) has no AC: `02` defines no behaviour. |
 | FR-113 branch-name enforcement | Not tested (by decision) | The console prescribes and enforces no branch names; only the reminder (AC-GITREPO-11) is tested. |
 | FR-134 status vocabulary and `Error/SyncTimeout` | Withdrawn in `02` (2026-12-11 r7: A-28) | The status ACs are withdrawn (AC-CRED-05, -15, AC-WORKER-14, AC-GITOPS-02…04, -12). |
 | FR-131 commit format, FR-136 repo layout, FR-040 Credential types, FR-090 Prefix/Exact rules (*Exact withdrawn 2026-12-12 round 8, inputs §20.5: prefix only, AC-EGRESS-09/11*) | Accepted 2026-12-11 r7 (A-31, `00` §19.5) | Asserted: actor's IdP subject in the commit message (AC-GITOPS-01), ConfigMaps with the kind annotation (AC-GITOPS-10), generated runtime manifests committed with the console change (AC-NEUT-01); the envelope keys of §2.4 are test parameters. |
@@ -3787,7 +3791,7 @@ release candidate (chart version and image digests, incl. the harness image, rec
 
 1. **Spikes decided**: every AC marked *Pending spike* (~~23~~ 1 active AC, §5.0; *recounted
    2026-12-12 r9; recounted 2026-12-12 G1 consistency — AC-PROMPT-04; AC-PERM-24, AC-CRED-07,
-   -08 wait for owner decisions `09` A-59…A-61*) has its spike result recorded and, where the
+   -08 wait for owner decisions `09` A-59…A-61; 2026-12-14 G1: 0 — AC-PROMPT-04 now waits for owner decision `09` A-67, AC-AUTH-03 for `09` A-70*) has its spike result recorded and, where the
    result required it, the AC revised to the product owner's decision.
 2. **All MVP-must ACs pass** (184 active, §5.0; *recounted 2026-12-12 r9:* AC-INST-10 is no
    longer split, AC-MODEL-19 is Post-MVP; withdrawn and Post-MVP ACs are not executed):
