@@ -50,3 +50,40 @@ choice, why, what changes if the owner picks otherwise, cost of rework.
 9. **Clone template checked at start-up.** `prompt.New` parses and test-executes the Helm
    `gitRepositories.cloneInstructionsTemplate`; a broken template or an unknown variable is a
    start-up error naming the key (FR-144 style). Cost to change: trivial.
+
+## Generator core: resolution, desired state, routing table (adc-r6u.3)
+
+10. **How the generator reads typed objects from a Snapshot.** `objectstore.Snapshot` yields
+    `core.Object` (kind-agnostic); nothing says how the generator gets the `v1alpha1` spec.
+    Choice: the generator requires the snapshot's objects to also implement `GetID()` and
+    `SpecAny()` (the `storage.Object` methods, docs/05 §10.1) — interface
+    `generator.SpecObject`; `SpecAny` may return the `<Kind>Spec` value or a pointer. The
+    ObjectStore (C2) must wrap `storage.Object` so that these methods stay visible. Why: no
+    contract change, and the wrapper that C2 writes anyway carries the storage object.
+    If otherwise (e.g. a `Snapshot.Decoded()` method): `generator.Load` only. Cost: small.
+11. **References that do not resolve** (an id with no valid object in the tree, e.g. after an
+    out-of-band edit or an invalid manifest): `*errs.ValidationError`, code
+    `ReferenceNotFound`, path `<Kind>/<name>.spec.<field>`; nothing is generated. Alternative:
+    skip the broken reference and generate the rest. Save validation (C5) rejects such trees
+    first; the difference shows only for out-of-band edits at start-up regeneration. Cost to
+    change: small.
+12. **Enabled sides.** A side counts as enabled for an Endpoint only when its flag is set
+    **and** `inbound.<side>.baseUrl` is configured; `EndpointSubscription.Enabled` is
+    "has at least one such side" (the `04` comment says `internal || external`). The two
+    differ only if a Helm upgrade removed a used base URL, which the pre-upgrade hook blocks
+    (Q-51). Cost to change: trivial.
+13. **Runtime Agent id checks in the generator.** Ids that are not DNS labels of at most
+    `Capabilities.MaxRuntimeAgentName` (`RuntimeAgentNameInvalid`) and equal ids across the
+    installation (`RuntimeAgentNameCollision`, DM-INV-05) fail generation with a
+    `*errs.ValidationError`; `generator.RuntimeAgents` is exported so the API (C5) can use
+    the same check on save. Cost to change: trivial.
+14. **Routing table details.** `sides` lists configured sides only; `webhook.forwardHeaders` is
+    `[]` (never null) for a webhook Endpoint without `includeHeaders`; an `open` Endpoint gets
+    no credential even if one were stored; `endpoints` and `routes` are `[]` when empty;
+    `upstream` is a generator setting composed by the caller from
+    `inbound.ingressGateway.{name, listenerPort}` and the console namespace. Cost: trivial.
+15. **GitRepositories in the connections section** are listed after the Connections (Worker
+    order of `connectionRefs`, then `gitRepositoryRefs`), with origin `scheme://host[:port]`
+    of their url and the url path (trailing `/` removed) as the GET/POST rule; their clone
+    URL is `<egress base>/c/<g>/git<path>` (`06` §3.5). `RuntimeAgentDesired.Connections`
+    uses the same order. Cost to change: trivial.

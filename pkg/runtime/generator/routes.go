@@ -1,0 +1,64 @@
+package generator
+
+import (
+	"sort"
+
+	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
+	"github.com/lago-morph/agent-dev-console/pkg/inbound"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime"
+)
+
+// routeTable builds the Inbound Auth Proxy routing table (docs/06 §6.5,
+// docs/04 §4.2.14) from the desired Endpoints of one tree (DM-INV-38): the
+// configured sides, the enabled Endpoints sorted by name and one route per
+// (enabled Endpoint, Runtime Agent) subscription sorted by Endpoint, then
+// Runtime Agent; hashes set by inbound.SetHashes.
+func (g *Generator) routeTable(eps []runtime.EndpointDesired) (inbound.RouteTable, error) {
+	t := inbound.RouteTable{
+		Version:   inbound.RouteTableVersion,
+		Sides:     map[string]inbound.SideConf{},
+		Upstream:  g.cfg.InboundUpstream,
+		Identity:  inbound.IdentityConf{SubjectPrefix: IdentitySubjectPrefix},
+		Endpoints: []inbound.EndpointEntry{},
+		Routes:    []inbound.Route{},
+	}
+	for _, s := range []endpoints.Side{endpoints.SideInternal, endpoints.SideExternal} {
+		if !g.resolver.SideConfigured(s) {
+			continue
+		}
+		in, port, _ := g.resolver.InstanceFor(s)
+		t.Sides[string(s)] = inbound.SideConf{BasePath: g.resolver.BasePath(s), Port: port, Instance: in.Name}
+	}
+	sorted := append([]runtime.EndpointDesired(nil), eps...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Endpoint < sorted[j].Endpoint })
+	for _, e := range sorted {
+		if len(e.Sides) == 0 {
+			continue // disabled: omitted (-> 404)
+		}
+		entry := inbound.EndpointEntry{Name: e.Endpoint, Type: e.Type}
+		for _, s := range e.Sides {
+			entry.Sides = append(entry.Sides, s.Side)
+		}
+		if e.Credential != nil {
+			entry.Credential = &inbound.SecretKey{Secret: e.Credential.Name, Key: e.Credential.Key}
+		}
+		if e.Type == "webhook" {
+			fh := []string{}
+			if e.Webhook != nil {
+				fh = append(fh, e.Webhook.Payload.IncludeHeaders...)
+			}
+			entry.Webhook = &inbound.WebhookEntry{ForwardHeaders: fh}
+		}
+		t.Endpoints = append(t.Endpoints, entry)
+		subs := append([]runtime.Subscriber(nil), e.Subscribers...)
+		sort.Slice(subs, func(i, j int) bool { return subs[i].RuntimeAgent < subs[j].RuntimeAgent })
+		for _, s := range subs {
+			t.Routes = append(t.Routes, inbound.Route{Endpoint: e.Endpoint, RuntimeAgent: s.RuntimeAgent, Worker: s.Worker,
+				UpstreamPath: "/" + e.Endpoint + "/" + s.RuntimeAgent})
+		}
+	}
+	if err := inbound.SetHashes(&t); err != nil {
+		return inbound.RouteTable{}, err
+	}
+	return t, nil
+}
