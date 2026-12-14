@@ -1,0 +1,97 @@
+{{- /*
+Pre-upgrade hook adc-models-check (docs/04 §3.16, §7.5, §9.5 step 5; A-42,
+Q-51): before an upgrade, the console image compares the current
+configuration (the live ConfigMap adc-config) with the new one (rendered into
+a hook ConfigMap) against the Models and Endpoints in the console-object
+ConfigMaps, and fails if a model id, field or enum value a Model uses, or a
+base URL an Endpoint uses, would be removed; the failed Job fails helm
+upgrade and names the blocking objects. The check is `adc-console
+models-check` (C5 bead adc-b1y.13).
+*/ -}}
+{{- $hook := dict "helm.sh/hook" "pre-upgrade" "helm.sh/hook-delete-policy" "before-hook-creation,hook-succeeded" -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: adc-models-check
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "adc.labels" . | nindent 4 }}
+  annotations: {{- toYaml (merge (dict "helm.sh/hook-weight" "-10") $hook) | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: adc-models-check
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "adc.labels" . | nindent 4 }}
+  annotations: {{- toYaml (merge (dict "helm.sh/hook-weight" "-10") $hook) | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: adc-models-check
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "adc.labels" . | nindent 4 }}
+  annotations: {{- toYaml (merge (dict "helm.sh/hook-weight" "-10") $hook) | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: adc-models-check}
+subjects:
+  - {kind: ServiceAccount, name: adc-models-check, namespace: {{ .Release.Namespace }}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: adc-models-check-next
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "adc.labels" . | nindent 4 }}
+  annotations: {{- toYaml (merge (dict "helm.sh/hook-weight" "-10") $hook) | nindent 4 }}
+data:
+  values.yaml: |
+    {{- include "adc.consoleConfig" . | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: adc-models-check
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "adc.labels" . | nindent 4 }}
+  annotations: {{- toYaml (merge (dict "helm.sh/hook-weight" "0") $hook) | nindent 4 }}
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        {{- include "adc.labels" . | nindent 8 }}
+        app.kubernetes.io/name: adc-models-check
+    spec:
+      serviceAccountName: adc-models-check
+      restartPolicy: Never
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: models-check
+          image: {{ include "adc.consoleImage" . }}
+          imagePullPolicy: {{ .Values.console.image.pullPolicy }}
+          args:
+            - models-check
+            - --current=/etc/adc/current/values.yaml
+            - --next=/etc/adc/next/values.yaml
+            - --namespace={{ .Release.Namespace }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: current, mountPath: /etc/adc/current, readOnly: true}
+            - {name: next, mountPath: /etc/adc/next, readOnly: true}
+      volumes:
+        - name: current
+          configMap: {name: adc-config}
+        - name: next
+          configMap: {name: adc-models-check-next}
