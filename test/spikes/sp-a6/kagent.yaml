@@ -1,0 +1,30 @@
+# SP-A6: Runtime Agent side in adc-runtime. EgressPolicy grants ONLY Connection A's hostname
+# (no authentication block: no gateway token). Secret sa6-stub-key is created by run.sh.
+apiVersion: api.kagent.dev/v1alpha3
+kind: EgressPolicy
+metadata: {name: sa6-a-egress, namespace: adc-runtime, labels: {adc.dev/spike: sp-a6}}
+spec:
+  destinations:
+  - origin: http://sa6-conn-a.spike-sa6.svc.cluster.local:8080
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: sa6-stub, namespace: adc-runtime, labels: {adc.dev/spike: sp-a6}}
+spec:
+  provider: Anthropic
+  model: stub-model
+  apiKeySecret: sa6-stub-key
+  apiKeySecretKey: ANTHROPIC_API_KEY
+  anthropic: {baseUrl: "http://stub-llm.adc-stubs.svc.cluster.local:8080", maxTokens: 64}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: sa6-a, namespace: adc-runtime, labels: {adc.dev/spike: sp-a6}}
+spec:
+  harnessRef: {name: adc-kagent}
+  egressPolicyRefs: [{name: sa6-a-egress}]
+  template:
+    inline:
+      modelConfig: {name: sa6-stub}
+      description: SP-A6 per-Connection hostname probe (stub-llm scripted).
+      systemPrompt: SP-A6 probe agent.
