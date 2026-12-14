@@ -35,6 +35,12 @@ export function useSession(): Session {
 /** URL that starts the OIDC login (E36), relative to the console. */
 export const LOGIN_HREF = 'auth/login'
 
+/** The login URL that returns to the current screen afterwards (E36 `returnTo`: path and hash route). */
+export function loginHref(): string {
+  const { pathname, hash } = window.location
+  return `${LOGIN_HREF}?returnTo=${encodeURIComponent(pathname + hash)}`
+}
+
 /** Logs out (E36). */
 export async function signOut(): Promise<void> {
   await call(api.POST('/auth/logout'))
