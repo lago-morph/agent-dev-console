@@ -116,8 +116,10 @@ external-dns-internal within a minute). Then `platform/smoke.sh`.
 | `auth.oidc.*` | issuer `https://dash.cloudflare.com`, client id from `idp/install.sh` (since the rebuild of 2026-12-14: `671de67937c609341199c4c0f37be7bd`; before: `007176ef0eb436d1ec009e57dfa04490`), remote key `adc/oidc-client-secret` property `clientSecret` | idp |
 | telemetry | OpenTelemetry Collector `otel-collector.observability.svc:4317` (gRPC), `:4318` (HTTP) | telemetry/collector |
 | harness registry | `10.96.200.10:5000` (Service `adc-registry/registry`) | gateway/registry |
+| console and proxy images | `adc-console:dev`, `adc-inbound-proxy:dev` (`console.image`, `adc-inbound-proxy.image` in `values-mvp.yaml`): built from `cmd/adc-console/Dockerfile` and `cmd/adc-inbound-proxy/Dockerfile` and loaded with `kind load docker-image ... --name agent-dev-console-mvp` (ordinary pods; only the harness needs the registry). After a rebuild, `kubectl rollout restart` the Deployment (`IfNotPresent`) | host |
 | `runtime.kagent.namespace`, `a2aHost` | `kagent`, `kagent-controller.kagent.svc.cluster.local` | gateway |
 | Inbound Auth Proxy | pods labelled `app.kubernetes.io/name=adc-inbound-proxy`, external port 8081 (the NetworkPolicies select by these) | netpol |
+| `adc-inbound-proxy.identityJwt.signingKey` | remote key `adc/inbound-identity-key` property `value`: a random key that `vault/install.sh` writes once (piped, never printed; a rerun keeps it). Without it the proxy pods cannot start (bead adc-cy3.1) | vault |
 
 ## namespaces (`namespaces/`, bead adc-njl.17)
 

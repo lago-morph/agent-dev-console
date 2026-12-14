@@ -34,6 +34,14 @@ auth:
         remoteKey: adc/oidc-client-secret
         property: clientSecret
 
+# Images built from cmd/adc-console and cmd/adc-inbound-proxy (their Dockerfiles
+# tag them :dev) and loaded with kind load docker-image; the harness is in the
+# in-cluster registry (below).
+console:
+  image: {repository: adc-console, tag: dev}
+adc-inbound-proxy:
+  image: {repository: adc-inbound-proxy, tag: dev}
+
 runtime:
   kagent:
     namespace: kagent

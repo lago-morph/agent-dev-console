@@ -73,7 +73,7 @@ func TestConsoleObjects(t *testing.T) {
 		t.Errorf("serviceAccountName %q", sa)
 	}
 	c := list(get(d, "spec", "template", "spec", "containers"))[0].(map[string]any)
-	if img := str(c, "image"); img != "adc-console:0.0.0" {
+	if img := str(c, "image"); img != "adc-console:dev" {
 		t.Errorf("image %q", img)
 	}
 	if !slices.Contains(list(c["args"]), any("--config=/etc/adc/config/values.yaml")) {
