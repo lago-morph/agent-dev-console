@@ -29,7 +29,10 @@ HARNESS_IMAGE ?= adc-harness:dev
 
 # docker run as the calling user, with the repo at /src and all caches under
 # .cache/ (gitignored) so repeated runs are fast and nothing is written as root.
-DOCKER_RUN = docker run --rm -u $$(id -u):$$(id -g) -v $(CURDIR):/src -w /src \
+# DOCKER_CPUS caps each container's CPU use (several builds may share one host).
+DOCKER_CPUS ?= 4
+DOCKER_RUN = docker run --rm --cpus=$(DOCKER_CPUS) -u $$(id -u):$$(id -g) -v $(CURDIR):/src -w /src \
+	-e GOMAXPROCS=$(DOCKER_CPUS) \
 	-e HOME=/src/.cache/home -e GOCACHE=/src/.cache/go-build -e GOMODCACHE=/src/.cache/go-mod \
 	-e GOLANGCI_LINT_CACHE=/src/.cache/golangci-lint -e GOTOOLCHAIN=local -e GOFLAGS=-buildvcs=false \
 	-e npm_config_cache=/src/.cache/npm
