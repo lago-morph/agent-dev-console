@@ -40,3 +40,29 @@ another option. Order of authority: `docs/00-inputs.md` > `04` > `05`.
 6. **`Removed` also reports a removed provider** (`provider openai`), besides model ids,
    fields and enum values. A field whose type changes is not reported (the docs list only
    removals). Cost to change: small.
+
+## ConfigMap codec (adc-5fz.2)
+
+7. **No `change-id` or sync-wave annotation.** `07` IT-CODEC-01 and `04` §3.4 / §4.2.5 still
+   name them; `05` §2.0 / §2.1 (r7, A-28) withdrew both. Choice: the envelope of `05` §2.0
+   exactly (kind and schema-version annotations only). If the owner wants them back: two
+   annotations in `Encode`, goldens regenerated. Cost: small.
+8. **YAML library.** Canonical serialisation needs key order (Go struct order) and literal
+   block scalars, which `sigs.k8s.io/yaml` cannot give. `go.yaml.in/yaml/v4` was already in
+   the module graph (indirect); `go.mod` now lists it as a direct dependency (an F0 file;
+   no version change). Cost to swap: the codec's encode/decode helpers only.
+9. **How strict `Decode` is.** Any label or annotation besides the six of `05` §2.0, any
+   metadata besides `name`, `namespace`, `labels`, `annotations` (e.g. `uid`), a namespace
+   other than the console namespace, and any top-level key besides `apiVersion`, `kind`,
+   `metadata`, `data` are `EnvelopeInvalid`. Free labels (FR-033) are "proposed" only and not
+   built. Alternative: ignore unknown metadata. If the owner wants free labels: carry them
+   in `storage.Record` and write them back. Cost: small.
+10. **Defaults on decode.** A missing `adminEdit` / `adminConnect` is filled from the
+    configured `defaults.<kind>.permissions` (A-43); a missing Credential `valueVersion` gets
+    its schema default `1` (`05` §3.1 marker). Nothing else (Endpoint sides, Model fields)
+    is filled (IT-CODEC-04). The backend refuses to start without permission defaults for
+    every kind.
+11. **Logical object type.** `storage.Record` (kind, id, name, schema version, envelope
+    annotations, `Spec` = pointer to the v1alpha1 `<Kind>Spec`) is what `Decode` returns and
+    what callers pass to `Encode`; any `storage.Object` whose `SpecAny` is the kind's spec
+    type is accepted. Model `fields` JSON values are written with sorted object keys.

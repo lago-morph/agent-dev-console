@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: worker.0b0c1d2e-0000-4000-8000-000000000001
+  namespace: adc-system
+  labels:
+    console.adc.dev/managed: "true"
+    console.adc.dev/kind: worker
+    console.adc.dev/id: 0b0c1d2e-0000-4000-8000-000000000001
+    console.adc.dev/name: review
+  annotations:
+    console.adc.dev/kind: Worker
+    console.adc.dev/schema-version: v1alpha1
+data:
+  spec.yaml: |
+    description: Reviews pull requests
+    permissions:
+      adminEdit: false
+      adminConnect: false
+    systemPrompt:
+      - promptRef:
+          id: 0b0c1d2e-0000-4000-8000-000000000006
+        adminRelate: true
+      - text: |-
+          Review the change.
+          Be brief.
+    modelRefs:
+      - id: 0b0c1d2e-0000-4000-8000-000000000002
+      - id: 0b0c1d2e-0000-4000-8000-000000000003
+        adminRelate: true
+    connectionRefs:
+      - id: 0b0c1d2e-0000-4000-8000-000000000004
+    gitRepositoryRefs:
+      - id: 0b0c1d2e-0000-4000-8000-000000000005
+    endpointRefs:
+      - id: 0b0c1d2e-0000-4000-8000-000000000008
