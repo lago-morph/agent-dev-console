@@ -188,45 +188,6 @@ func TestDeleteIsIdempotent(t *testing.T) {
 	}
 }
 
-// TestSystemValues: IT-SW-21; the Secret name and layout the Runtime Adapter
-// relies on for gateway tokens (docs/06 §2.4 item 1).
-func TestSystemValues(t *testing.T) {
-	ctx := context.Background()
-	cs := fake.NewClientset()
-	s := New(cs, ns)
-	const key = "adc/gateway-tokens/review-alpha"
-	labels := map[string]string{"console.adc.dev/type": "gateway-token"}
-	for i := 0; i < 2; i++ {
-		if err := s.WriteSystemValue(ctx, key, "token", []byte(canary), labels); err != nil {
-			t.Fatalf("WriteSystemValue #%d: %v", i+1, err)
-		}
-	}
-	name := credentials.SystemSecretName(key)
-	if name != "adc-sys-adc-gateway-tokens-review-alpha" {
-		t.Errorf("SystemSecretName = %q", name)
-	}
-	sec := getSecret(t, cs, name)
-	if sec.Labels["console.adc.dev/type"] != "gateway-token" {
-		t.Errorf("labels = %v, want console.adc.dev/type=gateway-token", sec.Labels)
-	}
-	if len(sec.Data) != 1 || string(sec.Data["token"]) != canary {
-		t.Errorf("data keys = %v, want exactly token", keys(sec.Data))
-	}
-	// Not displayable as a Credential: it is not an adc-push-<id> Secret.
-	for i := 0; i < 2; i++ {
-		if err := s.DeleteSystemValue(ctx, key); err != nil {
-			t.Errorf("DeleteSystemValue #%d: %v", i+1, err)
-		}
-	}
-	if _, err := cs.CoreV1().Secrets(ns).Get(ctx, name, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
-		t.Errorf("system Secret still there: %v", err)
-	}
-	var ve *errs.ValidationError
-	if err := s.WriteSystemValue(ctx, key, "no/slash", []byte("x"), nil); !errors.As(err, &ve) {
-		t.Errorf("invalid property: err = %v, want *ValidationError", err)
-	}
-}
-
 // TestPutRetriesOnConflict: a concurrent writer between get and update.
 func TestPutRetriesOnConflict(t *testing.T) {
 	ctx := context.Background()
@@ -298,9 +259,6 @@ func TestNoValueInErrorsOrMetadata(t *testing.T) {
 	if err := s.Put(ctx, ref(), value(canary)); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.WriteSystemValue(ctx, "adc/gateway-tokens/a", "token", []byte(canary), nil); err != nil {
-		t.Fatal(err)
-	}
 	list, err := cs.CoreV1().Secrets(ns).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -340,11 +298,9 @@ func TestNoValueInErrorsOrMetadata(t *testing.T) {
 func allOps(ctx context.Context, s *Store) map[string]error {
 	_, displayErr := s.Display(ctx, ref())
 	return map[string]error{
-		"Put":               s.Put(ctx, ref(), value(canary)),
-		"Display":           displayErr,
-		"Delete":            s.Delete(ctx, ref()),
-		"WriteSystemValue":  s.WriteSystemValue(ctx, "adc/gateway-tokens/a", "token", []byte(canary), nil),
-		"DeleteSystemValue": s.DeleteSystemValue(ctx, "adc/gateway-tokens/a"),
+		"Put":     s.Put(ctx, ref(), value(canary)),
+		"Display": displayErr,
+		"Delete":  s.Delete(ctx, ref()),
 	}
 }
 

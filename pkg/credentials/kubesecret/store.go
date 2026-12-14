@@ -94,32 +94,6 @@ func (s *Store) Delete(ctx context.Context, c credentials.CredentialRef) error {
 	return s.delete(ctx, "delete", credentials.ValueSecretName(c.ID))
 }
 
-// WriteSystemValue implements credentials.CredentialStore: it writes v under
-// the key property of Secret credentials.SystemSecretName(remoteKey) with the
-// given labels. Other properties of that Secret are kept.
-func (s *Store) WriteSystemValue(ctx context.Context, remoteKey, property string, v []byte, labels map[string]string) error {
-	name := credentials.SystemSecretName(remoteKey)
-	if remoteKey == "" || len(validation.IsDNS1123Subdomain(name)) > 0 {
-		return invalid("remoteKey", "the remote key does not give a valid Secret name")
-	}
-	if len(validation.IsConfigMapKey(property)) > 0 {
-		return invalid("property", "not a valid Secret key")
-	}
-	data := append([]byte{}, v...)
-	return s.upsert(ctx, "write system value", name, func(sec *corev1.Secret) {
-		setLabels(sec, labels)
-		if sec.Data == nil {
-			sec.Data = map[string][]byte{}
-		}
-		sec.Data[property] = data
-	})
-}
-
-// DeleteSystemValue implements credentials.CredentialStore; idempotent.
-func (s *Store) DeleteSystemValue(ctx context.Context, remoteKey string) error {
-	return s.delete(ctx, "delete system value", credentials.SystemSecretName(remoteKey))
-}
-
 // upsert creates Secret name or updates it, applying mutate to the current
 // state; it retries when another writer got there first.
 func (s *Store) upsert(ctx context.Context, op, name string, mutate func(*corev1.Secret)) error {

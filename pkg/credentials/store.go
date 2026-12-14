@@ -47,12 +47,6 @@ type CredentialStore interface {
 	// commit and ESO deletes the remote entry (deletionPolicy: Delete, docs/00
 	// §21.2). Idempotent. Errors: *errs.UnavailableError.
 	Delete(ctx context.Context, c CredentialRef) error
-	// WriteSystemValue writes a gateway token under secrets.remoteKeyPrefix
-	// with label console.adc.dev/type=gateway-token. Called only by the
-	// Runtime Adapter's generation. Errors: *errs.UnavailableError.
-	WriteSystemValue(ctx context.Context, remoteKey, property string, v []byte, labels map[string]string) error
-	// DeleteSystemValue removes a gateway token. Called only by the Runtime
-	// Adapter's generation. Idempotent like Delete (provisional R0 decision,
-	// bead adc-mee). Errors: *errs.UnavailableError.
-	DeleteSystemValue(ctx context.Context, remoteKey string) error
+	// (WriteSystemValue / DeleteSystemValue for gateway tokens: withdrawn
+	// 2026-12-14 with the gateway tokens, owner decision A6, docs/00 §25.)
 }

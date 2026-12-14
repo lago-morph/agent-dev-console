@@ -170,22 +170,6 @@ func CredentialStore(t *testing.T, newStore func(t *testing.T) credentials.Crede
 		}
 	})
 
-	t.Run("SystemValues", func(t *testing.T) {
-		// Gateway tokens (Runtime Adapter generation only). The interface has
-		// no read method, so only the calls themselves are checked.
-		s := newStore(t)
-		labels := map[string]string{"console.adc.dev/type": "gateway-token"}
-		if err := s.WriteSystemValue(ctx, "adc/gateway-tokens/review-alpha", "token", []byte("t"), labels); err != nil {
-			t.Fatalf("WriteSystemValue: %v", err)
-		}
-		if err := s.DeleteSystemValue(ctx, "adc/gateway-tokens/review-alpha"); err != nil {
-			t.Fatalf("DeleteSystemValue: %v", err)
-		}
-		// Idempotent (provisional R0 decision, bead adc-mee).
-		if err := s.DeleteSystemValue(ctx, "adc/gateway-tokens/review-alpha"); err != nil {
-			t.Fatalf("second DeleteSystemValue: %v", err)
-		}
-	})
 }
 
 func keys[V any](m map[string]V) []string {
