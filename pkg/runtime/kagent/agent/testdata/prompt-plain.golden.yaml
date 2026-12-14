@@ -1,0 +1,14 @@
+---
+apiVersion: v1
+data:
+  prompt: Be brief.
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Prompt
+    console.adc.dev/owner-name: base-rules
+    kagent.dev/prompt-library: "true"
+  name: adc-prompt-base-rules
+  namespace: adc-runtime

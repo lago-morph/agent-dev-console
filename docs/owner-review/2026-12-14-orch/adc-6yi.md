@@ -67,3 +67,14 @@ choice, why, what changes if the owner picks otherwise, cost of rework.
    explicitly (as in the `06` §9 example, although it is the ESO default); a `valueVersion` of
    0 (field omitted) is written as `force-sync: "1"` (the CRD default); manifests come in the
    order of the consumer namespaces given, then the PushSecret. Cost to change: trivial.
+
+## ModelConfig and prompt library (adc-6yi.3)
+
+7. **Which Model fields go to `ModelConfig.spec` and which to the provider block.** `06` §3.2
+   maps `models.commonFields` (`stream`, `defaultHeaders`, `tls.disableVerify`) to `spec.<name>`
+   and every other field to `spec.<block>.<name>`. Choice: the adapter takes the names of
+   `models.commonFields[]` from the Helm values (`agent.Config.CommonFields`), not a built-in
+   list. A stored value that is JSON `null` or `""` counts as "no value" and is not written; a
+   field name that would be both a value and an object (`a` and `a.b`) is an error. `stream` is
+   written only when set (`06` §3.2 r7 replaces the constant `stream: true` that `04` §3.7
+   still mentions). Cost to change: trivial.

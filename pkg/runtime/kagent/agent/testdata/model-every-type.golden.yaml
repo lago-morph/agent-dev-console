@@ -1,0 +1,30 @@
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Model
+    console.adc.dev/owner-name: alpha
+  name: adc-model-alpha
+  namespace: adc-runtime
+spec:
+  anthropic:
+    baseUrl: https://stub-llm.test/anthropic
+    cacheTTL: 1h
+    maxTokens: 16000
+    promptCaching: true
+    temperature: "0.7"
+    topK: 40
+    topP: "0.95"
+  apiKeySecret: adc-cred-stub-inference
+  apiKeySecretKey: value
+  defaultHeaders:
+    X-Team: review
+    X-Trace: "on"
+  model: claude-haiku-5-5
+  provider: Anthropic
+  stream: false
+  tls:
+    disableVerify: true
