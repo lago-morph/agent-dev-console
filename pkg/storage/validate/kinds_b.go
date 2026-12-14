@@ -82,8 +82,12 @@ func connection(f *findings, s *v1alpha1.ConnectionSpec) {
 		if !headerNameRE.MatchString(b.Name) {
 			f.add("spec.credential.name", errs.CodeInvalidSpec, "%q is not a header or parameter name", b.Name)
 		}
-		if !formatRE.MatchString(b.Format) {
+		switch {
+		case !formatRE.MatchString(b.Format):
 			f.add("spec.credential.format", errs.CodeInvalidSpec, "format must end with exactly one {{value}}")
+		case b.In == "query" && b.Format != "{{value}}":
+			// agentgateway queryParameter has no prefix (docs/09 A-56, SP-19).
+			f.add("spec.credential.format", errs.CodeInvalidSpec, "format must be exactly {{value}} for in: query")
 		}
 	}
 }
