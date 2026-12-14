@@ -58,8 +58,10 @@ that bar (2026-12-14), downgraded to accepted:
 | `adc-mk9.md#5` HTTPRoute 16-rule limit | Finding only, nothing built; revisit with the A6 per-Connection egress redesign |
 | Review B item 6 (R0 contract changes, `adc-mee.md#2,3,12,14,17,18,20`) | As merged (internal interfaces; `04` §4 to be aligned with the code) |
 
-Still for the owner after the re-sweep: Review A item 3 (admin role: whitelist only or also
-`auth.adminGroup`) and Review B item 3 (`09` A-56, `in: query` credentials in the MVP).
+Review B item 3 (`09` A-56, `in: query`) was settled with A6 (`00` §25 item 4: kept). Still for
+the owner after the re-sweep: Review A item 3 (admin role: whitelist only or also
+`auth.adminGroup`) and `2026-12-14-orch/a6-egress.md#1` (`09` A-75: any in-cluster pod can use
+Connection credentials through `adc-egress-<c>`; a security posture choice).
 
 ## Accepted without owner review
 
