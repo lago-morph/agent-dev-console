@@ -629,3 +629,19 @@ func (w *Writer) History(ctx context.Context, at core.CommitSHA) (map[string]Fil
 	}
 	return out, nil
 }
+
+// CheckPush checks that the console may push to gitops.branch (start-up
+// check, docs/04 §9.5 step 3): a dry-run push of head, which makes the
+// server authorise a push without changing anything. Errors:
+// *errs.UnavailableError{git}, *errs.TimeoutError.
+func (w *Writer) CheckPush(ctx context.Context, head core.CommitSHA) error {
+	if head == "" {
+		return nil // an empty repository: the first push is the bootstrap commit
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if _, err := w.git(ctx, runOpts{remote: true}, "push", "--dry-run", "--porcelain", "origin", string(head)+":refs/heads/"+w.cfg.Branch); err != nil {
+		return remoteErr(err)
+	}
+	return nil
+}
