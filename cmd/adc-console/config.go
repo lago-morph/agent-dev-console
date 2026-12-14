@@ -20,6 +20,16 @@ type Config struct {
 		Runtime string `json:"runtime"`
 	} `json:"namespaces"`
 
+	Auth struct {
+		OIDC struct {
+			IssuerURL   string `json:"issuerURL"`
+			ClientID    string `json:"clientID"`
+			GroupsClaim string `json:"groupsClaim"`
+		} `json:"oidc"`
+		// AdminGroup is auth.adminGroup (A-23).
+		AdminGroup string `json:"adminGroup"`
+	} `json:"auth"`
+
 	GitOps struct {
 		RepoURL      string `json:"repoUrl"`
 		Branch       string `json:"branch"`
@@ -123,6 +133,8 @@ func ParseConfig(data []byte) (*Config, error) {
 	}
 	for _, r := range []struct{ key, value string }{
 		{"namespaces.runtime", c.Namespaces.Runtime},
+		{"auth.oidc.issuerURL", c.Auth.OIDC.IssuerURL},
+		{"auth.oidc.clientID", c.Auth.OIDC.ClientID},
 		{"gitops.repoUrl", c.GitOps.RepoURL},
 		{"gitops.branch", c.GitOps.Branch},
 		{"gitops.path", c.GitOps.Path},

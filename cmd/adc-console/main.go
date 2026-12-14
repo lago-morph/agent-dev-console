@@ -33,7 +33,10 @@ func run(log *slog.Logger, args []string) error {
 		uiDir      = fs.String("ui-dir", "", "directory of the built console UI (empty: no UI)")
 		addr       = fs.String("listen", ":8080", "address of the API and UI")
 		healthAddr = fs.String("health-listen", ":8081", "address of /healthz and /readyz")
-		devFakes   = fs.Bool("dev-fakes", false, "DEVELOPMENT ONLY: stub Authenticator (everyone is admin), in-memory credential values, placeholder runtime manifests")
+		secretFile = fs.String("oidc-client-secret-file", "", "file holding auth.oidc.clientSecret")
+		adminsFile = fs.String("admin-subjects-file", "", "admin subject list (ConfigMap adc-admins, key subjects)")
+		sessionKey = fs.String("session-key-file", "", "file holding the session cookie key (at least 32 bytes; empty: random per process)")
+		devFakes   = fs.Bool("dev-fakes", false, "DEVELOPMENT ONLY: in-memory credential values, placeholder runtime manifests")
 	)
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -42,16 +45,17 @@ func run(log *slog.Logger, args []string) error {
 	if err != nil {
 		return err
 	}
-	o := Options{Namespace: *namespace, CloneDir: *cloneDir, GitTokenFile: *tokenFile, DevFakes: *devFakes, Logger: log}
+	o := Options{Namespace: *namespace, CloneDir: *cloneDir, GitTokenFile: *tokenFile, DevFakes: *devFakes, Logger: log,
+		OIDCClientSecretFile: *secretFile, AdminSubjectsFile: *adminsFile, SessionKeyFile: *sessionKey}
 	if *uiDir != "" {
 		o.UI = os.DirFS(*uiDir)
 	}
-	c, err := Compose(cfg, o)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	c, err := Compose(ctx, cfg, o)
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	var ready atomic.Bool
 	health := &http.Server{Addr: *healthAddr, Handler: healthHandler(&ready), ReadHeaderTimeout: 10 * time.Second}

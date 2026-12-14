@@ -397,6 +397,33 @@ func TestForbiddenAllViolations(t *testing.T) {
 	}
 }
 
+// TestForbiddenAllViolationsEngine is IT-PM-03 against the real
+// PolicyEngine (C3): a user who drops a locked Model and sets a flag gets
+// both violations.
+func TestForbiddenAllViolationsEngine(t *testing.T) {
+	h := newHarness(t, realPolicy)
+	createAll(t, h)
+	expect(t, h.write("PATCH", "/api/v1/workers/review", `{"spec":{"modelRefs":[{"name":"alpha","adminRelate":true}]}}`, "", asBob), 200, "")
+	p := expect(t, h.write("PATCH", "/api/v1/workers/review", `{"flags":{"adminEdit":true},"spec":{"modelRefs":[]}}`, "", asAlice), 403, codeForbidden)
+	var got []string
+	for _, x := range *p.Violations {
+		got = append(got, string(x.Reason)+":"+x.Resource.Name)
+	}
+	if strings.Join(got, ",") != "adminRelate:review,flagsAdminOnly:review" || p.TraceId == "" {
+		t.Errorf("violations %s", mustJSON(t, *p.Violations))
+	}
+}
+
+// realPolicy runs a harness on the real PolicyEngine with the shipped
+// defaults.
+func realPolicy(d *Deps) {
+	pe, err := authz.NewPolicyEngine(shippedDefaults())
+	if err != nil {
+		panic(err)
+	}
+	d.Policy = pe
+}
+
 // TestValidationBeforeAuthorization is IT-PM-08: an invalid request is 422
 // whatever the PolicyEngine would say.
 func TestValidationBeforeAuthorization(t *testing.T) {

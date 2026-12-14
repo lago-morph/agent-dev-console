@@ -178,3 +178,13 @@ options, choice, why, what changes if the owner picks otherwise, cost of rework.
     memory, and generates one placeholder ConfigMap per Runtime Agent. Without the flag, start-up
     fails and names the flag. This is a security-relevant switch: the chart must never set it.
     The flag is removed once the wiring beads land.
+
+## adc-b1y.10 Authenticator and PolicyEngine
+
+34. ACCEPTED: **OIDC wiring.** The console always uses the real OIDC Authenticator (C3), so
+    `--dev-fakes` (item 33) now covers only the CredentialStore and the RuntimeAdapter. The
+    callback URL is `<endpoints.external.url>/auth/callback`. The client secret, the session key
+    and the admin subject list (ConfigMap `adc-admins`) are files given by flags
+    (`--oidc-client-secret-file`, `--session-key-file`, `--admin-subjects-file`). Without a session
+    key, a random key is used per process, so every restart ends all logins. `auth.oidc.issuerURL`
+    and `clientID` are required at start-up. Cost to change: flags only.

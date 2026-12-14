@@ -2,19 +2,35 @@ package main
 
 import (
 	"context"
+	"io"
+	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/lago-morph/agent-dev-console/pkg/contracttest/githttp"
+	"github.com/lago-morph/agent-dev-console/pkg/contracttest/mockoidc"
 )
 
 // testConfig is a configuration as the chart renders it, for a repo at url.
 func testConfig(url string) string {
+	return testConfigFor(url, "https://idp.example.com", "https://console.example.com")
+}
+
+// testConfigFor is testConfig with the IdP issuer and console URL.
+func testConfigFor(url, issuer, console string) string {
+	return strings.NewReplacer("ISSUER", issuer, "https://console.example.com", console).Replace(baseConfig(url))
+}
+
+func baseConfig(url string) string {
 	return `
 namespaces: {runtime: adc-runtime}
+auth:
+  oidc: {issuerURL: "` + "ISSUER" + `", clientID: adc-console, groupsClaim: groups}
+  adminGroup: adc-admins
 gitops:
   repoUrl: ` + url + `
   branch: main
@@ -81,48 +97,26 @@ var creates = []struct{ plural, body string }{
 // commit each on the branch.
 func TestServeAgainstGitHTTP(t *testing.T) {
 	srv := githttp.New(t)
-	cfg, err := ParseConfig([]byte(testConfig(srv.URL())))
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, err := Compose(cfg, Options{Namespace: "adc-system", CloneDir: t.TempDir(), DevFakes: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.Background()
-	if err := c.Start(ctx); err != nil {
-		t.Fatal(err)
-	}
+	idp := mockoidc.New(t)
+	idp.SetClaims(map[string]any{"groups": []string{"adc-admins"}})
+	_, api, client := startConsole(t, srv, idp)
 	if got := srv.Git("ls-tree", "--name-only", "main", "console/"); !strings.Contains(got, "README.md") {
 		t.Fatalf("initial layout not committed: %q", got)
 	}
-	api := httptest.NewServer(c.Handler())
-	defer api.Close()
+	if resp, body := get(t, client, api+"/api/v1/me"); resp.StatusCode != 200 || !strings.Contains(body, `"role":"admin"`) {
+		t.Fatalf("me after login: %d %s", resp.StatusCode, body)
+	}
 
 	do := func(method, path, body, base string) (*http.Response, string) {
 		t.Helper()
-		req, _ := http.NewRequest(method, api.URL+path, strings.NewReader(body))
+		req, _ := http.NewRequest(method, api+path, strings.NewReader(body))
 		if body != "" {
 			req.Header.Set("Content-Type", "application/json")
 		}
 		if base != "" {
 			req.Header.Set("X-ADC-Base-Commit", base)
 		}
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = resp.Body.Close() }()
-		var sb strings.Builder
-		buf := make([]byte, 4096)
-		for {
-			n, err := resp.Body.Read(buf)
-			sb.Write(buf[:n])
-			if err != nil {
-				break
-			}
-		}
-		return resp, sb.String()
+		return send(t, client, req)
 	}
 
 	for _, cr := range creates {
@@ -152,11 +146,12 @@ func TestServeAgainstGitHTTP(t *testing.T) {
 }
 
 func TestComposeRequiresDevFakes(t *testing.T) {
-	cfg, err := ParseConfig([]byte(testConfig("https://git.example.com/repo.git")))
+	idp := mockoidc.New(t)
+	cfg, err := ParseConfig([]byte(testConfigFor("https://git.example.com/repo.git", idp.Issuer(), "https://console.example.com")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Compose(cfg, Options{Namespace: "adc-system", CloneDir: t.TempDir()}); err == nil || !strings.Contains(err.Error(), "--dev-fakes") {
+	if _, err := Compose(context.Background(), cfg, Options{Namespace: "adc-system", CloneDir: t.TempDir(), OIDCClient: idp.Client()}); err == nil || !strings.Contains(err.Error(), "--dev-fakes") {
 		t.Errorf("Compose without --dev-fakes: %v", err)
 	}
 }
@@ -182,5 +177,81 @@ func TestHealth(t *testing.T) {
 		if w.Code != c.status {
 			t.Errorf("%s (ready %t): %d, want %d", c.path, c.ready, w.Code, c.status)
 		}
+	}
+}
+
+// startConsole composes and starts the console against the git server and
+// the IdP, serves it on a local port (its external URL) and returns a
+// client logged in through the IdP's authorization code flow.
+func startConsole(t *testing.T, srv *githttp.Server, idp *mockoidc.Provider) (*Console, string, *http.Client) {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "http://" + l.Addr().String()
+	cfg, err := ParseConfig([]byte(testConfigFor(srv.URL(), idp.Issuer(), base)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	c, err := Compose(ctx, cfg, Options{Namespace: "adc-system", CloneDir: t.TempDir(), DevFakes: true, OIDCClient: idp.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	hs := &httptest.Server{Listener: l, Config: &http.Server{Handler: c.Handler()}}
+	hs.Start()
+	t.Cleanup(hs.Close)
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar}
+	if resp, body := get(t, client, base+"/auth/login?returnTo=/workers"); resp.StatusCode != 200 && resp.StatusCode != 404 {
+		t.Fatalf("login: %d %s", resp.StatusCode, body)
+	} else if resp.Request.URL.Path != "/workers" {
+		t.Fatalf("login ended at %s", resp.Request.URL)
+	}
+	return c, base, client
+}
+
+func get(t *testing.T, client *http.Client, url string) (*http.Response, string) {
+	t.Helper()
+	req, _ := http.NewRequest("GET", url, nil)
+	return send(t, client, req)
+}
+
+func send(t *testing.T, client *http.Client, req *http.Request) (*http.Response, string) {
+	t.Helper()
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp, string(b)
+}
+
+// TestLoginRoles: a login without the admin group is a user, who may not
+// create a Model (adminEdit kind default) under the real PolicyEngine;
+// without a login the API is 401.
+func TestLoginRoles(t *testing.T) {
+	srv, idp := githttp.New(t), mockoidc.New(t)
+	idp.SetClaims(map[string]any{"sub": "alice", "groups": []string{"devs"}})
+	_, api, client := startConsole(t, srv, idp)
+	if resp, body := get(t, client, api+"/api/v1/me"); resp.StatusCode != 200 || !strings.Contains(body, `"role":"user"`) || !strings.Contains(body, `"subject":"alice"`) {
+		t.Fatalf("me: %d %s", resp.StatusCode, body)
+	}
+	req, _ := http.NewRequest("POST", api+"/api/v1/models", strings.NewReader(`{"metadata":{"name":"m"},"spec":{"provider":"anthropic","modelId":"claude-sonnet-5-5","baseUrl":"https://api.anthropic.com","secretRef":{"name":"k","key":"v"}}}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-ADC-Base-Commit", srv.Head())
+	if resp, body := send(t, client, req); resp.StatusCode != 403 {
+		t.Errorf("user creates a Model: %d %s", resp.StatusCode, body)
+	}
+	if resp, _ := get(t, http.DefaultClient, api+"/api/v1/me"); resp.StatusCode != 401 {
+		t.Errorf("anonymous: %d", resp.StatusCode)
 	}
 }

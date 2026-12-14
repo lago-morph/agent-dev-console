@@ -12,6 +12,7 @@ import (
 
 	"github.com/lago-morph/agent-dev-console/pkg/api"
 	"github.com/lago-morph/agent-dev-console/pkg/authz"
+	"github.com/lago-morph/agent-dev-console/pkg/authz/oidc"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/credentials"
 	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
@@ -40,10 +41,20 @@ type Options struct {
 	GitTokenFile string
 	// UI is the built console UI; nil serves none.
 	UI fs.FS
+	// OIDCClientSecretFile holds auth.oidc.clientSecret (the mounted
+	// Secret).
+	OIDCClientSecretFile string
+	// AdminSubjectsFile is the admin subject list (ConfigMap adc-admins,
+	// key subjects), re-read when it changes; "" is an empty list.
+	AdminSubjectsFile string
+	// SessionKeyFile holds the key that signs the session cookies (at least
+	// 32 bytes); "" is a random key per process.
+	SessionKeyFile string
+	// OIDCClient reaches the IdP; nil is http.DefaultClient.
+	OIDCClient *http.Client
 	// DevFakes replaces the components that have not landed yet
-	// (Authenticator, CredentialStore, RuntimeAdapter) by in-memory stubs
-	// that let every request in as an admin. For development only; never
-	// the default.
+	// (CredentialStore, RuntimeAdapter) by in-memory stubs. For development
+	// only; never the default.
 	DevFakes bool
 	Logger   *slog.Logger
 }
@@ -59,7 +70,7 @@ type Console struct {
 // configmap backend, the git-backed ObjectStore with the v1alpha1 view, the
 // generator core with the Prompt Renderer and the Endpoint URL Resolver, the
 // ModelCatalog, the PolicyEngine and the API server.
-func Compose(cfg *Config, o Options) (*Console, error) {
+func Compose(ctx context.Context, cfg *Config, o Options) (*Console, error) {
 	if o.Namespace == "" {
 		return nil, errors.New("the console namespace is required (--namespace or POD_NAMESPACE)")
 	}
@@ -113,19 +124,22 @@ func Compose(cfg *Config, o Options) (*Console, error) {
 		return nil, err
 	}
 
+	authn, err := authenticator(ctx, cfg, o)
+	if err != nil {
+		return nil, err
+	}
+
 	var (
-		authn   authz.Authenticator
 		creds   credentials.CredentialStore
 		adapter runtime.RuntimeAdapter
 	)
 	if !o.DevFakes {
-		// The real Authenticator (C3, adc-b1y.10), CredentialStore (C12,
-		// adc-b1y.11) and kagent adapter (C13, adc-b1y.12) are wired by their
-		// own beads.
-		return nil, errors.New("the Authenticator, CredentialStore and RuntimeAdapter are not wired yet; start with --dev-fakes for development")
+		// The real CredentialStore (C12, adc-b1y.11) and kagent adapter (C13,
+		// adc-b1y.12) are wired by their own beads.
+		return nil, errors.New("the CredentialStore and RuntimeAdapter are not wired yet; start with --dev-fakes for development")
 	}
-	log.Warn("development fakes: every request is an admin, credential values stay in memory, manifests are placeholders")
-	authn, creds = devAuthenticator{}, newDevCredentials()
+	log.Warn("development fakes: credential values stay in memory, manifests are placeholders")
+	creds = newDevCredentials()
 	adapter = devAdapter{runtimeNS: cfg.Namespaces.Runtime, platform: runtime.TemplateSummary{
 		Harness: cfg.Runtime.Kagent.Harness.Name, HarnessImage: cfg.Runtime.Kagent.Harness.Image, Template: cfg.Runtime.Kagent.DefaultTemplate.Name}}
 
@@ -164,6 +178,34 @@ func (c *Console) Start(ctx context.Context) error {
 
 // Handler is the console's HTTP handler (API, login, UI) on port 8080.
 func (c *Console) Handler() http.Handler { return c.Server.Handler() }
+
+// authenticator is the OIDC Authenticator (C3; docs/04 §4.2.1): the
+// callback is <endpoints.external.url>/auth/callback.
+func authenticator(ctx context.Context, cfg *Config, o Options) (authz.Authenticator, error) {
+	oc := oidc.Config{
+		IssuerURL: cfg.Auth.OIDC.IssuerURL, ClientID: cfg.Auth.OIDC.ClientID,
+		RedirectURL: strings.TrimSuffix(cfg.Endpoints.External.URL, "/") + "/auth/callback",
+		GroupsClaim: cfg.Auth.OIDC.GroupsClaim, AdminGroup: cfg.Auth.AdminGroup, HTTPClient: o.OIDCClient,
+	}
+	if o.OIDCClientSecretFile != "" {
+		b, err := os.ReadFile(o.OIDCClientSecretFile)
+		if err != nil {
+			return nil, fmt.Errorf("auth.oidc.clientSecret: %w", err)
+		}
+		oc.ClientSecret = strings.TrimSpace(string(b))
+	}
+	if o.SessionKeyFile != "" {
+		b, err := os.ReadFile(o.SessionKeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("session key: %w", err)
+		}
+		oc.SessionKey = b
+	}
+	if o.AdminSubjectsFile != "" {
+		oc.AdminSubjects = oidc.NewSubjectsFile(o.AdminSubjectsFile)
+	}
+	return oidc.New(ctx, oc)
+}
 
 // tokenFile returns the git credential read from path.
 func tokenFile(path string) func() (string, string, error) {

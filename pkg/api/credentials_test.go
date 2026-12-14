@@ -154,11 +154,10 @@ func TestDeleteDeletesValue(t *testing.T) {
 	}
 }
 
-// TestValueEndpointsPermissions is IT-PM-09 with a role-aware stub until
-// the real PolicyEngine (C3) is wired (adc-b1y.10): set and display are
-// allowed exactly when the principal may set the value.
+// TestValueEndpointsPermissions is IT-PM-09 on the real PolicyEngine (C3):
+// set and display are allowed exactly when the principal may set the value.
 func TestValueEndpointsPermissions(t *testing.T) {
-	h := newHarness(t, func(d *Deps) { d.Policy = adminEditPolicy{} })
+	h := newHarness(t, realPolicy)
 	createAll(t, h) // anthropic-key: adminEdit (kind default); ep-token: adminEdit cleared below
 	expect(t, h.write("PUT", "/api/v1/credentials/ep-token/flags", `{"adminEdit":false,"adminConnect":false}`, "", asBob), 200, "")
 	for _, c := range []struct {

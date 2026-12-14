@@ -3,42 +3,18 @@ package main
 import (
 	"context"
 	"maps"
-	"net/http"
 	"slices"
 	"sync"
 
 	"sigs.k8s.io/yaml"
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
-	"github.com/lago-morph/agent-dev-console/pkg/authz"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
 	"github.com/lago-morph/agent-dev-console/pkg/credentials"
 	"github.com/lago-morph/agent-dev-console/pkg/inbound"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 )
-
-// devAuthenticator is the Authenticator of --dev-fakes: every request is
-// the admin "dev" and a login returns at once. Never used without the flag.
-type devAuthenticator struct{}
-
-var _ authz.Authenticator = devAuthenticator{}
-
-var devPrincipal = core.Principal{Subject: "dev", Issuer: "dev", DisplayName: "Developer", Role: core.RoleAdmin}
-
-func (devAuthenticator) BeginLogin(_ context.Context, _ http.ResponseWriter, returnTo string) (string, error) {
-	return returnTo, nil
-}
-
-func (devAuthenticator) CompleteLogin(context.Context, http.ResponseWriter, *http.Request) (core.Principal, string, error) {
-	return devPrincipal, "/", nil
-}
-
-func (devAuthenticator) Authenticate(context.Context, *http.Request) (core.Principal, error) {
-	return devPrincipal, nil
-}
-
-func (devAuthenticator) Logout(context.Context, http.ResponseWriter, *http.Request) error { return nil }
 
 // devCredentials is the CredentialStore of --dev-fakes: values in memory,
 // lost on restart.
