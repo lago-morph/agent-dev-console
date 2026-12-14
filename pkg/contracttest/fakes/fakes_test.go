@@ -1,6 +1,7 @@
 package fakes_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/lago-morph/agent-dev-console/pkg/authz"
@@ -50,6 +51,20 @@ func TestObjectStoreContract(t *testing.T) {
 
 func TestCredentialStoreContract(t *testing.T) {
 	contracttest.CredentialStore(t, func(*testing.T) credentials.CredentialStore { return fakes.NewCredentialStore() })
+}
+
+// WriteSystemValue is create-only (bead adc-xq7.5): a second write keeps the
+// first value.
+func TestCredentialStoreSystemValueCreateOnly(t *testing.T) {
+	s := fakes.NewCredentialStore()
+	for _, v := range []string{"first", "second"} {
+		if err := s.WriteSystemValue(context.Background(), "adc/gateway-tokens/a", "token", []byte(v), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v, ok := s.SystemValue("adc/gateway-tokens/a", "token"); !ok || string(v.Value) != "first" {
+		t.Errorf("SystemValue = %q, %v; want the first value", v.Value, ok)
+	}
 }
 
 func TestRuntimeAdapterContract(t *testing.T) {

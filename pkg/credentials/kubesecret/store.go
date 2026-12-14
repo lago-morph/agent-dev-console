@@ -96,7 +96,8 @@ func (s *Store) Delete(ctx context.Context, c credentials.CredentialRef) error {
 
 // WriteSystemValue implements credentials.CredentialStore: it writes v under
 // the key property of Secret credentials.SystemSecretName(remoteKey) with the
-// given labels. Other properties of that Secret are kept.
+// given labels, unless that key is already there (create-only: the stored
+// value is kept). Other properties of that Secret are kept.
 func (s *Store) WriteSystemValue(ctx context.Context, remoteKey, property string, v []byte, labels map[string]string) error {
 	name := credentials.SystemSecretName(remoteKey)
 	if remoteKey == "" || len(validation.IsDNS1123Subdomain(name)) > 0 {
@@ -111,7 +112,9 @@ func (s *Store) WriteSystemValue(ctx context.Context, remoteKey, property string
 		if sec.Data == nil {
 			sec.Data = map[string][]byte{}
 		}
-		sec.Data[property] = data
+		if _, ok := sec.Data[property]; !ok {
+			sec.Data[property] = data
+		}
 	})
 }
 

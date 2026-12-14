@@ -49,7 +49,12 @@ type CredentialStore interface {
 	Delete(ctx context.Context, c CredentialRef) error
 	// WriteSystemValue writes a gateway token under secrets.remoteKeyPrefix
 	// with label console.adc.dev/type=gateway-token. Called only by the
-	// Runtime Adapter's generation. Errors: *errs.UnavailableError.
+	// Runtime Adapter's generation, on every save. Create-only: when the
+	// entry already holds property, the stored value is kept and nil is
+	// returned, so a token is created by the first save that needs it and
+	// never rotated (docs/06 §2.4 items 1 and 5; provisional decision 2 of
+	// docs/owner-review/2026-12-14-orch/adc-mk9.md, bead adc-xq7.5).
+	// Errors: *errs.UnavailableError.
 	WriteSystemValue(ctx context.Context, remoteKey, property string, v []byte, labels map[string]string) error
 	// DeleteSystemValue removes a gateway token. Called only by the Runtime
 	// Adapter's generation. Idempotent like Delete (provisional R0 decision,

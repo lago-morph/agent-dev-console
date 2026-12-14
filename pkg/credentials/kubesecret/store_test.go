@@ -196,8 +196,9 @@ func TestSystemValues(t *testing.T) {
 	s := New(cs, ns)
 	const key = "adc/gateway-tokens/review-alpha"
 	labels := map[string]string{"console.adc.dev/type": "gateway-token"}
-	for i := 0; i < 2; i++ {
-		if err := s.WriteSystemValue(ctx, key, "token", []byte(canary), labels); err != nil {
+	// Create-only (bead adc-xq7.5): the second write keeps the first value.
+	for i, v := range []string{canary, "second-value"} {
+		if err := s.WriteSystemValue(ctx, key, "token", []byte(v), labels); err != nil {
 			t.Fatalf("WriteSystemValue #%d: %v", i+1, err)
 		}
 	}

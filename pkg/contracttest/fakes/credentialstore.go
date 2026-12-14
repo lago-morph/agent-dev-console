@@ -78,6 +78,9 @@ func (s *CredentialStore) WriteSystemValue(_ context.Context, remoteKey, propert
 	if s.system[remoteKey] == nil {
 		s.system[remoteKey] = map[string]SystemValue{}
 	}
+	if _, ok := s.system[remoteKey][property]; ok {
+		return nil // create-only: the stored value is kept
+	}
 	l := make(map[string]string, len(labels))
 	for k, val := range labels {
 		l[k] = val
