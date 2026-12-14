@@ -107,11 +107,10 @@ type CredentialBinding struct {
 	// +optional
 	SecretRef *SecretKeyRef `json:"secretRef,omitempty"`
 
-	// Where the credential is sent. Whether "query" is offered is an open
-	// owner question (docs/09 A-56): it maps to agentgateway
-	// backend.auth.location.queryParameter, which has no prefix (only Format
-	// "{{value}}" can be expressed) and re-encodes the whole client query
-	// (SP-19). AWS SigV4 request signing is not a binding option (docs/00
+	// Where the credential is sent. "query" is offered (docs/09 A-56, owner
+	// decision B3): it maps to agentgateway
+	// backend.auth.location.queryParameter, which has no prefix (Format must
+	// be exactly "{{value}}") and re-encodes the whole client query (SP-19). AWS SigV4 request signing is not a binding option (docs/00
 	// §21.9).
 	// +kubebuilder:validation:Enum=header;query
 	// +kubebuilder:default=header

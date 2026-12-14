@@ -2263,12 +2263,15 @@ components:
           description: A Secret in the console namespace.
           $ref: "#/components/schemas/SecretKeyRef"
         in:
-          description: Where the credential is sent.
+          description: >-
+            Where the credential is sent. `query` (docs/09 A-56, owner decision
+            B3): `format` must be exactly `{{value}}`; the gateway re-encodes
+            the whole client query string, and the value may show in traces.
           type: string
-          enum: [header]
+          enum: [header, query]
           default: header
         name:
-          description: Header name.
+          description: Header or query-parameter name.
           type: string
           pattern: "^[A-Za-z0-9!#$%&'*+.^_|~-]+$"
           default: Authorization

@@ -1184,13 +1184,13 @@ export interface components {
             /** @description A Secret in the console namespace. */
             secretRef?: components["schemas"]["SecretKeyRef"];
             /**
-             * @description Where the credential is sent.
+             * @description Where the credential is sent. `query` (docs/09 A-56, owner decision B3): `format` must be exactly `{{value}}`; the gateway re-encodes the whole client query string, and the value may show in traces.
              * @default header
              * @enum {string}
              */
-            in: "header";
+            in: "header" | "query";
             /**
-             * @description Header name.
+             * @description Header or query-parameter name.
              * @default Authorization
              */
             name: string;
