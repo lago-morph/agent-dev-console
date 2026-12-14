@@ -25,6 +25,7 @@ interface Loaded {
   readonly commit: string
   readonly referrers: ObjRef[]
   readonly lists: Lists
+  readonly extra: unknown
 }
 
 export interface ObjectPageProps {
@@ -48,16 +49,23 @@ export function ObjectPage(props: ObjectPageProps) {
     const needs = props.module.needs ?? []
     const load = async (): Promise<Loaded> => {
       const listsP = Promise.all(needs.map(async (k) => [k, (await listObjects(k)).items] as const))
+      const extraP = props.module.loadExtra?.() ?? Promise.resolve(undefined)
       if (name === null) {
-        const [own, lists] = await Promise.all([listObjects(kind), listsP])
-        return { resource: null, commit: own.commit, referrers: [], lists: Object.fromEntries(lists) }
+        const [own, lists, extra] = await Promise.all([listObjects(kind), listsP, extraP])
+        return { resource: null, commit: own.commit, referrers: [], lists: Object.fromEntries(lists), extra }
       }
-      const [obj, referrers, lists] = await Promise.all([getObject(kind, name), getReferrers(kind, name), listsP])
+      const [obj, referrers, lists, extra] = await Promise.all([
+        getObject(kind, name),
+        getReferrers(kind, name),
+        listsP,
+        extraP,
+      ])
       return {
         resource: obj.data as unknown as Record<string, unknown>,
         commit: obj.commit ?? obj.data.metadata.commit,
         referrers,
         lists: Object.fromEntries(lists),
+        extra,
       }
     }
     load().then(
@@ -129,7 +137,7 @@ function Editor({ kind, module, go, loaded }: ObjectPageProps & { loaded: Loaded
   const [flags, setFlagsState] = useState<Schemas['Flags']>(
     () => resource?.flags ?? defaultFlags(kind, session.config),
   )
-  const [state, setState] = useState<unknown>(() => module.init(resource, session.config))
+  const [state, setState] = useState<unknown>(() => module.init(resource, session.config, loaded.extra))
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const nameId = useId()
@@ -144,6 +152,7 @@ function Editor({ kind, module, go, loaded }: ObjectPageProps & { loaded: Loaded
     resource: resource as FormContext<Kind>['resource'],
     name,
     lists: loaded.lists,
+    extra: loaded.extra,
   }
 
   const contains = resource === null ? [] : module.contains(resource.spec)
@@ -164,7 +173,7 @@ function Editor({ kind, module, go, loaded }: ObjectPageProps & { loaded: Loaded
       }
       let commit = loaded.commit
       let current = resource.metadata.name
-      const before = JSON.stringify({ ...module.toSpec(module.init(resource, session.config)), d: resource.spec.description ?? '' })
+      const before = JSON.stringify({ ...module.toSpec(module.init(resource, session.config, loaded.extra)), d: resource.spec.description ?? '' })
       const after = JSON.stringify({ ...module.toSpec(state), d: description })
       const changed = before !== after || name !== current
       const flagsChanged = flags.adminEdit !== resource.flags.adminEdit || flags.adminConnect !== resource.flags.adminConnect
