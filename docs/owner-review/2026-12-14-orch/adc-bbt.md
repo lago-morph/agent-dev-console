@@ -29,3 +29,13 @@ Items marked ACCEPTED are recorded, not for review; OWNER items need the owner.
 6. ACCEPTED (adc-bbt.2): provisional defaults of adc-w0t C-7 applied as stated there: A-51
    `buffer.request.maxBytes: 16Mi` (constant `inboundpolicy.WebhookMaxBytes`), A-52 lossy
    `string(request.body)`, A-53 pass-through of answers without a task, Q-60 `uuid()`.
+7. ACCEPTED (adc-bbt.3): **Helm values the inbound generator needs beyond `EndpointDesired`.**
+   The side route's backend (the proxy instance serving the side and its port), the Gateway of
+   `<a>-inbound` and the kagent A2A backend are Helm values (`04` §9.1
+   `inbound.proxy.instances`, `inbound.ingressGateway.name`, `inbound.kagentBackend.name`), not
+   in the F0 desired-state types. They are fields of `ingress.Config`
+   (`kagent.Config.Ingress`), filled by the composition root; missing values are an error, not
+   a default.
+8. ACCEPTED (adc-bbt.3): **Order of the rules `ep-<e>` in `<a>-inbound`**: sorted by Endpoint
+   name (the worked example lists them in `endpointRefs` order), so reordering a Worker's
+   `endpointRefs` changes no manifest; duplicate subscriptions give one rule.

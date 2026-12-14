@@ -1,0 +1,405 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Endpoint
+    console.adc.dev/owner-name: github
+  name: adc-ep-github-external
+  namespace: adc-system
+spec:
+  hostnames:
+  - api.example.com
+  parentRefs:
+  - name: adc-edge
+    namespace: adc-system
+    sectionName: https
+  rules:
+  - backendRefs:
+    - name: adc-inbound
+      port: 8081
+    matches:
+    - path:
+        type: PathPrefix
+        value: /github
+    name: endpoint
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-alpha
+  name: review-alpha-ep-github-webhook
+  namespace: adc-system
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: review-alpha-inbound
+    sectionName: ep-github
+  traffic:
+    buffer:
+      request:
+        maxBytes: 16Mi
+    directResponse:
+      conditional:
+      - condition: request.method != 'POST'
+        policy:
+          body: '{"error":"methodNotAllowed"}'
+          headers:
+          - name: Allow
+            value: '''POST'''
+          - name: Content-Type
+            value: '''application/json'''
+          status: 405
+    transformation:
+      conditional:
+      - condition: request.method == 'POST'
+        policy:
+          request:
+            body: 'toJson({"jsonrpc": "2.0", "id": uuid(), "method": "SendMessage",
+              "params": {"configuration": {"returnImmediately": true}, "message":
+              {"messageId": uuid(), "role": "ROLE_USER", "parts": [{"text": "A GitHub
+              webhook event was received. Review it according to your instructions."
+              + "\n\n" + "X-GitHub-Event: " + default(request.headers.join()["x-github-event"],
+              "") + "\n" + "X-GitHub-Delivery: " + default(request.headers.join()["x-github-delivery"],
+              "") + "\n\n" + string(request.body)}]}}})'
+            set:
+            - name: :path
+              value: '''/agents/adc-runtime/review-alpha'''
+            - name: Content-Type
+              value: '''application/json'''
+            - name: A2A-Version
+              value: '''1.0'''
+          response:
+            body: 'coalesce(json(response.body).result.task.id, '''') != '''' ? toJson({''taskId'':
+              json(response.body).result.task.id}) : string(response.body)'
+            set:
+            - name: :status
+              value: 'coalesce(json(response.body).result.task.id, '''') != '''' ?
+                202 : response.code'
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-beta
+  name: review-beta-ep-github-webhook
+  namespace: adc-system
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: review-beta-inbound
+    sectionName: ep-github
+  traffic:
+    buffer:
+      request:
+        maxBytes: 16Mi
+    directResponse:
+      conditional:
+      - condition: request.method != 'POST'
+        policy:
+          body: '{"error":"methodNotAllowed"}'
+          headers:
+          - name: Allow
+            value: '''POST'''
+          - name: Content-Type
+            value: '''application/json'''
+          status: 405
+    transformation:
+      conditional:
+      - condition: request.method == 'POST'
+        policy:
+          request:
+            body: 'toJson({"jsonrpc": "2.0", "id": uuid(), "method": "SendMessage",
+              "params": {"configuration": {"returnImmediately": true}, "message":
+              {"messageId": uuid(), "role": "ROLE_USER", "parts": [{"text": "A GitHub
+              webhook event was received. Review it according to your instructions."
+              + "\n\n" + "X-GitHub-Event: " + default(request.headers.join()["x-github-event"],
+              "") + "\n" + "X-GitHub-Delivery: " + default(request.headers.join()["x-github-delivery"],
+              "") + "\n\n" + string(request.body)}]}}})'
+            set:
+            - name: :path
+              value: '''/agents/adc-runtime/review-beta'''
+            - name: Content-Type
+              value: '''application/json'''
+            - name: A2A-Version
+              value: '''1.0'''
+          response:
+            body: 'coalesce(json(response.body).result.task.id, '''') != '''' ? toJson({''taskId'':
+              json(response.body).result.task.id}) : string(response.body)'
+            set:
+            - name: :status
+              value: 'coalesce(json(response.body).result.task.id, '''') != '''' ?
+                202 : response.code'
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Endpoint
+    console.adc.dev/owner-name: api
+  name: adc-ep-api-internal
+  namespace: adc-system
+spec:
+  hostnames:
+  - agents.internal.example.com
+  parentRefs:
+  - name: adc-internal
+    namespace: adc-system
+    sectionName: https
+  rules:
+  - backendRefs:
+    - name: adc-inbound
+      port: 8080
+    matches:
+    - path:
+        type: PathPrefix
+        value: /api
+    name: endpoint
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Endpoint
+    console.adc.dev/owner-name: api
+  name: adc-ep-api-external
+  namespace: adc-system
+spec:
+  hostnames:
+  - api.example.com
+  parentRefs:
+  - name: adc-edge
+    namespace: adc-system
+    sectionName: https
+  rules:
+  - backendRefs:
+    - name: adc-inbound
+      port: 8081
+    matches:
+    - path:
+        type: PathPrefix
+        value: /api
+    name: endpoint
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-alpha
+  name: review-alpha-inbound
+  namespace: adc-system
+spec:
+  parentRefs:
+  - name: adc-ingress
+  rules:
+  - backendRefs:
+    - group: agentgateway.dev
+      kind: AgentgatewayBackend
+      name: adc-kagent-a2a
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        path:
+          replaceFullPath: /agents/adc-runtime/review-alpha
+          type: ReplaceFullPath
+    matches:
+    - method: POST
+      path:
+        type: PathPrefix
+        value: /api/review-alpha
+    name: ep-api
+  - backendRefs:
+    - group: agentgateway.dev
+      kind: AgentgatewayBackend
+      name: adc-kagent-a2a
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        path:
+          replaceFullPath: /agents/adc-runtime/review-alpha
+          type: ReplaceFullPath
+    matches:
+    - path:
+        type: PathPrefix
+        value: /github/review-alpha
+    name: ep-github
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-alpha
+  name: review-alpha-inbound-rewrite
+  namespace: adc-system
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: review-alpha-inbound
+    sectionName: ep-api
+  traffic:
+    transformation:
+      request:
+        set:
+        - name: :path
+          value: '''/agents/adc-runtime/review-alpha'''
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-beta
+  name: review-beta-inbound
+  namespace: adc-system
+spec:
+  parentRefs:
+  - name: adc-ingress
+  rules:
+  - backendRefs:
+    - group: agentgateway.dev
+      kind: AgentgatewayBackend
+      name: adc-kagent-a2a
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        path:
+          replaceFullPath: /agents/adc-runtime/review-beta
+          type: ReplaceFullPath
+    matches:
+    - method: POST
+      path:
+        type: PathPrefix
+        value: /api/review-beta
+    name: ep-api
+  - backendRefs:
+    - group: agentgateway.dev
+      kind: AgentgatewayBackend
+      name: adc-kagent-a2a
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        path:
+          replaceFullPath: /agents/adc-runtime/review-beta
+          type: ReplaceFullPath
+    matches:
+    - path:
+        type: PathPrefix
+        value: /github/review-beta
+    name: ep-github
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-beta
+  name: review-beta-inbound-rewrite
+  namespace: adc-system
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: review-beta-inbound
+    sectionName: ep-api
+  traffic:
+    transformation:
+      request:
+        set:
+        - name: :path
+          value: '''/agents/adc-runtime/review-beta'''
+---
+apiVersion: v1
+data:
+  routes.yaml: |
+    endpoints:
+    - credential:
+        key: value
+        secret: adc-cred-api-bearer-token
+      hash: sha256:dd887575af05dffd3b4875e25398b08d9c69bd5604e55df805b2bd4356130451
+      name: api
+      sides:
+      - internal
+      - external
+      type: bearer-token
+    - credential:
+        key: value
+        secret: adc-cred-github-webhook-secret
+      hash: sha256:36bc4a05dc91f2653293662679625e4f63590cd86a805b5654d8111eaa1b3e4d
+      name: github
+      sides:
+      - external
+      type: webhook
+      webhook:
+        forwardHeaders:
+        - X-GitHub-Event
+        - X-GitHub-Delivery
+    hash: sha256:3c5bd833d0f8736ae17de62cb99789b43ca15fea0efde279e5987e4c39ff5adb
+    identity:
+      subjectPrefix: 'endpoint:'
+    routes:
+    - endpoint: api
+      runtimeAgent: review-alpha
+      upstreamPath: /api/review-alpha
+      worker: review
+    - endpoint: api
+      runtimeAgent: review-beta
+      upstreamPath: /api/review-beta
+      worker: review
+    - endpoint: github
+      runtimeAgent: review-alpha
+      upstreamPath: /github/review-alpha
+      worker: review
+    - endpoint: github
+      runtimeAgent: review-beta
+      upstreamPath: /github/review-beta
+      worker: review
+    sides:
+      external:
+        basePath: ""
+        instance: adc-inbound
+        port: 8081
+      internal:
+        basePath: ""
+        instance: adc-inbound
+        port: 8080
+    upstream: http://adc-ingress.adc-system.svc.cluster.local:8080
+    version: 1
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+  name: adc-inbound-routes
+  namespace: adc-system

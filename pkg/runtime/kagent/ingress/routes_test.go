@@ -11,10 +11,6 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kagenttest"
 )
 
-func testConfig() Config {
-	return Config{ConsoleNamespace: "adc-system", RuntimeNamespace: "adc-runtime"}
-}
-
 // workedTable is the routing table of the worked example (docs/06 §9.3):
 // Endpoints github (webhook, external) and api (bearer-token, both sides),
 // subscribed by the Runtime Agents review-alpha and review-beta. The hashes
