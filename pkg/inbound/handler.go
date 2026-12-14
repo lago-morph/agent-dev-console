@@ -35,6 +35,8 @@ type HandlerConfig struct {
 	// http.DefaultTransport. The handler runs it in a client span
 	// (telemetry.Transport).
 	Transport http.RoundTripper
+	// Streaming configures SSE responses (idle timeout, keep-alive).
+	Streaming StreamConfig
 	// Logger receives one line per request; nil means slog.Default().
 	Logger *slog.Logger
 }
@@ -56,6 +58,10 @@ func NewHandler(cfg HandlerConfig) http.Handler {
 		Rewrite:       h.rewrite,
 		Transport:     telemetry.Transport(spanURLTransport{base: cfg.Transport}),
 		FlushInterval: -1, // flush every write: SSE is never buffered
+		ModifyResponse: func(res *http.Response) error {
+			h.cfg.Streaming.wrapStream(res)
+			return nil
+		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			h.cfg.Logger.WarnContext(r.Context(), "inbound: upstream unreachable", "error", err.Error())
 			writeProblem(w, r, problemUnavailable)
@@ -185,8 +191,12 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request) outcome {
 	// stream is cut. Full duplex keeps the body open. HTTP/2 is always full
 	// duplex (ErrNotSupported there is harmless).
 	_ = http.NewResponseController(w).EnableFullDuplex()
-	h.proxy.ServeHTTP(w, out)
+	st := &streamState{}
+	h.proxy.ServeHTTP(w, out.WithContext(withStreamState(out.Context(), st)))
 	o.result = "forwarded"
+	if st.idleClosed {
+		o.reason = "stream_idle_timeout"
+	}
 	return o
 }
 

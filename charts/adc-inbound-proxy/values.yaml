@@ -38,6 +38,14 @@ identityJwt:
 # Bounded wait for newly referenced Secrets before a table swap (A-06).
 configSecretWait: 10s
 
+# SSE responses (docs/04 §9.1). idleTimeout: close a stream whose upstream
+# sent nothing for this long. keepAliveInterval: send the comment line
+# ": keep-alive" on a stream silent for this long (Cloudflare resets streams
+# silent ~125 s; owner decision on 09 Q-61). "0s" turns either off.
+streaming:
+  idleTimeout: 300s
+  keepAliveInterval: 30s
+
 telemetry:
   # OTLP gRPC endpoint, http(s)://host:port (required).
   otlpEndpoint: ""

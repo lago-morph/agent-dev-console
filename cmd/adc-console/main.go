@@ -26,15 +26,15 @@ func main() {
 func run(log *slog.Logger, args []string) error {
 	fs := flag.NewFlagSet("adc-console", flag.ContinueOnError)
 	var (
-		configPath = fs.String("config", "/etc/adc-console/config.yaml", "configuration file (the Helm values the console reads)")
-		namespace  = fs.String("namespace", os.Getenv("POD_NAMESPACE"), "console namespace")
-		cloneDir   = fs.String("clone-dir", "/var/lib/adc-console/repo", "directory of the local GitOps clone")
-		tokenFile  = fs.String("git-token-file", "", "file holding the GitOps token")
+		configPath = fs.String("config", "/etc/adc/config/values.yaml", "configuration file (the Helm values the console reads)")
+		namespace  = fs.String("namespace", "", "console namespace (default: consoleNamespace of the configuration, else $POD_NAMESPACE)")
+		cloneDir   = fs.String("clone-dir", "", "directory of the local GitOps clone (default: <mounts.workDir>/repo)")
+		tokenFile  = fs.String("git-token-file", "", "file holding the GitOps token (default: mounts.gitopsToken)")
 		uiDir      = fs.String("ui-dir", "", "directory of the built console UI (empty: no UI)")
 		addr       = fs.String("listen", ":8080", "address of the API and UI")
 		healthAddr = fs.String("health-listen", ":8081", "address of /healthz and /readyz")
-		secretFile = fs.String("oidc-client-secret-file", "", "file holding auth.oidc.clientSecret")
-		adminsFile = fs.String("admin-subjects-file", "", "admin subject list (ConfigMap adc-admins, key subjects)")
+		secretFile = fs.String("oidc-client-secret-file", "", "file holding auth.oidc.clientSecret (default: mounts.oidcClientSecret)")
+		adminsFile = fs.String("admin-subjects-file", "", "admin subject list, ConfigMap adc-admins key subjects (default: mounts.adminSubjects)")
 		sessionKey = fs.String("session-key-file", "", "file holding the session cookie key (at least 32 bytes; empty: random per process)")
 		devFakes   = fs.Bool("dev-fakes", false, "DEVELOPMENT ONLY: placeholder runtime manifests")
 	)
@@ -54,6 +54,7 @@ func run(log *slog.Logger, args []string) error {
 	}
 	o := Options{Namespace: *namespace, CloneDir: *cloneDir, GitTokenFile: *tokenFile, DevFakes: *devFakes, Logger: log,
 		OIDCClientSecretFile: *secretFile, AdminSubjectsFile: *adminsFile, SessionKeyFile: *sessionKey}
+	o.fromConfig(cfg, os.Getenv("POD_NAMESPACE"))
 	if *uiDir != "" {
 		o.UI = os.DirFS(*uiDir)
 	}

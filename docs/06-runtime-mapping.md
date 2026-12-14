@@ -872,7 +872,8 @@ rendered from the GitRepository's clone-instructions template (Helm default
 `gitRepositories.cloneInstructionsTemplate` below; overridable per GitRepository, `05` §3.4).
 Variables: `.Name .CloneURL .Directory` (*revised 2026-12-10 r2:* `.DefaultBranch`,
 `.AccessMode`, `.BranchPrefix` withdrawn; *2026-12-14, A6:* `.GatewayHeaderName`,
-`.GatewayHeaderPlaceholder` withdrawn — a Helm template that still uses them fails at start-up). The
+`.GatewayHeaderPlaceholder` withdrawn — a Helm template that still uses them fails at start-up;
+*2026-12-14, `09` A-73, bead adc-6yi.9:* `.WorkerName` added). The
 clone follows the remote's default branch (`origin/HEAD`). *Revised 2026-12-12 r8 (`00`
 §20.9):* the template comes only from the Helm values (the per-GitRepository override is
 withdrawn with `cloneInstructions`); `.Directory` = `<gitRepositories.cloneRoot>/<GitRepository
@@ -887,7 +888,16 @@ Before working on this repository, make sure you have an up-to-date clone in {{.
   else
     git clone {{.CloneURL}} {{.Directory}}
   fi
+  git -C {{.Directory}} config user.name "{{.WorkerName}}" && git -C {{.Directory}} config user.email "{{.WorkerName}}@noreply.invalid"
 ```
+
+*(2026-12-14, owner decision `09` A-73, bead adc-6yi.9:)* agents commit as their Worker: the last
+line sets the clone's `user.name` to the Worker name and `user.email` to
+`<worker>@noreply.invalid` (author and committer). It is in the clone template because kagent
+v1alpha3 has no per-agent environment (`AgentTemplate` and `Agent` have no `env`; only the one
+shared `Harness`), so `GIT_AUTHOR_*` / `GIT_COMMITTER_*` cannot be set per Worker. The setting is
+in the clone's `.git/config`, so it persists with the clone. Another
+address: override `gitRepositories.cloneInstructionsTemplate`.
 
 This template is evaluated by the **console** (Go `text/template`) when generating the
 ConfigMap; the output contains no template syntax and is included verbatim by kagent. Whether
@@ -933,7 +943,7 @@ image is accepted, the `bash` tool runs as UID/GID 65532 (`HOME=/home/kagent`, c
 `python3` or `openssl`; packages cannot be installed at run time. The §5.2 connection text and git
 template work verbatim (clone, fetch, push). `/tmp` and `$HOME` are emptied after every turn; only
 `/data/workspace` survives between turns of one context, nothing survives into a new context
-(`cloneRoot` default: `09` A-74). No git commit identity is set (`09` A-73). *(2026-12-14 owner
+(`cloneRoot` default: `09` A-74). No git commit identity is set (`09` A-73; *2026-12-14:* set by the clone template, §5.2). *(2026-12-14 owner
 decision, `00` §24.2:)* all of `/data` (the actor's durable mount, kagent
 `actor_template.go` `durableDataMount`) persists between turns; `/data/workspace` belongs to
 kagent's workspace feature, so the console clones into its own directory: `cloneRoot` default

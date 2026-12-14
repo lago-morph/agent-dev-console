@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path"
 	"strings"
 
 	"k8s.io/client-go/kubernetes"
@@ -64,6 +65,24 @@ type Options struct {
 	Logger   *slog.Logger
 }
 
+// fromConfig fills the options no flag set from the configuration file:
+// the console namespace (else podNamespace) and the mounted paths.
+func (o *Options) fromConfig(cfg *Config, podNamespace string) {
+	def := func(v *string, d string) {
+		if *v == "" {
+			*v = d
+		}
+	}
+	def(&o.Namespace, cfg.ConsoleNamespace)
+	def(&o.Namespace, podNamespace)
+	if cfg.Mounts.WorkDir != "" {
+		def(&o.CloneDir, path.Join(cfg.Mounts.WorkDir, "repo"))
+	}
+	def(&o.GitTokenFile, cfg.Mounts.GitopsToken)
+	def(&o.OIDCClientSecretFile, cfg.Mounts.OIDCClientSecret)
+	def(&o.AdminSubjectsFile, cfg.Mounts.AdminSubjects)
+}
+
 // Console is the composed console.
 type Console struct {
 	Server *api.Server
@@ -77,10 +96,10 @@ type Console struct {
 // ModelCatalog, the PolicyEngine and the API server.
 func Compose(ctx context.Context, cfg *Config, o Options) (*Console, error) {
 	if o.Namespace == "" {
-		return nil, errors.New("the console namespace is required (--namespace or POD_NAMESPACE)")
+		return nil, errors.New("the console namespace is required (--namespace, consoleNamespace or POD_NAMESPACE)")
 	}
 	if o.CloneDir == "" {
-		return nil, errors.New("the clone directory is required (--clone-dir)")
+		return nil, errors.New("the clone directory is required (--clone-dir or mounts.workDir)")
 	}
 	log := o.Logger
 	if log == nil {
