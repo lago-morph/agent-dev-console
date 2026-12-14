@@ -1,0 +1,9 @@
+[Unit]
+Description=agent-dev-console: unseal the dev and MVP Vaults (idempotent; dev-only Vaults, owner-approved 2026-12-14)
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=%h/src/agent-dev-console
+ExecStart=-/usr/bin/bash deploy/dev-cluster/vault-unseal.sh
+ExecStart=-/usr/bin/bash platform/vault/unseal.sh
