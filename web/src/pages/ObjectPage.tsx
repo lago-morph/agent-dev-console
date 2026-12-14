@@ -168,19 +168,26 @@ function Editor({ kind, module, go, loaded }: ObjectPageProps & { loaded: Loaded
       const after = JSON.stringify({ ...module.toSpec(state), d: description })
       const changed = before !== after || name !== current
       const flagsChanged = flags.adminEdit !== resource.flags.adminEdit || flags.adminConnect !== resource.flags.adminConnect
-      if (!changed && !flagsChanged) {
-        setBusy(false)
-        go(hrefObject(kind, current), 'No changes to save.')
-        return
-      }
+      let saved = false
       if (changed) {
         const metadata = { name, ...(resource.metadata.labels !== undefined ? { labels: resource.metadata.labels } : {}) }
         const r = await updateObject(kind, current, { metadata, spec }, commit)
         commit = r.commit ?? r.data.metadata.commit
         current = r.data.metadata.name
+        saved = true
       }
-      if (flagsChanged) await setFlags(kind, current, flags, commit)
-      go(hrefObject(kind, current), `${kind} '${current}' saved.`)
+      if (module.saveExtra !== undefined) {
+        const c = await module.saveExtra(state, current, commit)
+        if (c !== null) {
+          commit = c
+          saved = true
+        }
+      }
+      if (flagsChanged) {
+        await setFlags(kind, current, flags, commit)
+        saved = true
+      }
+      go(hrefObject(kind, current), saved ? `${kind} '${current}' saved.` : 'No changes to save.')
     } catch (e) {
       setError(e)
       setBusy(false)

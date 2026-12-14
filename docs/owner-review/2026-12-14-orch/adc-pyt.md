@@ -90,3 +90,15 @@ another option.
     value is deleted as well." for a Credential; neutral about runtime objects (SP-17).
     A save with no change sends nothing and says "No changes to save.". Cost: an hour for an
     in-page dialog.
+
+## adc-pyt.4 Prompt and Credential forms
+
+14. **Credential type after create.** `04` §3.1 lists the type on the form "(pending A-31)"
+    without saying whether it can change. Choice: as the prototype, the type is chosen on
+    create and shown read-only afterwards (the value was made for that type). If the owner
+    wants it editable: enable the select. Cost: minutes.
+
+15. **Credential value on an edit.** The value field starts empty ("unchanged"); "Display"
+    (shown when `allowedActions.displayValue`) fills it from E16; a typed or generated value is
+    written with E13 after any spec change, at the commit of that change. The field is a plain
+    text field (UI-12), not a password field. Cost to change: minutes.

@@ -42,6 +42,12 @@ export interface KindModule<K extends Kind, S> {
   contains(spec: SpecMap[K]): Schemas['ObjRef'][]
   /** Fields of the create request besides metadata, flags and spec (Credential value). */
   createExtras?(state: S): Record<string, unknown>
+  /**
+   * A change saved outside the spec on an edit (Credential value, E13): run
+   * after the replace, before the flags; returns the new commit, or null when
+   * there was nothing to save.
+   */
+  saveExtra?(state: S, name: string, baseCommit: string): Promise<string | null>
   /** A confirmation to ask before saving, or null (e.g. UC-8). */
   confirmSave?(state: S): string | null
   readonly Form: ComponentType<KindFormProps<K, S>>
