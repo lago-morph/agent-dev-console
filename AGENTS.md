@@ -105,6 +105,7 @@ make lint       # golangci-lint (incl. import rules); oxlint + tsc; helm lint ch
 make test       # go test ./...; vitest
 make generate   # code generated from api/openapi.yaml (checked in): Go server stubs, web/ types
 make            # build lint test
+make harness-check  # build images/harness from the pinned base and run its structure check (needs Docker)
 make clean      # removes bin/, web/dist, web/node_modules, api/node_modules, .cache/
 ```
 

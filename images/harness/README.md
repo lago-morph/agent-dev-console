@@ -14,8 +14,23 @@ kagent harness's bash tool runs in this image, so these are the programs an agen
 | Built image | `adc-harness@sha256:7582838a5ff5ac511e320844e9d66f40d7eb24658c98e4022c505454e7c27338` (linux/amd64; Docker's containerd image store, so the image ID is the manifest digest) |
 
 Rebuild whenever the kagent release changes: a controller/ADK version mismatch is unsupported.
-Package versions are not pinned (Alpine repositories only keep the latest); a reproducible
-build target and a structure check are bead adc-dfn.
+Package versions are not pinned (Alpine repositories only keep the latest), so "reproducible"
+means: always built from the pinned base digest.
+
+## Build target and structure check (bead adc-dfn)
+
+```sh
+make harness-check                     # = make harness-image, then images/harness/check.sh
+make harness-image HARNESS_IMAGE=adc-harness:v1.1.0-beta1
+```
+
+`make harness-image` builds with `BASE_IMAGE` = `kagent.images.golangADK` from
+`platform/versions.yaml`; to move to another kagent release, update that pin and the
+`ARG BASE_IMAGE` default in the Dockerfile together. `check.sh` fails unless the Dockerfile
+default equals the pin, the image carries the pin as `org.opencontainers.image.base.name`, the
+default user is `65532:65532`, and `curl`, `git` and `jq` run as that user. CI runs it (job
+"Harness image" of the PR gate) only when `images/harness/**` or `platform/versions.yaml`
+changes.
 
 ## How kagent consumes it (Substrate, gVisor)
 

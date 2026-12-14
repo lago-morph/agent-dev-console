@@ -22,6 +22,11 @@ SHELL := /bin/bash
 DOCKER ?=
 CACHE  := $(CURDIR)/.cache
 
+# Harness image (images/harness, epic C8): base pinned to the kagent release in
+# platform/versions.yaml (kagent.images.golangADK).
+HARNESS_BASE  := $(shell sed -n 's/^ *golangADK: *//p' platform/versions.yaml)
+HARNESS_IMAGE ?= adc-harness:dev
+
 # docker run as the calling user, with the repo at /src and all caches under
 # .cache/ (gitignored) so repeated runs are fast and nothing is written as root.
 DOCKER_RUN = docker run --rm -u $$(id -u):$$(id -g) -v $(CURDIR):/src -w /src \
@@ -36,7 +41,7 @@ GOLANGCI_LINT := $(call tool,golangci-lint,$(GOLANGCI_LINT_IMAGE))
 NPM           := $(call tool,npm,$(NODE_IMAGE))
 HELM          := $(call tool,helm,$(HELM_IMAGE))
 
-.PHONY: all build lint test generate go-generate api-generate go-build go-lint go-test web-deps web-build web-lint web-test chart-lint api-deps api-lint clean
+.PHONY: all build lint test generate go-generate api-generate go-build go-lint go-test web-deps web-build web-lint web-test chart-lint api-deps api-lint harness-image harness-check clean
 
 all: build lint test
 
@@ -94,6 +99,15 @@ api-deps: api/node_modules/.package-lock.json
 
 api-lint: api-deps
 	$(NPM) --prefix api run lint
+
+# Not part of `all`: needs Docker; CI runs it only when images/harness/** or
+# platform/versions.yaml changes.
+harness-image:
+	@test -n "$(HARNESS_BASE)" || { echo "no kagent.images.golangADK in platform/versions.yaml"; exit 1; }
+	docker build --pull --build-arg BASE_IMAGE=$(HARNESS_BASE) -t $(HARNESS_IMAGE) images/harness
+
+harness-check: harness-image
+	images/harness/check.sh $(HARNESS_IMAGE)
 
 clean:
 	rm -rf bin web/dist web/node_modules api/node_modules $(CACHE)

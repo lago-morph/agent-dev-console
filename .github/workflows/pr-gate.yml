@@ -23,6 +23,7 @@ jobs:
     outputs:
       gate: ${{ steps.filter.outputs.gate }}
       golden: ${{ steps.filter.outputs.golden }}
+      harness: ${{ steps.filter.outputs.harness }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,9 +40,13 @@ jobs:
           # golden: the paths of the golden / envtest stage (docs/10 §3).
           golden=false
           if grep -qE '^(pkg/runtime|pkg/credentials|charts|test/fixtures/golden)/' <<<"$files"; then golden=true; fi
+          # harness: the harness image and its base pin (epic C8).
+          harness=false
+          if grep -qE '^(images/harness/|platform/versions\.yaml$)' <<<"$files"; then harness=true; fi
           echo "gate=$gate" >>"$GITHUB_OUTPUT"
           echo "golden=$golden" >>"$GITHUB_OUTPUT"
-          echo "gate=$gate golden=$golden"
+          echo "harness=$harness" >>"$GITHUB_OUTPUT"
+          echo "gate=$gate golden=$golden harness=$harness"
 
   gate:
     name: Lint and unit tests
@@ -89,3 +94,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Placeholder
         run: echo "No golden / envtest suites yet."
+
+  # Harness image (images/harness, epic C8): build from the pinned base and run
+  # the structure check. Own job, so it does not add to the gate's budget.
+  harness:
+    name: Harness image
+    needs: changes
+    if: needs.changes.outputs.harness == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: make harness-check
+        run: make harness-check
