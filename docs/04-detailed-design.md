@@ -4014,7 +4014,7 @@ inbound:
       signingKey:
         externalSecret: {enabled: true, storeRef: {kind: ClusterSecretStore, name: platform-store}, remoteKey: adc/inbound-identity-key}
     configSecretWait: 10s          # bounded wait for newly referenced Secrets before a table swap (A-06)
-    streaming: {idleTimeout: 300s}   # Cloudflare resets an SSE stream silent ~125 s (SP-30, ASM-23); keep-alive comment: 09 Q-61
+    streaming: {idleTimeout: 300s, keepAliveInterval: 30s}   # Cloudflare resets an SSE stream silent ~125 s (SP-30, ASM-23); keepAliveInterval: the proxy sends the comment line ": keep-alive" on an SSE stream silent this long (2026-12-14, owner C3 / 09 Q-61, 00 §26.3 item 3); "0s" turns either off
   ingressGateway:                  # agentgateway Gateway behind the proxy (06 §6.1)
     create: true
     name: adc-ingress
@@ -4032,15 +4032,12 @@ models:
   commonFields:                    # r7 (00 §19.6 Q-53): provider-independent ModelConfig fields (05 §3.2.1)
   - {name: stream,            type: boolean, default: true}
   - {name: defaultHeaders,    type: json}
-  - {name: tls.disableVerify, type: boolean, default: false}
+  # tls.disableVerify, temperature, topP, topK: not shipped (2026-12-14, owner B2, 00 §26.2 item 2; 09 A-68, A-69)
   providers:
     anthropic:
       models: [claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5, claude-fable-5-2]
       fields:
       - {name: maxTokens,     type: integer}   # no default (2026-12-12 round 8, 00 §20.19; was 8192): left blank = not stored or sent, the provider decides
-      - {name: temperature,   type: decimal}
-      - {name: topP,          type: decimal}
-      - {name: topK,          type: integer}
       - {name: promptCaching, type: boolean, default: false}
       - {name: cacheTTL,      type: enum, values: ["5m", "1h"], default: "5m"}
     # Post-MVP (2026-12-12 r9, 00 §21.7, §21.8): the MVP chart ships the anthropic provider only;
@@ -4455,7 +4452,7 @@ for a spike are listed in §10.3 and carry no pre-made fallback.
 | R-22 | `06` GAP-33 / V-26 / V-27: side ingress and DNS mechanics unverified. **Retired 2026-12-12 G1** (SP-29 DNS, SP-30 path/SSE verified); residual: orphan ownership TXT after a provider refusal (`09` Q-64). | Endpoints unreachable or streaming broken at the edge. | Medium | One DNS record per side hostname; early spike. |
 | R-23 | Own harness image must be rebuilt for every kagent release (`06` V-28). | Agent pods fail after a kagent upgrade. | Medium | CI builds the image per kagent version; upgrade runbook pins kagent and image together. |
 | R-24 | `06` GAP-38 / V-32: webhook body wrap into A2A cannot be generated as assumed. **Does not occur (2026-12-12 G1, SP-35:** the wrap runs in agentgateway with the corrected shape, `06` §6.4). | Webhook deliveries not converted. | Medium | Spike SP-35 (§10.3); T-28. *(Fallback D-Q-39: Withdrawn r7.)* |
-| R-25 | Helm `models.providers` lists a model id or field value a provider rejects (`06` V-31). *(2026-12-14 G1, SP-34: the shipped model ids answer; `temperature`, `topP`, `topK` are rejected for every shipped model id — `09` A-68.)* | Inference errors at runtime. | Low | Smoke test per listed model; removals blocked by the pre-upgrade hook (A-42). |
+| R-25 | Helm `models.providers` lists a model id or field value a provider rejects (`06` V-31). *(2026-12-14 G1, SP-34: the shipped model ids answer; `temperature`, `topP`, `topK` are rejected for every shipped model id — `09` A-68.)* *(2026-12-14, owner B2, `00` §26.2 item 2: the three are no longer shipped.)* | Inference errors at runtime. | Low | Smoke test per listed model; removals blocked by the pre-upgrade hook (A-42). |
 | R-26 | `06` V-30: `:path` transformation does not drop the query on the `a2a` backend. **Does not occur (2026-12-12 G1, SP-36).** | Query strings reach kagent (ignored). | Low | V-30 e2e test; IT-IGW-01 stays as regression guard (the order policy → `URLRewrite` is agentgateway v1.8.1 behaviour, not a contract). |
 | R-27 | *(New r7.)* With one console namespace (`00` §19.5) the Inbound Auth Proxy's Secret read access covers every Secret in it (bindings, gateway keys, value Secrets). | Proxy compromise exposes all console Secrets. | Medium (noted by the product owner; not an MVP concern, `00` §19.6) | NetworkPolicies on the proxy; namespace split withdrawn by product owner. |
 

@@ -170,20 +170,19 @@ adc-inbound-proxy:
 # that removes a model id, field or enum value a Model uses fails (pre-upgrade
 # hook adc-models-check). The MVP ships the anthropic provider only (docs/00
 # §21.7, §21.8); bedrock and openai are rejected until they are added.
+# temperature, topP, topK and tls.disableVerify are not shipped: the Anthropic
+# API rejects the first three for every shipped model id, and the last has no
+# effect behind the runtime's egress gateway (docs/00 §26.2 item 2).
 models:
   commonFields:
     - {name: stream, type: boolean, default: true}
     - {name: defaultHeaders, type: json}
-    - {name: tls.disableVerify, type: boolean, default: false}
   providers:
     anthropic:
       models: [claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5, claude-fable-5-2]
       fields:
         # No default: left blank = not stored or sent (docs/00 §20.19).
         - {name: maxTokens, type: integer}
-        - {name: temperature, type: decimal}
-        - {name: topP, type: decimal}
-        - {name: topK, type: integer}
         - {name: promptCaching, type: boolean, default: false}
         - {name: cacheTTL, type: enum, values: ["5m", "1h"], default: "5m"}
 
