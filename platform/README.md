@@ -366,7 +366,8 @@ with exactly the redirect URI, scopes, grant, auth method and visibility above; 
 ExternalSecret from `platform-store` in namespace `adc-smoke-idp` materialises the same secret
 (hashes compared); a code-flow start (`/oauth2/auth` with the client id, redirect URI, state and
 nonce) answers 302 to `https://dash.cloudflare.com/login?login_challenge=...`, the sign-in page
-(no login). The owner's real sign-in is S1 (AC-AUTH-01).
+(no login); a token request with the client id, Vault's secret and a made-up code is refused
+with `invalid_grant`, not `invalid_client` (so the secret in Vault is the client's). The owner's real sign-in is S1 (AC-AUTH-01).
 
 ## netpol
 
@@ -438,7 +439,7 @@ cluster running external-dns with owner ids `adc-mvp-external` / `adc-mvp-intern
 | telemetry/backends | 11 |
 | telemetry/collector | 16 |
 | argocd | 24 |
-| idp | 12 |
+| idp | 12 (13 since the token-endpoint check, added after these runs) |
 | netpol | 24 |
 
 idp (`idp/smoke.sh`, bead adc-njl.9):
@@ -455,6 +456,7 @@ PASS client visibility private
 PASS Vault adc/oidc-client-secret holds a client secret
 PASS ExternalSecret materialises adc/oidc-client-secret (same value, by hash)
 PASS code-flow start redirects to the Cloudflare sign-in page
+PASS token endpoint accepts the client id and Vault's secret (made-up code: invalid_grant, not invalid_client)
 PASS cleanup: namespace adc-smoke-idp gone
 ALL PASS
 ```

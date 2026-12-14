@@ -2,7 +2,7 @@
 # Smoke test of the console login client (bead adc-njl.9). Prints PASS/FAIL per check; exit 1 on
 # any FAIL. Reads Cloudflare (GET) and Vault; creates namespace adc-smoke-idp with an
 # ExternalSecret from platform-store and removes it at the end (KEEP=1 keeps it). The client
-# secret is compared by hash, never printed. The owner's real sign-in is S1 (AC-AUTH-01).
+# secret is compared by hash and sent only to the token endpoint, never printed. The owner's real sign-in is S1 (AC-AUTH-01).
 IDP="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source-path=SCRIPTDIR source=../lib.sh
 . "$IDP/../lib.sh"
@@ -62,6 +62,16 @@ url="${authz}?response_type=code&client_id=$(urlenc "$client_id")&redirect_uri=$
 loc="$(curl -sS -m 20 -o /dev/null -w '%{http_code} %{redirect_url}' "$url")"
 check "code-flow start redirects to the Cloudflare sign-in page" \
   "$(sed -E 's#^(302) (https://dash\.cloudflare\.com/login)\?login_challenge=.+#\1 \2#' <<<"$loc")" "302 https://dash.cloudflare.com/login"
+
+# (5) Vault's secret is the client's: a token request with a made-up code is refused with
+# invalid_grant (the client authenticated), not invalid_client. The secret goes to curl in a
+# config read from stdin, never as an argument.
+tokerr() {
+  { printf 'user = "%s:' "$client_id"; vault_oidc_field "$OIDC_SECRET_PROPERTY"; printf '"\n'; } \
+    | curl -s -m 20 -K - --data-urlencode grant_type=authorization_code --data-urlencode code=adc-smoke-bogus \
+        --data-urlencode "redirect_uri=$REDIRECT_URI" "$(jq -r .token_endpoint <<<"$disc")" | jq -r '.error // empty'
+}
+check "token endpoint accepts the client id and Vault's secret (made-up code: invalid_grant, not invalid_client)" "$(tokerr)" invalid_grant
 
 if [ "${KEEP:-0}" != 1 ]; then
   k delete namespace "$NS" --wait=true --timeout=120s >/dev/null
