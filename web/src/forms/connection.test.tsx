@@ -1,9 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import type { Schemas } from '../api/client.ts'
-import { renderAt } from '../test/render.tsx'
+import { fill, renderAt } from '../test/render.tsx'
 import { alice, allowAll, api, bob, metadata, ok, server, signedIn } from '../test/server.ts'
 import { QUERY_HINT, RULES_NONE_HINT, RULES_SOME_HINT } from './ConnectionForm.tsx'
 
@@ -67,43 +67,43 @@ describe('Connection form (IT-UI-40)', () => {
   it('origins with optional rules and one credential; rule ids are sent, never shown', async () => {
     const bodies = serve(alice)
     const { container } = renderAt('#/new/Connection')
-    await userEvent.type((await screen.findAllByRole('textbox', { name: /^Name/ }))[0]!, 'echo')
+    fill((await screen.findAllByRole('textbox', { name: /^Name/ }))[0]!, 'echo')
     // Origin 1: api, two rules, the second removed.
-    await userEvent.type(within(origin(1)).getByRole('textbox', { name: /^Name/ }), 'api')
-    await userEvent.type(within(origin(1)).getByRole('textbox', { name: /^Origin/ }), 'https://api.example.com')
-    expect(within(origin(1)).getByText(RULES_NONE_HINT)).toBeDefined()
-    await userEvent.click(within(origin(1)).getByRole('button', { name: 'Add rule' }))
-    expect(within(origin(1)).getByText(RULES_SOME_HINT)).toBeDefined()
-    const path1 = within(origin(1)).getByRole('textbox', { name: 'Rule 1 path prefix' })
-    await userEvent.clear(path1)
-    await userEvent.type(path1, '/repos/acme')
-    await userEvent.click(within(within(origin(1)).getByRole('group', { name: 'Rule 1 methods' })).getByRole('checkbox', { name: 'HEAD' }))
-    await userEvent.click(within(origin(1)).getByRole('button', { name: 'Add rule' }))
-    const path2 = within(origin(1)).getByRole('textbox', { name: 'Rule 2 path prefix' })
-    await userEvent.clear(path2)
-    await userEvent.type(path2, '/rate_limit')
-    await userEvent.click(within(origin(1)).getAllByRole('button', { name: 'Remove rule' })[1]!)
+    const o1 = within(origin(1))
+    fill(o1.getByRole('textbox', { name: /^Name/ }), 'api')
+    fill(o1.getByRole('textbox', { name: /^Origin/ }), 'https://api.example.com')
+    expect(o1.getByText(RULES_NONE_HINT)).toBeDefined()
+    fireEvent.click(o1.getByRole('button', { name: 'Add rule' }))
+    expect(o1.getByText(RULES_SOME_HINT)).toBeDefined()
+    const path1 = o1.getByRole('textbox', { name: 'Rule 1 path prefix' })
+    fill(path1, '/repos/acme')
+    fireEvent.click(within(o1.getByRole('group', { name: 'Rule 1 methods' })).getByRole('checkbox', { name: 'HEAD' }))
+    fireEvent.click(o1.getByRole('button', { name: 'Add rule' }))
+    const path2 = o1.getByRole('textbox', { name: 'Rule 2 path prefix' })
+    fill(path2, '/rate_limit')
+    fireEvent.click(o1.getAllByRole('button', { name: 'Remove rule' })[1]!)
     // A rule row has a path input and method checkboxes only.
-    const ruleBox = within(origin(1)).getByRole('group', { name: 'Rule 1 methods' }).closest('.rule') as HTMLElement
+    const ruleBox = o1.getByRole('group', { name: 'Rule 1 methods' }).closest('.rule') as HTMLElement
     expect(within(ruleBox).getAllByRole('textbox')).toHaveLength(1)
     expect(within(ruleBox).queryByRole('combobox')).toBeNull()
     expect(within(ruleBox).getAllByRole('checkbox')).toHaveLength(9)
     // Origin 2: hooks, a rule added and removed again.
-    await userEvent.click(screen.getByRole('button', { name: 'Add origin' }))
-    await userEvent.type(within(origin(2)).getByRole('textbox', { name: /^Name/ }), 'hooks')
-    await userEvent.type(within(origin(2)).getByRole('textbox', { name: /^Origin/ }), 'hooks.example.com')
-    await userEvent.click(within(origin(2)).getByRole('button', { name: 'Add rule' }))
-    await userEvent.click(within(origin(2)).getByRole('button', { name: 'Remove rule' }))
-    expect(within(origin(2)).getByText(RULES_NONE_HINT)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Add origin' }))
+    const o2 = within(origin(2))
+    fill(o2.getByRole('textbox', { name: /^Name/ }), 'hooks')
+    fill(o2.getByRole('textbox', { name: /^Origin/ }), 'hooks.example.com')
+    fireEvent.click(o2.getByRole('button', { name: 'Add rule' }))
+    fireEvent.click(o2.getByRole('button', { name: 'Remove rule' }))
+    expect(o2.getByText(RULES_NONE_HINT)).toBeDefined()
     // Exactly one credential section, sent to every origin.
     const credSection = screen.getByRole('group', { name: 'Connection credential' })
     expect(screen.queryAllByRole('group', { name: 'Credential' })).toHaveLength(0)
     expect(within(credSection).getByText(/Sent on every request to every origin/)).toBeDefined()
-    await userEvent.click(within(credSection).getByRole('checkbox', { name: 'Inject a credential' }))
+    fireEvent.click(within(credSection).getByRole('checkbox', { name: 'Inject a credential' }))
     expect(screen.getAllByRole('group', { name: 'Credential' })).toHaveLength(1)
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Console Credential' }), 'gh-token')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Console Credential' }), { target: { value: 'gh-token' } })
     const html = container.innerHTML
-    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(bodies).toHaveLength(1))
     const spec = bodies[0]!.body.spec as Schemas['ConnectionSpec']
     const rules = spec.egress.origins[0]!.rules!

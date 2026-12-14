@@ -1,8 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Schemas } from '../api/client.ts'
-import { renderAt } from '../test/render.tsx'
+import { fill, renderAt } from '../test/render.tsx'
 import { alice, bob } from '../test/server.ts'
 import { serveWorker, worker } from './workerFixtures.ts'
 import { MODEL_NOTE, NO_MODELS_CONFIRM, NO_MODELS_WARNING } from './workerModel.ts'
@@ -17,21 +17,21 @@ describe('Worker form', () => {
   it('prompt chain: add, reorder, remove; the request order is the screen order (IT-UI-12)', async () => {
     const bodies = serveWorker(alice, worker({}))
     renderAt('#/new/Worker')
-    await userEvent.type((await screen.findAllByRole('textbox', { name: /^Name/ }))[0]!, 'review')
+    fill((await screen.findAllByRole('textbox', { name: /^Name/ }))[0]!, 'review')
     expect(screen.getByText('The system prompt is empty.')).toBeDefined()
     const add = screen.getByRole('combobox', { name: 'Prompt to add' })
-    await userEvent.selectOptions(add, 'p-safety')
-    await userEvent.click(screen.getByRole('button', { name: 'Add Prompt' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Add inline text' }))
-    await userEvent.type(screen.getByRole('textbox', { name: 'Inline text' }), 'Review the diff.')
-    await userEvent.selectOptions(add, 'p-base')
-    await userEvent.click(screen.getByRole('button', { name: 'Add Prompt' }))
+    fireEvent.change(add, { target: { value: 'p-safety' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add Prompt' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add inline text' }))
+    fill(screen.getByRole('textbox', { name: 'Inline text' }), 'Review the diff.')
+    fireEvent.change(add, { target: { value: 'p-base' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add Prompt' }))
     // [p-safety, text, p-base] → move p-base up → [p-safety, p-base, text] → remove entry 1.
-    await userEvent.click(screen.getByRole('button', { name: 'Move entry 3 up' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Remove entry 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Move entry 3 up' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove entry 1' }))
     expect(entries()).toHaveLength(2)
-    await userEvent.click(within(screen.getByRole('group', { name: 'Model picker' })).getByRole('checkbox', { name: 'alpha' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Model picker' })).getByRole('checkbox', { name: 'alpha' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(bodies).toHaveLength(1))
     expect(specOf(bodies[0]!)).toEqual({
       systemPrompt: [{ promptRef: { name: 'p-base' } }, { text: 'Review the diff.' }],
