@@ -5,12 +5,14 @@ import { credentialModule } from '../forms/credential.ts'
 import { gitRepositoryModule } from '../forms/gitrepository.ts'
 import { modelModule } from '../forms/model.ts'
 import { promptModule } from '../forms/prompt.ts'
+import { workerModule } from '../forms/worker.ts'
 import type { AnyKindModule } from './kindModule.ts'
 
 export const KIND_MODULES: Partial<Record<Kind, AnyKindModule>> = {
   Prompt: promptModule,
   Credential: credentialModule,
   Model: modelModule,
+  Worker: workerModule,
   Connection: connectionModule,
   GitRepository: gitRepositoryModule,
 }

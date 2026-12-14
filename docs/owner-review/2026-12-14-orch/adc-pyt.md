@@ -138,3 +138,19 @@ another option.
     to …") is not built: `04` §3.1 does not list it and says the form has no origins or rules.
     The clone directory is shown as `<gitCloneRoot>/<name>` (`<name>` until one is typed).
     Cost to change: minutes.
+
+## adc-pyt.8 Worker form
+
+22. ACCEPTED: **Endpoint URLs as saved.** The Worker page shows E37 for the saved Worker
+    ("Endpoint URLs (as saved)"), not a live preview of unsaved picker changes; the Runtime
+    Agent list in the form (ids and the FR-058 Model API note) follows the form live. The
+    caller hint per mode is the A2A request form from E37 `requestForms` plus "header
+    A2A-Version: 1.0"; E37 hint `WebhookInputOnly` is shown as the webhook caller hint, unknown
+    hints as their raw text. Cost to change: minutes.
+
+23. ACCEPTED: **Harness display.** The read-only harness row shows E38 `harness` and
+    `harnessImage` (not `template`). Cost: minutes.
+
+24. ACCEPTED: **Shared URL table.** The URL table with copy buttons (`web/src/forms/urls.tsx`,
+    `urlRows.ts`, owned by adc-pyt.6) is created in this bead because the Worker page needs it
+    first; adc-pyt.6 reuses it for the Endpoint detail.
