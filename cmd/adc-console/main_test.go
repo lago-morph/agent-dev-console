@@ -11,8 +11,13 @@ import (
 	"sync/atomic"
 	"testing"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/kubernetes/fake"
+
 	"github.com/lago-morph/agent-dev-console/pkg/contracttest/githttp"
 	"github.com/lago-morph/agent-dev-console/pkg/contracttest/mockoidc"
+	"github.com/lago-morph/agent-dev-console/pkg/credentials"
 )
 
 // testConfig is a configuration as the chart renders it, for a repo at url.
@@ -99,7 +104,8 @@ func TestServeAgainstGitHTTP(t *testing.T) {
 	srv := githttp.New(t)
 	idp := mockoidc.New(t)
 	idp.SetClaims(map[string]any{"groups": []string{"adc-admins"}})
-	_, api, client := startConsole(t, srv, idp)
+	kube := fake.NewClientset()
+	_, api, client := startConsole(t, srv, idp, kube)
 	if got := srv.Git("ls-tree", "--name-only", "main", "console/"); !strings.Contains(got, "README.md") {
 		t.Fatalf("initial layout not committed: %q", got)
 	}
@@ -140,6 +146,15 @@ func TestServeAgainstGitHTTP(t *testing.T) {
 			t.Errorf("no %s in the branch:\n%s", want, files)
 		}
 	}
+	// The real CredentialStore (C12) wrote the value to Secret
+	// adc-push-<cred-id> in the console namespace, and displays it back.
+	secs, err := kube.CoreV1().Secrets("adc-system").List(context.Background(), metav1.ListOptions{LabelSelector: credentials.LabelCredential})
+	if err != nil || len(secs.Items) != 1 || !strings.HasPrefix(secs.Items[0].Name, "adc-push-") || string(secs.Items[0].Data[credentials.ValueKey]) != "sk-test-1" {
+		t.Errorf("value Secret: %v %+v", err, secs)
+	}
+	if resp, body := do("POST", "/api/v1/credentials/anthropic-key/value:display", "", ""); resp.StatusCode != 200 || !strings.Contains(body, "sk-test-1") {
+		t.Errorf("display: %d %s", resp.StatusCode, body)
+	}
 	if resp, body := do("GET", "/api/v1/workers/review/endpoints", "", ""); resp.StatusCode != 200 || !strings.Contains(body, "https://agents.internal.example.com/ep-open/review-alpha") {
 		t.Errorf("E37: %d %s", resp.StatusCode, body)
 	}
@@ -151,8 +166,23 @@ func TestComposeRequiresDevFakes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Compose(context.Background(), cfg, Options{Namespace: "adc-system", CloneDir: t.TempDir(), OIDCClient: idp.Client()}); err == nil || !strings.Contains(err.Error(), "--dev-fakes") {
+	if _, err := Compose(context.Background(), cfg, Options{Namespace: "adc-system", CloneDir: t.TempDir(), OIDCClient: idp.Client(), Kube: fake.NewClientset()}); err == nil || !strings.Contains(err.Error(), "--dev-fakes") {
 		t.Errorf("Compose without --dev-fakes: %v", err)
+	}
+}
+
+// TestComposeNeedsCluster: without a Kubernetes client the console uses the
+// in-cluster one, and outside a cluster start-up fails naming it.
+func TestComposeNeedsCluster(t *testing.T) {
+	t.Setenv("KUBERNETES_SERVICE_HOST", "")
+	t.Setenv("KUBERNETES_SERVICE_PORT", "")
+	idp := mockoidc.New(t)
+	cfg, err := ParseConfig([]byte(testConfigFor("https://git.example.com/repo.git", idp.Issuer(), "https://console.example.com")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Compose(context.Background(), cfg, Options{Namespace: "adc-system", CloneDir: t.TempDir(), OIDCClient: idp.Client(), DevFakes: true}); err == nil || !strings.Contains(err.Error(), "CredentialStore") {
+		t.Errorf("Compose outside a cluster: %v", err)
 	}
 }
 
@@ -181,9 +211,9 @@ func TestHealth(t *testing.T) {
 }
 
 // startConsole composes and starts the console against the git server and
-// the IdP, serves it on a local port (its external URL) and returns a
+// the IdP (credential values in kube), serves it on a local port (its external URL) and returns a
 // client logged in through the IdP's authorization code flow.
-func startConsole(t *testing.T, srv *githttp.Server, idp *mockoidc.Provider) (*Console, string, *http.Client) {
+func startConsole(t *testing.T, srv *githttp.Server, idp *mockoidc.Provider, kube kubernetes.Interface) (*Console, string, *http.Client) {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -195,7 +225,7 @@ func startConsole(t *testing.T, srv *githttp.Server, idp *mockoidc.Provider) (*C
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	c, err := Compose(ctx, cfg, Options{Namespace: "adc-system", CloneDir: t.TempDir(), DevFakes: true, OIDCClient: idp.Client()})
+	c, err := Compose(ctx, cfg, Options{Namespace: "adc-system", CloneDir: t.TempDir(), DevFakes: true, OIDCClient: idp.Client(), Kube: kube})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +271,7 @@ func send(t *testing.T, client *http.Client, req *http.Request) (*http.Response,
 func TestLoginRoles(t *testing.T) {
 	srv, idp := githttp.New(t), mockoidc.New(t)
 	idp.SetClaims(map[string]any{"sub": "alice", "groups": []string{"devs"}})
-	_, api, client := startConsole(t, srv, idp)
+	_, api, client := startConsole(t, srv, idp, fake.NewClientset())
 	if resp, body := get(t, client, api+"/api/v1/me"); resp.StatusCode != 200 || !strings.Contains(body, `"role":"user"`) || !strings.Contains(body, `"subject":"alice"`) {
 		t.Fatalf("me: %d %s", resp.StatusCode, body)
 	}

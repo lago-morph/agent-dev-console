@@ -10,11 +10,14 @@ import (
 	"os"
 	"strings"
 
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
+
 	"github.com/lago-morph/agent-dev-console/pkg/api"
 	"github.com/lago-morph/agent-dev-console/pkg/authz"
 	"github.com/lago-morph/agent-dev-console/pkg/authz/oidc"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
-	"github.com/lago-morph/agent-dev-console/pkg/credentials"
+	"github.com/lago-morph/agent-dev-console/pkg/credentials/kubesecret"
 	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
 	"github.com/lago-morph/agent-dev-console/pkg/models"
 	"github.com/lago-morph/agent-dev-console/pkg/objectstore"
@@ -52,9 +55,11 @@ type Options struct {
 	SessionKeyFile string
 	// OIDCClient reaches the IdP; nil is http.DefaultClient.
 	OIDCClient *http.Client
-	// DevFakes replaces the components that have not landed yet
-	// (CredentialStore, RuntimeAdapter) by in-memory stubs. For development
-	// only; never the default.
+	// Kube is the Kubernetes client of the CredentialStore; nil is the
+	// in-cluster client (the console's service account).
+	Kube kubernetes.Interface
+	// DevFakes replaces the component that has not landed yet (the
+	// RuntimeAdapter) by a stub. For development only; never the default.
 	DevFakes bool
 	Logger   *slog.Logger
 }
@@ -129,18 +134,22 @@ func Compose(ctx context.Context, cfg *Config, o Options) (*Console, error) {
 		return nil, err
 	}
 
-	var (
-		creds   credentials.CredentialStore
-		adapter runtime.RuntimeAdapter
-	)
-	if !o.DevFakes {
-		// The real CredentialStore (C12, adc-b1y.11) and kagent adapter (C13,
-		// adc-b1y.12) are wired by their own beads.
-		return nil, errors.New("the CredentialStore and RuntimeAdapter are not wired yet; start with --dev-fakes for development")
+	kube := o.Kube
+	if kube == nil {
+		if kube, err = inClusterClient(); err != nil {
+			return nil, err
+		}
 	}
-	log.Warn("development fakes: credential values stay in memory, manifests are placeholders")
-	creds = newDevCredentials()
-	adapter = devAdapter{runtimeNS: cfg.Namespaces.Runtime, platform: runtime.TemplateSummary{
+	// The CredentialStore (C12; docs/04 §3.5, §4.2.6): value Secrets in the
+	// console namespace.
+	creds := kubesecret.New(kube, o.Namespace)
+
+	if !o.DevFakes {
+		// The kagent adapter (C13, adc-b1y.12) is wired by its own bead.
+		return nil, errors.New("the RuntimeAdapter is not wired yet; start with --dev-fakes for development")
+	}
+	log.Warn("development fakes: runtime manifests are placeholders")
+	var adapter runtime.RuntimeAdapter = devAdapter{runtimeNS: cfg.Namespaces.Runtime, platform: runtime.TemplateSummary{
 		Harness: cfg.Runtime.Kagent.Harness.Name, HarnessImage: cfg.Runtime.Kagent.Harness.Image, Template: cfg.Runtime.Kagent.DefaultTemplate.Name}}
 
 	gen := generator.New(generatorConfig(cfg, o.Namespace), renderer, resolver, adapter)
@@ -205,6 +214,15 @@ func authenticator(ctx context.Context, cfg *Config, o Options) (authz.Authentic
 		oc.AdminSubjects = oidc.NewSubjectsFile(o.AdminSubjectsFile)
 	}
 	return oidc.New(ctx, oc)
+}
+
+// inClusterClient is the Kubernetes client of the pod's service account.
+func inClusterClient() (kubernetes.Interface, error) {
+	rc, err := rest.InClusterConfig()
+	if err != nil {
+		return nil, fmt.Errorf("kubernetes client for the CredentialStore: %w", err)
+	}
+	return kubernetes.NewForConfig(rc)
 }
 
 // tokenFile returns the git credential read from path.
