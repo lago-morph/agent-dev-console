@@ -146,3 +146,15 @@ is Enterprise-only (`404 unsupported path` here). Instead `oidc/` is tuned with
    `vault-configure.sh` and `vault-oidc.sh` use it: after revoking, generate a new one when
    needed with `vault operator generate-root` (the unseal keys suffice) and update the
    `root_token` field of `~/.secrets/agent-dev-console/vault`.
+
+## Auto-unseal (host)
+
+The dev and MVP Vaults hold only development data, so the owner approved automatic unsealing
+(2026-12-14). A systemd user timer runs `deploy/dev-cluster/vault-unseal.sh` and
+`platform/vault/unseal.sh` from the main checkout every 2 minutes (both are idempotent and print
+no key). Install:
+
+```sh
+cp deploy/dev-cluster/systemd/adc-vault-unseal.* ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now adc-vault-unseal.timer
+```
