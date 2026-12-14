@@ -6,7 +6,10 @@
 # index; Docker picks the platform's manifest (linux/amd64 on the dev cluster).
 # Rebuild per kagent release: a mismatched controller/ADK version is unsupported
 # (docs/research/kagent-harness.md, Q4; 00 §15.5).
-ARG BASE_IMAGE=ghcr.io/kagent-dev/kagent/golang-adk@sha256:58a4d1509aefd62dc60e2724d24240d952d481a30cfc67006ddf799a93c3ca36
+# The pin is kagent.images.golangADK in platform/versions.yaml; `make
+# harness-image` passes it, and images/harness/check.sh fails when this default
+# differs from it.
+ARG BASE_IMAGE=ghcr.io/kagent-dev/kagent/golang-adk:1.1.0-beta1@sha256:58a4d1509aefd62dc60e2724d24240d952d481a30cfc67006ddf799a93c3ca36
 FROM ${BASE_IMAGE}
 
 # The base runs as 65532:65532 (user kagent, HOME=/home/kagent); apk needs root.
@@ -18,6 +21,7 @@ RUN apk add --no-cache curl git jq \
 # ENTRYPOINT ["/app"] are inherited from the base.
 USER 65532:65532
 
+ARG BASE_IMAGE
 LABEL org.opencontainers.image.title="adc-harness" \
       org.opencontainers.image.description="kagent Go ADK harness (v1.1.0-beta1) with curl, git and jq" \
-      org.opencontainers.image.base.name="ghcr.io/kagent-dev/kagent/golang-adk@sha256:58a4d1509aefd62dc60e2724d24240d952d481a30cfc67006ddf799a93c3ca36"
+      org.opencontainers.image.base.name="${BASE_IMAGE}"
