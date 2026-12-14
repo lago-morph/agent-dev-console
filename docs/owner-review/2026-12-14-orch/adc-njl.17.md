@@ -16,3 +16,12 @@
 3. ACCEPTED: **No second rebuild from nothing for this bead.** Verified by adopting the existing
    namespaces, deleting `adc-runtime` and re-running `up.sh` + `smoke.sh` (PLATFORM PASS). A
    full rebuild would issue a fourth Let's Encrypt production certificate this week (limit 5).
+4. ACCEPTED: **Correction after charts/adc PR #145 (release namespace = console namespace).**
+   PR #155 assumed the older chart (release in `default`, both namespaces templated). The chart
+   now installs as `helm install adc charts/adc -n adc-system --create-namespace -f
+   charts/adc/ci/values-mvp.yaml` and templates only `adc-runtime`. Area `namespaces` now makes
+   `adc-system` a plain Namespace (removing the old Helm ownership metadata, so it is not
+   claimed by a release) and applies the chart's `adc-runtime` with ownership of release `adc`
+   in `adc-system`. Verified with `helm install --dry-run=server` on the MVP cluster (passes;
+   fails with the old `default` annotation). If the owner wants the console namespace in the
+   chart again: revert to templating it (small).
