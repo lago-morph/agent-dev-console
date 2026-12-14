@@ -24,6 +24,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
 	"github.com/lago-morph/agent-dev-console/pkg/models"
 	"github.com/lago-morph/agent-dev-console/pkg/prompt"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/generator"
 )
 
@@ -110,13 +111,10 @@ var (
 	anon    = map[string]string{}
 )
 
-// testGenerator is the generator core (C4) over the fake RuntimeAdapter.
-func testGenerator(t *testing.T) *generator.Generator {
+// testResolver is the EndpointResolver of the fixtures: both sides
+// configured, one proxy instance.
+func testResolver(t *testing.T) endpoints.EndpointResolver {
 	t.Helper()
-	r, err := prompt.New(prompt.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
 	e, err := endpoints.New(endpoints.Config{
 		InternalBaseURL: "https://int.example.com", ExternalBaseURL: "https://api.example.com",
 		Instances: []endpoints.ProxyInstance{{Name: "adc-inbound", Sides: []endpoints.Side{endpoints.SideInternal, endpoints.SideExternal},
@@ -125,10 +123,20 @@ func testGenerator(t *testing.T) *generator.Generator {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return e
+}
+
+// testGenerator is the generator core (C4) over the fake RuntimeAdapter.
+func testGenerator(t *testing.T, e endpoints.EndpointResolver, a runtime.RuntimeAdapter) *generator.Generator {
+	t.Helper()
+	r, err := prompt.New(prompt.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	return generator.New(generator.Config{
 		ConsoleNamespace: "adc-system", RuntimeNamespace: "adc-runtime", EgressBaseURL: "http://adc-egress.adc-system.svc:8080",
 		CloneRoot: "/data/workspace/repos", InboundUpstream: "http://adc-ingress.adc-system.svc.cluster.local:8080",
-	}, r, e, fakes.NewRuntimeAdapter())
+	}, r, e, a)
 }
 
 // testCatalog is the Anthropic-only model catalogue of the fixtures.
@@ -174,9 +182,11 @@ type harness struct {
 func newHarness(t *testing.T, mods ...func(*Deps)) *harness {
 	t.Helper()
 	h := &harness{t: t, auth: &testAuth{}, store: fakes.NewObjectStore(), creds: fakes.NewCredentialStore(), router: openAPIRouter(t)}
+	res, adapter := testResolver(t), fakes.NewRuntimeAdapter()
 	d := Deps{
 		Authenticator: h.auth, Policy: fakes.PermissivePolicyEngine{}, Store: h.store, Credentials: h.creds,
-		Generator: testGenerator(t), Models: testCatalog(t), KindDefaults: shippedDefaults(),
+		Generator: testGenerator(t, res, adapter), Models: testCatalog(t), KindDefaults: shippedDefaults(),
+		Endpoints: res, Runtime: adapter, Settings: testSettings(),
 		Secrets: SecretsConfig{StoreRef: v1alpha1.SecretStoreRef{Kind: "ClusterSecretStore", Name: "vault"}, RemoteKeyPrefix: "adc/"},
 	}
 	for _, m := range mods {
@@ -280,4 +290,13 @@ func (h *harness) validate(req *http.Request, resp *http.Response, body []byte) 
 	}
 	in.SetBodyBytes(body)
 	return openapi3filter.ValidateResponse(context.Background(), in)
+}
+
+// testSettings are the E2 values of the fixtures: the external side has a
+// managed ingress and DNS, the internal side neither.
+func testSettings() Settings {
+	return Settings{
+		ConsoleURL: "https://console.example.com", GitCloneRoot: "/data/workspace/repos",
+		Inbound: map[endpoints.Side]SideSettings{endpoints.SideExternal: {Ingress: true, DNS: true}},
+	}
 }

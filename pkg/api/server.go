@@ -14,8 +14,10 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
 	"github.com/lago-morph/agent-dev-console/pkg/credentials"
+	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
 	"github.com/lago-morph/agent-dev-console/pkg/models"
 	"github.com/lago-morph/agent-dev-console/pkg/objectstore"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 	"github.com/lago-morph/agent-dev-console/pkg/storage"
 )
 
@@ -34,8 +36,17 @@ type Deps struct {
 	// KindDefaults are the configured per-kind defaults (Helm
 	// defaults.<kind>; docs/05 §2.2.1), applied on create.
 	KindDefaults authz.KindDefaults
-	// Models is the model catalogue checked on every Model save (DM-INV-41).
+	// Models is the model catalogue checked on every Model save (DM-INV-41)
+	// and listed by E45.
 	Models models.ModelCatalog
+	// Endpoints computes the Endpoint URLs of E2, E37 and E44 (the resolver
+	// the generator uses, docs/04 §3.18).
+	Endpoints endpoints.EndpointResolver
+	// Runtime is the RuntimeAdapter: its Capabilities (E2, E37) and
+	// PlatformTemplate (E2, E38).
+	Runtime runtime.RuntimeAdapter
+	// Settings are the other Helm values E2 reports.
+	Settings Settings
 	// Codec, if set, runs the kind's own rules on every saved object (docs/04
 	// §3.2 step 5: Encode, then Decode). The composition root always sets it;
 	// tests that cannot import a backend leave it nil.
@@ -64,7 +75,6 @@ type SecretsConfig struct {
 
 // Server implements the console REST API (docs/04 §3.2, §4.3).
 type Server struct {
-	unimplemented
 	d   Deps
 	log *slog.Logger
 }
@@ -73,8 +83,9 @@ var _ ServerInterface = (*Server)(nil)
 
 // New returns a Server.
 func New(d Deps) (*Server, error) {
-	if d.Authenticator == nil || d.Policy == nil || d.Store == nil || d.Credentials == nil || d.Generator == nil || d.Models == nil {
-		return nil, errors.New("api: Authenticator, Policy, Store, Credentials, Generator and Models are required")
+	if d.Authenticator == nil || d.Policy == nil || d.Store == nil || d.Credentials == nil || d.Generator == nil || d.Models == nil ||
+		d.Endpoints == nil || d.Runtime == nil {
+		return nil, errors.New("api: Authenticator, Policy, Store, Credentials, Generator, Models, Endpoints and Runtime are required")
 	}
 	log := d.Logger
 	if log == nil {
@@ -89,6 +100,14 @@ func New(d Deps) (*Server, error) {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	HandlerWithOptions(s, StdHTTPServerOptions{BaseRouter: mux, ErrorHandlerFunc: s.paramError})
+	// E45's path shadows a Model named providers (reserved, R0): its write
+	// verbs are 405, not Model operations (docs/07 IT-API-41).
+	for _, m := range []string{http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		mux.HandleFunc(m+" /api/v1/models/providers", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Allow", http.MethodGet)
+			s.writeError(w, r, &methodNotAllowedError{method: r.Method})
+		})
+	}
 	mux.HandleFunc("/", s.fallback(mux))
 	return noStore(s.authenticate(mux))
 }
