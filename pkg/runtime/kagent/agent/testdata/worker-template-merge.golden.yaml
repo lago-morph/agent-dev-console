@@ -24,7 +24,7 @@ metadata:
   name: review-alpha
   namespace: adc-runtime
 spec:
-  description: Platform default description
+  description: Reviews pull requests
   modelConfig:
     name: adc-model-alpha
   outputSchema:

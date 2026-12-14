@@ -39,7 +39,11 @@ type Capabilities struct {
 // WorkerDesired is the fully-resolved, runtime-neutral desired state of one
 // Worker, built by the generator core (docs/04 §3.6).
 type WorkerDesired struct {
-	Worker        string
+	Worker string
+	// Description is the Worker's description (docs/06 §3.6: written to
+	// AgentTemplate.spec.description; empty keeps the default template's,
+	// §3.6.1).
+	Description   string
 	RuntimeAgents []RuntimeAgentDesired // one per Model (FR-071)
 	// Subscriptions are the Worker's endpointRefs resolved against the tree
 	// (AS-11); disabled Endpoints are included with Enabled=false (no route,

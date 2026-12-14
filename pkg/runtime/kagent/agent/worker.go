@@ -76,7 +76,7 @@ func (g *Generator) Worker(w runtime.WorkerDesired) ([]core.Manifest, error) {
 		if usesWorkerCM {
 			source(cmName)
 		}
-		tmpl, err := g.template(a, includes.String(), dataSources)
+		tmpl, err := g.template(a, w.Description, includes.String(), dataSources)
 		if err != nil {
 			return nil, fmt.Errorf("agent: Worker %q: %w", w.Worker, err)
 		}
@@ -104,15 +104,17 @@ func (g *Generator) Worker(w runtime.WorkerDesired) ([]core.Manifest, error) {
 // fields of one Runtime Agent (docs/06 §3.6.1): modelConfig, systemPrompt
 // (a default systemPrompt / systemPromptFrom is dropped) and the data
 // sources (the default's first, then the console's; aliases must not
-// collide). description is the default's: WorkerDesired carries no Worker
-// description yet (see docs/owner-review/2026-12-14-orch/adc-6yi.md).
-// Every other field of the default is copied verbatim.
-func (g *Generator) template(a runtime.RuntimeAgentDesired, systemPrompt string, dataSources []any) (map[string]any, error) {
+// collide) and the Worker's description (the default's is kept when the
+// Worker has none). Every other field of the default is copied verbatim.
+func (g *Generator) template(a runtime.RuntimeAgentDesired, description, systemPrompt string, dataSources []any) (map[string]any, error) {
 	spec, err := deepCopy(g.cfg.DefaultTemplateSpec)
 	if err != nil {
 		return nil, fmt.Errorf("default AgentTemplate spec: %w", err)
 	}
 	spec["modelConfig"] = map[string]any{"name": ModelConfigName(a.Model)}
+	if description != "" {
+		spec["description"] = description
+	}
 	delete(spec, "systemPromptFrom")
 	spec["systemPrompt"] = systemPrompt
 	pt, _ := spec["promptTemplate"].(map[string]any)
