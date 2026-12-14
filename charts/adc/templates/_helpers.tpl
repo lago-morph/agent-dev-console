@@ -44,7 +44,7 @@ reads, the release namespace and the paths of the mounted files; no secret.
   "auth" (dict "oidc" $oidc "adminGroup" .Values.auth.adminGroup)
   "runtime" $runtime
   "endpoints" .Values.endpoints
-  "inbound" (pick .Values.inbound "internal" "external" "ingressGateway" "kagentBackend")
+  "inbound" (merge (dict "proxy" (pick (index .Values "adc-inbound-proxy") "enabled" "instances" "routesConfigMap")) (pick .Values.inbound "internal" "external" "ingressGateway" "kagentBackend"))
   "models" (.Values.models | default dict)
   "defaults" (.Values.defaults | default dict)
   "secrets" (dict "storeRef" (pick .Values.secrets.storeRef "kind" "name") "remoteKeyPrefix" .Values.secrets.remoteKeyPrefix)

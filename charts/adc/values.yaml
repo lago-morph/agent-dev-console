@@ -139,6 +139,25 @@ inbound:
     listenerPort: 8080
   kagentBackend: {name: adc-kagent-a2a}
 
+# ---- Inbound Auth Proxy (sub-chart charts/adc-inbound-proxy, epic C7) ------------
+# docs/04 §9.1 names these keys inbound.proxy.*; Helm puts a sub-chart's values
+# under its name, so they live here (docs/owner-review/2026-12-14-orch/adc-b82.md
+# item 1). The console configuration gets instances and routesConfigMap under
+# inbound.proxy. The sub-chart's defaults apply to keys not set here.
+adc-inbound-proxy:
+  enabled: true
+  # One Deployment + Service per instance (FR-188); 1-2 entries, each side with
+  # a baseUrl served by exactly one instance with a port for it.
+  instances:
+    - name: adc-inbound
+      sides: [internal, external]
+      replicas: 2
+      ports: {internal: 8080, external: 8081, ops: 9090}
+  telemetry:
+    # Must name the same collector as telemetry.otlp.endpoint (a sub-chart
+    # cannot read the parent's values).
+    otlpEndpoint: http://otel-collector.observability.svc:4317
+
 # ---- Ingress edge (FR-143; docs/04 §9.3) ------------------------------------------
 ingress:
   # cloudflare-tunnel (MVP) | none

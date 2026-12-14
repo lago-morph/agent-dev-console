@@ -87,3 +87,24 @@ Items marked OWNER need a review; ACCEPTED items are recorded only.
     (SP-16).
 17. ACCEPTED: **Tracing policy** `adc-gateways-tracing` targets every chart-rendered Gateway
     (same form as the dev cluster's), protocol from `telemetry.otlp.protocol`.
+
+## adc-b82.5 Inbound Auth Proxy sub-chart
+
+18. ACCEPTED: **Local dependency through a symlink.** `charts/adc/Chart.yaml` declares
+    `adc-inbound-proxy` (condition `adc-inbound-proxy.enabled`) and
+    `charts/adc/charts/adc-inbound-proxy` is a symlink to `../../adc-inbound-proxy`, so
+    `helm lint` / `helm template` need no `helm dependency build` and the gate needs no network
+    (helm prints a "found symbolic link" notice). Packaging the chart for a registry later
+    resolves the link. Alternative: a `file://` repository plus `helm dependency build` in the
+    Makefile.
+19. ACCEPTED: **Telemetry endpoint twice.** The sub-chart cannot read the parent's
+    `telemetry.otlp.endpoint`, so `adc-inbound-proxy.telemetry.otlpEndpoint` carries the same
+    default; an install that changes one must change both.
+20. ACCEPTED: **Instance checks split.** The parent rejects duplicate instance names, a side
+    with a `baseUrl` that no instance serves, and an instance serving a side without a
+    `baseUrl` (`06` §6.1); a side served twice and a missing side port are rejected by the
+    sub-chart (C7), whose messages name the instance and side.
+21. ACCEPTED: **IT-HELM-09 (NetworkPolicies) is not built.** `04` §9.1 r7 withdrew
+    `networkPolicies.*` from the chart (NetworkPolicies are platform, `06` §6.1), and the
+    platform installs them (adc-njl.12). The docs/10 C9 row still lists IT-HELM-09; the later
+    r7 text wins.
