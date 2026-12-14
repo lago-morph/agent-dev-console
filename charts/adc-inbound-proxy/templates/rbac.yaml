@@ -5,7 +5,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: adc-inbound-proxy
-  namespace: {{ include "adc-inbound-proxy.namespace" . }}
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "adc-inbound-proxy.labels" . | nindent 4 }}
 rules:
@@ -21,7 +21,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: adc-inbound-proxy
-  namespace: {{ include "adc-inbound-proxy.namespace" . }}
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "adc-inbound-proxy.labels" . | nindent 4 }}
 roleRef:
@@ -31,4 +31,4 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: adc-inbound-proxy
-    namespace: {{ include "adc-inbound-proxy.namespace" . }}
+    namespace: {{ .Release.Namespace }}

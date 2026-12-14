@@ -55,7 +55,7 @@ func render(t *testing.T, overrides ...string) ([]object, string) {
 	if err != nil {
 		t.Skip("helm not installed")
 	}
-	args := []string{"template", "t", ".", "-n", "default", "-f", mvpValues}
+	args := []string{"template", "t", ".", "-n", "adc-system", "-f", mvpValues}
 	dir := t.TempDir()
 	for i, o := range overrides {
 		p := filepath.Join(dir, "o"+string(rune('a'+i))+".yaml")
@@ -251,7 +251,7 @@ func TestWithdrawnKeys(t *testing.T) {
 		"runtime.egressGateway.llmListenerPort", "runtime.egressGateway.llmBaseUrl", "webhooks",
 		"endpoints.agents", "endpoints.webhookExternalURL", "inboundProxy", "workers",
 		"gitRepositories.rwBranchReminder", "catalog", "inbound.proxy", "models.available",
-		"limits.rateLimits", "namespaces.system", "runtime.kagent.gatewayToken",
+		"limits.rateLimits", "namespaces.system", "namespaces.console", "runtime.kagent.gatewayToken",
 		"telemetry.sampling", "ingress.gateway.rateLimit",
 	} {
 		if _, ok := table[key]; !ok {
@@ -271,10 +271,9 @@ func TestWithdrawnKeys(t *testing.T) {
 		}
 	}
 	// Each key alone fails too (no other key masks it).
-	for _, key := range []string{"inbound.proxy", "models.available", "namespaces.system"} {
+	for _, key := range []string{"inbound.proxy", "models.available", "namespaces.create"} {
 		wantErr(t, key+": withdrawn key", nest(key, true))
 	}
 	wantErr(t, "runtime.kagent: Additional property surprise is not allowed", nest("runtime.kagent.surprise", 1))
 	wantErr(t, "ingress.cloudflareTunnel.enabled", nest("ingress.cloudflareTunnel.enabled", true))
-	wantErr(t, "Additional property create is not allowed", nest("namespaces.create", false))
 }

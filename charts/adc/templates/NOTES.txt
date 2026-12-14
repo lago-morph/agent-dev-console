@@ -1,2 +1,2 @@
-Agent Dev Console {{ .Chart.AppVersion }} in namespace {{ (include "adc.consoleNs" .) }} (runtime namespace {{ .Values.namespaces.runtime }}).
+Agent Dev Console {{ .Chart.AppVersion }} in namespace {{ .Release.Namespace }} (runtime namespace {{ .Values.namespaces.runtime }}).
 {{ include "adc.harnessDigestWarning" . }}
