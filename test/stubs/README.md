@@ -109,7 +109,7 @@ the pre-1.0 method name; hook-sender `a2a-*` and `get`.
 | stub-llm | `#script:fail` | S3: AC-INVOKE-16 | present, smoke |
 | stub-llm | `#script:stream <n> <interval-ms>` | S3: AC-INVOKE-17 | present, smoke |
 | stub-llm | `#script:http <METHOD> <connection> <path> [header=value]` | S2: AC-EGRESS-01, -02, -04, -07, -08, AC-CRED-07; S4: AC-OBS-01 | present when the directive gives the agent-facing base URL as `<connection>` and the gateway header as `header=value` (`stub-llm/README.md`), smoke. A Connection name is not resolved and the header is not added by the stub: **asked of the owner** |
-| stub-llm | `#script:git <clone\|fetch\|push> <gitrepository> [branch]` | S2: AC-GITREPO-15 | **raised: bead adc-tiy.5.** The commands the stub builds cannot pass the egress gateway (no `http.extraHeader`, a clone directory under `/tmp`, a push of a branch that does not exist locally). Until then a check runs git with `#script:sh`, as SP-21 did |
+| stub-llm | `#script:git <clone\|fetch\|push> <gitrepository> [branch]` | S2: AC-GITREPO-15 | **fixed by bead adc-tiy.5** (provisional owner decisions, `docs/owner-review/2026-12-14-orch/adc-tiy.5.md`): runs the clone instructions of the section `## Git repository <gitrepository> (system-generated)` of the system prompt as rendered (`06` §5.2), then `fetch origin <branch>` or `push origin HEAD:refs/heads/<branch>` (no new commit); answer `exit=<rc> head=<sha>`. Smoke checks the tool call of clone and push |
 | stub-llm | `#script:sh <command>` | S2: IT-HIMG-03 | present, smoke. The command is one quoted shell word (`#script:sh 'curl ... \| jq .id'`): quotes outside it are removed |
 | a2a-caller | `SendMessage` without and with `configuration.returnImmediately`, `SendStreamingMessage`, `GetTask`, `CancelTask`, header `A2A-Version: 1.0` | S3: AC-INVOKE-15, -16, -17 | present, smoke |
 | a2a-caller | SSE event arrival times | S3: AC-INVOKE-17 | present (`sse` lines with `t_ms`), smoke (stub-llm stream) |
@@ -135,4 +135,4 @@ Expected results that wait for G2 (adc-knf) are not part of this table.
 * stub-llm serves plain HTTP; `docs/08` §4.3 writes its endpoint as HTTPS.
 * `#script:http`: `docs/08` §3.3 names a Connection; the stub takes a base URL and adds no
   gateway header (`stub-llm/README.md`).
-* `#script:git`: bead adc-tiy.5.
+* `#script:git`: bead adc-tiy.5 (done; the owner questions are answered provisionally, see the row above).
