@@ -96,17 +96,6 @@ func New(cfg Config) (*Store, error) {
 	return s, nil
 }
 
-// Start makes the initial clone and reads the head. Errors:
-// *errs.UnavailableError{git}, *errs.TimeoutError.
-func (s *Store) Start(ctx context.Context) error {
-	head, err := s.w.Open(ctx)
-	if err != nil {
-		return err
-	}
-	s.setHead(head)
-	return nil
-}
-
 func (s *Store) setHead(head core.CommitSHA) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

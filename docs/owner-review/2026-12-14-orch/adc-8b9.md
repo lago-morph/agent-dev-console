@@ -100,3 +100,18 @@ another option. Order of authority: `docs/00-inputs.md` > `04` > `05` > `07`.
     background goroutine); observable behaviour is the same for API reads. Snapshots of up to
     32 other commits (pages loaded at older commits) are cached; the head is always kept.
     Cost to change: small.
+
+## Start-up (bead adc-8b9.3)
+
+15. **Push-permission check without a commit.** A dry-run push of the current head to
+    `gitops.branch` (the server authorises the receive-pack request; nothing changes). An
+    empty repository skips it: the bootstrap commit is the first push and fails the same way.
+    Cost to change: trivial.
+
+16. **"Empty path" and the initial routing table.** The layout of `05` §8.2 is committed when
+    `gitops.path` holds no file at all (files elsewhere in the repository do not count); a path
+    with any file is left as it is. `04` §9.5 step 3 also puts an initial routing table into
+    the init commit; generating it is C4/C7's, so it comes with the start-up `regenerate`
+    commit right after (`Store.Regenerate`, which commits only a difference). Effect: an empty
+    repository gets two commits on the first start instead of one. If the owner wants one
+    commit: give `Start` the generated set. Cost: small.
