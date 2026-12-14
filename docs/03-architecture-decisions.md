@@ -204,7 +204,9 @@ withdrawn (ADR-008).
   contains that Connection. This gives a caller identity without requiring a service mesh.
   Whether it works as designed is unknown until `06` V-3 / V-4 (GAP-07). *(Hardening options:
   Withdrawn (2026-12-11 r7: not requested).)* *(2026-12-12 G1, SP-01, SP-02: it works as
-  designed, `06` §2.4; a route without its access policy is open — `09` A-54.)*
+  designed, `06` §2.4.)* *(2026-12-14, `00` §25, §26.1 item 6: the per-agent gateway keys and
+  their access policies are removed; Connections are isolated by per-Connection hostnames on the
+  egress Gateway; `09` A-54 answered — nothing else is built.)*
 * **Placeholder header requirement**: kagent credential injection *replaces* a placeholder
   header that the client already sends (research/kagent.md §4: e.g.
   `Authorization: Bearer kagent-credential-injected`). Agents must therefore send
@@ -311,7 +313,7 @@ proxy instances.
      `06` V-32** (GAP-38); if it cannot, where the conversion happens is an open decision
      (`06` I-06-26). *(Proxy-side fallback, dedupe and accept timeout: Withdrawn (2026-12-11 r7: not requested) — A-40.)*
      *(2026-12-12 G1 consistency, SP-35: it can, in agentgateway, with the corrected shape of
-     `06` §6.4; open owner decisions `09` A-51, A-52, A-53.)*
+     `06` §6.4; `09` A-51, A-52, A-53 accepted 2026-12-14, `00` §26.4.)*
   3. defence in depth: only subscribed pairs are routed. *(Per-route rate/concurrency limits:
      Withdrawn (2026-12-11 r7: not requested) — A-18, A-21.)*
 * agentgateway has no HMAC verification (research/agentgateway.md §5) and kagent has no
@@ -450,7 +452,8 @@ no invocation history.
   request form (in particular `returnImmediately`) is **unknown until `06` V-25** (GAP-35);
   what, if anything, is needed if webhook acceptance is slow is decided after it (A-40).
   *(2026-12-12 G1 consistency, SP-32: all three request forms are honoured; `returnImmediately`
-  returns a submitted task after the runtime's accept, `06` §6.4, §7; open: `09` Q-60.)*
+  returns a submitted task after the runtime's accept, `06` §6.4, §7; `09` Q-60 accepted
+  2026-12-14, `00` §26.4: a `uuid()` `messageId`, no dedupe.)*
 * **What the console does:** it generates the inbound configuration (ADR-004) and **displays
   the Endpoint URLs** of each Runtime Agent, `<base-url>/<endpoint-name>/<worker-name>-<model-name>`,
   for every subscribed Endpoint and every side (`internal` / `external`) enabled on it, with
@@ -463,7 +466,8 @@ no invocation history.
   agentgateway (NetworkPolicy; platform), and the proxy/gateway must strip any client-supplied
   identity header. Exact header/claims: unknown until `06` V-9 (GAP-18) *(2026-12-12 G1
   consistency, SP-05: one `Authorization: Bearer <JWT>` with `sub`, constant `iss`, `exp`, `06`
-  §6.4; open: `09` A-49, A-50)*. kagent Sessions are owned by the
+  §6.4; `09` A-49 answered 2026-12-14, `00` §26.1 item 1: HS256, 5 min, `iss` the fixed
+  constant `adc-inbound-proxy`; A-50 accepted, `00` §26.4: `X-Share-Token` always stripped)*. kagent Sessions are owned by the
   creating principal, so async results must be fetched through the same Endpoint.
   **All callers of one Endpoint share its identity** (`endpoint:<name>`; for `open` Endpoints
   everyone): **accepted** (`00` §18.5; A-04 accepted 2026-12-10 r6) — to differentiate callers,

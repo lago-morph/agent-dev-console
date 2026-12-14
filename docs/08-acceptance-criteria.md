@@ -95,6 +95,11 @@ Inventory §5.0 recounted for round 9 (Post-MVP column).
 -05, -07, -24, -32, -35, -36 and -39 carry the result in their header lines; *Pending spike*
 recounted 23 → 1 (§5.0, §10 item 1); AC-PERM-24, AC-CRED-07, -08 now wait for owner decisions
 `09` A-59…A-61, not for a spike. No new or withdrawn ACs.
+**2026-12-14 owner reviews A, B, C (`00` §26):** the owner decisions the ACs waited for are
+answered or accepted — A-59, A-60 (force-sync bump on the PushSecret, sync waves), A-61 (old
+key up to about 5 min accepted), A-67 (a Prompt edit reaches new conversations only), A-70
+(`adc-admins` whitelist and `auth.adminGroup`); *Pending owner decision* 5 → 0 (§5.0). AC-AUTH-03,
+AC-PERM-24, AC-CRED-07, AC-CRED-08 and AC-PROMPT-04 revised. No new or withdrawn ACs.
 Earlier revision notes (rounds 1–6) are in the git history of this file.
 
 AC IDs are stable: removed ACs remain as one line "Withdrawn (date rN: reason)"; new ACs are
@@ -631,6 +636,10 @@ A-72).
 *2026-12-14 owner decision (`00` §24.1; `09` A-72 withdrawn):* **Pending owner decision: 6 → 5**
 — AC-OBS-01 no longer waits: its egress clauses are removed (how the runtime traces its own
 egress calls is runtime configuration, not console scope).
+*2026-12-14 owner reviews A, B, C (`00` §26; no new or withdrawn ACs):* **Pending owner decision:
+5 → 0** — AC-PERM-24, AC-CRED-07, AC-CRED-08 (`09` A-59…A-61 answered, `00` §26.2 item 4),
+AC-PROMPT-04 (`09` A-67, `00` §26.3 item 2) and AC-AUTH-03 (`09` A-70, `00` §26.1 item 3) are
+revised to the decisions.
 
 ### 5.1 Installation and bootstrap via Helm (AC-INST)
 
@@ -771,14 +780,25 @@ Withdrawn (2026-12-11 r7: not requested — least-privilege review of the consol
 #### AC-AUTH-03 Admin role from the group set in the Helm values
 *Trace:* FR-001, FR-002, FR-141, UI-1, Q-7, UC-1 (step 4) · *Priority:* MVP-must · *Verify:* automated e2e
 *Revised 2026-12-11 r7 (A-23 accepted: OIDC login; the admin group is set in the Helm values).*
-*Pending owner decision (2026-12-14 G1, SP-40):* `09` A-70 — no group claim was found for either MVP provider (limits: `09` §B SP-40); admin roles can come from a whitelist of subjects in a ConfigMap (`00` §23); the AC is rewritten when A-70 is answered.
-- **Given** the fixture values set the admin group to `adc-admins`; `alice` is in `adc-admins`,
-  `carol` only in `adc-ops`
+*(2026-12-14 G1, SP-40: no group claim was found for either MVP provider; `00` §23.)* *Revised
+2026-12-14 (`00` §26.1 item 3; `09` A-70 answered):* a person is admin if their `sub` is listed in
+ConfigMap `adc-admins` (Helm value `auth.adminSubjects`) **or**, when a groups claim is configured
+(`auth.oidc.groupsClaim`), they are in `auth.adminGroup`. The group part below needs an IdP that
+sends a groups claim (the test IdP, not Sign in with Cloudflare); the whitelist part runs with any
+provider.
+- **Given** the fixture values set `auth.oidc.groupsClaim` and the admin group to `adc-admins`;
+  `alice` is in `adc-admins`, `carol` only in `adc-ops`
 - **When** `alice` and `carol` log in via OIDC; the operator sets the admin group to `adc-ops` by
   `helm upgrade`; both log out and in again; the fixture value is restored
 - **Then** before the upgrade the header shows `alice`'s identity with an `admin` badge and the
   API's current-identity endpoint reports role `admin`, while `carol` is `user`; after the upgrade
   `carol` is `admin` and `alice` is `user`; after the restore the original roles apply again.
+- **And given** `dave` is in no group and the operator adds `dave`'s `sub` to
+  `auth.adminSubjects` by `helm upgrade`
+- **When** the change has reached the console's mounted `adc-admins` file and `dave` makes a
+  request (no new login)
+- **Then** `dave` is `admin` without a console restart; after his `sub` is removed again he is
+  `user` on his next request once the change has reached the console.
 
 #### AC-AUTH-04 Any other authenticated person is a user
 *Trace:* FR-002, UC-1 (4a) · *Priority:* MVP-must · *Verify:* automated e2e
@@ -1068,10 +1088,12 @@ AC-ENDPOINT-11…13.)
   returns 403 `credentialValue` and the UI shows "•••• (admin only)" with no display control.
 
 #### AC-PERM-24 User-managed Credential lifecycle
-*Trace:* UC-16, FR-016, FR-044, FR-045, §5 matrix (Credential set value, delete; user flag unset) · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-044 (pick-up of a changed value, `09` group B)~~ — *answered 2026-12-12 G1 (SP-07)* · *Pending owner decision (2026-12-12 G1 consistency):* `09` A-59, A-60 (how a changed value reaches Vault)
+*Trace:* UC-16, FR-016, FR-044, FR-045, §5 matrix (Credential set value, delete; user flag unset) · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-044 (pick-up of a changed value, `09` group B)~~ — *answered 2026-12-12 G1 (SP-07)* · ~~*Pending owner decision (2026-12-12 G1 consistency):* `09` A-59, A-60~~ — *answered 2026-12-14 (`00` §26.2 item 4)*
 *Revised 2026-12-11 r7 (no timing parameter; pick-up pending the spike).* *(2026-12-12 G1, SP-07:)*
 the dependants pick up a changed value without restart; in the MVP's Vault store the value
-first has to reach Vault, which waits for the owner's decision (`09` A-59, A-60).
+first has to reach Vault: the `write-value` commit bumps a force-sync annotation on the
+PushSecret and ArgoCD sync waves apply the PushSecret before the consumers' ExternalSecrets
+(`09` A-59, A-60, answered 2026-12-14).
 - **Given** `dev-managed` (adminEdit unset; `echo-userconn`'s credential relationship unlocked,
   r8) bound to `echo-userconn`, attached to
   Worker `at-user`
@@ -1222,10 +1244,11 @@ shared secret or token, `00` §18.7, FR-047; generation on the Credential form i
 selection-only Endpoint form AC-CRED-22, AC-ENDPOINT-02/03.)
 
 #### AC-CRED-07 Change a Connection credential's value without editing dependants
-*Trace:* UC-14, FR-044 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-044 (pick-up of a changed value, `09` group B)~~ — *answered 2026-12-12 G1 (SP-07)* · *Pending owner decision (2026-12-12 G1 consistency):* `09` A-59, A-60 (how a changed value reaches Vault)
+*Trace:* UC-14, FR-044 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-044 (pick-up of a changed value, `09` group B)~~ — *answered 2026-12-12 G1 (SP-07)* · ~~*Pending owner decision (2026-12-12 G1 consistency):* `09` A-59, A-60~~ — *answered 2026-12-14 (`00` §26.2 item 4)*
 *Revised 2026-12-11 r7 (no timing parameter, no audit entry; pick-up pending the spike).*
 *(2026-12-12 G1, SP-07:)* agentgateway picks up the changed Connection credential without
-restart; in the MVP's Vault store the value first has to reach Vault (`09` A-59, A-60).
+restart; in the MVP's Vault store the value first reaches Vault through the force-sync bump on
+the PushSecret, ordered before the consumers' re-read by ArgoCD sync waves (`09` A-59, A-60).
 - **Given** `at-beta` successfully probes `GET /items/1` and `echo-origin` records
   `echo-a-token`'s current value
 - **When** `alice` changes `echo-a-token` to a new canary
@@ -1234,12 +1257,13 @@ restart; in the MVP's Vault store the value first has to reach Vault (`09` A-59,
   new value (FR-044, spike) probes are recorded with the new value and not with the old one.
 
 #### AC-CRED-08 Change the inference credential's value
-*Trace:* UC-14 (step 3), FR-044, FR-053 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-044 (`09` group B)~~ — *answered 2026-12-12 G1 (SP-07)* · *Pending owner decision (2026-12-12 G1 consistency):* `09` A-59, A-60, A-61
+*Trace:* UC-14 (step 3), FR-044, FR-053 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-044 (`09` group B)~~ — *answered 2026-12-12 G1 (SP-07)* · ~~*Pending owner decision (2026-12-12 G1 consistency):* `09` A-59, A-60, A-61~~ — *answered 2026-12-14 (`00` §26.2 item 4)*
 *Revised 2026-12-11 r7 (no timing parameter; pick-up pending the spike).*
 *(2026-12-12 G1, SP-07:)* the kagent runtime picks up the new key without restart — at once for
 new conversations, while a conversation that was already running keeps the old key for up to
-about 5 minutes (`09` A-61: whether that is acceptable is the owner's decision); in the MVP's
-Vault store the value first has to reach Vault (`09` A-59, A-60).
+about 5 minutes (`09` A-61: accepted 2026-12-14); in the MVP's Vault store the value first
+reaches Vault through the force-sync bump on the PushSecret, ordered by ArgoCD sync waves
+(`09` A-59, A-60).
 - **Given** `stub-llm` accepts the current `stub-inference` value
 - **When** `alice` changes `stub-inference` and the harness switches `stub-llm` to accept only the
   new value
@@ -1622,13 +1646,15 @@ OpenAI fields. The Bedrock and OpenAI parts below are a **Post-MVP clause**.*
 - **Then** an error is returned; no commit.
 
 #### AC-PROMPT-04 Editing a shared Prompt updates all referencing Runtime Agents
-*Trace:* UC-17, FR-066 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-066 (pick-up without another change, `09` group B)~~ — *answered 2026-12-14 G1 (SP-18): picked up without another change, by new conversations* · *Pending owner decision (2026-12-14 G1):* `09` A-67 (conversations already open keep the old prompt)
+*Trace:* UC-17, FR-066 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-066 (pick-up without another change, `09` group B)~~ — *answered 2026-12-14 G1 (SP-18): picked up without another change, by new conversations* · ~~*Pending owner decision (2026-12-14 G1):* `09` A-67~~ — *answered 2026-12-14 (`00` §26.3 item 2): a Prompt edit reaches new conversations only*
 *Revised 2026-12-11 r7 ("Used by" count removed: not requested; no timing parameter).*
 - **Given** `p-style` is used by `at-alpha` (2 Runtime Agents) and Worker `at-gamma` (1 Runtime
   Agent)
 - **When** `bob` changes `p-style`'s text to `STYLE-V2` and saves
 - **Then** one commit is made; once the runtime has picked up the change (FR-066, spike) the
-  effective system prompt of all 3 Runtime Agents contains `STYLE-V2` and not the old text.
+  effective system prompt of all 3 Runtime Agents contains `STYLE-V2` and not the old text for
+  conversations started after the change; a conversation of `at-alpha` opened before the edit
+  keeps the old text (`09` A-67).
 
 #### AC-PROMPT-05 Chain rendering order
 *Trace:* FR-062, FR-063, UC-7 (step 2) · *Priority:* MVP-must · *Verify:* automated e2e
@@ -3731,7 +3757,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 |---|---|---|
 | FR-114 (map GitRepositories to kagent workspaces) | Not tested | Future behaviour (kagent 1.2 multi-repo); not MVP. |
 | Withdrawn spec items (listed as "Withdrawn in `02`" in §7) | Withdrawn in `02` | Traced by no active AC; the corresponding ACs are withdrawn (§5). |
-| Spike-dependent requirements (FR-066; UC-13 2a in-flight tasks) *(2026-12-14 G1: both answered by SP-18 and SP-17 — FR-066 for new conversations, `09` A-67 for open ones (AC-PROMPT-04); UC-13 2a facts in `06` V-11, owner decision `09` A-66, still no AC)* *(2026-12-12 G1 consistency: FR-044, FR-053, FR-088, FR-106, FR-180 `returnImmediately` and Q-41 request form answered by SP-01, SP-02, SP-03, SP-07, SP-32, SP-35, SP-36; FR-044 for a store outside Kubernetes waits for owner decisions `09` A-59, A-60, and A-61 for running conversations — AC-PERM-24, AC-CRED-07, -08)* | *Pending spike* | The ACs marked *Pending spike* assert only the requirement; they are decided when the spikes of `09` group B report (§2.2). UC-13 2a (in-flight tasks on Worker deletion, SP-17) has no AC: `02` defines no behaviour. |
+| Spike-dependent requirements (FR-066; UC-13 2a in-flight tasks) *(2026-12-14 G1: both answered by SP-18 and SP-17 — FR-066 for new conversations, `09` A-67 for open ones (AC-PROMPT-04); UC-13 2a facts in `06` V-11; `09` A-66 answered 2026-12-14 — left to the runtime, the UI says so (`02` UI-40); still no AC)* *(2026-12-12 G1 consistency: FR-044, FR-053, FR-088, FR-106, FR-180 `returnImmediately` and Q-41 request form answered by SP-01, SP-02, SP-03, SP-07, SP-32, SP-35, SP-36; FR-044 for a store outside Kubernetes waited for owner decisions `09` A-59, A-60, and A-61 for running conversations — AC-PERM-24, AC-CRED-07, -08; answered 2026-12-14, `00` §26.2 item 4)* | *Pending spike* | The ACs marked *Pending spike* assert only the requirement; they are decided when the spikes of `09` group B report (§2.2). UC-13 2a (in-flight tasks on Worker deletion, SP-17) has no AC: `02` defines no behaviour. |
 | FR-113 branch-name enforcement | Not tested (by decision) | The console prescribes and enforces no branch names; only the reminder (AC-GITREPO-11) is tested. |
 | FR-134 status vocabulary and `Error/SyncTimeout` | Withdrawn in `02` (2026-12-11 r7: A-28) | The status ACs are withdrawn (AC-CRED-05, -15, AC-WORKER-14, AC-GITOPS-02…04, -12). |
 | FR-131 commit format, FR-136 repo layout, FR-040 Credential types, FR-090 Prefix/Exact rules (*Exact withdrawn 2026-12-12 round 8, inputs §20.5: prefix only, AC-EGRESS-09/11*) | Accepted 2026-12-11 r7 (A-31, `00` §19.5) | Asserted: actor's IdP subject in the commit message (AC-GITOPS-01), ConfigMaps with the kind annotation (AC-GITOPS-10), generated runtime manifests committed with the console change (AC-NEUT-01); the envelope keys of §2.4 are test parameters. |
@@ -3810,7 +3836,7 @@ release candidate (chart version and image digests, incl. the harness image, rec
 
 1. **Spikes decided**: every AC marked *Pending spike* (~~23~~ 1 active AC, §5.0; *recounted
    2026-12-12 r9; recounted 2026-12-12 G1 consistency — AC-PROMPT-04; AC-PERM-24, AC-CRED-07,
-   -08 wait for owner decisions `09` A-59…A-61; 2026-12-14 G1: 0 — AC-PROMPT-04 now waits for owner decision `09` A-67, AC-AUTH-03 for `09` A-70*) has its spike result recorded and, where the
+   -08 wait for owner decisions `09` A-59…A-61; 2026-12-14 G1: 0 — AC-PROMPT-04 now waits for owner decision `09` A-67, AC-AUTH-03 for `09` A-70; 2026-12-14 owner reviews, `00` §26: all those owner decisions answered, none waiting*) has its spike result recorded and, where the
    result required it, the AC revised to the product owner's decision.
 2. **All MVP-must ACs pass** (184 active, §5.0; *recounted 2026-12-12 r9:* AC-INST-10 is no
    longer split, AC-MODEL-19 is Post-MVP; withdrawn and Post-MVP ACs are not executed):

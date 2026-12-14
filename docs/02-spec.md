@@ -24,8 +24,9 @@ Conventions:
 * **"Unknown — spike required (see 09 group B)"** marks a dependency on runtime behaviour that is
   not yet known. No fallback behaviour is specified for it (inputs §19.1.2). *(2026-12-12 G1
   consistency:)* where the spike has reported, the marker is kept and followed by a dated
-  "2026-12-12 G1" note with the result; choices the result leaves open are `09` group A
-  questions (Q-65…Q-73 below, and `09` A-49…A-53, Q-60…Q-64).
+  "2026-12-12 G1" note with the result; choices the result left open were `09` group A
+  questions (Q-65…Q-73 below, and `09` A-49…A-53, Q-60…Q-64), all answered or accepted on
+  2026-12-14 (inputs §26).
 * All agent-call protocol terms are **A2A 1.0** as served by kagent (inputs §18.9): methods
   `SendMessage`, `SendStreamingMessage`, `GetTask`, `CancelTask`; `configuration.returnImmediately`;
   push-notification configs; header `A2A-Version: 1.0` (FR-189).
@@ -410,8 +411,10 @@ entirely by the Inbound Auth Proxy, agentgateway and the runtime (inputs §15.1,
      not part of the rewritten request (inputs §18.3; FR-088, FR-180).
   5. agentgateway responds `202 Accepted` (FR-180). Whether kagent returns the task immediately
      is unknown — spike required (see 09 group B). *(2026-12-12 G1 consistency, SP-32, SP-35:)* it does — the
-     `202` carries the task id and follows the runtime's accept, before the model runs; open
-     owner decisions: `09` A-51, A-52, A-53, Q-60. The sender cannot retrieve the result through
+     `202` carries the task id and follows the runtime's accept, before the model runs. *(2026-12-14,
+     inputs §26.4; `09` A-51, A-52, A-53, Q-60 accepted:)* body limit one constant 16 MiB (`413`
+     above it); non-UTF-8 bodies converted lossily; JSON-RPC errors passed through (`200` + error
+     body); `messageId` is a fresh `uuid()`, no dedupe. The sender cannot retrieve the result through
      the Endpoint (inputs §18.4).
 * **Alternate / error flows:**
   * 3a. Unknown or disabled Endpoint → `404`.
@@ -494,8 +497,9 @@ entirely by the Inbound Auth Proxy, agentgateway and the runtime (inputs §15.1,
     delete, by a user or an admin, is rejected with `409 inUse` (FR-200).
   * 2a. *(Answered 2026-12-14 G1, SP-17; was "unknown — spike required".)* Agent tasks in flight
     when a Runtime Agent is removed (step 1) are not cancelled: they run to completion, and
-    existing conversations are not deleted by the runtime (`06` V-11). Whether the console
-    leaves it at that is an open product-owner question (09 A-66).
+    existing conversations are not deleted by the runtime (`06` V-11). *(2026-12-14, inputs
+    §26.3 item 2; 09 A-66 answered:)* the console leaves them to the runtime and deletes no
+    conversations; the Worker page says so (UI-40).
 * **Postconditions:** **[GitOps]**; Prompts/Models/Connections/GitRepositories/Endpoints it once
   referenced are unaffected.
 
@@ -507,8 +511,9 @@ entirely by the Inbound Auth Proxy, agentgateway and the runtime (inputs §15.1,
   2. The console writes the new value into the Credential's Kubernetes Secret; where the value is
      stored outside Kubernetes, ESO pushes it (PushSecret in git, FR-046). *(2026-12-12 G1,
      SP-15, SP-24:)* ESO does not push a changed value Secret until the PushSecret itself changes
-     or its refresh interval (default 1 h) passes; how the change reaches the store, and in which
-     order with the consumers' re-read, is open (Q-70, Q-71).
+     or its refresh interval (default 1 h) passes. *(2026-12-14, inputs §26.2 item 4; Q-70,
+     Q-71 resolved:)* the `write-value` commit bumps a force-sync annotation on the PushSecret,
+     and ArgoCD sync waves put the PushSecret before the consumers' ExternalSecrets.
   3. ESO refreshes the Kubernetes Secret. *(2026-12-12 G1, SP-07:)* consumers pick up the new
      value without restart (FR-044); whether the Inbound Auth Proxy does is still a spike (09
      group B, SP-07 proxy part).
@@ -714,9 +719,13 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   authenticated by the Inbound Auth Proxy (FR-088, FR-179).
 * **FR-002** Every authenticated person has role **user**. A person is additionally **admin** if
   they belong to the group that grants admin, which is set in the Helm values file (accepted
-  2026-12-11 r7, A-23). *(2026-12-14, inputs §23, after SP-40:* admin roles can come from a
-  whitelist of subjects in a ConfigMap on the cluster; which ConfigMap, who writes it and how
-  it relates to the Helm admin group are open, 09 A-70; this requirement is rewritten then.)*
+  2026-12-11 r7, A-23). *(2026-12-14, inputs §23 and §26.1 item 3, after SP-40; 09 A-70
+  answered:)* a person is also **admin** if their OIDC subject (`sub`) is listed in the
+  whitelist ConfigMap `adc-admins` in the console namespace (data key `subjects`, one `sub` per
+  line), which the chart renders from the Helm value `auth.adminSubjects`; the console re-reads
+  it on change. The Helm admin group is kept beside it: a person is admin if their `sub` is
+  listed **or**, when a groups claim is configured (`auth.oidc.groupsClaim`), they are in the
+  admin group (`auth.adminGroup`).
 * **FR-003** admin ⊇ user: every action permitted to a user is permitted to an admin.
 * **FR-004** User identity (IdP subject) is recorded in GitOps commit messages; it is not
   otherwise used for authorization (no ownership: a user can edit a Worker created by another
@@ -989,7 +998,7 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 
   Types, allowed values and defaults are those of the research file, except that Anthropic
   `maxTokens` has **no default** (*revised 2026-12-12 r8, inputs §20.19*): left blank it is not
-  stored or sent and the provider decides (inputs §19.4). An installer may remove
+  stored or sent and the runtime default applies (8192; *2026-12-14, inputs §26.4, 09 A-71*). An installer may remove
   fields from the configuration so they are not shown. For a Bedrock Model the Bedrock fields are
   shown (inputs §19.6 Q-52; post-MVP, inputs §21.7). The values file must provide a default for
   every field the API provider requires (inputs §19.6 Q-52; for the MVP this is narrowed to the
@@ -1022,8 +1031,8 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 * **FR-066** Editing a Prompt changes the rendered system prompt of every referencing Worker
   (UC-17). *(Answered 2026-12-14 G1, SP-18; was "unknown — spike required".)* The runtime picks
   up such a change without another change, for conversations started after it (within about
-  20 s in the spike). Conversations already open keep the old prompt; whether the change must
-  reach them is an open product-owner question (09 A-67).
+  20 s in the spike). Conversations already open keep the old prompt *(2026-12-14, inputs
+  §26.3 item 2; 09 A-67 answered: a Prompt edit reaches new conversations only)*.
 * **FR-067** Withdrawn (2026-12-11 r7: not requested — rendered-size and distinct-Prompt caps, A-26).
 
 ### 4.7 Worker and its Runtime Agents (one per Model)
@@ -1091,8 +1100,8 @@ invocation history.
      (FR-180) — and rewrites the request into a correct kagent A2A `POST` for the one addressed
      Runtime Agent; the Endpoint is removed in the rewrite. Whether agentgateway can do this as
      intended is unknown — spike required (see 09 group B) *(2026-12-12 G1 consistency, SP-35, SP-36: it can,
-     `06` §6.3, §6.4; open owner decisions on the webhook body limit, non-UTF-8 bodies and
-     JSON-RPC errors: `09` A-51, A-52, A-53)*;
+     `06` §6.3, §6.4; the webhook body limit, non-UTF-8 bodies and JSON-RPC errors were
+     accepted 2026-12-14, inputs §26.4: `09` A-51, A-52, A-53)*;
   3. **kagent controller**, which serves the Runtime Agent (no fan-out, inputs §15.1).
 * **FR-089** Withdrawn (2026-12-10 r4: mode chosen per request, constrained by Endpoint type).
 
@@ -1448,8 +1457,8 @@ fan-out (inputs §14.1, §15.1–§15.3, §18.3–§18.9).
     the body is itself an A2A message (accepted 2026-12-11 r7, A-41) — and answers `202
     Accepted`. Whether kagent returns the task immediately is unknown — spike required (see 09
     group B). *(2026-12-12 G1 consistency, SP-32, SP-35: it does — `202` with the task id after the
-    runtime's accept; open owner decisions `09` A-51, A-52, A-53.)* There is no dedupe (A-40;
-    *redelivery dedupe by `messageId` is open as `09` Q-60*). No result retrieval is offered through a `webhook`
+    runtime's accept; `09` A-51, A-52, A-53 accepted 2026-12-14, inputs §26.4.)* There is no dedupe (A-40;
+    *`09` Q-60 accepted 2026-12-14, inputs §26.4: a fresh `uuid()` `messageId`, no redelivery dedupe*). No result retrieval is offered through a `webhook`
     Endpoint. Responses a Worker sends by its own logic are out of scope.
 * **FR-181 Reload.** The Inbound Auth Proxy reloads its Endpoint configuration (Endpoints, types,
   flags, subscriptions, Runtime Agent ids, credential values) when it changes, without restart. A
@@ -1656,7 +1665,9 @@ Notes:
   confirmation; for a Credential the dialog says that its value is deleted (FR-045). Deleting
   removes only the object itself: nothing else is removed with it (FR-037). (r7 text,
   superseded: "list what will be removed (e.g., a Worker's Runtime Agents and Endpoint
-  subscriptions …)"; deleting an object with relationships: UI-40.)
+  subscriptions …)"; deleting an object with relationships: UI-40.) A deletable Worker has no
+  Runtime Agents (UC-13); what happens to a removed Runtime Agent's conversations is said where
+  its Model is removed (UI-40, 09 A-66).
 * **UI-16** Withdrawn (2026-12-11 r7: not requested — accessibility targets).
 * **UI-17 Endpoint URLs.** The Worker page lists, per Runtime Agent and subscribed Endpoint, the
   Endpoint URL `<base-url>/<endpoint-name>/<runtime-agent-id>` for each enabled side (FR-175),
@@ -1713,7 +1724,10 @@ Notes:
   remove them first. If a delete is nevertheless refused with `409 inUse` (FR-200, e.g. a
   relationship added elsewhere since the page loaded), the error box lists "It holds:" (the
   `contains` list) and "It is used by:" (the `referrers` list). Where the user may not delete
-  the object at all (adminEdit, FR-014), Delete is not shown (UI-4).
+  the object at all (adminEdit, FR-014), Delete is not shown (UI-4). *(2026-12-14, inputs §26.3
+  item 2; 09 A-66 answered:)* on a Worker, the text says that removing a Model removes its
+  Runtime Agent and that the Runtime Agent's existing conversations are left to the runtime: the
+  console deletes none, and running tasks finish.
 * **UI-43 Connection form (new 2026-12-12 r8, inputs §20.5).** Name; a list of origins, each with
   an origin name and an origin URL (HTTPS only, FR-205), and its own list of rules. A rule is a
   path prefix plus method checkboxes; there is no rule-name field, no match-type choice and no
@@ -1960,9 +1974,9 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | Q-40 | Worker-level invocation mode | **RESOLVED r4** (inputs §16.3). |
 | Q-41 | Per-request mode selection | **RESOLVED r5** (inputs §17; FR-186). Whether kagent honours the request form is unknown — spike required (see 09 group B). *(2026-12-12 G1 consistency, SP-32: it honours all three forms.)* |
 | Q-42 | Helm model list changes | **RESOLVED r7 (A-42):** a Helm upgrade fails if it would remove a model / option still used by a Model, or a field with a non-null value in an existing Model (FR-056; "option" includes an allowed value: design default r7). |
-| Q-43 | Webhook conversion location | **RESOLVED r6** (inputs §18.3): in agentgateway (FR-088). Whether agentgateway can do it is unknown — spike required (see 09 group B). *(2026-12-12 G1 consistency, SP-35: it can; open owner decisions `09` A-51…A-53.)* |
+| Q-43 | Webhook conversion location | **RESOLVED r6** (inputs §18.3): in agentgateway (FR-088). Whether agentgateway can do it is unknown — spike required (see 09 group B). *(2026-12-12 G1 consistency, SP-35: it can; `09` A-51…A-53 accepted 2026-12-14, inputs §26.4.)* |
 | Q-44 | Agent card through Endpoints | **WITHDRAWN r7 (A-39).** |
-| Q-45 | Webhook accept timeout and dedupe | **RESOLVED r7 (A-40):** no dedupe, no accept timeout, no fallback design; whether kagent returns immediately is unknown — spike required (see 09 group B). *(2026-12-12 G1 consistency, SP-32: it does; dedupe by `messageId` is open as `09` Q-60.)* |
+| Q-45 | Webhook accept timeout and dedupe | **RESOLVED r7 (A-40):** no dedupe, no accept timeout, no fallback design; whether kagent returns immediately is unknown — spike required (see 09 group B). *(2026-12-12 G1 consistency, SP-32: it does; `09` Q-60 accepted 2026-12-14, inputs §26.4: no dedupe by `messageId`.)* |
 | Q-46 | Deleting a referenced object (new r7) | **RESOLVED r7** (inputs §19.6): an object in use cannot be deleted (FR-037, FR-183). **Extended r8** (inputs §20.3): also an object that holds a relationship; applies to admins too (FR-037, FR-200, UI-40). |
 | Q-47 | Renaming (new r7) | **RESOLVED r7** (inputs §19.6): renaming allowed; stable hidden identifier used by relations; name is an attribute (FR-036). Consequence: Runtime Agent ids and Endpoint URLs change on rename (FR-036, FR-175). |
 | Q-48 | Prompt chain separator (new r7) | **RESOLVED r7** (inputs §19.6): a newline after each prompt (FR-063). |
@@ -1977,12 +1991,12 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | Q-57 | Pre-existing secret/ESO entries as Credentials (new r7, consistency pass) | **CLOSED r7 — Design default (r7, not a product-owner decision):** a console Credential is always created and owned by the console; attaching a pre-existing entry is withdrawn; externally managed values use a Kubernetes Secret name + key (FR-040, FR-046, FR-048). |
 | Q-58 | GitHub as a `webhook` sender (new r7, after inputs §19.6 Q-50) | **RESOLVED r7** (inputs §19.7): `webhook` Endpoints also accept GitHub's `X-Hub-Signature-256` signature, verified with the same credential; a call is authenticated by a valid signature in either format; no per-Endpoint format setting (FR-172, FR-191). |
 | Q-59 | Basic header built from a stored token (new 2026-12-12 r8, inputs §20.12) | **RESOLVED 2026-12-12 G1 (SP-39): yes** (`06` §3.5, FR-217). *Was:* **OPEN — unknown — spike required (see 09 group B, SP-39):** can agentgateway build `Authorization: Basic base64(<username>:<token>)` from a stored token and the GitRepository's username, for the Basic scheme (FR-217)? The console computes no encodings (FR-049); no fallback is specified. |
-| Q-65 | Egress route without its access policy / missing credential Secret (new 2026-12-12 G1, SP-01, SP-19, SP-39) | **OPEN — product owner (`09` A-54):** ~~a missing access policy leaves the route open~~ (moot 2026-12-14, A6: no access policies); a missing credential Secret sends an empty credential. Options and facts in `09` A-54 (FR-106, FR-094). |
-| Q-66 | Egress outside the egress gateway (new 2026-12-12 G1, SP-03, SP-27) | **OPEN — product owner (`09` A-55):** Model origin usable by tool code with the injected key, `api.anthropic.com` always reachable, template MCP origins open to any agent code (FR-053, FR-091). |
-| Q-67 | `in: query` credential injection (new 2026-12-12 G1, SP-19) | **OPEN — product owner (`09` A-56):** expressible, but only `{{value}}` and with the whole client query re-encoded; offer it or not (FR-090). |
-| Q-68 | git / S3 skill sources in the default template (new 2026-12-12 G1, SP-27) | **OPEN — product owner (`09` A-57):** they never work; the chart rejects them or documents "OCI only" (FR-079). |
-| Q-69 | Runtime Agent in egress telemetry (new 2026-12-12 G1, SP-13) | **OPEN — product owner (`09` A-58):** not available by default; needs JSON gateway-key values and a tracing attribute (NFR-020, inputs §8). |
-| Q-70 | Changed value reaching a store outside Kubernetes (new 2026-12-12 G1, SP-15, SP-24) | **OPEN — product-owner decision (09 A-59):** ESO pushes a changed value Secret only when the PushSecret changes or its refresh interval (default 1 h) passes; options found: the `write-value` commit also changes the PushSecret, a short PushSecret refresh interval, or both (UC-14, FR-044). |
-| Q-71 | Order of push and consumer re-read (new 2026-12-12 G1, SP-15) | **OPEN — product-owner decision (09 A-60):** a consumer that re-reads before the push keeps the old value up to 1 h; options found: ArgoCD sync waves, a short ExternalSecret refresh interval, accept (UC-14). |
-| Q-72 | Old value in running conversations (new 2026-12-12 G1, SP-07) | **OPEN — product-owner decision (09 A-61):** kagent caches a credential per conversation for about 5 minutes; accept, or keep the old key valid that long (FR-044). |
-| Q-73 | Value Secret deleted alone (new 2026-12-12 G1, SP-24) | **OPEN — product-owner decision (09 A-62):** deleting `adc-push-<cred-id>` while its PushSecret stays deletes the store entry; accept or not (FR-045, FR-240). |
+| Q-65 | Egress route without its access policy / missing credential Secret (new 2026-12-12 G1, SP-01, SP-19, SP-39) | **RESOLVED 2026-12-14 (inputs §25, §26.1 item 6; `09` A-54):** nothing is built; the interim egress stays minimal. *Was:* ~~a missing access policy leaves the route open~~ (moot 2026-12-14, A6: no access policies); a missing credential Secret sends an empty credential. Options and facts in `09` A-54 (FR-106, FR-094). |
+| Q-66 | Egress outside the egress gateway (new 2026-12-12 G1, SP-03, SP-27) | **ACCEPTED 2026-12-14 for the MVP (inputs §26.1 item 2; `09` A-55):** no mitigation is built; `04` states the accepted risk. *Was open:* Model origin usable by tool code with the injected key, `api.anthropic.com` always reachable, template MCP origins open to any agent code (FR-053, FR-091). |
+| Q-67 | `in: query` credential injection (new 2026-12-12 G1, SP-19) | **RESOLVED 2026-12-14 (inputs §25.4, §26.2 item 3; `09` A-56): offered**, only with `{{value}}`; the re-encoded client query and the value in traces are documented limitations (FR-090). |
+| Q-68 | git / S3 skill sources in the default template (new 2026-12-12 G1, SP-27) | **RESOLVED 2026-12-14 (inputs §26.3 item 4; `09` A-57):** they never work; the chart neither rejects nor documents them (FR-079). |
+| Q-69 | Runtime Agent in egress telemetry (new 2026-12-12 G1, SP-13) | **ACCEPTED 2026-12-14 (inputs §26.4; `09` A-58): not required.** *Was open:* not available by default; needs JSON gateway-key values and a tracing attribute (NFR-020, inputs §8). |
+| Q-70 | Changed value reaching a store outside Kubernetes (new 2026-12-12 G1, SP-15, SP-24) | **RESOLVED 2026-12-14 (inputs §26.2 item 4; 09 A-59):** the `write-value` commit bumps a force-sync annotation on the PushSecret. *Was open:* ESO pushes a changed value Secret only when the PushSecret changes or its refresh interval (default 1 h) passes; options found: the `write-value` commit also changes the PushSecret, a short PushSecret refresh interval, or both (UC-14, FR-044). |
+| Q-71 | Order of push and consumer re-read (new 2026-12-12 G1, SP-15) | **RESOLVED 2026-12-14 (inputs §26.2 item 4; 09 A-60):** ArgoCD sync waves put the PushSecret before the consumers' ExternalSecrets. *Was open:* a consumer that re-reads before the push keeps the old value up to 1 h; options found: ArgoCD sync waves, a short ExternalSecret refresh interval, accept (UC-14). |
+| Q-72 | Old value in running conversations (new 2026-12-12 G1, SP-07) | **ACCEPTED 2026-12-14 (inputs §26.2 item 4; 09 A-61):** running conversations keep the old key for up to about 5 minutes. *Was open:* kagent caches a credential per conversation for about 5 minutes; accept, or keep the old key valid that long (FR-044). |
+| Q-73 | Value Secret deleted alone (new 2026-12-12 G1, SP-24) | **ACCEPTED 2026-12-14 (inputs §26.2 item 4; 09 A-62):** deleting the value Secret alone deletes the store entry. *Was open:* deleting `adc-push-<cred-id>` while its PushSecret stays deletes the store entry; accept or not (FR-045, FR-240). |
