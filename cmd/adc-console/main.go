@@ -36,7 +36,6 @@ func run(log *slog.Logger, args []string) error {
 		secretFile = fs.String("oidc-client-secret-file", "", "file holding auth.oidc.clientSecret (default: mounts.oidcClientSecret)")
 		adminsFile = fs.String("admin-subjects-file", "", "admin subject list, ConfigMap adc-admins key subjects (default: mounts.adminSubjects)")
 		sessionKey = fs.String("session-key-file", "", "file holding the session cookie key (at least 32 bytes; empty: random per process)")
-		devFakes   = fs.Bool("dev-fakes", false, "DEVELOPMENT ONLY: placeholder runtime manifests")
 	)
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -52,7 +51,7 @@ func run(log *slog.Logger, args []string) error {
 	if err != nil {
 		return err
 	}
-	o := Options{Namespace: *namespace, CloneDir: *cloneDir, GitTokenFile: *tokenFile, DevFakes: *devFakes, Logger: log,
+	o := Options{Namespace: *namespace, CloneDir: *cloneDir, GitTokenFile: *tokenFile, Logger: log,
 		OIDCClientSecretFile: *secretFile, AdminSubjectsFile: *adminsFile, SessionKeyFile: *sessionKey}
 	o.fromConfig(cfg, os.Getenv("POD_NAMESPACE"))
 	if *uiDir != "" {

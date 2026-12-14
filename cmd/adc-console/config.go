@@ -57,6 +57,9 @@ type Config struct {
 			} `json:"harness"`
 			DefaultTemplate struct {
 				Name string `json:"name"`
+				// Spec is the spec of the default AgentTemplate, copied
+				// into every generated AgentTemplate (docs/06 §3.6.1).
+				Spec map[string]any `json:"spec"`
 			} `json:"defaultTemplate"`
 		} `json:"kagent"`
 		// EgressGateway: the agent-facing Connection URLs derive from the
@@ -88,6 +91,11 @@ type Config struct {
 			Name         string `json:"name"`
 			ListenerPort int    `json:"listenerPort"`
 		} `json:"ingressGateway"`
+		// KagentBackend is the AgentgatewayBackend of the kagent A2A
+		// listener the inbound routes send to (docs/06 §6.1).
+		KagentBackend struct {
+			Name string `json:"name"`
+		} `json:"kagentBackend"`
 	} `json:"inbound"`
 
 	Models models.Values `json:"models"`
@@ -96,8 +104,14 @@ type Config struct {
 	Defaults map[string]any `json:"defaults"`
 
 	Secrets struct {
-		StoreRef        v1alpha1.SecretStoreRef `json:"storeRef"`
-		RemoteKeyPrefix string                  `json:"remoteKeyPrefix"`
+		StoreRef struct {
+			v1alpha1.SecretStoreRef `json:",inline"`
+			// Create is secrets.storeRef.create: the chart renders this
+			// store, Kubernetes-backed, so Credential values stay in
+			// Kubernetes and get no PushSecret (docs/06 §3.1.1).
+			Create bool `json:"create"`
+		} `json:"storeRef"`
+		RemoteKeyPrefix string `json:"remoteKeyPrefix"`
 	} `json:"secrets"`
 
 	GitRepositories struct {

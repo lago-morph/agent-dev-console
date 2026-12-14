@@ -27,7 +27,10 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/prompt"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/generator"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/agent"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/egress"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/ingress"
 	"github.com/lago-morph/agent-dev-console/pkg/storage"
 	"github.com/lago-morph/agent-dev-console/pkg/storage/configmap"
 	"github.com/lago-morph/agent-dev-console/pkg/storage/defaults"
@@ -59,11 +62,8 @@ type Options struct {
 	OIDCClient *http.Client
 	// Kube is the Kubernetes client of the CredentialStore; nil is the
 	// in-cluster client (the console's service account).
-	Kube kubernetes.Interface
-	// DevFakes replaces the component that has not landed yet (the
-	// RuntimeAdapter) by a stub. For development only; never the default.
-	DevFakes bool
-	Logger   *slog.Logger
+	Kube   kubernetes.Interface
+	Logger *slog.Logger
 }
 
 // fromConfig fills the options no flag set from the configuration file:
@@ -163,13 +163,10 @@ func Compose(ctx context.Context, cfg *Config, o Options) (*Console, error) {
 	// console namespace.
 	creds := kubesecret.New(kube, o.Namespace)
 
-	if !o.DevFakes {
-		// The kagent adapter (C13, adc-b1y.12) is wired by its own bead.
-		return nil, errors.New("the RuntimeAdapter is not wired yet; start with --dev-fakes for development")
+	adapter, err := runtimeAdapter(cfg, o.Namespace)
+	if err != nil {
+		return nil, err
 	}
-	log.Warn("development fakes: runtime manifests are placeholders")
-	var adapter runtime.RuntimeAdapter = devAdapter{runtimeNS: cfg.Namespaces.Runtime, platform: runtime.TemplateSummary{
-		Harness: cfg.Runtime.Kagent.Harness.Name, HarnessImage: cfg.Runtime.Kagent.Harness.Image, Template: cfg.Runtime.Kagent.DefaultTemplate.Name}}
 
 	gen := generator.New(generatorConfig(cfg, o.Namespace), renderer, resolver, adapter)
 	srv, err := api.New(api.Deps{
@@ -183,7 +180,7 @@ func Compose(ctx context.Context, cfg *Config, o Options) (*Console, error) {
 				endpoints.SideExternal: {Ingress: cfg.Inbound.External.Ingress != nil, DNS: cfg.Inbound.External.DNS != nil},
 			},
 		},
-		Secrets: api.SecretsConfig{StoreRef: cfg.Secrets.StoreRef, RemoteKeyPrefix: cfg.Secrets.RemoteKeyPrefix},
+		Secrets: api.SecretsConfig{StoreRef: cfg.Secrets.StoreRef.SecretStoreRef, RemoteKeyPrefix: cfg.Secrets.RemoteKeyPrefix},
 		UI:      o.UI, Logger: log,
 	})
 	if err != nil {
@@ -256,6 +253,40 @@ func tokenFile(path string) func() (string, string, error) {
 		}
 		return "x-access-token", strings.TrimSpace(string(b)), nil
 	}
+}
+
+// runtimeAdapter is the Runtime Adapter of runtime.adapter (docs/04
+// §4.2.8); the MVP has only kagent (C13-C15, pkg/runtime/kagent).
+func runtimeAdapter(cfg *Config, ns string) (runtime.RuntimeAdapter, error) {
+	if a := cfg.Runtime.Adapter; a != "" && a != kagent.Name {
+		return nil, fmt.Errorf("config: runtime.adapter %q is not supported (only %q)", a, kagent.Name)
+	}
+	return kagent.New(kagentConfig(cfg, ns)), nil
+}
+
+// kagentConfig is the kagent adapter's configuration from the Helm values
+// (docs/04 §9.1): runtime.kagent.*, runtime.egressGateway.*,
+// inbound.proxy.instances, inbound.ingressGateway, inbound.kagentBackend,
+// models.commonFields and secrets.storeRef.
+func kagentConfig(cfg *Config, ns string) kagent.Config {
+	k := cfg.Runtime.Kagent
+	kc := kagent.Config{
+		ConsoleNamespace: ns, RuntimeNamespace: cfg.Namespaces.Runtime,
+		HarnessImage: k.Harness.Image, DefaultTemplateName: k.DefaultTemplate.Name,
+		Agent:  agent.Config{HarnessName: k.Harness.Name, DefaultTemplateSpec: k.DefaultTemplate.Spec},
+		Egress: egress.Config{GatewayName: cfg.Runtime.EgressGateway.Name, ListenerPort: cfg.Runtime.EgressGateway.ListenerPort},
+		Ingress: ingress.Config{
+			ProxyInstances: resolverConfig(cfg).Instances,
+			IngressGateway: cfg.Inbound.IngressGateway.Name, KagentBackend: cfg.Inbound.KagentBackend.Name,
+		},
+	}
+	for _, f := range cfg.Models.CommonFields {
+		kc.Agent.CommonFields = append(kc.Agent.CommonFields, f.Name)
+	}
+	if s := cfg.Secrets.StoreRef; s.Create {
+		kc.Agent.KubernetesStore = &agent.StoreRef{Kind: s.Kind, Name: s.Name}
+	}
+	return kc
 }
 
 func resolverConfig(cfg *Config) endpoints.Config {

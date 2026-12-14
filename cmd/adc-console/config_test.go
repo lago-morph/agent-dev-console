@@ -1,7 +1,14 @@
 package main
 
 import (
+	"reflect"
 	"testing"
+
+	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/agent"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/egress"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/ingress"
 )
 
 // TestChartConfig reads the configuration exactly as charts/adc renders it
@@ -51,5 +58,38 @@ func TestChartConfig(t *testing.T) {
 	o.fromConfig(cfg, "pod-ns")
 	if o.Namespace != "pod-ns" || o.CloneDir != "/x" || o.GitTokenFile != "/t" {
 		t.Errorf("flags or pod namespace not kept: %+v", o)
+	}
+}
+
+// TestKagentConfig: the kagent adapter's configuration from the chart's
+// adc-config (docs/04 §9.1); a store the chart creates is Kubernetes-backed.
+func TestKagentConfig(t *testing.T) {
+	cfg, err := LoadConfig("testdata/adc-config.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := kagent.Config{
+		ConsoleNamespace: "adc-system", RuntimeNamespace: "adc-runtime",
+		HarnessImage:        "10.96.200.10:5000/adc-harness@sha256:7582838a5ff5ac511e320844e9d66f40d7eb24658c98e4022c505454e7c27338",
+		DefaultTemplateName: "adc-default-kagent",
+		Agent: agent.Config{
+			HarnessName: "adc-kagent", DefaultTemplateSpec: map[string]any{},
+			CommonFields: []string{"stream", "defaultHeaders"},
+		},
+		Egress: egress.Config{GatewayName: "adc-egress", ListenerPort: 8080},
+		Ingress: ingress.Config{
+			ProxyInstances: []endpoints.ProxyInstance{{Name: "adc-inbound",
+				Sides: []endpoints.Side{endpoints.SideInternal, endpoints.SideExternal},
+				Ports: map[endpoints.Side]int{endpoints.SideInternal: 8080, endpoints.SideExternal: 8081}}},
+			IngressGateway: "adc-ingress", KagentBackend: "adc-kagent-a2a",
+		},
+	}
+	if got := kagentConfig(cfg, "adc-system"); !reflect.DeepEqual(got, want) {
+		t.Errorf("kagentConfig:\n%+v\nwant\n%+v", got, want)
+	}
+
+	cfg.Secrets.StoreRef.Create = true
+	if got := kagentConfig(cfg, "adc-system").Agent.KubernetesStore; got == nil || *got != (agent.StoreRef{Kind: "ClusterSecretStore", Name: "platform-store"}) {
+		t.Errorf("created store: KubernetesStore = %+v", got)
 	}
 }
