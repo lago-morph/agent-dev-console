@@ -181,7 +181,8 @@ R-j. **Canary: line-wrapped base64/hex not detected.** Kept, documented in its R
     If otherwise: C3 (resolution), C9 (chart values / ConfigMap), C11 platform docs,
     IT-AUTHN-05 / AC-AUTH-03. Cost: small to medium; the interface does not change.
     **Needs owner:** confirm A-70 (the MVP's first admin `sub` must be learned from a
-    first login before it can be listed).
+    first login before it can be listed). *Answered 2026-12-14 (Review A item 3, `00` §26.1):
+    accepted, `auth.adminGroup` stays.*
 
 20. **Points the suites had left out:**
     a. *How often `Build` runs; validation of the merged tree (D-Q-47).* `Build` runs
@@ -231,7 +232,8 @@ R-j. **Canary: line-wrapped base64/hex not detected.** Kept, documented in its R
   comments.
 - **Spike-dependent parts left open:** `in: query` (A-56), Bedrock (post-MVP),
   value-update push path (A-59, A-60, A-62), missing access policy fails open (A-54):
-  not decided by the contract.
+  not decided by the contract. *All settled 2026-12-14 (`00` §25, §26; `09` A-54, A-56,
+  A-59..A-62).*
 - **Owned paths:** item 6; generator core `pkg/runtime/generator` for C4.
 - **PR gate time budget:** the gate (PR #53) runs in about 1 min 40 s, inside the 5 min
   budget.

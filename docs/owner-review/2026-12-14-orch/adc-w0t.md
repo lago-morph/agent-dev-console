@@ -134,6 +134,11 @@ picks another option, and the cost of rework.
 
 ## D. Proposals not applied (they drop MVP scope; owner's call)
 
+*All settled 2026-12-14: D1, D2 answered (Review B item 2: `temperature`/`topP`/`topK` and
+`tls.disableVerify` dropped, `00` §26.2); D3 answered (`in: query` offered, `00` §25, §26.2);
+D4 answered (Review A item 3: whitelist added, `auth.adminGroup` stays, `00` §26.1); D5 answered
+(`00` §26.3 item 4); D6 accepted (dev environment, agents decide; README "Accepted").*
+
 1. A-68: remove `temperature`, `topP` and `topK` from the shipped Anthropic fields. The Anthropic
    API rejects each of them for every shipped model id (SP-34). Until decided, C9 ships them as
    documented.
@@ -152,6 +157,7 @@ picks another option, and the cost of rework.
 ## E. Needs owner
 
 - Answers to 09 §A A-49…A-71 and Q-60…Q-64 (adc-f2v.1). The defaults above hold until then.
+  *Answered, accepted or withdrawn 2026-12-14 (`00` §24, §26).*
 - Agent git commit identity (SP-21). No default was chosen: the S2 smoke pushes `HEAD` without a
   new commit, as SP-21 did, so nothing waits on it. *Answered 2026-12-14 (Review C item 5):
   author/committer = the Worker name, bead adc-6yi.9.*
