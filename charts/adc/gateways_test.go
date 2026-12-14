@@ -1,8 +1,12 @@
 package chart
 
 import (
+	"os"
 	"slices"
+	"strings"
 	"testing"
+
+	"sigs.k8s.io/yaml"
 )
 
 func listenerOf(t *testing.T, g object) map[string]any {
@@ -73,6 +77,36 @@ func TestGateways(t *testing.T) {
 	objs = wantOK(t, tls, nest("inbound.external.ingress.gateway.sectionName", "https"))
 	if l := listenerOf(t, mustFind(t, objs, "Gateway", "adc-edge")); str(l, "protocol") != "HTTPS" || l["port"] != float64(8443) {
 		t.Errorf("adc-edge TLS listener %v", l)
+	}
+}
+
+// Owner B7 (docs/00 §26.2 item 7; docs/04 §9.1): the shipped default of the
+// adc-edge listener is port 80, where the platform's tunnel forwards
+// (platform/tunnel/settings.sh EDGE_ORIGIN).
+func TestEdgeDefaultPort(t *testing.T) {
+	b, err := os.ReadFile("values.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Ingress struct {
+			Gateway struct {
+				ListenerPort int `json:"listenerPort"`
+			} `json:"gateway"`
+		} `json:"ingress"`
+	}
+	if err := yaml.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	if v.Ingress.Gateway.ListenerPort != 80 {
+		t.Errorf("ingress.gateway.listenerPort default %d, want 80", v.Ingress.Gateway.ListenerPort)
+	}
+	tun, err := os.ReadFile("../../platform/tunnel/settings.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(strings.Split(string(tun), "\n"), `EDGE_ORIGIN="http://adc-edge.${CONSOLE_NS}.svc.cluster.local:80"`) {
+		t.Error("platform tunnel origin is not adc-edge port 80")
 	}
 }
 
