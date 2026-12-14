@@ -1,0 +1,14 @@
+# SP-40 claims Vault received from Sign in with Cloudflare (role sp40), 2026-12-14T16:41:48.305301Z
+# names and shape classes only; source: id_token = in the ID token, userinfo = only from /userinfo
+at_hash	id_token	string
+aud	id_token	array[1] of string(hex32)
+auth_time	id_token	number
+email	id_token	string(email-like)
+email_verified	id_token	boolean
+exp	id_token	number
+iat	id_token	number
+iss	id_token	string(url)
+jti	id_token	string(uuid)
+rat	id_token	number
+sid	id_token	string(uuid)
+sub	id_token	string(hex32)

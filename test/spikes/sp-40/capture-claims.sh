@@ -16,8 +16,14 @@
 #   test/spikes/sp-40/capture-claims.sh --selftest # run the redaction filter on a synthetic line
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-OUT="$here/claims-cloudflare.txt"
-K=(kubectl --context kind-agent-dev-console-dev)
+# Other cluster or role (e.g. cloud-sandbox.sh): SP40_KUBE_CONTEXT, VAULT_KEYS_FILE, SP40_ROLE (only
+# named in the output's header), SP40_OUT.
+# SP40_RAW_FILE (unset by default: then nothing with a value is written anywhere): also appends the
+# raw "OIDC provider response" lines, WITH VALUES, to that file (mode 600; keep it out of git and
+# delete it after use). For a login that cannot be repeated if the filter below misreads a line.
+OUT="${SP40_OUT:-$here/claims-cloudflare.txt}"
+K=(kubectl --context "${SP40_KUBE_CONTEXT:-kind-agent-dev-console-dev}")
+ROLE="${SP40_ROLE:-owner}"
 KEYS="${VAULT_KEYS_FILE:-$HOME/.secrets/agent-dev-console/vault}"
 WAIT="${SP40_WAIT:-1200}"
 
@@ -44,19 +50,22 @@ EOF
 summarise() {
   local idnames="[]" line kind
   while IFS= read -r line; do
+    case "$line" in *"OIDC provider response"*)
+      [ -z "${SP40_RAW_FILE:-}" ] || (umask 077; printf '%s\n' "$line" >>"$SP40_RAW_FILE") ;;
+    esac
     kind="$(jq -r 'select(."@message" == "OIDC provider response")
                    | if has("id_token") then "id" elif has("claims") then "claims" else empty end' \
             <<<"$line" 2>/dev/null || true)"
     case "$kind" in
       id) idnames="$(jq -c "$JQ_SHAPE"'
-             .id_token | split(".")[1] | b64url | fromjson | keys' <<<"$line")" ;;
+             .id_token | split(".")[1] | b64url | fromjson | keys' <<<"$line" 2>/dev/null)" ;;
       claims)
-        jq -r --argjson idn "$idnames" "$JQ_SHAPE"'
+        jq -r --argjson idn "$idnames" --arg role "$ROLE" "$JQ_SHAPE"'
           ."@timestamp" as $t | .claims | fromjson
-          | "# SP-40 claims Vault received from Sign in with Cloudflare (role owner), \($t)",
+          | "# SP-40 claims Vault received from Sign in with Cloudflare (role \($role)), \($t)",
             "# names and shape classes only; source: id_token = in the ID token, userinfo = only from /userinfo",
             (to_entries[] | .key as $k | "\($k)\t\(if ($idn | any(.[]; . == $k)) then "id_token" else "userinfo" end)\t\(.value | cls)")' \
-          <<<"$line"
+          <<<"$line" 2>/dev/null   # a jq parse error would quote the input, values included
         return 0 ;;
     esac
   done
