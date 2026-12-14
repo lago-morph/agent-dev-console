@@ -119,3 +119,22 @@ another option.
     does not parse, so the server's 422 names it), `decimal`/`string`/`enum` → string. Empty
     fields are not sent; a `required` field starts with its chart default and an emptied one is
     sent with the default. Cost to change: minutes.
+
+## adc-pyt.7 Connection and GitRepository forms
+
+19. ACCEPTED: **Connection credential `in`.** The prototype offered header or query; the
+    contract (`CredentialBinding.in`) allows `header` only. The form shows header name (default
+    `Authorization`) and format (default `Bearer {{value}}`) and sends `in: header`. Cost to add
+    query: minutes once the contract has it.
+
+20. ACCEPTED: **Rule ids of new rows.** `04` §3.1 says a new row gets a fresh id and the API
+    fills a missing one; IT-UI-40 expects every rule in the body as `{id, path, methods}`. The
+    form gives a new row a `crypto.randomUUID()` id (matches the id pattern); stored ids are
+    sent back unchanged; a stored rule without an id is sent without one. A new rule starts as
+    path `/`, method GET (prototype). Cost to change: minutes.
+
+21. ACCEPTED: **GitRepository details.** Scheme order Bearer, Basic, Custom header (`04` §3.1
+    order), default Basic (prototype). The prototype's derived-egress line ("Egress: GET and POST
+    to …") is not built: `04` §3.1 does not list it and says the form has no origins or rules.
+    The clone directory is shown as `<gitCloneRoot>/<name>` (`<name>` until one is typed).
+    Cost to change: minutes.
