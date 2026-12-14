@@ -14,7 +14,7 @@ import (
 
 // TestGoldenDryRun applies every golden of the kagent adapter
 // (pkg/runtime/kagent/*/testdata/*.golden.yaml: C13 agent, C14 egress, C15
-// ingress) with a server-side dry-run to an API server with the pinned
+// ingress; pkg/runtime/kagent/testdata/*.golden.yaml: the worked example) with a server-side dry-run to an API server with the pinned
 // kagent, agentgateway, Gateway API and External Secrets CRDs (crds/,
 // fetched by crds/fetch.sh). One API server serves all goldens.
 func TestGoldenDryRun(t *testing.T) {
@@ -30,6 +30,11 @@ func TestGoldenDryRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		top, err := filepath.Glob("../testdata/*.golden.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, top...)
 		if len(files) == 0 {
 			t.Fatal("no golden files under pkg/runtime/kagent/*/testdata")
 		}
