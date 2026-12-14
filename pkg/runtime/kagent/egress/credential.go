@@ -22,6 +22,9 @@ type credential struct {
 	secret runtime.SecretKeyRef
 	header string // header name
 	prefix string // literal text before the value; "" = none
+	// query: the value goes into this query parameter instead of a header
+	// (in: query; G1 SP-19).
+	query string
 	// basic: the value goes into header (the temporary header
 	// X-ADC-Git-Token) and a backend-phase transformation builds
 	// Authorization: Basic base64(<username>:<value>) (G1 SP-39).
@@ -44,8 +47,16 @@ func connectionCredential(c *v1alpha1.Connection, ref *runtime.SecretKeyRef) (*c
 	case b == nil || ref == nil:
 		return nil, fmt.Errorf("egress: Connection %q: credential binding and resolved Secret must be set together", c.Name)
 	}
-	if b.In != "header" {
-		// in: query is bead adc-mk9.5 (docs/09 A-56).
+	switch b.In {
+	case "header":
+	case "query":
+		// backend.auth.location.queryParameter has no prefix: only the
+		// format "{{value}}" can be expressed (docs/06 §3.4, G1 SP-19).
+		if b.Format != valuePlaceholder {
+			return nil, &errs.UnsupportedError{Feature: "Connection credential in: query with format " + b.Format}
+		}
+		return &credential{secret: *ref, query: b.Name}, nil
+	default:
 		return nil, &errs.UnsupportedError{Feature: "Connection credential in: " + b.In}
 	}
 	prefix, err := formatPrefix(b.Format)
@@ -110,16 +121,21 @@ func formatPrefix(format string) (string, error) {
 
 // credentialPolicy is AgentgatewayPolicy <c>-<o>-cred on the whole route
 // <c>-<o> (no sectionName): backend.auth with secretRef {name, key} - the
-// key always written (G1 SP-01) - and the header location.
+// key always written (G1 SP-01) - and the header or query-parameter
+// location.
 func (g *Generator) credentialPolicy(owner kobj.Owner, name string, cr *credential) *unstructured.Unstructured {
-	header := map[string]any{"name": cr.header}
-	if cr.prefix != "" {
-		header["prefix"] = cr.prefix
+	location := map[string]any{"queryParameter": map[string]any{"name": cr.query}}
+	if cr.query == "" {
+		header := map[string]any{"name": cr.header}
+		if cr.prefix != "" {
+			header["prefix"] = cr.prefix
+		}
+		location = map[string]any{"header": header}
 	}
 	u := kobj.New(AgentgatewayAPIVersion, "AgentgatewayPolicy", g.cfg.ConsoleNamespace, name+"-cred", owner)
 	backend := map[string]any{"auth": map[string]any{
 		"secretRef": map[string]any{"name": cr.secret.Name, "key": cr.secret.Key},
-		"location":  map[string]any{"header": header},
+		"location":  location,
 	}}
 	if cr.basic {
 		// Backend phase only: a traffic-phase transformation runs before
