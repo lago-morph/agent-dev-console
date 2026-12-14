@@ -123,22 +123,23 @@ tool_turns() { # directive, expected command[, system prompt]: turn 1 is one cal
     --arg s "$s" '{model:"stub",max_tokens:16,tools:$t,messages:[{role:"user",content:$d},{role:"assistant",content:$a},{role:"user",content:[{type:"tool_result",tool_use_id:$id,content:$r}]}]} + (if $s == "" then {} else {system:$s} end)')")"
   [ "$(answer <<<"$o2")" = "result-$nonce" ]
 }
-gw="http://adc-egress.example.svc.cluster.local:8080/c/echo-a-items/echo"
+# A Connection's agent-facing base URL (A6, 00 §25; 06 §2.3): host adc-egress-<connection>, path /<origin>.
+gw="http://adc-egress-echo-a-items.example.svc.cluster.local:8080/echo"
 check "stub-llm: http directive calls the tool bash with one curl (address and headers as given), answers the tool result" \
-  tool_turns "#script:http GET $gw /items/42 X-ADC-Gateway-Token=kagent-credential-injected" \
-  "curl -s -o /dev/null -w '%{http_code}' -X GET -H 'X-ADC-Gateway-Token: kagent-credential-injected' $gw/items/42"
+  tool_turns "#script:http GET $gw /items/42 Accept=application/json" \
+  "curl -s -o /dev/null -w '%{http_code}' -X GET -H 'Accept: application/json' $gw/items/42"
 check "stub-llm: sh directive calls the tool bash with the command, answers the tool result" \
   tool_turns "#script:sh 'curl -s -H \"X: y\" $gw/items/1 | jq .id'" \
   "sh -c 'curl -s -H \"X: y\" $gw/items/1 | jq .id'; echo \"exit=\$?\""
-# The git section as the console renders it (06 §5.2 template, Helm default), for GitRepository widgets.
+# The git section as pkg/prompt renders it (06 §5.2 built-in template, Helm defaults; A6 clone URL
+# http://adc-egress-<gitrepository>.<ns>.svc.cluster.local:8080/git/<path>), for GitRepository widgets of Worker review.
 gdir="/data/adc/repos/widgets"
-ghdr="X-ADC-Gateway-Token: kagent-credential-injected"
 gsteps="if [ -d $gdir/.git ]; then
   git -C $gdir fetch origin && git -C $gdir remote set-head origin --auto && git -C $gdir checkout --detach origin/HEAD
 else
-  git -c http.extraHeader=\"$ghdr\" clone http://adc-egress.example.svc.cluster.local:8080/c/widgets/git/acme/widgets.git $gdir
-  git -C $gdir config http.extraHeader \"$ghdr\"
-fi"
+  git clone http://adc-egress-widgets.example.svc.cluster.local:8080/git/acme/widgets.git $gdir
+fi
+git -C $gdir config user.name \"review\" && git -C $gdir config user.email \"review@noreply.invalid\""
 gsys="SYS-$nonce
 
 ## Git repository widgets (system-generated)

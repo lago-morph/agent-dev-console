@@ -44,19 +44,17 @@ write_file, edit_file, list_files, grep_file, bash, ask_user`; the shell tool is
 argument `command`, which the defaults pick (SP-21, `test/spikes/sp-21/RESULTS.md`;
 `images/harness/README.md`).
 
-What SP-21 and SP-02 recorded about the address of `#script:http` and `#script:git`:
+What the address of `#script:http` and `#script:git` looks like (owner decision A6, `docs/00`
+§25; `docs/06` §2.3, §3.5; SP-A6, `test/spikes/sp-a6/RESULTS.md`):
 
-* A Connection's agent-facing base URL is `<egress gateway base URL>/c/<connection>/<origin>`,
-  a GitRepository's clone URL `<egress gateway base URL>/c/<gitrepository>/git<path of url>`
-  (`docs/06` §2.3, §3.5). It works only with the full Service name
-  (`http://adc-egress.<console-ns>.svc.cluster.local:8080/...`).
-* The agent must send the header `X-ADC-Gateway-Token: kagent-credential-injected` (the platform
-  replaces the value); without it the gateway answers 401 `authentication failed`.
-* So a probe is written with the base URL the console shows and the header:
-  `#script:http GET http://adc-egress.<console-ns>.svc.cluster.local:8080/c/echo-a-items/<origin> /items/42 X-ADC-Gateway-Token=kagent-credential-injected`.
-  The stub does not resolve a Connection name and does not add the header by itself (asked of
-  the owner, adc-tiy.4).
-* `#script:git` runs the generated instructions, so the header, the clone URL and the directory
+* A Connection's agent-facing base URL is
+  `http://adc-egress-<connection>.<console-ns>.svc.cluster.local:8080/<origin>`, a GitRepository's
+  clone URL `http://adc-egress-<gitrepository>.<console-ns>.svc.cluster.local:8080/git<path of url>`
+  (as `pkg/prompt` renders them). No gateway token: the agent sends no extra header.
+* So a probe is written with the base URL the console shows:
+  `#script:http GET http://adc-egress-echo-a-items.<console-ns>.svc.cluster.local:8080/<origin> /items/42`.
+  The stub does not resolve a Connection name.
+* `#script:git` runs the generated instructions, so the clone URL, the directory and the git identity
   are whatever the console rendered (bead adc-tiy.5). Clone and push can be two turns of one
   context or one: push runs the clone instructions first (they fetch when the clone exists).
 * `#script:sh` takes one line; the command is one quoted shell word
