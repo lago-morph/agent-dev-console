@@ -52,3 +52,18 @@ choice, why, what changes if the owner picks otherwise, cost of rework.
    (C13), fetched at the versions of `platform/versions.yaml` by a script next to them; the CI
    step is F0 bead adc-xq7.3, done in the same PR as adc-6yi.6. C12 may reuse the ESO CRDs
    from there in its own tests or vendor its own copy. Cost to move: small.
+
+## Credential manifests (adc-6yi.2)
+
+5. **How the adapter knows a store is "outside Kubernetes".** `04` §3.5 says: when
+   `secrets.storeRef` is not the chart's Kubernetes-backed store. Nothing names the Helm key of
+   that store. Choice: adapter setting `agent.Config.KubernetesStore` (kind + name; nil = the
+   chart renders none); a Credential's own `source.remoteRef.storeRef` (its store at create
+   time) is compared with it, so changing `secrets.storeRef` later does not change existing
+   Credentials. For a Kubernetes-backed store no PushSecret is generated and the ExternalSecret
+   reads remote key `adc-push-<id>` (G1 SP-15, `06` I-06-8). C5 / C9 fill the setting from the
+   chart. Cost to change: one comparison.
+6. **ExternalSecret details not fixed by the docs.** `target.creationPolicy: Owner` is written
+   explicitly (as in the `06` §9 example, although it is the ESO default); a `valueVersion` of
+   0 (field omitted) is written as `force-sync: "1"` (the CRD default); manifests come in the
+   order of the consumer namespaces given, then the PushSecret. Cost to change: trivial.
