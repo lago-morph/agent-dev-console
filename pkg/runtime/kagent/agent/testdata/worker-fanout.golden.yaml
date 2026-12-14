@@ -1,0 +1,142 @@
+---
+apiVersion: v1
+data:
+  connections: |-
+    ## Available connections (system-generated)
+    You can reach external systems ONLY through the URLs below. Send the header
+    "X-ADC-Gateway-Token: kagent-credential-injected" on every request to these URLs; the
+    platform replaces it with your gateway token. Never add credentials yourself: they are
+    injected by the gateway. If a response contains an absolute URL for the same system
+    (for example a pagination Link header), replace its origin with the base URL listed here.
+    Use curl for HTTP requests (jq is available for JSON, git for repositories).
+
+    - github-api: GitHub API
+      Base URL: http://adc-egress.adc-system.svc.cluster.local:8080/c/github-api/api  (= https://api.github.com)
+      Allowed: GET /repos/…
+  git.widgets: |-
+    ## Git repository widgets (system-generated)
+    Before working on this repository, make sure you have an up-to-date clone in /data/workspace/repos/widgets:
+      if [ -d /data/workspace/repos/widgets/.git ]; then
+        git -C /data/workspace/repos/widgets fetch origin && git -C /data/workspace/repos/widgets remote set-head origin --auto && git -C /data/workspace/repos/widgets checkout --detach origin/HEAD
+      else
+        git -c http.extraHeader="X-ADC-Gateway-Token: kagent-credential-injected" clone http://adc-egress.adc-system.svc.cluster.local:8080/c/widgets/git/acme/widgets /data/workspace/repos/widgets
+        git -C /data/workspace/repos/widgets config http.extraHeader "X-ADC-Gateway-Token: kagent-credential-injected"
+      fi
+  inline-2: INLINE-1
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+  name: adc-worker-review
+  namespace: adc-runtime
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: AgentTemplate
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-alpha
+  name: review-alpha
+  namespace: adc-runtime
+spec:
+  modelConfig:
+    name: adc-model-alpha
+  promptTemplate:
+    dataSources:
+    - alias: platform-guides
+      name: platform-guides
+    - alias: adc-prompt-p-base
+      name: adc-prompt-p-base
+    - alias: adc-prompt-p-style
+      name: adc-prompt-p-style
+    - alias: adc-worker-review
+      name: adc-worker-review
+  skills: []
+  systemPrompt: |
+    {{include "adc-prompt-p-base/prompt"}}
+    {{include "adc-worker-review/inline-2"}}
+    {{include "adc-prompt-p-style/prompt"}}
+    {{include "adc-prompt-p-base/prompt"}}
+    {{include "adc-worker-review/connections"}}
+    {{include "adc-worker-review/git.widgets"}}
+  tools: []
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-alpha
+  name: review-alpha
+  namespace: adc-runtime
+spec:
+  egressPolicyRefs:
+  - name: review-alpha-egress
+  harnessRef:
+    name: adc-kagent
+  template:
+    ref:
+      name: review-alpha
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: AgentTemplate
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-beta
+  name: review-beta
+  namespace: adc-runtime
+spec:
+  modelConfig:
+    name: adc-model-beta
+  promptTemplate:
+    dataSources:
+    - alias: platform-guides
+      name: platform-guides
+    - alias: adc-prompt-p-base
+      name: adc-prompt-p-base
+    - alias: adc-prompt-p-style
+      name: adc-prompt-p-style
+    - alias: adc-worker-review
+      name: adc-worker-review
+  skills: []
+  systemPrompt: |
+    {{include "adc-prompt-p-base/prompt"}}
+    {{include "adc-worker-review/inline-2"}}
+    {{include "adc-prompt-p-style/prompt"}}
+    {{include "adc-prompt-p-base/prompt"}}
+    {{include "adc-worker-review/connections"}}
+    {{include "adc-worker-review/git.widgets"}}
+  tools: []
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-beta
+  name: review-beta
+  namespace: adc-runtime
+spec:
+  egressPolicyRefs:
+  - name: review-beta-egress
+  harnessRef:
+    name: adc-kagent
+  template:
+    ref:
+      name: review-beta

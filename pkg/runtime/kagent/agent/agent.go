@@ -13,6 +13,14 @@ type Config struct {
 	// §3.2.1; docs/00 §19.6 Q-53). A Model field with one of these names
 	// goes to ModelConfig.spec, every other field to the provider block.
 	CommonFields []string
+	// HarnessName is Helm runtime.kagent.harness.name: the one Harness of
+	// every Agent (docs/06 §3.6; docs/00 §14.5).
+	HarnessName string
+	// DefaultTemplateSpec is the spec of the single default AgentTemplate,
+	// Helm runtime.kagent.defaultTemplate.spec, as decoded JSON (objects
+	// map[string]any, arrays []any). Every generated AgentTemplate starts
+	// from a copy of it (docs/06 §3.6.1). nil = empty spec.
+	DefaultTemplateSpec map[string]any
 }
 
 // StoreRef names an ESO store (kind SecretStore or ClusterSecretStore).

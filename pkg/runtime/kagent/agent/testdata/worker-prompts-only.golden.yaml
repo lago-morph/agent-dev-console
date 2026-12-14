@@ -1,0 +1,51 @@
+---
+apiVersion: v1
+data: {}
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: solo
+  name: adc-worker-solo
+  namespace: adc-runtime
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: AgentTemplate
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: solo
+    console.adc.dev/runtime-agent: solo-alpha
+  name: solo-alpha
+  namespace: adc-runtime
+spec:
+  modelConfig:
+    name: adc-model-alpha
+  promptTemplate:
+    dataSources:
+    - alias: adc-prompt-p-base
+      name: adc-prompt-p-base
+  systemPrompt: |
+    {{include "adc-prompt-p-base/prompt"}}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: solo
+    console.adc.dev/runtime-agent: solo-alpha
+  name: solo-alpha
+  namespace: adc-runtime
+spec:
+  harnessRef:
+    name: adc-kagent
+  template:
+    ref:
+      name: solo-alpha
