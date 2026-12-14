@@ -1,0 +1,104 @@
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Connection
+    console.adc.dev/owner-name: echo
+  name: echo-api
+  namespace: adc-system
+spec:
+  policies:
+    tls:
+      sni: echo.example.com
+  static:
+    host: echo.example.com
+    port: 443
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Connection
+    console.adc.dev/owner-name: echo
+  name: echo-api
+  namespace: adc-system
+spec:
+  parentRefs:
+  - name: egress-gw
+    sectionName: http
+  rules:
+  - backendRefs:
+    - group: agentgateway.dev
+      kind: AgentgatewayBackend
+      name: echo-api
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        hostname: echo.example.com
+        path:
+          replacePrefixMatch: /
+          type: ReplacePrefixMatch
+    - requestHeaderModifier:
+        remove:
+        - X-Token
+      type: RequestHeaderModifier
+    matches:
+    - path:
+        type: PathPrefix
+        value: /c/echo/api
+    name: all
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Connection
+    console.adc.dev/owner-name: echo
+  name: echo-api-access
+  namespace: adc-system
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: echo-api
+  traffic:
+    apiKeyAuthentication:
+      location:
+        header:
+          name: X-Token
+      secretRef:
+        name: adc-gwkeys-echo
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Connection
+    console.adc.dev/owner-name: echo
+  name: adc-gwkeys-echo
+  namespace: adc-system
+spec:
+  data:
+  - remoteRef:
+      key: adc-sys-adc-gateway-tokens-review-alpha
+      property: token
+    secretKey: review-alpha
+  - remoteRef:
+      key: adc-sys-adc-gateway-tokens-review-beta
+      property: token
+    secretKey: review-beta
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: adc-k8s
+  target:
+    creationPolicy: Owner
+    name: adc-gwkeys-echo
