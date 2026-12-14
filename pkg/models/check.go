@@ -72,7 +72,7 @@ func (c *catalog) Check(providerName, modelID string, fields map[string]any) err
 		}
 	}
 	for _, f := range p.fields {
-		if _, set := fields[f.def.Name]; f.required && !set {
+		if _, set := fields[f.def.Name]; f.def.Required && !set {
 			fe = append(fe, errs.FieldError{
 				Path: "spec.fields." + f.def.Name, Code: errs.CodeFieldNotAvailable,
 				Message: "required field is not set",

@@ -42,8 +42,7 @@ var mvpProviders = []string{"anthropic"}
 
 // field is a resolved field definition.
 type field struct {
-	def      FieldDef
-	required bool
+	def FieldDef
 }
 
 type provider struct {
@@ -122,7 +121,7 @@ func resolveFields(key string, in []FieldValues) ([]field, error) {
 		default:
 			return nil, fmt.Errorf("%s.type: unknown type %q", k, fv.Type)
 		}
-		def := FieldDef{Name: fv.Name, Type: fv.Type, Values: slices.Clone(fv.Values), Default: fv.Default}
+		def := FieldDef{Name: fv.Name, Type: fv.Type, Values: slices.Clone(fv.Values), Default: fv.Default, Required: fv.Required}
 		if fv.Default != nil {
 			if msg := checkValue(def, fv.Default); msg != "" {
 				return nil, fmt.Errorf("%s.default: %s", k, msg)
@@ -131,7 +130,7 @@ func resolveFields(key string, in []FieldValues) ([]field, error) {
 		if fv.Required && fv.Default == nil {
 			return nil, fmt.Errorf("%s.default: a required field needs a default", k)
 		}
-		out = append(out, field{def: def, required: fv.Required})
+		out = append(out, field{def: def})
 	}
 	return out, nil
 }
