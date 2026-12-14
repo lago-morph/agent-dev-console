@@ -1,13 +1,13 @@
 # SP-40 (adc-qly): OIDC claims from Sign in with Cloudflare and Google; how the admin role can be resolved
 
-Date: 2026-12-12 (prep). Status: **prepared; Cloudflare claim capture waits for the owner's sign-in.**
+Date: 2026-12-12 (prep), 2026-12-14 (capture). Status: **Cloudflare claims captured at the owner's sign-in; the admin-role decision waits for the owner.**
 Versions: Vault `hashicorp/vault:2.2.2` (vault-0, ns vault), kubectl v1.37.3,
 `@lago-morph/prototype-framework` 0.2.0-rc03 (pinned in prototype/devconsole/package.json).
 
 Files: `run.sh` (read-only, re-runnable, PASS/FAIL/OBSERVED/PENDING), `capture-claims.sh`
 (claim names and shapes from Vault's debug stream, never values; `--selftest` shows the output format),
-`claims-cloudflare.txt` (written by capture-claims.sh after the owner's login; not there yet).
-Nothing was created in the cluster or at Cloudflare.
+`claims-cloudflare.txt` (written by capture-claims.sh at the owner's login on 2026-12-14; names and
+shapes, no values), `cloud-sandbox.sh` (the flow used for that login, see below).
 
 ## 1. Sign in with Cloudflare (issuer https://dash.cloudflare.com)
 
@@ -21,9 +21,23 @@ Nothing was created in the cluster or at Cloudflare.
 | Any group concept at Cloudflare? | Account members have `roles` (names, e.g. `Super Administrator - All Privileges`, `HTTP Applications Read` in this account) and `policies`. Account IAM user groups exist (`GET /accounts/<id>/iam/user_groups` → success, 0 groups here), but no OAuth scope or `/memberships` field exposes them (Membership type in cloudflare-typescript: `id, account, api_access_enabled, permissions, roles, status`). The OAuth client registration has no claims/group settings (fields: client_name, scopes, optional_scopes, redirect_uris, response_types, grant_types, token_endpoint_auth_method, visibility). `access-group.*` scopes belong to Zero Trust Access, not to the sign-in identity. | `run.sh` C3; cloudflare-typescript `src/resources/memberships/memberships.ts` |
 | Where do the verbose OIDC claims appear? | **Not in `kubectl logs vault-0`**: the plugin logs `"OIDC provider response"` (`id_token` with signature stripped, and `claims`) at DEBUG, and this server logs at INFO (0 DEBUG lines in the pod log). `vault monitor -log-level=debug` streams sub-INFO lines to one client without changing the server (checked: TRACE lines arrived). That plugin DEBUG lines arrive the same way is expected but only proven at the login. | `run.sh` C4; `path_oidc.go` lines 264-320; 35 s monitor test |
 
-**Pending (needs the owner):** the actual claim names/shapes in the ID token and in userinfo,
-in particular whether `email`/`email_verified`/`name` are present, and confirmation that no
-group/role claim arrives. `capture-claims.sh` records them (`id_token` vs `userinfo` source per claim).
+**Captured 2026-12-14** (owner signed in through `cloud-sandbox.sh`; client
+`agent-dev-console-cs-sp40-vault`, scopes `openid user-details.read`, Vault role `sp40`; Vault login ok).
+What Vault received, ID token and `/userinfo` merged (`claims-cloudflare.txt`, `run.sh` C5):
+
+| Claim | Source | Shape |
+|---|---|---|
+| `sub` | ID token | string, 32 hex characters |
+| `email` | ID token | string, email-like |
+| `email_verified` | ID token | boolean |
+| `aud` | ID token | array of 1 string (32 hex) |
+| `iss`, `exp`, `iat`, `auth_time`, `rat` | ID token | url / numbers |
+| `at_hash`, `jti`, `sid` | ID token | string / uuid / uuid |
+
+* `email` and `email_verified` are in the ID token, although discovery advertises only `sub`.
+* No `name` claim. No group or role claim. No `azp` claim.
+* `/userinfo` added no claim that was not already in the ID token (no claim has source `userinfo`).
+* One login of one user (the account's Super Administrator) with these two scopes; nothing else was tried.
 
 ## 2. Google OIDC (issuer https://accounts.google.com)
 
@@ -90,7 +104,7 @@ How is the admin role resolved when the provider sends no group claim? Options, 
 |---|---|---|---|
 | A | Provider account role via API after login (Cloudflare `GET /memberships`, roles → admin), as the prototype framework does | Cloudflare only | Needs scope `memberships.read` and a provider-specific call; Google has no counterpart for consumer accounts. |
 | B | Admin list of subject IDs (`sub`) in the Helm values | any provider | Stable IDs (Google says key on `sub`); Vault's role `owner` works this way (`bound_subject`). The ID must be learned first (e.g. from the console's own "who am I"). |
-| C | Admin list of verified emails in the Helm values | any provider that sends a verified email | Cloudflare may send email only via `GET /user` (pending capture); Google warns email can change and is not a unique key. |
+| C | Admin list of verified emails in the Helm values | any provider that sends a verified email | Cloudflare sends `email` and `email_verified` in the ID token (captured 2026-12-14); Google warns email can change and is not a unique key. |
 | D | Generic claim rule in the Helm values (claim name + value or "contains"), e.g. `groups contains X`, `sub in [...]`, `hd == example.com` | any provider | Keeps A-23's wording for providers that do send groups; `hd` alone grants a whole domain. |
 | E | Group via a broker in front of the provider (Zero Trust Access SaaS app, Dex, Keycloak) emitting `groups` | any upstream with groups | Extra component to run; groups still have to come from somewhere (Google needs Workspace/Cloud Identity). |
 | F | Google group lookup via Cloud Identity / Directory API after login | Google Workspace / Cloud Identity Premium only | Consumer gmail friends have no groups. |
@@ -101,13 +115,12 @@ How is the admin role resolved when the provider sends no group claim? Options, 
 * 04 C3 / X6 and the chart's auth values: "the IdP sends an admin group claim" is not true for
   either MVP provider; the role-resolution design must use one of the options above (owner decision).
   Neither Cloudflare nor Google needs a `groups` claim mapping configured provider-side for the MVP.
-* 04 T-15 (admin spoofing via claims): with Cloudflare, `claims_supported` is `sub` only, so
-  any admin rule keyed on another token claim has nothing to read.
+* 04 T-15 (admin spoofing via claims): Cloudflare's ID token carried `sub`, `email` and
+  `email_verified` and no group or role claim, so an admin rule can key only on those.
 * Google login config: scopes `openid email profile`; key users on `sub`; `hd` usable as a domain filter.
 
 ## Still open
 
-* Actual Cloudflare ID token / userinfo claim names (capture at the owner's login).
 * Whether `memberships.read` (not requested by the Vault client) changes the ID token's claims: not
   tested; would need a second client or role.
 * Real Google token: only if the owner provides a client.
