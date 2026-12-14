@@ -9,11 +9,14 @@ import (
 	"path"
 	"strings"
 
+	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/authz"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
 	"github.com/lago-morph/agent-dev-console/pkg/credentials"
+	"github.com/lago-morph/agent-dev-console/pkg/models"
 	"github.com/lago-morph/agent-dev-console/pkg/objectstore"
+	"github.com/lago-morph/agent-dev-console/pkg/storage"
 )
 
 // Deps are the components the API server calls (docs/04 §3.2
@@ -24,11 +27,39 @@ type Deps struct {
 	Policy        authz.PolicyEngine
 	Store         objectstore.ObjectStore
 	Credentials   credentials.CredentialStore
+	// Generator returns the complete set of generated manifests of a tree
+	// (*generator.Generator; docs/04 §3.6). Its errors are the
+	// cross-object validation of the tree (references, Runtime Agent ids).
+	Generator Generator
+	// KindDefaults are the configured per-kind defaults (Helm
+	// defaults.<kind>; docs/05 §2.2.1), applied on create.
+	KindDefaults authz.KindDefaults
+	// Models is the model catalogue checked on every Model save (DM-INV-41).
+	Models models.ModelCatalog
+	// Codec, if set, runs the kind's own rules on every saved object (docs/04
+	// §3.2 step 5: Encode, then Decode). The composition root always sets it;
+	// tests that cannot import a backend leave it nil.
+	Codec storage.ObjectCodec
+	// Secrets is where new Credentials keep their value (Helm secrets.*).
+	Secrets SecretsConfig
 	// UI holds the built console UI (index.html and its assets); nil serves
 	// no UI.
 	UI fs.FS
 	// Logger receives operational logs; nil discards them.
 	Logger *slog.Logger
+}
+
+// Generator computes the generated manifests of a tree.
+type Generator interface {
+	Generate(ctx context.Context, s objectstore.Snapshot) ([]core.Manifest, error)
+}
+
+// SecretsConfig is Helm secrets.storeRef and secrets.remoteKeyPrefix: a new
+// Credential's value is the store entry <prefix>credentials/<id> (docs/05
+// §3.1).
+type SecretsConfig struct {
+	StoreRef        v1alpha1.SecretStoreRef
+	RemoteKeyPrefix string
 }
 
 // Server implements the console REST API (docs/04 §3.2, §4.3).
@@ -42,8 +73,8 @@ var _ ServerInterface = (*Server)(nil)
 
 // New returns a Server.
 func New(d Deps) (*Server, error) {
-	if d.Authenticator == nil || d.Policy == nil || d.Store == nil || d.Credentials == nil {
-		return nil, errors.New("api: Authenticator, Policy, Store and Credentials are required")
+	if d.Authenticator == nil || d.Policy == nil || d.Store == nil || d.Credentials == nil || d.Generator == nil || d.Models == nil {
+		return nil, errors.New("api: Authenticator, Policy, Store, Credentials, Generator and Models are required")
 	}
 	log := d.Logger
 	if log == nil {

@@ -71,3 +71,38 @@ options, choice, why, what changes if the owner picks otherwise, cost of rework.
     snapshot's stored objects for every request, so names, flags, associations, referrers and
     the in-use rule are computed the same way for the real store and the fake. Fine at MVP
     scale; if it is ever slow, the store's snapshot can cache the graph. Cost: small.
+
+## adc-b1y.4 Mutation pipeline
+
+14. **`metadata.labels` in a write** (see item 10: nowhere to store them). Options: (a) reject
+    non-empty labels with 422 `LabelsUnsupported`; (b) accept and drop them silently.
+    Choice: (a): nothing is lost silently and nothing needs migrating if labels are added later.
+    Cost to change: one line.
+
+15. **Ids of egress rules submitted without one** (DM-INV-17, FR-206: "the console assigns
+    one"). Choice: `r<n>`, the smallest n not used in the origin; submitted ids are kept.
+    Cost to change: one function.
+
+16. **Per-object rules through the codec.** 04 §3.2 step 5 runs the kind's rules "via
+    `ObjectCodec.Decode`". `pkg/api` may not import `pkg/storage/configmap` (depguard), so the
+    codec is a dependency (`Deps.Codec`) wired by `cmd/adc-console` (adc-b1y.9); the pkg/api
+    tests run without it. The per-kind rules are proven at the HTTP boundary in adc-b1y.5.
+
+17. **Cross-object validation before C1's `pkg/storage/validate` (adc-5fz.6) lands:** duplicate
+    names per kind (also on the merged tree, IT-API-56) plus `generator.Generate` (references,
+    Runtime Agent ids, DM-INV-02/-05). adc-b1y.5 swaps in C1's validation. Until then the
+    Connection / GitRepository shared name space (DM-INV-04) and credential type checks
+    (DM-INV-14/-34) are not enforced. Cost: none extra (planned).
+
+18. **PATCH with only `flags` or only `spec.permissions`.** 04 §4.3.1 rejects a request whose
+    `spec.permissions` differs from `flags`. A merge patch starts from the current
+    representation, which has both; choice: the one the patch sets wins and the other follows.
+    Cost to change: trivial.
+
+19. **Commit summary of E11** (`flags: <flag> <old> -> <new>`, UC-11): one entry per changed
+    flag, joined by `, `; `flags: unchanged` when nothing changes (still one commit, as every
+    write). Cost: trivial.
+
+20. **`affectedWorkers` of E11** ("Workers currently associated", UC-11 2a): Workers that hold
+    the object, and for a Credential also the Workers that hold a Model, Connection,
+    GitRepository or Endpoint using it. Cost to change: one function.

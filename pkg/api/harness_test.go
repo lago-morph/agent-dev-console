@@ -16,10 +16,15 @@ import (
 	"github.com/getkin/kin-openapi/routers"
 	"github.com/getkin/kin-openapi/routers/legacy"
 
+	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/authz"
 	"github.com/lago-morph/agent-dev-console/pkg/contracttest/fakes"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
+	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
+	"github.com/lago-morph/agent-dev-console/pkg/models"
+	"github.com/lago-morph/agent-dev-console/pkg/prompt"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime/generator"
 )
 
 // The API test harness (docs/10 §2 "API" tier): the Server over the F0
@@ -105,6 +110,57 @@ var (
 	anon    = map[string]string{}
 )
 
+// testGenerator is the generator core (C4) over the fake RuntimeAdapter.
+func testGenerator(t *testing.T) *generator.Generator {
+	t.Helper()
+	r, err := prompt.New(prompt.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := endpoints.New(endpoints.Config{
+		InternalBaseURL: "https://int.example.com", ExternalBaseURL: "https://api.example.com",
+		Instances: []endpoints.ProxyInstance{{Name: "adc-inbound", Sides: []endpoints.Side{endpoints.SideInternal, endpoints.SideExternal},
+			Ports: map[endpoints.Side]int{endpoints.SideInternal: 8080, endpoints.SideExternal: 8081}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return generator.New(generator.Config{
+		ConsoleNamespace: "adc-system", RuntimeNamespace: "adc-runtime", EgressBaseURL: "http://adc-egress.adc-system.svc:8080",
+		CloneRoot: "/data/workspace/repos", InboundUpstream: "http://adc-ingress.adc-system.svc.cluster.local:8080",
+	}, r, e, fakes.NewRuntimeAdapter())
+}
+
+// testCatalog is the Anthropic-only model catalogue of the fixtures.
+func testCatalog(t *testing.T) models.ModelCatalog {
+	t.Helper()
+	c, err := models.NewModelCatalog(models.Values{Providers: map[string]models.ProviderValues{
+		"anthropic": {Models: []string{"claude-sonnet-4-5", "claude-opus-4-1"}, Fields: []models.FieldValues{
+			{Name: "maxTokens", Type: models.FieldTypeInteger},
+		}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// shippedDefaults are the chart's per-kind defaults (docs/05 §2.2.1):
+// adminEdit for Model, Connection, GitRepository, Credential and Endpoint;
+// Endpoints internal only.
+func shippedDefaults() authz.KindDefaults {
+	d := authz.KindDefaults{}
+	for _, k := range []core.Kind{core.KindModel, core.KindConnection, core.KindGitRepository, core.KindCredential, core.KindEndpoint} {
+		d[k] = authz.KindDefault{Permissions: core.Flags{AdminEdit: true}}
+	}
+	d[core.KindWorker] = authz.KindDefault{}
+	d[core.KindPrompt] = authz.KindDefault{}
+	e := d[core.KindEndpoint]
+	e.Other = json.RawMessage(`{"internal":true,"external":false}`)
+	d[core.KindEndpoint] = e
+	return d
+}
+
 type harness struct {
 	t      *testing.T
 	auth   *testAuth
@@ -118,7 +174,11 @@ type harness struct {
 func newHarness(t *testing.T, mods ...func(*Deps)) *harness {
 	t.Helper()
 	h := &harness{t: t, auth: &testAuth{}, store: fakes.NewObjectStore(), creds: fakes.NewCredentialStore(), router: openAPIRouter(t)}
-	d := Deps{Authenticator: h.auth, Policy: fakes.PermissivePolicyEngine{}, Store: h.store, Credentials: h.creds}
+	d := Deps{
+		Authenticator: h.auth, Policy: fakes.PermissivePolicyEngine{}, Store: h.store, Credentials: h.creds,
+		Generator: testGenerator(t), Models: testCatalog(t), KindDefaults: shippedDefaults(),
+		Secrets: SecretsConfig{StoreRef: v1alpha1.SecretStoreRef{Kind: "ClusterSecretStore", Name: "vault"}, RemoteKeyPrefix: "adc/"},
+	}
 	for _, m := range mods {
 		m(&d)
 	}
