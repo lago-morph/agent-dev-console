@@ -427,3 +427,17 @@ func TestStorageBackendContract(t *testing.T) {
 		},
 	})
 }
+
+// The kubebuilder defaults of the Connection credential binding are applied
+// on decode.
+func TestDecodeBindingDefaults(t *testing.T) {
+	o, err := newBackend().Codec().Decode([]byte(envelope("Connection", "connection", idConnection,
+		"egress: {origins: [{name: a, origin: 'https://a.example.com'}]}\ncredential: {secretRef: {name: s, key: k}}\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := o.SpecAny().(*v1alpha1.ConnectionSpec).Credential
+	if b.In != "header" || b.Name != "Authorization" || b.Format != "Bearer {{value}}" {
+		t.Errorf("binding %+v", b)
+	}
+}

@@ -105,3 +105,15 @@ another option. Order of authority: `docs/00-inputs.md` > `04` > `05`.
     `type` / `source` immutability (CEL `oldSelf` rules) is `validate.Change(before, after)`,
     for C5's update path. Endpoint `internal` / `external` "required in spec.yaml" is not
     checked on read (a missing key reads as `false`); the API writes both on create.
+
+## Per-object validators, second set (adc-5fz.5)
+
+17. **Schema defaults of the Connection credential binding on decode.** The markers
+    `+kubebuilder:default` of `in` (`header`), `name` (`Authorization`) and `format`
+    (`Bearer {{value}}`) are applied by `Decode` when the key is missing, like Credential
+    `valueVersion` (decision 10). `in: query` stays allowed by the logical schema (its marker
+    enum); the API offers only `header` (R0 item 9, A-56). Cost to change: small.
+18. **Duplicate entries in Worker reference lists.** `modelRefs`, `connectionRefs`,
+    `gitRepositoryRefs` and `endpointRefs` are `listMapKey=id`: a second entry with the same
+    id is `InvalidSpec` at `spec.<list>[i].id` (DM-INV-38 for `endpointRefs`). A Prompt may
+    appear more than once in the chain (AS-1 "same Prompt may repeat").
