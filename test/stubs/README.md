@@ -53,7 +53,7 @@ run as UID 65532 with a read-only root, 1 replica.
 
 ## Smoke check
 
-`smoke.sh` has 28 checks: the 4 Deployments Available, then
+`smoke.sh` has 30 checks: the 4 Deployments Available, then
 
 * echo-origin: over HTTP 200 and the request not reflected; the raw target
   `/smoke/x/%2F//y?b=2&a=1&c=%20&d`, query and a header recorded byte for byte; `Authorization`
@@ -63,7 +63,8 @@ run as UID 65532 with a read-only root, 1 replica.
 * stub-llm: scripted answer; SSE deltas at least 300 ms apart at the client; body members and
   system prompt recorded, `x-api-key` only as a hash; `echo-system`; source address (the caller
   pod), `traceparent` and the raw JSON body recorded; `delay` followed by `echo-input`; `fail`
-  (500); `http` and `sh`, each as two turns (one call of the tool `bash` with the expected
+  (500); `http`, `sh`, `git clone` and `git push` (with a system prompt holding a generated
+  `## Git repository` section), each as two turns (one call of the tool `bash` with the expected
   command, then the tool result as the answer).
 * a2a-caller: `SendMessage` without and with `returnImmediately`, `SendStreamingMessage`,
   `GetTask` and `CancelTask` as echo-origin receives them; `A2A-Version: 1.0`, a fresh
@@ -82,6 +83,10 @@ Recorded runs, context `kind-agent-dev-console-mvp`:
   each: 13 of 13 PASS, `failures: 0`.
 * 2026-12-12 (adc-tiy.4): `install.sh` (stub-llm rebuilt), then `smoke.sh`: 28 of 28 PASS,
   `failures: 0`.
+* 2026-12-14 (adc-tiy.6), on the ai-sandbox host: `install.sh`, then `smoke.sh`: 28 of 28 PASS,
+  `failures: 0`.
+* 2026-12-14 (adc-tiy.5), on the ai-sandbox host: `STUBS=stub-llm install.sh`, then `smoke.sh`:
+  30 of 30 PASS, `failures: 0`.
 
 ## Checked against `docs/08` §3.3 (bead adc-tiy.4)
 

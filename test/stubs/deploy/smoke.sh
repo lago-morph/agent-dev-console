@@ -143,7 +143,7 @@ gsys="SYS-$nonce
 
 ## Git repository widgets (system-generated)
 Before working on this repository, make sure you have an up-to-date clone in $gdir:
-$(sed 's/^/  /' <<<"$gsteps")
+  ${gsteps//$'\n'/$'\n  '}
 
 ## Available connections (system-generated)"
 gend="; rc=\$?; echo \"exit=\$rc head=\$(git -C $gdir rev-parse HEAD 2>/dev/null)\""
