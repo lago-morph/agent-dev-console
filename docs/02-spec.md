@@ -977,10 +977,15 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 
   | Provider | Fields (kagent ModelConfig provider block) |
   |---|---|
-  | All providers (provider-independent ModelConfig fields; inputs §19.6 Q-53) | `stream`, `defaultHeaders`, `tls.disableVerify` |
-  | Anthropic (Claude) — `anthropic` | `baseUrl` (set from the Model's API endpoint, FR-050), `maxTokens`, `temperature`, `topP`, `topK`, `promptCaching`, `cacheTTL` |
+  | All providers (provider-independent ModelConfig fields; inputs §19.6 Q-53) | `stream`, `defaultHeaders` |
+  | Anthropic (Claude) — `anthropic` | `baseUrl` (set from the Model's API endpoint, FR-050), `maxTokens`, `promptCaching`, `cacheTTL` |
   | Bedrock — `bedrock` (**post-MVP**, inputs §21.7) | `region`, `additionalModelRequestFields`, `promptCaching`, `cacheTTL`, `guardrail.identifier`, `guardrail.version`, `guardrail.trace`, `readTimeout`, `connectTimeout` |
   | OpenAI (Codex) — `openAI` (**post-MVP**, inputs §21.8) | `baseUrl` (set from the Model's API endpoint, FR-050), `organization`, `temperature`, `maxTokens`, `maxCompletionTokens`, `topP`, `frequencyPenalty`, `presencePenalty`, `seed`, `n`, `timeout`, `reasoningEffort`, `apiFormat` |
+
+  *(2026-12-14, owner B2, inputs §26.2 item 2; 09 A-68, A-69 withdrawn:)* the Anthropic `temperature`, `topP` and `topK` and the
+  provider-independent `tls.disableVerify` are **not shipped** in the MVP chart: the Anthropic API
+  rejects the first three for every shipped model id, and `tls.disableVerify` has no effect behind
+  the runtime's egress gateway (SP-34). Fields stay configuration; an installer may add them.
 
   Types, allowed values and defaults are those of the research file, except that Anthropic
   `maxTokens` has **no default** (*revised 2026-12-12 r8, inputs §20.19*): left blank it is not

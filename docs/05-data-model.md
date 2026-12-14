@@ -870,15 +870,12 @@ models:
   commonFields:                      # new 2026-12-11 r7 (00 §19.6 Q-53): provider-independent ModelConfig fields, offered for every provider
   - {name: stream,             type: boolean, default: true}
   - {name: defaultHeaders,     type: json}                     # map of header name → value
-  - {name: tls.disableVerify,  type: boolean, default: false}
+  # tls.disableVerify, and anthropic temperature / topP / topK: not shipped (2026-12-14, owner B2, 00 §26.2 item 2; 09 A-68, A-69)
   providers:
     anthropic:                       # kagent ModelConfig provider Anthropic, block "anthropic"
       models: [claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5, claude-fable-5-2]
       fields:                        # name = field below the provider block; "." = nesting
       - {name: maxTokens,     type: integer}   # no default (2026-12-12 round 8, 00 §20.19; was 8192): left blank, the provider decides
-      - {name: temperature,   type: decimal}
-      - {name: topP,          type: decimal}
-      - {name: topK,          type: integer}
       - {name: promptCaching, type: boolean, default: false}
       - {name: cacheTTL,      type: enum, values: ["5m", "1h"], default: "5m"}
     bedrock:                         # provider Bedrock, block "bedrock" — post-MVP (00 §21.7)

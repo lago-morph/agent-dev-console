@@ -412,11 +412,11 @@ Install variants: **R** — agentgateway's A2A backend pointed at `agent-recorde
 **K** — per-kind defaults changed by the installer: Endpoint and Credential default adminEdit
 unset, Endpoint flags on create `internal` and `external` (AC-PERM-32); **K2** — the remaining
 create defaults inverted: Model, Connection, GitRepository default adminEdit unset, Worker and
-Prompt default adminEdit set (AC-PERM-32); **F** — the installer removed `topK` from the Anthropic
+Prompt default adminEdit set (AC-PERM-32); **F** — the installer removed `promptCaching` from the Anthropic
 fields and `seed` from the OpenAI fields (AC-MODEL-20; OpenAI part post-MVP); **M** — upgrade
 attempts of AC-MODEL-17 (*revised 2026-12-12 r9, inputs §21.8:* Anthropic cases for the MVP):
 (m1) Anthropic model list without `claude-fable-5-2`, (m2) Anthropic fields without `cacheTTL`,
-(m3) Anthropic fields without `topK`, (m4) `cacheTTL` allowed values without `1h`, (m5) no
+(m3) Anthropic fields without `promptCaching`, (m4) `cacheTTL` allowed values without `1h`, (m5) no
 external base URL; post-MVP: (m1') model list without `stub-o2`, (m2') OpenAI fields without
 `reasoningEffort`, (m4') `reasoningEffort` allowed values without `high`; **X** — a separate install without an external base URL (AC-INVOKE-23).
 
@@ -1516,16 +1516,18 @@ empty). The text below, with three providers and `oai-high`, is a **Post-MVP cla
 *Trace:* FR-054, FR-050, FR-056, FR-052, UC-3, inputs §19.4 · *Priority:* MVP-must · *Verify:* automated e2e
 *Revised 2026-12-11 r7 (any Helm-defined field, incl. OpenAI `reasoningEffort`, inputs §19.4).*
 *Revised 2026-12-12 r9 (inputs §21.8): the MVP runs the `stub-a` part only (`temperature: 0.3`, `topK: 5`, then cleared); every `oai-high` step and assertion is a Post-MVP clause.*
+*(2026-12-14, owner B2, inputs §26.2 item 2: `temperature`, `topP`, `topK` and `tls.disableVerify` are not shipped; the MVP example field is now `promptCaching` / `maxTokens`. MVP `stub-a` part: `maxTokens: 512`, then cleared; the requests carry `max_tokens: 512`, after clearing the runtime default `max_tokens: 8192` (`09` A-71).)*
 - **Given** Ready Runtime Agents `at-oai-oai-high` (Model `oai-high`: OpenAI, `stub-o1`,
   `reasoningEffort: high`; `stub-llm` in OpenAI mode) and `at-beta-stub-a` (Model `stub-a`)
 - **When** each is called with `#script:answer ok`; then `alice` sets on `oai-high`
-  `reasoningEffort: low`, `temperature: 0.2` and `seed: 7`, and on `stub-a` `temperature: 0.3` and
-  `topK: 5`, and the calls are repeated after sync; then she clears every field she set and the
+  `reasoningEffort: low`, `temperature: 0.2` and `seed: 7`, and on `stub-a` `maxTokens: 512`,
+  and the calls are repeated after sync; then she clears every field she set and the
   calls are repeated again
 - **Then** the first `oai-high` requests carry `reasoning_effort: "high"` (Chat Completions;
   `reasoning.effort` with the Responses API); after the first edit the requests carry
-  `reasoning_effort: "low"`, `temperature: 0.2`, `seed: 7` (OpenAI) and `temperature: 0.3`,
-  `top_k: 5` (Anthropic); after clearing, none of these members is sent; the console itself never
+  `reasoning_effort: "low"`, `temperature: 0.2`, `seed: 7` (OpenAI) and `max_tokens: 512`
+  (Anthropic); after clearing, none of the OpenAI members is sent and the Anthropic requests carry
+  the runtime default `max_tokens: 8192`; the console itself never
   appears as a sender of inference requests; Runtime Agent ids and Endpoint URLs stay unchanged;
   each edit is one commit.
 
@@ -1534,18 +1536,18 @@ empty). The text below, with three providers and `oai-high`, is a **Post-MVP cla
 *Revised 2026-12-11 r7 (A-42 accepted: the upgrade fails; inputs §19.4). Revised r7 third set (an "option" includes an allowed value of a field — Design default (r7, not a product-owner decision), §9 I-38).*
 *Revised 2026-12-12 r9 (inputs §21.8): MVP — Given Model `fable` (model `claude-fable-5-2`, AC-MODEL-01) and a Model
 `ttl-1h` (Anthropic `stub-1`, `cacheTTL: 1h`) created by the harness, and no Model with a value for
-`topK`; variant M (m1)–(m4) of §4.1 (Anthropic): (m1), (m2) and (m4) fail naming the Model and the
+`promptCaching`; variant M (m1)–(m4) of §4.1 (Anthropic): (m1), (m2) and (m4) fail naming the Model and the
 model, field or allowed value still in use, the release and Models unchanged; (m3) succeeds and
-`topK` is no longer shown in the Anthropic Model form. The OpenAI text below ((m1'), (m2'),
+`promptCaching` is no longer shown in the Anthropic Model form. The OpenAI text below ((m1'), (m2'),
 (m4') of §4.1) is a **Post-MVP clause**.*
 - **Given** Ready Models `oai-high` (`reasoningEffort: high`) and `oai-plain` (model `stub-o2`)
-  used by `at-oai`, and no Model with a value for the Anthropic field `topK` (after AC-MODEL-16)
+  used by `at-oai`, and no Model with a value for the Anthropic field `promptCaching` (after AC-MODEL-16)
 - **When** the operator runs `helm upgrade` with install variant M (§4.1): (m1) the model list
   without `stub-o2`; (m2) the OpenAI field set without `reasoningEffort`; (m3) the Anthropic field
-  set without `topK`; (m4) the `reasoningEffort` allowed values without `high`
+  set without `promptCaching`; (m4) the `reasoningEffort` allowed values without `high`
 - **Then** (m1), (m2) and (m4) fail: `helm upgrade` exits with an error naming the Model and the
   model, field or allowed value that is still in use, and the release, the Models and their Runtime Agents are
-  unchanged; (m3) succeeds and `topK` is no longer shown in the Anthropic Model form.
+  unchanged; (m3) succeeds and `promptCaching` is no longer shown in the Anthropic Model form.
 
 #### AC-MODEL-18 Inference calls are not routed through agentgateway
 *Trace:* FR-053, FR-091, NFR-003, inputs §18.2 · *Priority:* MVP-must · *Verify:* automated e2e + inspection
@@ -1576,15 +1578,15 @@ model, field or allowed value still in use, the release and Models unchanged; (m
 *Trace:* FR-056, FR-141, NFR-010, UI-19, inputs §19.4 · *Priority:* MVP-must · *Verify:* inspection + automated e2e
 *New 2026-12-11 r7 (inputs §19.4).*
 *Revised 2026-12-12 r9 (inputs §21.7, §21.8): the MVP checks the provider-independent fields and the Anthropic row
-(and, under variant F, the Anthropic form without `topK`); the MVP chart defines no Bedrock or
+(and, under variant F, the Anthropic form without `promptCaching`); the MVP chart defines no Bedrock or
 OpenAI fields. The Bedrock and OpenAI parts below are a **Post-MVP clause**.*
 - **Given** the chart's default values and `research/kagent-modelconfig.md` (kagent @ f5926c88);
-  install variant F (§4.1: the installer removed `topK` from the Anthropic fields and `seed` from
+  install variant F (§4.1: the installer removed `promptCaching` from the Anthropic fields and `seed` from
   the OpenAI fields)
 - **When** the default field definitions are compared with the research file; and under variant F
   `alice` opens the Anthropic and OpenAI Model forms
 - **Then** per provider the chart defines exactly the fields of the FR-056 table (Anthropic:
-  `baseUrl`, `maxTokens`, `temperature`, `topP`, `topK`, `promptCaching`, `cacheTTL`; Bedrock:
+  `baseUrl`, `maxTokens`, `promptCaching`, `cacheTTL` (*2026-12-14, owner B2:* `temperature`, `topP`, `topK` not shipped); Bedrock:
   `region`, `additionalModelRequestFields`, `promptCaching`, `cacheTTL`, `guardrail.identifier`,
   `guardrail.version`, `guardrail.trace`, `readTimeout`, `connectTimeout`; OpenAI: `baseUrl`,
   `organization`, `temperature`, `maxTokens`, `maxCompletionTokens`, `topP`, `frequencyPenalty`,

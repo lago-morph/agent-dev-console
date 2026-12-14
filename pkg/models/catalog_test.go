@@ -22,15 +22,11 @@ const shippedValues = `
 commonFields:
 - {name: stream,            type: boolean, default: true}
 - {name: defaultHeaders,    type: json}
-- {name: tls.disableVerify, type: boolean, default: false}
 providers:
   anthropic:
     models: [claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5, claude-fable-5-2]
     fields:
     - {name: maxTokens,     type: integer}
-    - {name: temperature,   type: decimal}
-    - {name: topP,          type: decimal}
-    - {name: topK,          type: integer}
     - {name: promptCaching, type: boolean, default: false}
     - {name: cacheTTL,      type: enum, values: ["5m", "1h"], default: "5m"}
 `
@@ -68,11 +64,11 @@ func TestProviders(t *testing.T) {
 	for _, f := range got[0].Fields {
 		names = append(names, f.Name)
 	}
-	wantNames := []string{"maxTokens", "temperature", "topP", "topK", "promptCaching", "cacheTTL", "stream", "defaultHeaders", "tls.disableVerify"}
+	wantNames := []string{"maxTokens", "promptCaching", "cacheTTL", "stream", "defaultHeaders"}
 	if !reflect.DeepEqual(names, wantNames) {
 		t.Errorf("fields = %v, want %v", names, wantNames)
 	}
-	cache := got[0].Fields[5]
+	cache := got[0].Fields[2]
 	if cache.Type != models.FieldTypeEnum || !reflect.DeepEqual(cache.Values, []string{"5m", "1h"}) || cache.Default != "5m" {
 		t.Errorf("cacheTTL = %+v", cache)
 	}
@@ -81,18 +77,18 @@ func TestProviders(t *testing.T) {
 	}
 
 	// A field removed from the values is not listed.
-	c2 := newCatalog(t, strings.Replace(shippedValues, "    - {name: topK,          type: integer}\n", "", 1))
+	c2 := newCatalog(t, strings.Replace(shippedValues, "    - {name: promptCaching, type: boolean, default: false}\n", "", 1))
 	for _, f := range c2.Providers()[0].Fields {
-		if f.Name == "topK" {
-			t.Error("removed field topK is listed")
+		if f.Name == "promptCaching" {
+			t.Error("removed field promptCaching is listed")
 		}
 	}
 
 	// Copies: mutating a result does not change later results (IT-MCAT-05).
 	got[0].Models[0] = "x"
-	got[0].Fields[5].Values[0] = "x"
+	got[0].Fields[2].Values[0] = "x"
 	again := c.Providers()
-	if again[0].Models[0] != "claude-haiku-5-5" || again[0].Fields[5].Values[0] != "5m" {
+	if again[0].Models[0] != "claude-haiku-5-5" || again[0].Fields[2].Values[0] != "5m" {
 		t.Error("Providers returned shared slices")
 	}
 }
@@ -137,7 +133,7 @@ func TestCheck(t *testing.T) {
 		{"listed model with maxTokens", "anthropic", m, `{"maxTokens":1024}`, "", ""},
 		{"cacheTTL 1h", "anthropic", m, `{"cacheTTL":"1h"}`, "", ""},
 		{"no fields", "anthropic", m, `{}`, "", ""},
-		{"common field", "anthropic", m, `{"stream":false,"tls.disableVerify":true}`, "", ""},
+		{"common field", "anthropic", m, `{"stream":false,"defaultHeaders":{"X-A":"b"}}`, "", ""},
 		{"unlisted model", "anthropic", "claude-unknown", `{}`, errs.CodeModelNotAvailable, "spec.modelId"},
 		{"cacheTTL 2h", "anthropic", m, `{"cacheTTL":"2h"}`, errs.CodeFieldNotAvailable, "spec.fields.cacheTTL"},
 		{"provider not configured", "openai", "stub-o1", `{}`, errs.CodeModelNotAvailable, "spec.provider"},
@@ -148,8 +144,8 @@ func TestCheck(t *testing.T) {
 	}
 
 	// A field removed from the configuration.
-	c2 := newCatalog(t, strings.Replace(shippedValues, "    - {name: topK,          type: integer}\n", "", 1))
-	wantCode(t, "removed field", c2.Check("anthropic", m, fieldsOf(t, `{"topK":5}`)), errs.CodeFieldNotAvailable, "spec.fields.topK")
+	c2 := newCatalog(t, strings.Replace(shippedValues, "    - {name: promptCaching, type: boolean, default: false}\n", "", 1))
+	wantCode(t, "removed field", c2.Check("anthropic", m, fieldsOf(t, `{"promptCaching":true}`)), errs.CodeFieldNotAvailable, "spec.fields.promptCaching")
 }
 
 // IT-MCAT-07.
@@ -255,7 +251,7 @@ providers:
     - {name: cacheTTL,  type: enum, values: ["5m"]}
 `)
 	ms := []v1alpha1.Model{
-		model("alpha", "anthropic", "claude-haiku-5-5", map[string]string{"cacheTTL": `"1h"`, "topK": `5`, "maxTokens": `10`}),
+		model("alpha", "anthropic", "claude-haiku-5-5", map[string]string{"cacheTTL": `"1h"`, "promptCaching": `true`, "maxTokens": `10`}),
 		model("beta", "anthropic", "claude-sonnet-5-5", map[string]string{"cacheTTL": `"5m"`, "stream": `true`}),
 		model("gamma", "openai", "gpt", nil),
 	}
@@ -263,7 +259,7 @@ providers:
 	want := []models.Violation{
 		{Kind: "Model", Object: "alpha", What: "model id anthropic/claude-haiku-5-5"},
 		{Kind: "Model", Object: "alpha", What: `value "1h" of field anthropic.cacheTTL`},
-		{Kind: "Model", Object: "alpha", What: "field anthropic.topK"},
+		{Kind: "Model", Object: "alpha", What: "field anthropic.promptCaching"},
 		{Kind: "Model", Object: "gamma", What: "provider openai"},
 	}
 	if !reflect.DeepEqual(got, want) {
