@@ -316,7 +316,7 @@ func (g *Generator) endpointDesired(r *refResolver, e *v1alpha1.Endpoint, subs [
 }
 
 func (g *Generator) workerDesired(ctx context.Context, r *refResolver, w *v1alpha1.Worker, agents []RuntimeAgent, eps map[string]runtime.EndpointDesired) (runtime.WorkerDesired, error) {
-	d := runtime.WorkerDesired{Worker: w.Name}
+	d := runtime.WorkerDesired{Worker: w.Name, Description: w.Spec.Description}
 	for _, ref := range w.Spec.EndpointRefs {
 		n, ok := r.t.NameOf(core.KindEndpoint, ref.ID)
 		if !ok {

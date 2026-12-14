@@ -113,6 +113,7 @@ func TestWorkerDesired(t *testing.T) {
 			Rules: []v1alpha1.EgressRule{{ID: "r1", Path: "/items", Methods: []v1alpha1.HTTPMethod{"GET"}}}}}}})
 	b.add(core.KindGitRepository, "widgets", v1alpha1.GitRepositorySpec{URL: "https://git.test/acme/widgets.git"})
 	b.worker("review", v1alpha1.WorkerSpec{
+		CommonSpec:        v1alpha1.CommonSpec{Description: "Reviews pull requests"},
 		SystemPrompt:      []v1alpha1.PromptChainItem{{PromptRef: lref("base")}, {Text: str("Inline.")}},
 		ModelRefs:         refs("stub-b", "stub-a"),
 		ConnectionRefs:    refs("api"),
@@ -125,6 +126,9 @@ func TestWorkerDesired(t *testing.T) {
 		if x.Worker == "review" {
 			w = x
 		}
+	}
+	if w.Description != "Reviews pull requests" {
+		t.Errorf("description: %q", w.Description)
 	}
 	if len(w.RuntimeAgents) != 2 || w.RuntimeAgents[0].Name != "review-stub-b" || w.RuntimeAgents[1].Name != "review-stub-a" {
 		t.Fatalf("runtime agents: %+v", w.RuntimeAgents)

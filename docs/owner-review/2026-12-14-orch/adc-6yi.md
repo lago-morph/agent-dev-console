@@ -94,6 +94,8 @@ choice, why, what changes if the owner picks otherwise, cost of rework.
     `AgentTemplate.spec.description`, but `runtime.WorkerDesired` (`04` §4.2.8) carries no
     description. Choice: until F0 bead adc-xq7.4 adds the field, the default template's
     `description` is kept; then one line in `agent.template`. Cost: trivial.
+    *Done (adc-xq7.4):* `WorkerDesired.Description` is set by the generator core and written
+    when not empty; an empty one keeps the default template's (`06` §3.6.1).
 11. **Default-template alias collision** (`06` §3.6.1 "aliases must not collide") is an error of
     `GenerateWorker`, so a bad Helm default template fails generation instead of producing an
     AgentTemplate kagent rejects. Cost to change: trivial.

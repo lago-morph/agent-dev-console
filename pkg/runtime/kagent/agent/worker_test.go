@@ -80,7 +80,8 @@ func TestGenerateWorker(t *testing.T) {
 				agent("alpha", withEgress(t, "alpha"), "github-api", "widgets"),
 				agent("beta", withEgress(t, "beta"), "github-api", "widgets"),
 			}}},
-		// IT-RAG-34: the default template's console-owned fields are
+		// IT-RAG-34: the default template's console-owned fields (the
+		// Worker description among them, 06 §3.6) are
 		// replaced, everything else copied verbatim, also fields the adapter
 		// does not name (outputSchemaStrict; the envtest dry-run accepts
 		// only fields of the pinned CRD).
@@ -95,7 +96,7 @@ func TestGenerateWorker(t *testing.T) {
 			"plugins":            []any{map[string]any{"source": map[string]any{"oci": "registry.example.com/plugins/lint@sha256:0000000000000000000000000000000000000000000000000000000000000002"}, "skills": []any{"lint"}}},
 			"outputSchema":       map[string]any{"type": "object"},
 			"outputSchemaStrict": true,
-		}), runtime.WorkerDesired{Worker: "review",
+		}), runtime.WorkerDesired{Worker: "review", Description: "Reviews pull requests",
 			RuntimeAgents: []runtime.RuntimeAgentDesired{agent("alpha", chainInput("alpha"))}}},
 		// Only Prompts: no adc-worker-<w> data source, the ConfigMap is
 		// still generated (empty); an empty default template.
