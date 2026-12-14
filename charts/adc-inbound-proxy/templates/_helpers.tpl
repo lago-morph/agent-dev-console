@@ -8,3 +8,8 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- define "adc-inbound-proxy.image" -}}
 {{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}
 {{- end -}}
+
+{{/* Namespace of the proxy objects: the parent's console namespace (value namespace), else the release namespace. */}}
+{{- define "adc-inbound-proxy.namespace" -}}
+{{- .Values.namespace | default .Release.Namespace -}}
+{{- end -}}

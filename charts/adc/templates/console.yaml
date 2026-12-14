@@ -3,7 +3,7 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: adc-console
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ (include "adc.consoleNs" .) }}
   labels:
     {{- include "adc.labels" . | nindent 4 }}
     app.kubernetes.io/name: adc-console
@@ -13,7 +13,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: adc-console
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ (include "adc.consoleNs" .) }}
   labels:
     {{- include "adc.labels" . | nindent 4 }}
     app.kubernetes.io/name: adc-console
@@ -26,19 +26,19 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: adc-console
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ (include "adc.consoleNs" .) }}
   labels:
     {{- include "adc.labels" . | nindent 4 }}
     app.kubernetes.io/name: adc-console
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: adc-console}
 subjects:
-  - {kind: ServiceAccount, name: adc-console, namespace: {{ .Release.Namespace }}}
+  - {kind: ServiceAccount, name: adc-console, namespace: {{ (include "adc.consoleNs" .) }}}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: adc-console
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ (include "adc.consoleNs" .) }}
   labels:
     {{- include "adc.labels" . | nindent 4 }}
     app.kubernetes.io/name: adc-console
@@ -53,7 +53,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: adc-console
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ (include "adc.consoleNs" .) }}
   labels:
     {{- include "adc.labels" . | nindent 4 }}
     app.kubernetes.io/name: adc-console
