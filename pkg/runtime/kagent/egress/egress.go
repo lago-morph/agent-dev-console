@@ -1,12 +1,9 @@
 package egress
 
 import (
-	"context"
-	"errors"
+	"strings"
 
-	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/credentials"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kobj"
 )
 
@@ -66,18 +63,9 @@ func New(cfg Config, store credentials.CredentialStore) *Generator {
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = "http://" + cfg.GatewayName + "." + cfg.ConsoleNamespace + ".svc.cluster.local:8080"
 	}
+	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
 	if cfg.TokenHeader == "" {
 		cfg.TokenHeader = DefaultTokenHeader
 	}
 	return &Generator{cfg: cfg, store: store}
-}
-
-// errNotImplemented marks the parts epic C14 has not built yet.
-var errNotImplemented = errors.New("egress: not implemented")
-
-// Worker returns, for every Runtime Agent of w with at least one Connection
-// or GitRepository, its egress objects (part of
-// runtime.RuntimeAdapter.GenerateWorker); nothing for the others.
-func (g *Generator) Worker(ctx context.Context, w runtime.WorkerDesired) ([]core.Manifest, error) {
-	return nil, errNotImplemented
 }

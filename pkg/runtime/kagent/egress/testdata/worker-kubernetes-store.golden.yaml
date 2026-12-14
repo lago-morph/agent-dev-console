@@ -1,0 +1,45 @@
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-alpha
+  name: review-alpha-gw-token
+  namespace: adc-runtime
+spec:
+  data:
+  - remoteRef:
+      key: adc-sys-adc-gateway-tokens-review-alpha
+      property: token
+    secretKey: token
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: adc-k8s
+  target:
+    creationPolicy: Owner
+    name: review-alpha-gw-token
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: EgressPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-alpha
+  name: review-alpha-egress
+  namespace: adc-runtime
+spec:
+  destinations:
+  - authentication:
+      header: X-Token
+      prefix: ""
+      secretKeyRef:
+        key: token
+        name: review-alpha-gw-token
+    origin: http://egress.adc-system.svc.cluster.local:8080
