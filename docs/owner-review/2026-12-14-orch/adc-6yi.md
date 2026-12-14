@@ -97,3 +97,14 @@ choice, why, what changes if the owner picks otherwise, cost of rework.
 11. **Default-template alias collision** (`06` §3.6.1 "aliases must not collide") is an error of
     `GenerateWorker`, so a bad Helm default template fails generation instead of producing an
     AgentTemplate kagent rejects. Cost to change: trivial.
+
+## Adapter assembly (adc-6yi.5)
+
+12. **Capabilities values the docs leave open.** `SupportedInjection` is
+    `bearer, header, basic, query`: `query` stays while `09` A-56 is open (proposal D-3 of
+    `adc-w0t.md` would drop it; then one list entry). `RequestForms` are short texts from
+    `06` §7 ("SendMessage with params.configuration.returnImmediately: true", "SendMessage",
+    "SendStreamingMessage"). `InboundRewritePath` is `/agents/<runtime-ns>/<runtime-agent>`
+    with the configured runtime namespace filled in. The adapter `Config` holds the two
+    namespaces once and copies them into the sub-package configurations. Cost to change:
+    trivial.
