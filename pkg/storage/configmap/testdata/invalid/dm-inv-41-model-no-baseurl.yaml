@@ -1,0 +1,21 @@
+# path: spec.baseUrl
+# code: BaseUrlRequired
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: model.0b0c1d2e-0000-4000-8000-0000000000ff
+  namespace: adc-system
+  labels:
+    console.adc.dev/managed: "true"
+    console.adc.dev/kind: model
+    console.adc.dev/id: 0b0c1d2e-0000-4000-8000-0000000000ff
+    console.adc.dev/name: alpha
+  annotations:
+    console.adc.dev/kind: Model
+    console.adc.dev/schema-version: v1alpha1
+data:
+  spec.yaml: |
+    permissions: {adminEdit: true, adminConnect: false}
+    provider: anthropic
+    modelId: claude-haiku-5-5
+    secretRef: {name: s, key: k}

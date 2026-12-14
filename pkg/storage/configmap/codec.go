@@ -17,6 +17,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
 	"github.com/lago-morph/agent-dev-console/pkg/storage"
+	"github.com/lago-morph/agent-dev-console/pkg/storage/validate"
 )
 
 func invalid(code, path, format string, args ...any) *errs.ValidationError {
@@ -243,10 +244,28 @@ func (c *Codec) Decode(manifest []byte) (storage.Object, error) {
 		return nil, err
 	}
 	c.applyDefaults(kind, spec)
-	return &storage.Record{
+	rec := &storage.Record{
 		Kind: kind, ID: id, Name: name, SchemaVersion: version,
 		Annotations: annotations, Spec: spec,
-	}, nil
+	}
+	if fe := validate.Object(rec); len(fe) > 0 {
+		return nil, asInvalidSpec(fe)
+	}
+	return rec, nil
+}
+
+// asInvalidSpec reports per-object rule violations with the Decode code
+// InvalidSpec; a more specific code of the rule is kept at the start of the
+// message (the console API calls validate.Object itself for the codes).
+func asInvalidSpec(fe []errs.FieldError) *errs.ValidationError {
+	out := make([]errs.FieldError, len(fe))
+	for i, f := range fe {
+		out[i] = errs.FieldError{Path: f.Path, Code: errs.CodeInvalidSpec, Message: f.Message}
+		if f.Code != errs.CodeInvalidSpec {
+			out[i].Message = f.Code + ": " + f.Message
+		}
+	}
+	return &errs.ValidationError{Fields: out}
 }
 
 func unexpectedKey(m map[string]any, prefix string, allowed ...string) string {
