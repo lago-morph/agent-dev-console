@@ -3,8 +3,8 @@
 // the v1alpha1 types and the DM-INV rules that need no other object. They
 // are Go code equivalent to the markers; there is no CEL engine in the MVP.
 // The ObjectCodec runs Object on Decode; the console API runs it on save.
-// Cross-object rules (references, unique names, Runtime Agent ids) are not
-// here.
+// Cross-object rules (references, unique names, Runtime Agent ids) are
+// Tree's.
 package validate
 
 import (
