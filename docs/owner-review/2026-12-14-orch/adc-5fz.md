@@ -117,3 +117,16 @@ another option. Order of authority: `docs/00-inputs.md` > `04` > `05`.
     `gitRepositoryRefs` and `endpointRefs` are `listMapKey=id`: a second entry with the same
     id is `InvalidSpec` at `spec.<list>[i].id` (DM-INV-38 for `endpointRefs`). A Prompt may
     appear more than once in the chain (AS-1 "same Prompt may repeat").
+
+## Per-object view for the ObjectStore (adc-5fz.8)
+
+19. **Shape of the view.** `graph.View(o storage.Object, names func(kind, id) (string, bool))
+    (core.Object, error)` in `pkg/storage/graph`, sharing the association code of `graph.New`;
+    the result embeds the `storage.Object` it was built from, so `Mutation.Build` can return
+    it for the codec. The `names` parameter is an unnamed func type (`pkg/storage` cannot
+    import `store.NameLookup` without an import cycle), so the composition root passes a
+    one-line closure as `store.Config.View`. A spec whose type is not the kind's v1alpha1
+    spec is an error (the store lists it as a broken entry); `graph.New` still panics on it.
+    `DeepCopyObject` copies the stored object as a `storage.Record` with the spec copied
+    through its JSON form (the v1alpha1 types have no generated DeepCopy). Cost to change:
+    small.
