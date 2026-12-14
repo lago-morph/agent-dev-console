@@ -87,3 +87,17 @@ choice, why, what changes if the owner picks otherwise, cost of rework.
     of their url and the url path (trailing `/` removed) as the GET/POST rule; their clone
     URL is `<egress base>/c/<g>/git<path>` (`06` §3.5). `RuntimeAgentDesired.Connections`
     uses the same order. Cost to change: trivial.
+
+## Generator pipeline (adc-r6u.4)
+
+16. **Which consumers count for a Credential's consumer namespaces** (`GenerateCredential`).
+    Only consumers that are themselves generated: Models used by at least one Runtime Agent
+    (runtime namespace), Connections / GitRepositories attached to at least one Runtime Agent
+    and every non-`open` Endpoint, disabled ones included (console namespace; `06` §3.7 keeps
+    the ExternalSecret while an Endpoint is disabled, A-07). `secretRef` slots consume nothing.
+    Alternative: every object that references the Credential. Cost to change: trivial.
+17. **Order and identity of the output.** Adapter calls go Credentials, used Models, used
+    Prompts, attached Connections / GitRepositories, Workers with Runtime Agents, Endpoints,
+    routing table; the result is sorted by `<namespace>/<kind-lowercase>/<name>` (the file
+    path of D-Q-44), then apiVersion. Two generated objects with the same path are an error
+    rather than one silently winning. Cost to change: trivial.
