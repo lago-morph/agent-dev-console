@@ -46,9 +46,11 @@ describe('shell (UI-1)', () => {
       http.get(api('/api/v1/me'), () => problem(401, 'unauthenticated')),
       http.get(api('/api/v1/config'), () => problem(401, 'unauthenticated')),
     )
+    window.location.hash = '#/Model/opus'
     render(<App />)
     const link = await screen.findByRole('link', { name: 'Sign in' })
-    expect(link.getAttribute('href')).toBe('auth/login')
+    // The login returns to the screen it started from (E36 returnTo).
+    expect(link.getAttribute('href')).toBe('auth/login?returnTo=%2F%23%2FModel%2Fopus')
     expect(screen.getByRole('switch', { name: 'Dark mode' })).toBeDefined()
   })
 

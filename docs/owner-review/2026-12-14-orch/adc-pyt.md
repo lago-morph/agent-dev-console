@@ -154,3 +154,26 @@ another option.
 24. ACCEPTED: **Shared URL table.** The URL table with copy buttons (`web/src/forms/urls.tsx`,
     `urlRows.ts`, owned by adc-pyt.6) is created in this bead because the Worker page needs it
     first; adc-pyt.6 reuses it for the Endpoint detail.
+
+## adc-pyt.6 Endpoint form and detail
+
+25. ACCEPTED: **Side checkboxes (Q-51).** A new Endpoint starts with the configured
+    `defaults.endpoint` side only when that side has a base URL (E2 `inbound.<side>`); a side
+    without one is greyed out with the reason. A stored side that is on although its base URL
+    is gone stays un-tickable but can be cleared. Cost to change: minutes.
+
+26. ACCEPTED: **Type changes.** Changing the type clears the credential choice (the accepted
+    Credential type differs). When the credential relationship is locked for the user (Admin
+    relate), the type selector is locked too (prototype), since `open` would drop the
+    credential. Cost: minutes.
+
+27. ACCEPTED: **Reserved names (FR-171).** The form flags a name from E2
+    `reservedEndpointNames` as typed; Save is not blocked, the API's 422 stays the authority.
+    Include headers and preamble sit in a collapsed "Advanced" section (`04` §3.1), the
+    external-system config URL above it. Cost: minutes.
+
+28. ACCEPTED: **Login `returnTo` (E36, from adc-b1y.8).** The Sign in link passes
+    `returnTo=<location.pathname + location.hash>` (e.g. `/#/Worker/review`), so the login
+    returns to the screen it started from under hash routing. If the server resolves
+    `returnTo` relative to the console's external path instead of the host, drop the pathname.
+    Cost: minutes.
