@@ -72,7 +72,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request, kind core.Kind, 
 	ctx, p, name := r.Context(), principal(r.Context()), bodyName(body)
 	t, ok := s.mutate(w, r, objectstore.Mutation{
 		Verb: "create", Primary: core.ObjectRef{Kind: kind, Name: name}, BaseCommit: core.CommitSHA(base),
-		Build: s.save(ctx, p, kind, "", body, false), Revalidate: s.revalidate(ctx),
+		Build: s.save(ctx, p, kind, "", newStableID(), body, false), Revalidate: s.revalidate(ctx),
 	})
 	if ok {
 		s.respond(w, r, t, core.ObjectRef{Kind: kind, Name: name}, http.StatusCreated)
@@ -103,21 +103,33 @@ func (s *Server) update(w http.ResponseWriter, r *http.Request, kind core.Kind, 
 	}
 	t, ok := s.mutate(w, r, objectstore.Mutation{
 		Verb: "update", Primary: core.ObjectRef{Kind: kind, Name: newName}, BaseCommit: core.CommitSHA(base),
-		Build: s.save(ctx, p, kind, name, body, patch), Revalidate: s.revalidate(ctx),
+		Build: s.save(ctx, p, kind, name, "", body, patch), Revalidate: s.revalidate(ctx),
 	})
 	if ok {
 		s.respond(w, r, t, core.ObjectRef{Kind: kind, Name: newName}, http.StatusOK)
 	}
 }
 
-// delete implements E8 for every kind.
+// delete implements E8 for every kind; a Credential's value is deleted
+// after the merge (FR-045).
 func (s *Server) delete(w http.ResponseWriter, r *http.Request, kind core.Kind, name string, base BaseCommit) {
 	ref := core.ObjectRef{Kind: kind, Name: name}
 	ctx := r.Context()
+	var cred storage.Object
+	if kind == core.KindCredential {
+		if snap, err := s.at(ctx, base); err == nil {
+			if t, err := newTree(snap); err == nil {
+				_, cred, _ = t.get(ref)
+			}
+		}
+	}
 	if _, ok := s.mutate(w, r, objectstore.Mutation{
 		Verb: "delete", Primary: ref, BaseCommit: core.CommitSHA(base),
 		Build: s.remove(ctx, principal(ctx), ref), Revalidate: s.revalidateDelete(ctx, ref),
 	}); ok {
+		if cred != nil {
+			s.deleteCredentialValue(ctx, cred)
+		}
 		w.WriteHeader(http.StatusOK)
 	}
 }

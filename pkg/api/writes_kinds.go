@@ -133,11 +133,6 @@ func (s *Server) SetPromptFlags(w http.ResponseWriter, r *http.Request, name Obj
 	s.flags(w, r, core.KindPrompt, name, p.XADCBaseCommit)
 }
 
-// CreateCredential implements E4 for Credentials.
-func (s *Server) CreateCredential(w http.ResponseWriter, r *http.Request, p CreateCredentialParams) {
-	s.create(w, r, core.KindCredential, p.XADCBaseCommit)
-}
-
 // UpdateCredential implements E6 for Credentials.
 func (s *Server) UpdateCredential(w http.ResponseWriter, r *http.Request, name ObjectName, p UpdateCredentialParams) {
 	s.update(w, r, core.KindCredential, name, p.XADCBaseCommit, false)

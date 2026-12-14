@@ -152,8 +152,9 @@ func (s *Server) spec(f *fieldErrors, t *tree, kind core.Kind, id string, raw js
 		if c, ok := before.(*v1alpha1.CredentialSpec); ok {
 			m["source"], m["valueVersion"] = c.Source, c.ValueVersion
 		} else {
-			m["source"] = v1alpha1.CredentialSource{RemoteRef: v1alpha1.CredentialRemoteRef{
-				StoreRef: s.d.Secrets.StoreRef, Key: s.d.Secrets.RemoteKeyPrefix + "credentials/" + id}}
+			// Created with its value (E4 on credentials, docs/04 §4.3.5).
+			m["source"], m["valueVersion"] = v1alpha1.CredentialSource{RemoteRef: v1alpha1.CredentialRemoteRef{
+				StoreRef: s.d.Secrets.StoreRef, Key: s.d.Secrets.RemoteKeyPrefix + "credentials/" + id}}, 1
 		}
 	case core.KindModel:
 		dropEmptyFields(m)
@@ -246,8 +247,8 @@ func assignRuleIDs(m map[string]any) {
 	}
 }
 
-// newID returns a new stable id: a random lowercase UUID (docs/05 §2.0).
-func newID() string {
+// newStableID returns a new stable id: a random lowercase UUID (docs/05 §2.0).
+func newStableID() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])
 	b[6] = b[6]&0x0f | 0x40
@@ -344,10 +345,11 @@ func (s *Server) authorize(p core.Principal, before, after core.Object, flags *t
 	return nil
 }
 
-// save is the Build of a create (beforeName "") or an update: it checks the
-// request against the tree at BaseCommit and returns the change set. patch,
-// if set, is applied to the current representation first (E7).
-func (s *Server) save(ctx context.Context, p core.Principal, kind core.Kind, beforeName string, body []byte, patch bool) func(objectstore.Snapshot) (objectstore.ChangeSet, error) {
+// save is the Build of a create (beforeName "", the new object gets id) or
+// an update: it checks the request against the tree at BaseCommit and
+// returns the change set. patch, if set, is applied to the current
+// representation first (E7).
+func (s *Server) save(ctx context.Context, p core.Principal, kind core.Kind, beforeName, newID string, body []byte, patch bool) func(objectstore.Snapshot) (objectstore.ChangeSet, error) {
 	return func(snap objectstore.Snapshot) (objectstore.ChangeSet, error) {
 		var cs objectstore.ChangeSet
 		t, err := newTree(snap)
@@ -359,7 +361,7 @@ func (s *Server) save(ctx context.Context, p core.Principal, kind core.Kind, bef
 			beforeRec  storage.Object
 			current    *core.Flags
 			beforeSpec any
-			id         = newID()
+			id         = newID
 		)
 		if beforeName != "" {
 			ref := core.ObjectRef{Kind: kind, Name: beforeName}
