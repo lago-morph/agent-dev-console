@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"strings"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -61,6 +62,32 @@ func TestGenerateCredential(t *testing.T) {
 			}
 			kagenttest.Golden(t, c.golden, out)
 		})
+	}
+}
+
+// A valueVersion bump (the value-write commit) changes the PushSecret, so
+// ArgoCD applies it and ESO pushes the new value (09 A-59, adc-w0t.md C-4).
+func TestGenerateCredentialValueVersionBumpChangesPushSecret(t *testing.T) {
+	g := New(testConfig())
+	pushSecret := func(version int64) string {
+		t.Helper()
+		cr := testCredential("adc-store")
+		cr.Spec.ValueVersion = version
+		out, err := g.Credential(cr, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(out) != 1 || out[0].Kind != "PushSecret" {
+			t.Fatalf("want only the PushSecret, got %d manifests", len(out))
+		}
+		return string(out[0].Body)
+	}
+	before, after := pushSecret(3), pushSecret(4)
+	if before == after {
+		t.Fatal("valueVersion 3 -> 4 left the PushSecret unchanged")
+	}
+	if !strings.Contains(after, `force-sync: "4"`) {
+		t.Errorf("PushSecret after the bump has no force-sync \"4\":\n%s", after)
 	}
 }
 
