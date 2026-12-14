@@ -9,19 +9,6 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-// The Endpoint types (docs/05 §3.8).
-const (
-	TypeOpen        = "open"
-	TypeWebhook     = "webhook"
-	TypeBearerToken = "bearer-token"
-)
-
-// The sides (docs/04 §3.17).
-const (
-	SideInternal = "internal"
-	SideExternal = "external"
-)
-
 // Table is a routing table as loaded by one proxy instance: only the entries
 // of the sides the instance serves (docs/04 §3.17, §4.2.14 "RouteTable (load
 // by C17)"). A Table is never changed after ParseTable returns, so a request
