@@ -194,9 +194,19 @@ func TestConnectionNoCredential(t *testing.T) {
 	}
 }
 
-// in: query is not built yet (bead adc-mk9.5): an UnsupportedError.
-func TestConnectionCredentialQueryUnsupported(t *testing.T) {
-	c := withCredential(connection("q", v1alpha1.EgressOrigin{Name: "api", Origin: "https://q.example.com"}), "key", "{{value}}")
+// IT-RA-07 (query): backend.auth.secretRef {name, key} +
+// location.queryParameter {name: <binding name>}, no prefix (G1 SP-19).
+func TestConnectionCredentialQuery(t *testing.T) {
+	c := withCredential(connection("q", v1alpha1.EgressOrigin{Name: "api", Origin: "https://q.example.com"}), "api_key", "{{value}}")
+	c.Spec.Credential.In = "query"
+	generate(t, testConfig(), runtime.ConnectionDesired{Connection: c,
+		Credential: &runtime.SecretKeyRef{Name: "adc-cred-q-key", Key: "value", FromCredential: "q-key"}, RuntimeAgents: agents[:1]},
+		"connection-credential-query")
+}
+
+// A query format with a prefix cannot be expressed: UnsupportedError.
+func TestConnectionCredentialQueryPrefixUnsupported(t *testing.T) {
+	c := withCredential(connection("q", v1alpha1.EgressOrigin{Name: "api", Origin: "https://q.example.com"}), "key", "Bearer {{value}}")
 	c.Spec.Credential.In = "query"
 	_, err := New(testConfig(), nil).Connection(runtime.ConnectionDesired{Connection: c, Credential: &runtime.SecretKeyRef{Name: "s", Key: "k"}})
 	var ue *errs.UnsupportedError
