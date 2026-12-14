@@ -113,7 +113,40 @@ def pick_shell_tool(tools):
     return t["name"], arg
 
 
-def shell_command(cmd, args):
+GIT_HEADING_RE = re.compile(r"^## Git repository (\S+) \(system-generated\)\s*$")
+GIT_DIR_RE = re.compile(r"up-to-date clone in (\S+?):?\s*$")
+
+
+def git_section(system, name):
+    """(directory, clone instructions) of the generated git section for GitRepository name: the
+    indented lines after the heading (06 §5.2 template), dedented. ValueError if there is none."""
+    lines = system.splitlines()
+    for i, line in enumerate(lines):
+        m = GIT_HEADING_RE.match(line.strip())
+        if not m or m.group(1) != name:
+            continue
+        d, steps = None, []
+        for nxt in lines[i + 1:]:
+            if nxt.startswith("## "):
+                break
+            if d is None:
+                dm = GIT_DIR_RE.search(nxt)
+                if dm:
+                    d = dm.group(1)
+                continue
+            if not nxt.startswith(" ") or not nxt.strip():
+                if steps:
+                    break
+                continue
+            steps.append(nxt)
+        if not d or not steps:
+            raise ValueError("git section %s has no directory or no instructions" % name)
+        ind = min(len(x) - len(x.lstrip(" ")) for x in steps)
+        return d, "\n".join(x[ind:] for x in steps)
+    raise ValueError("no git section for %s in the system prompt" % name)
+
+
+def shell_command(cmd, args, system=None):
     if cmd == "http":
         # #script:http <METHOD> <connection> <path> [header=value ...]
         method, conn, path = args[0], args[1], args[2] if len(args) > 2 else "/"
@@ -122,18 +155,23 @@ def shell_command(cmd, args):
         return "curl -s -o /dev/null -w '%%{http_code}' -X %s %s %s" % (
             shlex.quote(method), hdrs, shlex.quote(base.rstrip("/") + path))
     if cmd == "git":
-        # #script:git <clone|fetch|push> <gitrepository> [branch]
+        # #script:git <clone|fetch|push> <gitrepository> [branch]: runs the clone instructions of
+        # the "## Git repository <gitrepository> (system-generated)" section of the system prompt
+        # (06 §5.2 git.<c>) as they are written; fetch then also fetches <branch>; push then pushes
+        # HEAD to <branch> without a new commit (SP-21 g6). Answer: exit code and HEAD SHA.
         op, repo = args[0], args[1]
-        url = repo if "://" in repo else "http://" + repo
         br = args[2] if len(args) > 2 else ""
-        d = "/tmp/stub-llm-git"
-        if op == "clone":
-            c = "rm -rf %s && git clone %s%s %s" % (d, "-b %s " % shlex.quote(br) if br else "", shlex.quote(url), d)
-        elif op == "fetch":
-            c = "git -C %s fetch origin %s" % (d, shlex.quote(br))
-        else:
-            c = "git -C %s push origin %s" % (d, shlex.quote(br or "HEAD"))
-        return "%s; rc=$?; echo \"exit=$rc head=$(git -C %s rev-parse HEAD 2>/dev/null)\"" % (c, d)
+        if op not in ("clone", "fetch", "push"):
+            raise ValueError("unknown git operation %s" % op)
+        if op == "push" and not br:
+            raise ValueError("push needs a branch")
+        d, steps = git_section(system or "", repo)
+        c = "{\n%s\n}" % steps
+        if op == "fetch" and br:
+            c += " && git -C %s fetch origin %s" % (shlex.quote(d), shlex.quote(br))
+        elif op == "push":
+            c += " && git -C %s push origin %s" % (shlex.quote(d), shlex.quote("HEAD:refs/heads/" + br))
+        return "%s; rc=$?; echo \"exit=$rc head=$(git -C %s rev-parse HEAD 2>/dev/null)\"" % (c, shlex.quote(d))
     # sh
     return "sh -c %s; echo \"exit=$?\"" % shlex.quote(" ".join(args))
 
@@ -232,7 +270,7 @@ class LLM(stubkit.RecordingHandler):
             if not name:
                 return "stub-llm: no shell tool offered (tools: %s)" % ",".join(info["tools"]), None, 0, 0, 0
             try:
-                command = shell_command(cmd, shlex.split(rest))
+                command = shell_command(cmd, shlex.split(rest), system)
             except (IndexError, ValueError) as e:
                 return "stub-llm: bad #script:%s directive: %s" % (cmd, e), None, 0, 0, 0
             return None, {"type": "tool_use", "id": "toolu_stub_" + uuid.uuid4().hex[:20],

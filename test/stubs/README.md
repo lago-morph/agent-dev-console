@@ -53,7 +53,7 @@ run as UID 65532 with a read-only root, 1 replica.
 
 ## Smoke check
 
-`smoke.sh` has 28 checks: the 4 Deployments Available, then
+`smoke.sh` has 30 checks: the 4 Deployments Available, then
 
 * echo-origin: over HTTP 200 and the request not reflected; the raw target
   `/smoke/x/%2F//y?b=2&a=1&c=%20&d`, query and a header recorded byte for byte; `Authorization`
@@ -63,7 +63,8 @@ run as UID 65532 with a read-only root, 1 replica.
 * stub-llm: scripted answer; SSE deltas at least 300 ms apart at the client; body members and
   system prompt recorded, `x-api-key` only as a hash; `echo-system`; source address (the caller
   pod), `traceparent` and the raw JSON body recorded; `delay` followed by `echo-input`; `fail`
-  (500); `http` and `sh`, each as two turns (one call of the tool `bash` with the expected
+  (500); `http`, `sh`, `git clone` and `git push` (with a system prompt holding a generated
+  `## Git repository` section), each as two turns (one call of the tool `bash` with the expected
   command, then the tool result as the answer).
 * a2a-caller: `SendMessage` without and with `returnImmediately`, `SendStreamingMessage`,
   `GetTask` and `CancelTask` as echo-origin receives them; `A2A-Version: 1.0`, a fresh
@@ -82,6 +83,10 @@ Recorded runs, context `kind-agent-dev-console-mvp`:
   each: 13 of 13 PASS, `failures: 0`.
 * 2026-12-12 (adc-tiy.4): `install.sh` (stub-llm rebuilt), then `smoke.sh`: 28 of 28 PASS,
   `failures: 0`.
+* 2026-12-14 (adc-tiy.6), on the ai-sandbox host: `install.sh`, then `smoke.sh`: 28 of 28 PASS,
+  `failures: 0`.
+* 2026-12-14 (adc-tiy.5), on the ai-sandbox host: `STUBS=stub-llm install.sh`, then `smoke.sh`:
+  30 of 30 PASS, `failures: 0`.
 
 ## Checked against `docs/08` §3.3 (bead adc-tiy.4)
 
@@ -109,7 +114,7 @@ the pre-1.0 method name; hook-sender `a2a-*` and `get`.
 | stub-llm | `#script:fail` | S3: AC-INVOKE-16 | present, smoke |
 | stub-llm | `#script:stream <n> <interval-ms>` | S3: AC-INVOKE-17 | present, smoke |
 | stub-llm | `#script:http <METHOD> <connection> <path> [header=value]` | S2: AC-EGRESS-01, -02, -04, -07, -08, AC-CRED-07; S4: AC-OBS-01 | present when the directive gives the agent-facing base URL as `<connection>` and the gateway header as `header=value` (`stub-llm/README.md`), smoke. A Connection name is not resolved and the header is not added by the stub: **asked of the owner** |
-| stub-llm | `#script:git <clone\|fetch\|push> <gitrepository> [branch]` | S2: AC-GITREPO-15 | **raised: bead adc-tiy.5.** The commands the stub builds cannot pass the egress gateway (no `http.extraHeader`, a clone directory under `/tmp`, a push of a branch that does not exist locally). Until then a check runs git with `#script:sh`, as SP-21 did |
+| stub-llm | `#script:git <clone\|fetch\|push> <gitrepository> [branch]` | S2: AC-GITREPO-15 | **fixed by bead adc-tiy.5** (provisional owner decisions, `docs/owner-review/2026-12-14-orch/adc-tiy.5.md`): runs the clone instructions of the section `## Git repository <gitrepository> (system-generated)` of the system prompt as rendered (`06` §5.2), then `fetch origin <branch>` or `push origin HEAD:refs/heads/<branch>` (no new commit); answer `exit=<rc> head=<sha>`. Smoke checks the tool call of clone and push |
 | stub-llm | `#script:sh <command>` | S2: IT-HIMG-03 | present, smoke. The command is one quoted shell word (`#script:sh 'curl ... \| jq .id'`): quotes outside it are removed |
 | a2a-caller | `SendMessage` without and with `configuration.returnImmediately`, `SendStreamingMessage`, `GetTask`, `CancelTask`, header `A2A-Version: 1.0` | S3: AC-INVOKE-15, -16, -17 | present, smoke |
 | a2a-caller | SSE event arrival times | S3: AC-INVOKE-17 | present (`sse` lines with `t_ms`), smoke (stub-llm stream) |
@@ -135,4 +140,4 @@ Expected results that wait for G2 (adc-knf) are not part of this table.
 * stub-llm serves plain HTTP; `docs/08` §4.3 writes its endpoint as HTTPS.
 * `#script:http`: `docs/08` §3.3 names a Connection; the stub takes a base URL and adds no
   gateway header (`stub-llm/README.md`).
-* `#script:git`: bead adc-tiy.5.
+* `#script:git`: bead adc-tiy.5 (done; the owner questions are answered provisionally, see the row above).
