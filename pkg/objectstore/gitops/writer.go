@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
@@ -560,4 +561,71 @@ func isSHA(s string) bool {
 		}
 	}
 	return true
+}
+
+// Change is one change commit (not a merge commit) that touched a file.
+type Change struct {
+	Commit core.CommitSHA
+	Time   time.Time // committer time
+	// Actor is the commit's Console-Actor trailer (docs/05 §8.3); "" for a
+	// commit made outside the console without one.
+	Actor string
+}
+
+// FileHistory is the first and the last change commit that touched a file.
+type FileHistory struct {
+	Created, Updated Change
+}
+
+// History returns the history of every file below gitops.path that a change
+// commit reachable from at touched (FR-033; merge commits are skipped,
+// provisional R0 decision 20e, bead adc-mee). With a shallow clone, Created
+// is the oldest commit in the clone.
+func (w *Writer) History(ctx context.Context, at core.CommitSHA) (map[string]FileHistory, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	ok, err := w.hasCommit(ctx, at)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, &errs.NotFoundError{}
+	}
+	res, err := w.git(ctx, runOpts{}, "log", "--no-merges", "--no-renames", "--name-only",
+		"--format=%x1e%H %ct %(trailers:key="+TrailerActor+",valueonly,separator=%x1f)",
+		string(at), "--", w.cfg.Path+"/")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]FileHistory{}
+	// Newest first: the first commit seen for a file is its last change,
+	// the last one seen its creation.
+	for _, chunk := range strings.Split(res.stdout, "\x1e") {
+		header, files, _ := strings.Cut(chunk, "\n")
+		fields := strings.SplitN(header, " ", 3)
+		if len(fields) < 2 {
+			continue
+		}
+		secs, err := strconv.ParseInt(fields[1], 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("gitops: log: %q", header)
+		}
+		c := Change{Commit: core.CommitSHA(fields[0]), Time: time.Unix(secs, 0).UTC()}
+		if len(fields) == 3 {
+			// A repeated trailer: the first one counts.
+			c.Actor, _, _ = strings.Cut(strings.TrimSpace(fields[2]), "\x1f")
+		}
+		for _, p := range strings.Split(files, "\n") {
+			if p = strings.TrimSpace(p); p == "" {
+				continue
+			}
+			h, seen := out[p]
+			if !seen {
+				h.Updated = c
+			}
+			h.Created = c
+			out[p] = h
+		}
+	}
+	return out, nil
 }
