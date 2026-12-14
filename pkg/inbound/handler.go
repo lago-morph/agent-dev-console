@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/lago-morph/agent-dev-console/pkg/telemetry"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -31,7 +32,8 @@ type HandlerConfig struct {
 	// table's identity.subjectPrefix per request.
 	Identity JWTForwarder
 	// Transport sends the forwarded request; nil means
-	// http.DefaultTransport.
+	// http.DefaultTransport. The handler runs it in a client span
+	// (telemetry.Transport).
 	Transport http.RoundTripper
 	// Logger receives one line per request; nil means slog.Default().
 	Logger *slog.Logger
@@ -52,7 +54,7 @@ func NewHandler(cfg HandlerConfig) http.Handler {
 	}
 	h.proxy = &httputil.ReverseProxy{
 		Rewrite:       h.rewrite,
-		Transport:     cfg.Transport,
+		Transport:     telemetry.Transport(spanURLTransport{base: cfg.Transport}),
 		FlushInterval: -1, // flush every write: SSE is never buffered
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			h.cfg.Logger.WarnContext(r.Context(), "inbound: upstream unreachable", "error", err.Error())
@@ -212,4 +214,28 @@ func (h *handler) rewrite(pr *httputil.ProxyRequest) {
 			pr.Out.Header[k] = v
 		}
 	}
+}
+
+// spanURLTransport runs inside the client span of telemetry.Transport and
+// sets its url.full to the absolute URL the request is sent to. The
+// forwarded URL carries its path in Opaque (sent verbatim), which the
+// instrumentation renders without the host ("http:/<e>/<a>..."). Exported
+// spans still lose the query (pkg/telemetry, FR-155).
+type spanURLTransport struct {
+	base http.RoundTripper
+}
+
+func (t spanURLTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if span := trace.SpanFromContext(req.Context()); span.IsRecording() && req.URL.Opaque != "" {
+		full := req.URL.Scheme + "://" + req.URL.Host + req.URL.Opaque
+		if req.URL.RawQuery != "" || req.URL.ForceQuery {
+			full += "?" + req.URL.RawQuery
+		}
+		span.SetAttributes(attribute.String("url.full", full))
+	}
+	base := t.base
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	return base.RoundTrip(req)
 }

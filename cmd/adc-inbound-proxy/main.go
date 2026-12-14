@@ -130,7 +130,7 @@ func run(ctx context.Context, cfg config) error {
 		Client: client, Namespace: cfg.namespace, ConfigMap: cfg.configMap,
 		Sides: sides, SecretWait: cfg.secretWait, LoadErrors: loadErrors,
 	})
-	return serve(ctx, cfg, src, src.Run, telemetry.Transport(http.DefaultTransport.(*http.Transport).Clone()))
+	return serve(ctx, cfg, src, src.Run, http.DefaultTransport.(*http.Transport).Clone())
 }
 
 // serve runs the source, the side listeners and the ops listener until ctx
