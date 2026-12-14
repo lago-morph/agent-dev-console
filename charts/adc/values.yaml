@@ -234,9 +234,10 @@ secrets:
   remoteKeyPrefix: "adc/"
 
 gitRepositories:
-  # Agents clone into <cloneRoot>/<GitRepository name>; only /data/workspace
-  # survives a turn (SP-21, adc-w0t.md C-6).
-  cloneRoot: /data/workspace/repos
+  # Agents clone into <cloneRoot>/<GitRepository name>. All of /data persists
+  # between turns; /data/workspace is kagent's, so the console uses its own
+  # directory (owner decision, docs/00 §24.2).
+  cloneRoot: /data/adc/repos
   # "" = built-in template (docs/06 §5.2).
   cloneInstructionsTemplate: ""
 
