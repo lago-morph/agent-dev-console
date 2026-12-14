@@ -1,0 +1,3 @@
+agentgateway | GET /c/w2-api/echo/* | kind=2 | span=c25fa065e0cce868 parent=- | {"endpoint": "echo-origin.adc-stubs.svc.cluster.local:80", "gateway": "adc-system/adc-egress", "http.request.method": "GET", "http.response.status_code": "200", "route": "adc-system/w2-api-echo", "route_rule": "all", "server.address": "adc-egress.adc-system.svc.cluster.local", "url.path": "/c/w2-api/echo/items/1"}
+agentgateway | GET echo-origin.adc-stubs.svc.cluster.local:80 | kind=3 | span=5fb5d035419ea074 parent=c25fa065e0cce868 | {"http.path": "/w2-api/items/1"}
+spans: 2, services: ['agentgateway']

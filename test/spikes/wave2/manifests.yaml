@@ -1,0 +1,137 @@
+# Shared setup of the wave-2 spikes SP-11, SP-23, SP-31 (beads adc-6qj.9, .18, .23) on top of the
+# dev Inbound Auth Proxy deployment (charts/adc-inbound-proxy/dev, bead adc-aek). Applied and
+# removed by env.sh. Everything is labelled adc.dev/spike=wave2.
+#
+# 1. Client: namespace spike-w2 with the a2a-caller stub (times every SSE event, t_ms).
+apiVersion: v1
+kind: Namespace
+metadata: {name: spike-w2, labels: {adc.dev/spike: wave2}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: w2-caller, namespace: spike-w2, labels: {adc.dev/spike: wave2}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app.kubernetes.io/name: w2-caller}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: w2-caller, adc.dev/spike: wave2}}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: a2a-caller
+          image: adc-stub-a2a-caller:dev
+          imagePullPolicy: IfNotPresent
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources: {requests: {cpu: 5m, memory: 16Mi}, limits: {memory: 256Mi}}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {}}]
+---
+# 2. Runtime Agent w2-stub (adc-runtime; shared WorkerPool kagent-default, this project's Harness
+#    adc-harness so the agent shell has curl, SP-21). Model: stub-llm ("open" mode: the key is not a
+#    secret), streaming on as in SP-32. EgressPolicy in the 06 §4 shape, origin = adc-egress.
+apiVersion: v1
+kind: Secret
+metadata: {name: w2-stub-llm-key, namespace: adc-runtime, labels: {adc.dev/spike: wave2}}
+stringData: {value: w2-not-a-secret}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: w2-gw-token, namespace: adc-runtime, labels: {adc.dev/spike: wave2}}
+stringData: {token: w2-not-a-secret}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: w2-stub, namespace: adc-runtime, labels: {adc.dev/spike: wave2}}
+spec:
+  provider: Anthropic
+  model: stub-model
+  stream: true
+  apiKeySecret: w2-stub-llm-key
+  apiKeySecretKey: value
+  anthropic: {baseUrl: "http://stub-llm.adc-stubs.svc.cluster.local:8080", maxTokens: 64}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: EgressPolicy
+metadata: {name: w2-egress, namespace: adc-runtime, labels: {adc.dev/spike: wave2}}
+spec:
+  destinations:
+  - origin: http://adc-egress.adc-system.svc.cluster.local:8080
+    authentication:
+      header: X-ADC-Gateway-Token
+      prefix: ""
+      secretKeyRef: {name: w2-gw-token, key: token}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: w2-stub, namespace: adc-runtime, labels: {adc.dev/spike: wave2}}
+spec:
+  harnessRef: {name: adc-harness}
+  egressPolicyRefs: [{name: w2-egress}]
+  template:
+    inline:
+      modelConfig: {name: w2-stub}
+      description: Wave-2 spike probe agent (stub-llm scripted).
+      systemPrompt: Wave-2 spike probe agent.
+---
+# 3. adc-ingress → kagent for w2-stub, the 06 §6.3 shape (POST only, rewrite to the agent path,
+#    rest and query dropped), same as gw-smoke-inbound of the dev deployment.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: w2-stub-inbound, namespace: adc-system, labels: {adc.dev/spike: wave2}}
+spec:
+  parentRefs: [{name: adc-ingress}]
+  rules:
+    - name: ep-ep-open
+      matches: [{path: {type: PathPrefix, value: /ep-open/w2-stub}, method: POST}]
+      filters:
+        - type: URLRewrite
+          urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /agents/adc-runtime/w2-stub}}
+      backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: adc-kagent-a2a}]
+    - name: ep-ep-bearer
+      matches: [{path: {type: PathPrefix, value: /ep-bearer/w2-stub}, method: POST}]
+      filters:
+        - type: URLRewrite
+          urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /agents/adc-runtime/w2-stub}}
+      backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: adc-kagent-a2a}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: w2-stub-inbound-rewrite, namespace: adc-system, labels: {adc.dev/spike: wave2}}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: w2-stub-inbound, sectionName: ep-ep-open}
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: w2-stub-inbound, sectionName: ep-ep-bearer}
+  traffic:
+    transformation:
+      request:
+        set:
+          - {name: ":path", value: "'/agents/adc-runtime/w2-stub'"}
+---
+# 4. Egress: a Connection-shaped route on the shared adc-egress (tracing policy
+#    adc-gateways-tracing attached), /c/w2-api/echo/... → echo-origin over plain HTTP; the gateway
+#    token header is stripped (06 §2.4 item 3). Deviation from 06 §2.4: no apiKeyAuthentication
+#    (the token check is not what these spikes look at; SP-02/SP-07 covered it).
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: w2-echo, namespace: adc-system, labels: {adc.dev/spike: wave2}}
+spec:
+  static: {host: echo-origin.adc-stubs.svc.cluster.local, port: 80}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: w2-api-echo, namespace: adc-system, labels: {adc.dev/spike: wave2}}
+spec:
+  parentRefs: [{name: adc-egress, sectionName: http}]
+  rules:
+  - name: all
+    matches: [{path: {type: PathPrefix, value: /c/w2-api/echo}}]
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        hostname: echo-origin.adc-stubs.svc.cluster.local
+        path: {type: ReplacePrefixMatch, replacePrefixMatch: /w2-api}
+    - type: RequestHeaderModifier
+      requestHeaderModifier: {remove: [X-ADC-Gateway-Token]}
+    backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: w2-echo}]

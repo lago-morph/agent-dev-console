@@ -1,0 +1,13 @@
+env up (route served, 200)
+proxy pod pod/adc-inbound-86675776db-wfc9t restartCount before: 0
+Warning: resource secrets/adc-cred-ep-bearer-token is missing the kubectl.kubernetes.io/last-applied-configuration annotation which is required by kubectl apply. kubectl apply should only be used on resources created declaratively by either kubectl create --save-config or kubectl apply. The missing annotation will be patched automatically.
+OBSERVED R1: kubectl apply took 344 ms; probes before=23 after=46; before: old=['200'] new=['401']; new first 200 at +372 ms; old last 200 at +216 ms; after switch: consistent (old 401, new 200)
+OBSERVED R2: kubectl apply took 417 ms; probes before=23 after=43; before: old=['200'] new=['401']; new first 200 at +472 ms; old last 200 at +472 ms; after switch: consistent (old 401, new 200)
+OBSERVED R3: kubectl apply took 461 ms; probes before=22 after=41; before: old=['200'] new=['401']; new first 200 at +500 ms; old last 200 at +315 ms; after switch: consistent (old 401, new 200)
+proxy pod restartCount after R1-R3: 0 (pod pod/adc-inbound-86675776db-wfc9t)
+OBSERVED D1 Secret deleted: wrong token -> 503, the last valid token -> 503
+OBSERVED D1 Secret re-created (same value): token -> 200
+proxy pod restartCount at the end: 0
+proxy log lines about Secrets / tables during the run:
+{"time":"2026-12-14T19:13:11.283524401Z","level":"INFO","msg":"inbound request","trace_id":"264702d10922d7619a804e0c7e6f90ec","span_id":"fb3b420605a1cd6d","side":"internal","outcome":"unavailable","endpoint":"ep-bearer","reason":"secret_unavailable"}
+{"time":"2026-12-14T19:13:11.68366782Z","level":"INFO","msg":"inbound request","trace_id":"8680027825c2b687de516ffb000199d6","span_id":"13f72f92eb0e5617","side":"internal","outcome":"unavailable","endpoint":"ep-bearer","reason":"secret_unavailable"}
