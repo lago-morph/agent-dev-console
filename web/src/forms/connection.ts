@@ -20,8 +20,9 @@ export const connectionModule: KindModule<'Connection', State> = {
       useCredential: cred !== undefined,
       credential: { credentialRef: cred?.credentialRef, secretRef: cred?.secretRef },
       adminRelate: cred?.adminRelate === true,
+      location: cred?.in ?? 'header',
       headerName: cred?.name ?? 'Authorization',
-      format: cred?.format ?? 'Bearer {{value}}',
+      format: cred?.in === 'query' ? 'Bearer {{value}}' : (cred?.format ?? 'Bearer {{value}}'),
     }
   },
   toSpec: (s) => ({
@@ -37,9 +38,9 @@ export const connectionModule: KindModule<'Connection', State> = {
           credential: {
             ...(s.credential.credentialRef !== undefined ? { credentialRef: s.credential.credentialRef } : {}),
             ...(s.credential.secretRef !== undefined ? { secretRef: s.credential.secretRef } : {}),
-            in: 'header' as const,
+            in: s.location,
             name: s.headerName,
-            format: s.format,
+            format: s.location === 'query' ? '{{value}}' : s.format,
             ...(s.adminRelate ? { adminRelate: true } : {}),
           },
         }
