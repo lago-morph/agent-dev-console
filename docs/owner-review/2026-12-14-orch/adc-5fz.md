@@ -78,3 +78,30 @@ another option. Order of authority: `docs/00-inputs.md` > `04` > `05`.
     DM-INV-06, reports it). Two Runtime Agent ids that clash (DM-INV-05 violated) resolve to
     the first Worker in name order. Cost to change any of these: small (C1, and C3 if it
     relies on the role name).
+
+## Per-object validators (adc-5fz.4)
+
+13. **No JSON Schema / CEL engine.** `05` §2.5 / §9 say the console evaluates the kind's JSON
+    Schema with CEL rules generated from the Go markers; R0 item 1 left `ObjectCodec.Schema`
+    out. Choice: `pkg/storage/validate` implements each marker and CEL rule of the v1alpha1
+    types as Go code (enums, patterns, required fields, credential slots, the Endpoint CEL
+    rules, DM-INV-01/20/33/39/41 shape/42). Why: no CEL library or schema generator to pin,
+    one place for the rules, nothing in the MVP reads the schema. If the owner wants the
+    generated schema: add controller-gen + a JSON Schema validator and drop the duplicated
+    rules. Cost: medium (one bead).
+14. **Error codes on Decode vs on save.** The codec contract allows only `EnvelopeInvalid`,
+    `UnsupportedSchemaVersion` and `InvalidSpec` from `Decode`; the API needs specific codes
+    (`ReservedName`, `CredentialRequired`, ...). Choice: `validate.Object` returns the
+    specific codes; `Decode` reports the same findings as `InvalidSpec` with the specific
+    code at the start of the message. C5 calls `validate.Object` on save. Cost to change:
+    small.
+15. **Codes the docs do not name.** Model without credential or with both: `CredentialSlotInvalid`;
+    Endpoint `webhook` / `bearer-token` without credential: `CredentialRequired`, with both:
+    `CredentialSlotInvalid`; `open` with one: `CredentialForbidden`; Model without
+    `baseUrl`: `BaseUrlRequired`; name, enum, pattern and required-field violations:
+    `InvalidSpec`. A Model named `providers` is `ReservedName` here (R0 item 11).
+16. **Rules added on top of the markers.** A stored Model field with an empty value (`null`,
+    `""`) is `InvalidSpec` (`00` §19.4 "a field with no value is not stored"); Credential
+    `type` / `source` immutability (CEL `oldSelf` rules) is `validate.Change(before, after)`,
+    for C5's update path. Endpoint `internal` / `external` "required in spec.yaml" is not
+    checked on read (a missing key reads as `false`); the API writes both on create.
