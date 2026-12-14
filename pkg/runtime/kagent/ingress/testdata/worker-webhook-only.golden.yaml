@@ -1,0 +1,31 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Worker
+    console.adc.dev/owner-name: review
+    console.adc.dev/runtime-agent: review-alpha
+  name: review-alpha-inbound
+  namespace: adc-system
+spec:
+  parentRefs:
+  - name: adc-ingress
+  rules:
+  - backendRefs:
+    - group: agentgateway.dev
+      kind: AgentgatewayBackend
+      name: adc-kagent-a2a
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        path:
+          replaceFullPath: /agents/adc-runtime/review-alpha
+          type: ReplaceFullPath
+    matches:
+    - path:
+        type: PathPrefix
+        value: /github/review-alpha
+    name: ep-github
