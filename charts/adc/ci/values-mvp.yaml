@@ -1,0 +1,82 @@
+# Values of the MVP install (docs/04 §9.3; docs/00 §21): helm install adc
+# charts/adc -n adc-system -f charts/adc/ci/values-mvp.yaml. Every value that
+# comes from the platform is in the table "Values of the MVP Helm install that
+# come from the platform" of platform/README.md (bead adc-njl.13). make
+# chart-lint lints the chart with this file.
+global:
+  environment: mvp
+
+namespaces:
+  runtime: adc-runtime
+
+gitops:
+  repoUrl: https://github.com/lago-morph/adc-gitops-mvp.git
+  branch: main
+  path: console
+  credential:
+    externalSecret:
+      storeRef: {kind: ClusterSecretStore, name: platform-store}
+      remoteKey: adc/gitops-token
+      property: token
+
+auth:
+  oidc:
+    issuerURL: https://dash.cloudflare.com
+    # From platform/idp/install.sh; replaced when the OAuth client is recreated.
+    clientID: 007176ef0eb436d1ec009e57dfa04490
+    clientSecret:
+      externalSecret:
+        storeRef: {kind: ClusterSecretStore, name: platform-store}
+        remoteKey: adc/oidc-client-secret
+        property: clientSecret
+
+runtime:
+  kagent:
+    namespace: kagent
+    a2aHost: kagent-controller.kagent.svc.cluster.local
+    harness:
+      # The image built from images/harness (digest in images/harness/README.md),
+      # pushed to the platform registry (Service adc-registry/registry).
+      image: 10.96.200.10:5000/adc-harness@sha256:7582838a5ff5ac511e320844e9d66f40d7eb24658c98e4022c505454e7c27338
+
+endpoints:
+  external:
+    url: https://adc.shareplay.com
+
+inbound:
+  internal:
+    baseUrl: https://adc-api.mvp.int.shareplay.com
+    ingress:
+      create: true
+      gateway:
+        name: adc-internal
+        sectionName: https
+        listenerPort: 443
+        tls: {secretName: adc-internal-tls}
+      hostname: adc-api.mvp.int.shareplay.com
+  external:
+    baseUrl: https://adc-api.shareplay.com
+    ingress:
+      create: true
+      gateway: {name: adc-edge, sectionName: http}
+      hostname: adc-api.shareplay.com
+
+ingress:
+  profile: cloudflare-tunnel
+  gateway:
+    name: adc-edge
+    # The tunnel forwards to http://adc-edge.adc-system.svc.cluster.local:80
+    # (cloudflared is the platform's; Cloudflare's edge holds the public certificate).
+    listenerPort: 80
+    tls: {secretName: ""}
+    annotations:
+      # Tunnel id from ConfigMap cloudflared/tunnel-info, key id.
+      external-dns.kubernetes.io/target: e0ca3b1c-b233-46ec-98af-bc551995c1f6.cfargotunnel.com
+  cloudflareTunnel:
+    enabled: false
+
+telemetry:
+  otlp:
+    endpoint: http://otel-collector.observability.svc:4317
+    protocol: grpc
+  resourceAttributes: {deployment.environment: mvp}

@@ -1,0 +1,1080 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "adc chart values (docs/04 §9.1)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "global": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "enum": [
+            "dev",
+            "mvp"
+          ]
+        },
+        "imageRegistry": {
+          "type": "string"
+        },
+        "imagePullSecrets": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "required": [
+        "environment"
+      ]
+    },
+    "namespaces": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runtime": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+          "maxLength": 63,
+          "minLength": 1
+        },
+        "create": {
+          "description": "withdrawn: none: the chart renders no Namespace, the platform creates them (adc-w0t C-5)"
+        },
+        "system": {
+          "description": "withdrawn: none: the console namespace is the release namespace (docs/00 §19.5, §19.6)"
+        },
+        "console": {
+          "description": "withdrawn: none: the console namespace is the release namespace (docs/00 §19.6)"
+        },
+        "objects": {
+          "description": "withdrawn: none: the console namespace is the release namespace (docs/00 §19.5)"
+        },
+        "secrets": {
+          "description": "withdrawn: none: the console namespace is the release namespace (docs/00 §19.5)"
+        },
+        "egress": {
+          "description": "withdrawn: none: the console namespace is the release namespace (docs/00 §19.5)"
+        },
+        "status": {
+          "description": "withdrawn: none: no status namespace (A-28)"
+        }
+      },
+      "required": [
+        "runtime"
+      ]
+    },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "backend": {
+          "enum": [
+            "configmap"
+          ]
+        },
+        "configmap": {
+          "description": "withdrawn: none: admission withdrawn (r7)"
+        }
+      },
+      "required": [
+        "backend"
+      ]
+    },
+    "gitops": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repoUrl": {
+          "type": "string",
+          "pattern": "^https://[^?#\\s]+$"
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "commitAuthor": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "email": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "name",
+            "email"
+          ]
+        },
+        "fetchInterval": {
+          "type": "string",
+          "pattern": "^[0-9]+(ms|s|m|h)$"
+        },
+        "credential": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "secretName": {
+              "type": "string",
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "maxLength": 63
+            },
+            "externalSecret": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "storeRef": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "ClusterSecretStore",
+                        "SecretStore"
+                      ]
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "name"
+                  ]
+                },
+                "remoteKey": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "property": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "enabled",
+                "storeRef",
+                "remoteKey",
+                "property"
+              ]
+            }
+          },
+          "required": [
+            "secretName",
+            "externalSecret"
+          ]
+        },
+        "argocd": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "namespace": {
+              "type": "string",
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "maxLength": 63
+            },
+            "createApplication": {
+              "type": "boolean"
+            },
+            "applicationName": {
+              "type": "string",
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "maxLength": 63
+            },
+            "project": {
+              "type": "string",
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "maxLength": 63
+            },
+            "createProject": {
+              "type": "boolean"
+            },
+            "syncPolicy": {
+              "type": "object"
+            },
+            "repoCredentialSecret": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "create": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "syncTimeout": {
+          "description": "withdrawn: none: no sync timeout (A-28)"
+        },
+        "webhookSecret": {
+          "description": "withdrawn: none: push hook not requested (r7)"
+        }
+      },
+      "required": [
+        "repoUrl",
+        "branch",
+        "path",
+        "commitAuthor",
+        "credential",
+        "argocd"
+      ]
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "oidc": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "issuerURL": {
+              "type": "string",
+              "pattern": "^https?://[^/?#\\s]+(/[^?#\\s]*)?$"
+            },
+            "clientID": {
+              "type": "string",
+              "minLength": 1
+            },
+            "clientSecret": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "secretName": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                  "maxLength": 63
+                },
+                "externalSecret": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "storeRef": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "ClusterSecretStore",
+                            "SecretStore"
+                          ]
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "name"
+                      ]
+                    },
+                    "remoteKey": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "property": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "storeRef",
+                    "remoteKey",
+                    "property"
+                  ]
+                }
+              },
+              "required": [
+                "secretName",
+                "externalSecret"
+              ]
+            },
+            "groupsClaim": {
+              "type": "string"
+            },
+            "scopes": {
+              "description": "withdrawn: none: authn design outside this effort beyond A-23"
+            },
+            "subjectClaim": {
+              "description": "withdrawn: none: authn design outside this effort beyond A-23"
+            },
+            "apiAudience": {
+              "description": "withdrawn: none: authn design outside this effort beyond A-23"
+            }
+          },
+          "required": [
+            "issuerURL",
+            "clientID",
+            "clientSecret"
+          ]
+        },
+        "adminGroup": {
+          "type": "string"
+        },
+        "adminSubjects": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "session": {
+          "description": "withdrawn: none: authn design outside this effort beyond A-23"
+        }
+      },
+      "required": [
+        "oidc"
+      ]
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "adapter": {
+          "enum": [
+            "kagent"
+          ]
+        },
+        "kagent": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "namespace": {
+              "type": "string",
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "maxLength": 63
+            },
+            "a2aHost": {
+              "type": "string",
+              "minLength": 1
+            },
+            "a2aPort": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "authMode": {
+              "enum": [
+                "trusted-proxy",
+                "insecure"
+              ]
+            },
+            "harness": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                  "maxLength": 63
+                },
+                "image": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^\\S+$"
+                }
+              },
+              "required": [
+                "name",
+                "image"
+              ]
+            },
+            "defaultTemplate": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                  "maxLength": 63
+                },
+                "spec": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            },
+            "a2aBaseURL": {
+              "description": "withdrawn: runtime.kagent.a2aHost / runtime.kagent.a2aPort"
+            },
+            "templateProfiles": {
+              "description": "withdrawn: runtime.kagent.defaultTemplate"
+            },
+            "defaultTemplates": {
+              "description": "withdrawn: runtime.kagent.defaultTemplate"
+            },
+            "push": {
+              "description": "withdrawn: none (2026-12-10)"
+            },
+            "harnessProfiles": {
+              "description": "withdrawn: runtime.kagent.harness"
+            },
+            "harnessOverride": {
+              "description": "withdrawn: runtime.kagent.harness"
+            },
+            "harnesses": {
+              "description": "withdrawn: runtime.kagent.harness"
+            },
+            "reasoning": {
+              "description": "withdrawn: none: no reasoning injection"
+            },
+            "gitBranchTemplate": {
+              "description": "withdrawn: none: no branch convention"
+            },
+            "gatewayToken": {
+              "description": "withdrawn: none: gateway-token rotation not requested"
+            }
+          },
+          "required": [
+            "namespace",
+            "a2aHost",
+            "a2aPort",
+            "authMode",
+            "harness",
+            "defaultTemplate"
+          ]
+        },
+        "egressGateway": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "create": {
+              "type": "boolean"
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "maxLength": 63
+            },
+            "gatewayClassName": {
+              "type": "string",
+              "minLength": 1
+            },
+            "listenerPort": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "baseUrl": {
+              "type": "string",
+              "pattern": "^$|^https?://[^/?#\\s]+(/[^?#\\s]*)?$",
+              "description": "absolute http(s) URL without query or fragment, or \"\""
+            },
+            "tokenHeader": {
+              "type": "string",
+              "minLength": 1
+            },
+            "llmListenerPort": {
+              "description": "withdrawn: none: inference not routed through agentgateway"
+            },
+            "llmBaseUrl": {
+              "description": "withdrawn: none: inference not routed through agentgateway"
+            },
+            "allowInsecureTLS": {
+              "description": "withdrawn: none: container CA roots (docs/00 §19.6)"
+            }
+          },
+          "required": [
+            "name",
+            "listenerPort"
+          ]
+        }
+      },
+      "required": [
+        "adapter",
+        "kagent",
+        "egressGateway"
+      ]
+    },
+    "endpoints": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "external": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "url": {
+              "type": "string",
+              "pattern": "^https?://[^/?#\\s]+(/[^?#\\s]*)?$"
+            }
+          },
+          "required": [
+            "url"
+          ]
+        },
+        "internal": {
+          "description": "withdrawn: inbound.internal.baseUrl"
+        },
+        "agents": {
+          "description": "withdrawn: inbound.internal.baseUrl / inbound.external.baseUrl"
+        },
+        "webhookExternalURL": {
+          "description": "withdrawn: inbound.external.baseUrl"
+        }
+      },
+      "required": [
+        "external"
+      ]
+    },
+    "inbound": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "internal": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "baseUrl": {
+              "type": "string",
+              "pattern": "^$|^https?://[^/?#\\s]+(/[^?#\\s]*)?$",
+              "description": "absolute http(s) URL without query or fragment, or \"\""
+            },
+            "ingress": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "create": {
+                  "type": "boolean"
+                },
+                "gateway": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                      "maxLength": 63
+                    },
+                    "sectionName": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                      "maxLength": 63
+                    },
+                    "listenerPort": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 65535
+                    },
+                    "tls": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "secretName": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "annotations": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                },
+                "hostname": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "create"
+              ],
+              "if": {
+                "properties": {
+                  "create": {
+                    "const": true
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "gateway",
+                  "hostname"
+                ],
+                "properties": {
+                  "hostname": {
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "dns": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "provider": {
+                  "enum": [
+                    "external-dns",
+                    "none"
+                  ]
+                },
+                "zone": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "provider"
+              ]
+            }
+          },
+          "required": [
+            "baseUrl"
+          ]
+        },
+        "external": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "baseUrl": {
+              "type": "string",
+              "pattern": "^$|^https?://[^/?#\\s]+(/[^?#\\s]*)?$",
+              "description": "absolute http(s) URL without query or fragment, or \"\""
+            },
+            "ingress": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "create": {
+                  "type": "boolean"
+                },
+                "gateway": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                      "maxLength": 63
+                    },
+                    "sectionName": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                      "maxLength": 63
+                    },
+                    "listenerPort": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 65535
+                    },
+                    "tls": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "secretName": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "annotations": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                },
+                "hostname": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "create"
+              ],
+              "if": {
+                "properties": {
+                  "create": {
+                    "const": true
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "gateway",
+                  "hostname"
+                ],
+                "properties": {
+                  "hostname": {
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "dns": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "provider": {
+                  "enum": [
+                    "external-dns",
+                    "none"
+                  ]
+                },
+                "zone": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "provider"
+              ]
+            }
+          },
+          "required": [
+            "baseUrl"
+          ]
+        },
+        "ingressGateway": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "create": {
+              "type": "boolean"
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "maxLength": 63
+            },
+            "listenerPort": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            }
+          },
+          "required": [
+            "name",
+            "listenerPort"
+          ]
+        },
+        "kagentBackend": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "maxLength": 63
+            }
+          },
+          "required": [
+            "name"
+          ]
+        },
+        "proxy": {
+          "description": "withdrawn: adc-inbound-proxy (the proxy sub-chart's values; Helm cannot nest them under inbound.proxy)"
+        }
+      },
+      "required": [
+        "ingressGateway",
+        "kagentBackend"
+      ]
+    },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "enum": [
+            "cloudflare-tunnel",
+            "none"
+          ]
+        },
+        "gateway": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "create": {
+              "type": "boolean"
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "maxLength": 63
+            },
+            "listenerPort": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "tls": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "secretName": {
+                  "type": "string"
+                }
+              }
+            },
+            "annotations": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "rateLimit": {
+              "description": "withdrawn: none: rate limits not requested"
+            }
+          },
+          "required": [
+            "name",
+            "listenerPort"
+          ]
+        },
+        "cloudflareTunnel": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "const": false,
+              "description": "cloudflared is the platform's (adc-w0t C-5)"
+            }
+          }
+        },
+        "awsApiGateway": {
+          "description": "withdrawn: none: post-MVP AWS profile; origin-verify not requested"
+        }
+      },
+      "required": [
+        "profile"
+      ]
+    },
+    "secrets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "storeRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "ClusterSecretStore",
+                "SecretStore"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "create": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ]
+        },
+        "remoteKeyPrefix": {
+          "type": "string"
+        },
+        "allowExternalReferences": {
+          "description": "withdrawn: none (2026-12-10)"
+        },
+        "invocationSigningKey": {
+          "description": "withdrawn: none (2026-12-10)"
+        },
+        "existingEntries": {
+          "description": "withdrawn: none: existing entries withdrawn (docs/00 §19.2)"
+        },
+        "reveal": {
+          "description": "withdrawn: none: reveal copies withdrawn (docs/00 §19.2)"
+        },
+        "pushToRemote": {
+          "description": "withdrawn: secrets.storeRef"
+        }
+      },
+      "required": [
+        "storeRef"
+      ]
+    },
+    "gitRepositories": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cloneRoot": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "cloneInstructionsTemplate": {
+          "type": "string"
+        },
+        "rwBranchReminder": {
+          "description": "withdrawn: none: access modes withdrawn"
+        }
+      },
+      "required": [
+        "cloneRoot"
+      ]
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "promptBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "invocation": {
+          "description": "withdrawn: none (2026-12-10)"
+        },
+        "rateLimits": {
+          "description": "withdrawn: none: rate limits not requested"
+        },
+        "renderedPromptBytes": {
+          "description": "withdrawn: none: not requested (A-26)"
+        }
+      }
+    },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "otlp": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "endpoint": {
+              "type": "string",
+              "pattern": "^https?://[^/?#\\s]+(/[^?#\\s]*)?$"
+            },
+            "protocol": {
+              "enum": [
+                "grpc",
+                "http"
+              ]
+            }
+          },
+          "required": [
+            "endpoint",
+            "protocol"
+          ]
+        },
+        "resourceAttributes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "agentgateway": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "configureTracing": {
+              "type": "boolean"
+            }
+          }
+        },
+        "links": {
+          "description": "withdrawn: none: not requested"
+        },
+        "sampling": {
+          "description": "withdrawn: none: not requested"
+        },
+        "contentCapture": {
+          "description": "withdrawn: none: not requested"
+        },
+        "userHashPepper": {
+          "description": "withdrawn: none: not requested"
+        },
+        "dashboards": {
+          "description": "withdrawn: none: not requested"
+        },
+        "alerts": {
+          "description": "withdrawn: none: not requested"
+        },
+        "metrics": {
+          "description": "withdrawn: none: not requested"
+        }
+      },
+      "required": [
+        "otlp"
+      ]
+    },
+    "console": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "replicas": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "models": {
+      "type": "object",
+      "properties": {
+        "available": {
+          "description": "withdrawn: models.providers"
+        }
+      },
+      "description": "model catalogue (adc-b82.2)"
+    },
+    "defaults": {
+      "type": "object",
+      "description": "per-kind defaults (adc-b82.2)"
+    },
+    "admission": {
+      "description": "withdrawn: none: admission withdrawn (r7)"
+    },
+    "networkPolicies": {
+      "description": "withdrawn: none: NetworkPolicies are platform (docs/06 §6.1)"
+    },
+    "controller": {
+      "description": "withdrawn: none: no adc-controller (A-28)"
+    },
+    "webhooks": {
+      "description": "withdrawn: webhook Endpoints under inbound.<side>.baseUrl"
+    },
+    "inboundProxy": {
+      "description": "withdrawn: adc-inbound-proxy (the proxy sub-chart's values)"
+    },
+    "workers": {
+      "description": "withdrawn: none (r2)"
+    },
+    "catalog": {
+      "description": "withdrawn: none: Connection template catalog withdrawn"
+    }
+  },
+  "required": [
+    "global",
+    "namespaces",
+    "storage",
+    "gitops",
+    "auth",
+    "runtime",
+    "endpoints",
+    "inbound",
+    "ingress",
+    "secrets",
+    "gitRepositories",
+    "telemetry"
+  ]
+}

@@ -1,0 +1,52 @@
+{{/*
+adc.validate: the checks values.schema.json cannot express (docs/04 §3.16
+"Validates", §9.1 schema rules). Each failure names the values key.
+*/}}
+{{- define "adc.validate" -}}
+{{- $errs := list -}}
+{{- /* withdrawn keys */ -}}
+{{- range $path, $why := include "adc.withdrawnKeys" . | fromYaml -}}
+{{- $cur := $.Values -}}
+{{- $found := true -}}
+{{- range $k := splitList "." $path -}}
+{{- if and $found (kindIs "map" $cur) (hasKey $cur $k) -}}
+{{- $cur = index $cur $k -}}
+{{- else -}}
+{{- $found = false -}}
+{{- end -}}
+{{- end -}}
+{{- if $found -}}
+{{- $errs = append $errs (printf "%s: withdrawn key; replacement: %s" $path $why) -}}
+{{- end -}}
+{{- end -}}
+{{- /* side ingress: hostname equals the host of the side's baseUrl */ -}}
+{{- range $side := list "internal" "external" -}}
+{{- $s := index $.Values.inbound $side -}}
+{{- if and $s.ingress $s.ingress.create -}}
+{{- if not $s.baseUrl -}}
+{{- $errs = append $errs (printf "inbound.%s.baseUrl: required when inbound.%s.ingress.create is true" $side $side) -}}
+{{- else if ne (urlParse $s.baseUrl).host $s.ingress.hostname -}}
+{{- $errs = append $errs (printf "inbound.%s.ingress.hostname: %q must equal the host of inbound.%s.baseUrl (%q)" $side $s.ingress.hostname $side (urlParse $s.baseUrl).host) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- /* mvp strictness (docs/04 §9.1, §9.3) */ -}}
+{{- if eq .Values.global.environment "mvp" -}}
+{{- if not (regexMatch "@sha256:[0-9a-f]{64}$" .Values.runtime.kagent.harness.image) -}}
+{{- $errs = append $errs "runtime.kagent.harness.image: must be digest-pinned (<repository>@sha256:<digest>) when global.environment is mvp" -}}
+{{- end -}}
+{{- if eq .Values.runtime.kagent.authMode "insecure" -}}
+{{- $errs = append $errs "runtime.kagent.authMode: insecure is refused when global.environment is mvp" -}}
+{{- end -}}
+{{- end -}}
+{{- if $errs -}}
+{{- fail (printf "\n%s" (join "\n" $errs)) -}}
+{{- end -}}
+{{- end -}}
+
+{{/* adc.harnessDigestWarning: the dev-profile warning for a tag-only harness image (IT-HELM-05). */}}
+{{- define "adc.harnessDigestWarning" -}}
+{{- if not (regexMatch "@sha256:[0-9a-f]{64}$" .Values.runtime.kagent.harness.image) -}}
+WARNING: runtime.kagent.harness.image is not digest-pinned (<repository>@sha256:<digest>); global.environment=mvp refuses it.
+{{- end -}}
+{{- end -}}
