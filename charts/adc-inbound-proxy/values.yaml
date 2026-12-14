@@ -1,0 +1,46 @@
+# Values of the Inbound Auth Proxy sub-chart = the parent chart's
+# inbound.proxy.* keys (docs/04 §9.1). The proxy is installed in the console
+# namespace (the release namespace), where the routing table and the Endpoint
+# credential Secrets live.
+
+image:
+  repository: adc-inbound-proxy
+  # tag defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# One Deployment + Service per instance (FR-188). MVP: one instance serving
+# both sides. Two-instance alternative: one entry per side, e.g.
+#   - {name: adc-inbound-internal, sides: [internal], replicas: 2, ports: {internal: 8080, ops: 9090}}
+#   - {name: adc-inbound-external, sides: [external], replicas: 2, ports: {external: 8081, ops: 9090}}
+instances:
+  - name: adc-inbound
+    sides: [internal, external]
+    replicas: 2
+    ports: {internal: 8080, external: 8081, ops: 9090}
+
+# ConfigMap with the routing table (key routes.yaml, docs/06 §6.5).
+routesConfigMap: adc-inbound-routes
+
+# Identity JWT (docs/04 §3.17; claims iss constant, sub endpoint:<e>, exp = now+ttl).
+identityJwt:
+  ttl: 5m
+  signingKey:
+    # The Secret (key "key") holding the signing key. With externalSecret
+    # enabled the chart renders an ExternalSecret that creates it.
+    secretName: adc-inbound-identity-key
+    externalSecret:
+      enabled: true
+      storeRef: {kind: ClusterSecretStore, name: platform-store}
+      remoteKey: adc/inbound-identity-key
+      property: value
+
+# Bounded wait for newly referenced Secrets before a table swap (A-06).
+configSecretWait: 10s
+
+telemetry:
+  # OTLP gRPC endpoint, http(s)://host:port (required).
+  otlpEndpoint: ""
+  resourceAttributes: {}
+
+resources: {}
