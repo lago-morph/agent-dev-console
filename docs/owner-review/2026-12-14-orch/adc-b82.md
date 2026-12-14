@@ -108,3 +108,12 @@ Items marked OWNER need a review; ACCEPTED items are recorded only.
     `networkPolicies.*` from the chart (NetworkPolicies are platform, `06` §6.1), and the
     platform installs them (adc-njl.12). The docs/10 C9 row still lists IT-HELM-09; the later
     r7 text wins.
+
+## adc-b82.6 pre-upgrade hook
+
+22. ACCEPTED: **What the hook compares.** The Job mounts the live ConfigMap `adc-config` (the
+    current configuration, not yet replaced during pre-upgrade) and a hook ConfigMap
+    `adc-models-check-next` with the new one, and runs
+    `adc-console models-check --current=... --next=... --namespace=<release ns>` (contract in C5
+    bead adc-b1y.13). Hook objects are deleted before a re-run and after success; a failed Job
+    stays for its log until the next upgrade.
