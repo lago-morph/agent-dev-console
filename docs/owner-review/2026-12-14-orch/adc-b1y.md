@@ -160,3 +160,21 @@ options, choice, why, what changes if the owner picks otherwise, cost of rework.
     (by its name after the change) so a save is refused only for violations that involve it, not
     for older out-of-band problems elsewhere in the tree; the same on the merged tree. A delete
     passes the deleted ref (nothing to report; the in-use rule covers references). Cost: trivial.
+## adc-b1y.9 Composition root
+
+31. ACCEPTED: **How the console reads its configuration.** It reads one YAML file (`--config`,
+    default `/etc/adc-console/config.yaml`) that holds the Helm values it uses, under the same keys
+    (`namespaces`, `gitops`, `runtime`, `endpoints`, `inbound`, `models`, `defaults`, `secrets`,
+    `gitRepositories`). Other keys are ignored. The chart (C9) renders these keys into a ConfigMap.
+    Process settings are flags: `--namespace` (default `$POD_NAMESPACE`), `--clone-dir`,
+    `--git-token-file` (the mounted gitops token, read on every remote command),
+    `--ui-dir`, `--listen :8080`, `--health-listen :8081`. Cost to change: the loader only.
+
+32. ACCEPTED: **The git user name for HTTPS** is `x-access-token` and the token file is the
+    password (this works with GitHub tokens). Cost: one line.
+
+33. OWNER: **`--dev-fakes`.** Until C3/C12/C13 are wired (.10-.12), the binary starts only with
+    `--dev-fakes`. That flag makes every request the admin `dev`, keeps credential values in
+    memory, and generates one placeholder ConfigMap per Runtime Agent. Without the flag, start-up
+    fails and names the flag. This is a security-relevant switch: the chart must never set it.
+    The flag is removed once the wiring beads land.
