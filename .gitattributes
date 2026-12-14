@@ -1,0 +1,2 @@
+# Vendored CRDs of the golden / envtest stage (pkg/runtime/kagent/kagenttest/crds/fetch.sh): collapsed in diffs.
+pkg/runtime/kagent/kagenttest/crds/*.yaml linguist-generated=true

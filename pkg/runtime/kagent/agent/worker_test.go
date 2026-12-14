@@ -81,18 +81,20 @@ func TestGenerateWorker(t *testing.T) {
 				agent("beta", withEgress(t, "beta"), "github-api", "widgets"),
 			}}},
 		// IT-RAG-34: the default template's console-owned fields are
-		// replaced, everything else copied verbatim, unknown fields too.
+		// replaced, everything else copied verbatim, also fields the adapter
+		// does not name (outputSchemaStrict; the envtest dry-run accepts
+		// only fields of the pinned CRD).
 		{"worker-template-merge", workerConfig(map[string]any{
-			"modelConfig":      map[string]any{"name": "ignored"},
-			"description":      "Platform default description",
-			"systemPrompt":     "ignored {{.x}}",
-			"systemPromptFrom": map[string]any{"name": "ignored", "key": "k"},
-			"promptTemplate":   map[string]any{"dataSources": []any{map[string]any{"name": "platform-guides", "alias": "guides"}}},
-			"tools":            []any{map[string]any{"type": "McpServer", "mcpServer": map[string]any{"name": "platform-mcp", "kind": "RemoteMCPServer"}}},
-			"skills":           []any{map[string]any{"ref": "oci://registry.example.com/skills/review@sha256:0123"}},
-			"plugins":          []any{map[string]any{"ref": "oci://registry.example.com/plugins/lint@sha256:4567"}},
-			"outputSchema":     map[string]any{"type": "object"},
-			"futureField":      map[string]any{"enabled": true},
+			"modelConfig":        map[string]any{"name": "ignored"},
+			"description":        "Platform default description",
+			"systemPrompt":       "ignored {{.x}}",
+			"systemPromptFrom":   map[string]any{"name": "ignored", "key": "k"},
+			"promptTemplate":     map[string]any{"dataSources": []any{map[string]any{"name": "platform-guides", "alias": "guides"}}},
+			"tools":              []any{map[string]any{"mcp": map[string]any{"server": map[string]any{"name": "platform-mcp", "kind": "RemoteMCPServer"}}}},
+			"skills":             []any{map[string]any{"name": "review", "source": map[string]any{"oci": "registry.example.com/skills/review@sha256:0000000000000000000000000000000000000000000000000000000000000001"}}},
+			"plugins":            []any{map[string]any{"source": map[string]any{"oci": "registry.example.com/plugins/lint@sha256:0000000000000000000000000000000000000000000000000000000000000002"}, "skills": []any{"lint"}}},
+			"outputSchema":       map[string]any{"type": "object"},
+			"outputSchemaStrict": true,
 		}), runtime.WorkerDesired{Worker: "review",
 			RuntimeAgents: []runtime.RuntimeAgentDesired{agent("alpha", chainInput("alpha"))}}},
 		// Only Prompts: no adc-worker-<w> data source, the ConfigMap is
