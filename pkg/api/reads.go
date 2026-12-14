@@ -189,7 +189,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, kind core.Kind, q 
 		}
 	}
 	p := principal(r.Context())
-	out := resourceList{Items: []resource{}, Commit: string(t.snap.Commit())}
+	out := resourceList{Items: []resource{}, Commit: string(t.commit)}
 	for _, o := range t.g.List(kind) {
 		if only != nil && !only[o.Ref()] {
 			continue
@@ -248,7 +248,7 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request, kind core.Kind, nam
 		s.writeError(w, r, err)
 		return
 	}
-	w.Header().Set("X-ADC-Commit", string(t.snap.Commit()))
+	w.Header().Set("X-ADC-Commit", string(t.commit))
 	writeJSON(w, http.StatusOK, res)
 }
 
@@ -265,6 +265,6 @@ func (s *Server) referrers(w http.ResponseWriter, r *http.Request, kind core.Kin
 		s.writeError(w, r, &errs.NotFoundError{Ref: ref})
 		return
 	}
-	w.Header().Set("X-ADC-Commit", string(t.snap.Commit()))
+	w.Header().Set("X-ADC-Commit", string(t.commit))
 	writeJSON(w, http.StatusOK, Referrers{Referrers: *objRefs(t.g.Referrers(ref))})
 }

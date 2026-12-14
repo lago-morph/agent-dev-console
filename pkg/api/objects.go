@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/lago-morph/agent-dev-console/pkg/core"
+	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
 	"github.com/lago-morph/agent-dev-console/pkg/objectstore"
 	"github.com/lago-morph/agent-dev-console/pkg/storage"
 	"github.com/lago-morph/agent-dev-console/pkg/storage/graph"
@@ -37,14 +38,14 @@ var refPaths = map[core.Kind][]refPath{
 }
 
 // walkRefs calls fn with every reference object ({id} or {name}) found at
-// path in v.
-func walkRefs(v any, path []string, fn func(map[string]any)) {
+// path in v, and its JSON path below base (e.g. spec.modelRefs[0]).
+func walkRefs(v any, path []string, base string, fn func(ref map[string]any, at string)) {
 	m, ok := v.(map[string]any)
 	if !ok {
 		return
 	}
 	if len(path) == 0 {
-		fn(m)
+		fn(m, base)
 		return
 	}
 	key, list := strings.CutSuffix(path[0], "[]")
@@ -53,24 +54,28 @@ func walkRefs(v any, path []string, fn func(map[string]any)) {
 		return
 	}
 	if !list {
-		walkRefs(child, path[1:], fn)
+		walkRefs(child, path[1:], base+"."+key, fn)
 		return
 	}
 	items, _ := child.([]any)
-	for _, it := range items {
-		walkRefs(it, path[1:], fn)
+	for i, it := range items {
+		walkRefs(it, path[1:], fmt.Sprintf("%s.%s[%d]", base, key, i), fn)
 	}
 }
 
-// tree is one snapshot with the object graph built from its stored objects
-// (pkg/storage/graph): names, flags, associations, referrers and the
-// in-use rule are computed the same way for every ObjectStore
-// implementation.
+// tree is the console objects of one git tree with the object graph built
+// from their stored objects (pkg/storage/graph): names, flags,
+// associations, referrers and the in-use rule are computed the same way for
+// every ObjectStore implementation. A tree is also an objectstore.Snapshot,
+// so that the tree after a change (with) can be handed to the generator.
 type tree struct {
-	snap objectstore.Snapshot
-	g    *graph.Graph
-	meta map[core.ObjectRef]objectstore.GitMeta
+	commit core.CommitSHA
+	objs   []storage.Object
+	g      *graph.Graph
+	meta   map[core.ObjectRef]objectstore.GitMeta
 }
+
+var _ objectstore.Snapshot = (*tree)(nil)
 
 // storedOf returns the storage object behind a snapshot object: the object
 // itself (the real store's view implements storage.Object) or what it
@@ -86,8 +91,7 @@ func storedOf(o core.Object) (storage.Object, bool) {
 }
 
 func newTree(s objectstore.Snapshot) (*tree, error) {
-	t := &tree{snap: s, meta: map[core.ObjectRef]objectstore.GitMeta{}}
-	var objs []storage.Object
+	t := &tree{commit: s.Commit(), meta: map[core.ObjectRef]objectstore.GitMeta{}}
 	for _, kind := range storage.Kinds {
 		for _, e := range s.List(kind) {
 			if e.Object == nil || e.Error != nil {
@@ -97,13 +101,104 @@ func newTree(s objectstore.Snapshot) (*tree, error) {
 			if !ok {
 				return nil, fmt.Errorf("api: %s %q of type %T has no stored object", kind, e.Object.Ref().Name, e.Object)
 			}
-			objs = append(objs, so)
+			t.objs = append(t.objs, so)
 			t.meta[e.Object.Ref()] = e.Meta
 		}
 	}
-	t.g = graph.New(objs)
+	t.g = graph.New(t.objs)
 	return t, nil
 }
+
+// with returns the tree after a change: the object with the id of upsert
+// replaced by it (or added), and the object del removed. The result has no
+// commit yet.
+func (t *tree) with(upsert *storage.Record, del *core.ObjectRef) *tree {
+	out := &tree{meta: t.meta}
+	for _, o := range t.objs {
+		if upsert != nil && o.GetKind() == upsert.Kind && o.GetID() == upsert.ID {
+			continue
+		}
+		if del != nil && o.GetKind() == del.Kind && o.GetName() == del.Name {
+			continue
+		}
+		out.objs = append(out.objs, o)
+	}
+	if upsert != nil {
+		out.objs = append(out.objs, upsert)
+	}
+	out.g = graph.New(out.objs)
+	return out
+}
+
+// duplicateNames reports objects of a kind that share a name (DM-INV-04),
+// e.g. two creates of one name merged from different commits (docs/07
+// IT-API-56).
+func (t *tree) duplicateNames() []errs.FieldError {
+	seen := map[core.ObjectRef]string{}
+	var out []errs.FieldError
+	for _, o := range t.objs {
+		ref := core.ObjectRef{Kind: o.GetKind(), Name: o.GetName()}
+		if id, dup := seen[ref]; dup && id != o.GetID() {
+			out = append(out, errs.FieldError{Path: string(ref.Kind) + "/" + ref.Name, Code: CodeDuplicateName,
+				Message: fmt.Sprintf("two %s objects are named %q", ref.Kind, ref.Name)})
+		}
+		seen[ref] = o.GetID()
+	}
+	return out
+}
+
+// Commit implements objectstore.Snapshot.
+func (t *tree) Commit() core.CommitSHA { return t.commit }
+
+// Get implements objectstore.Snapshot.
+func (t *tree) Get(ref core.ObjectRef) (core.Object, bool) {
+	o, ok := t.entryObject(ref)
+	return o, ok
+}
+
+func (t *tree) entryObject(ref core.ObjectRef) (*object, bool) {
+	v, ok := t.g.Get(ref)
+	if !ok {
+		return nil, false
+	}
+	so, _ := t.g.Stored(ref)
+	r, ok := so.(*storage.Record)
+	if !ok {
+		r = &storage.Record{Kind: so.GetKind(), ID: so.GetID(), Name: so.GetName(),
+			SchemaVersion: so.GetSchemaVersion(), Annotations: so.GetAnnotations(), Spec: so.SpecAny()}
+	}
+	return &object{Record: r, view: v}, true
+}
+
+// List implements objectstore.Snapshot.
+func (t *tree) List(kind core.Kind) []objectstore.Entry {
+	var out []objectstore.Entry
+	for _, v := range t.g.List(kind) {
+		o, _ := t.entryObject(v.Ref())
+		out = append(out, objectstore.Entry{Object: o, Meta: t.meta[v.Ref()]})
+	}
+	return out
+}
+
+// Referrers implements objectstore.Snapshot.
+func (t *tree) Referrers(target core.ObjectRef) []core.ObjectRef { return t.g.Referrers(target) }
+
+// RuntimeAgentOwner implements objectstore.Snapshot.
+func (t *tree) RuntimeAgentOwner(name string) (string, string, bool) {
+	return t.g.RuntimeAgentOwner(name)
+}
+
+// IDOf implements objectstore.Snapshot.
+func (t *tree) IDOf(kind core.Kind, name string) (string, bool) { return t.g.IDOf(kind, name) }
+
+// NameOf implements objectstore.Snapshot.
+func (t *tree) NameOf(kind core.Kind, id string) (string, bool) { return t.g.NameOf(kind, id) }
+
+// Subscribers implements objectstore.Snapshot.
+func (t *tree) Subscribers(endpoint string) []string { return t.g.Subscribers(endpoint) }
+
+// Flags implements objectstore.Snapshot.
+func (t *tree) Flags(ref core.ObjectRef) (core.Flags, bool) { return t.g.Flags(ref) }
 
 // get returns the graph view and the stored object of ref.
 func (t *tree) get(ref core.ObjectRef) (core.Object, storage.Object, bool) {
@@ -130,7 +225,7 @@ func (t *tree) apiSpec(kind core.Kind, so storage.Object, flags core.Flags) (jso
 		return nil, err
 	}
 	for _, rp := range refPaths[kind] {
-		walkRefs(spec, rp.path, func(m map[string]any) {
+		walkRefs(spec, rp.path, "spec", func(m map[string]any, _ string) {
 			id, _ := m["id"].(string)
 			delete(m, "id")
 			name, ok := t.g.NameOf(rp.kind, id)
