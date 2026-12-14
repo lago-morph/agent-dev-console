@@ -137,3 +137,11 @@ choice, why, what changes if the owner picks otherwise, cost of rework.
 17. ACCEPTED: **IT-MCAT-06** is covered for the generated ModelConfigs (every golden, including
     `model-every-type`, is accepted by the pinned CRD). Comparing the chart's shipped Anthropic
     field list with the CRD waits for that list (`09` A-68 / A-69, C9).
+## Credential push order (adc-6yi.8)
+
+18. ACCEPTED: **Sync-wave values.** `adc-w0t.md` C-4 (A-59 option a, A-60 sync waves) fixes the
+    order, not the numbers. Choice: PushSecret `argocd.argoproj.io/sync-wave: "-1"`, the
+    Credential's ExternalSecrets an explicit `"0"` (ArgoCD's default, written so the order is
+    visible in the manifest); both carry `force-sync: "<valueVersion>"`. Kubernetes-backed store:
+    no PushSecret, the ExternalSecrets still get `"0"`. The other generated objects (wave 0, `05`
+    §8 withdrew per-kind waves) are unchanged. Cost to change: two constants.
