@@ -1,0 +1,23 @@
+---
+apiVersion: v1
+data:
+  routes.yaml: |
+    endpoints: null
+    hash: sha256:4b48fd62af87dfb8d6a22bba7ba3d5f64a34699aef43fea1dc8c71afccd3dd2b
+    identity:
+      subjectPrefix: 'endpoint:'
+    routes: []
+    sides:
+      internal:
+        basePath: /agents
+        instance: adc-inbound
+        port: 8080
+    upstream: http://adc-ingress.adc-system.svc.cluster.local:8080
+    version: 1
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+  name: adc-inbound-routes
+  namespace: adc-system
