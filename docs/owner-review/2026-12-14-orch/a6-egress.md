@@ -6,13 +6,15 @@ EgressPolicy. Interim until kagent path-based EgressPolicy; keep it minimal. Spi
 (`test/spikes/sp-a6/RESULTS.md`, all checks pass). "OWNER:" items need a review; "ACCEPTED:"
 items are recorded only.
 
-1. **OWNER: non-agent workloads can use Connection credentials.** Without the gateway token, any
+1. **ACCEPTED (2026-12-14, decided by the orchestrator under the owner's guidance `00` §25.3,
+   §26: interim egress minimal, no extra security layers): non-agent workloads can use Connection
+   credentials; option (a), all cluster workloads trusted for the MVP, no NetworkPolicy.** Without the gateway token, any
    in-cluster pod that can reach the `adc-egress` pods can call `adc-egress-<c>` and gets the
    Connection's credential injected (SP-A6 n0). Options: (a) accept (every cluster workload is
    trusted); (b) one platform NetworkPolicy on the Gateway's pods admitting only
    `ate-system/app=atenet-egress` (+ OTel metrics port) — closes it, agents unaffected (SP-A6 n1,
    n2). Choice: (a), not adopted, because the owner asked for no extra layers on the interim
-   egress. Question `09` A-75. If (b): one NetworkPolicy in `platform/netpol/policies.yaml` and a
+   egress. `09` A-75 marked decided. If (b): one NetworkPolicy in `platform/netpol/policies.yaml` and a
    smoke check; ~1 h, no console change.
 2. **ACCEPTED: naming and URL.** Service `<gw>-<c>` (`<gw>` = `runtime.egressGateway.name`,
    default `adc-egress`) in the console namespace; agent URL

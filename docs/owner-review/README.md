@@ -33,9 +33,9 @@ chunk bead, then into `docs/00-inputs.md` through a docs PR; closing A or B make
 A/B answers" (`adc-f2v.3.47`, `adc-f2v.3.48`) ready. adc-f2v.1 waits on A and B only.
 
 Reviews 1-21 (`adc-f2v.3.1`..`.41`, odd) and their apply beads were closed as triaged. Every item
-is either in A, B or C, or listed below. `adc-f2v.3.43` stays open as an agent task (no longer
-`owner-review`): later logs are swept with the same rule, high-impact items to a new owner chunk,
-the rest added to the table below.
+is either in A, B or C, or listed below. `adc-f2v.3.43` was the agent sweep of later logs
+(same rule: high-impact items to a new owner chunk, the rest added to the table below); its final
+sweep (2026-12-14) left no owner item open. New logs after it go into a new sweep bead.
 
 ## Answered by the owner
 
@@ -62,10 +62,12 @@ that bar (2026-12-14), downgraded to accepted:
 | `adc-mk9.md#5` HTTPRoute 16-rule limit | Finding only, nothing built; revisit with the A6 per-Connection egress redesign |
 | Review B item 6 (R0 contract changes, `adc-mee.md#2,3,12,14,17,18,20`) | As merged (internal interfaces; `04` §4 to be aligned with the code) |
 
-Review B item 3 (`09` A-56, `in: query`) was settled with A6 (`00` §25 item 4: kept). Still for
-the owner after the re-sweep: Review A item 3 (admin role: whitelist only or also
-`auth.adminGroup`) and `2026-12-14-orch/a6-egress.md#1` (`09` A-75: any in-cluster pod can use
-Connection credentials through `adc-egress-<c>`; a security posture choice).
+Review B item 3 (`09` A-56, `in: query`) was settled with A6 (`00` §25 item 4: kept). Review A
+item 3 (admin role) was answered by the owner (`00` §26.1). `2026-12-14-orch/a6-egress.md#1`
+(`09` A-75: any in-cluster pod can use Connection credentials through `adc-egress-<c>`) and the
+rest of `09` A-54 (missing credential Secret sends an empty credential) were decided 2026-12-14
+by the orchestrator under the owner's guidance (`00` §25.3, §26: interim egress minimal, no extra
+security layers): accepted as-is. **No owner item is open** (final sweep, adc-f2v.3.43).
 
 ## Accepted without owner review
 
@@ -104,13 +106,14 @@ as accepted, not as owner answers. Old review numbers in brackets.
 | `adc-pyt.md#2-13` | As logged (sign-in screen, hash routes, `openapi-fetch`, ...) |
 | `adc-r6u.md#1-17`, `adc-xq7.1.md#1` | As logged |
 | `adc-vg1.md#3-7, #10-13` | As logged (header handling, `client-go`, last good table kept, sub-chart, distroless image) |
+| Final sweep 2026-12-14 (adc-f2v.3.43): `a6-egress.md#1-6`, `adc-6yi.md#13-18`, `adc-6yi.9.md#1-2`, `adc-b82.md#1-22`, `adc-bbt.md#1-8`, `adc-knf.md#2-4`, `adc-mk9.md#1-6`, `adc-njl.14.md#1`, `adc-njl.17.md#1-4`, `adc-pyd.md#1-6`, `adc-pyt.md#14-28`, `adc-vg1.md#14-15, #17`, `adc-xq7.10.md#1-3` | As logged (`a6-egress.md#1` = `09` A-75: all cluster workloads trusted, no NetworkPolicy; reversible in ~1 h). `adc-b82.md#23`, `adc-vg1.md#16` are owner answers (Reviews B7, C3) |
 
 Moved to Review A, B or C (not accepted here): A-49, A-54..A-57, A-59..A-62, A-64, A-66..A-70,
 Q-61, Q-63; platform A-D, J; host ops 1, 2, 5, 6; `adc-mee.md#2,3,9,12,14,17-19,20a`;
 `adc-w0t.md#C3-C5,C7(A-49),C8(A-66,A-67),D1-D5,E`; `adc-24f.md#6-9`; `adc-5fz.md#7,9,13`;
 `adc-b1y.md#10,14`; `adc-8b9.md#1`; `adc-njl.9.md#1`; `adc-pyt.md#1`; `adc-vg1.md#1,2,8`.
 
-## Former chunks (1-21 closed as triaged 2026-12-14; 22 open as an agent sweep)
+## Former chunks (1-21 closed as triaged 2026-12-14; 22 closed after the final sweep)
 
 | Review | Chunk bead | Topic | Apply bead |
 |---|---|---|---|
@@ -135,4 +138,4 @@ Q-61, Q-63; platform A-D, J; host ops 1, 2, 5, 6; `adc-mee.md#2,3,9,12,14,17-19,
 | 19 | adc-f2v.3.37 | Self-merged PRs #35-#50 | adc-f2v.3.38 |
 | 20 | adc-f2v.3.39 | R0 contract-review provisional decisions (adc-mee log) | adc-f2v.3.40 |
 | 21 | adc-f2v.3.41 | G1 replan provisional changes (adc-w0t log) | adc-f2v.3.42 |
-| 22 | adc-f2v.3.43 | Sweep of `2026-12-14-orch/` (agent task, open; see Start here) | adc-f2v.3.44 |
+| 22 | adc-f2v.3.43 | Sweep of `2026-12-14-orch/` (agent task; final sweep 2026-12-14, closed) | adc-f2v.3.44 |
