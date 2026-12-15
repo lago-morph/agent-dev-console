@@ -164,7 +164,10 @@ harness), `s2/20-egress` (a Connection on echo-origin with one rule and a bearer
 allowed calls carry the injected credential, other paths, origins and a second Worker are
 refused, the agent never sees the credential), `s2/30-gitrepo` (a GitRepository on the GitOps
 repo with the install's token Secret: clone with GitHub's HEAD and the Worker's git identity,
-push to a throwaway branch `s2-<run>`, deleted again; other paths refused). They create their objects through the console API like S1 (`console.bash`, test IdP
+push to a throwaway branch `s2-<run>`, deleted again; other paths refused) and `s2/40-models` (two real Anthropic Models answer PONG, the key a
+console Credential read from `$S2_ANTHROPIC_KEY_FILE`, default `~/.secrets/claude-api-key`,
+never printed; a changed Connection Credential value reaches the origin without editing or
+restarting anything). They create their objects through the console API like S1 (`console.bash`, test IdP
 logins) and call the agents with `agent.bash`:
 
 | Helper (`agent.bash`) | What it does |
