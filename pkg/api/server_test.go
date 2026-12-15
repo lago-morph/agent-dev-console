@@ -146,7 +146,7 @@ func TestHarnessRejectsInvalidResponses(t *testing.T) {
 		}
 	}
 	ok := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}}
-	if err := h.validate(req, ok, []byte(`{"subject":"s","issuer":"i","role":"user"}`)); err != nil {
+	if err := h.validate(req, ok, []byte(`{"subject":"s","issuer":"i","role":"user","actingAsUser":false}`)); err != nil {
 		t.Errorf("valid response rejected: %v", err)
 	}
 }

@@ -14,7 +14,7 @@ const SessionKind core.Kind = "Session"
 
 // SessionReader reads, read-only, the sessions (conversations) a runtime
 // recorded for the Runtime Agents of one Worker: the Worker session viewer
-// (docs/00-inputs.md §28; docs/02 FR-241, FR-242). It never writes to the
+// (docs/00-inputs.md §29; docs/02 FR-242, FR-243). It never writes to the
 // runtime. Which console users may call what is the API's business, not the
 // reader's.
 //

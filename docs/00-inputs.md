@@ -949,7 +949,23 @@ Added the same day (bead adc-pyt.17; orchestrator decision, offered to the produ
    permissions.adminConnect and the UI sends the existing value back unchanged. Prompts, Models,
    Connections, GitRepositories, Endpoints and Credentials keep their "Admin connect".
 
-## 28. Decisions of 2026-12-15 — Worker session viewer (supersede anything above that conflicts)
+## 28. Decision of 2026-12-15 — admin "act as user" toggle (supersedes anything above that conflicts)
+
+Feature requested by the product owner on 2026-12-15, relayed by the orchestrator (beads
+adc-b1y.16, adc-pyt.18). The owner's words:
+
+> "the admin user should have an 'act as user' toggle. Admin user can switch between user
+> permissions and admin permissions. Obviously users don't see this."
+
+* *Recording note (design details chosen by the implementing agent, provisional, logged in
+  `docs/owner-review/2026-12-14-orch/adc-b1y.16.md`):* the switch is enforced by the API
+  server, not only by the UI: while it is on, the UI sends the request header
+  `X-ADC-Act-As: user` and the server decides every authorization of that request as for a
+  user. The header can only lower the role; a user's header is ignored. `GET /me` reports the
+  real role plus `actingAsUser`. Commits still record the admin's subject. The UI remembers
+  the choice per browser. See `02` FR-241 and UI-55.
+
+## 29. Decisions of 2026-12-15 — Worker session viewer (supersede anything above that conflicts)
 
 Requested by the product owner on 2026-12-15, relayed by the orchestrator (epic adc-f2v.4).
 

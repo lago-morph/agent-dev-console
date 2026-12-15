@@ -60,6 +60,13 @@ export default function App() {
     }
   }, [attempt, reload])
 
+  // UI-55: re-read the session (/me) and remount the page so that every
+  // screen fetches again with or without X-ADC-Act-As.
+  const onActAsChange = useCallback(() => {
+    setReload((n) => n + 1)
+    setPageKey((n) => n + 1)
+  }, [])
+
   const onSignOut = useCallback(() => {
     signOut().then(
       () => setSession({ state: 'signedOut' }),
@@ -97,7 +104,7 @@ export default function App() {
     case 'ready':
       body = (
         <SessionContext.Provider value={session.session}>
-          <Shell current={route.kind} onSignOut={onSignOut}>
+          <Shell current={route.kind} onSignOut={onSignOut} onActAsChange={onActAsChange}>
             <Page key={`${JSON.stringify(route)}/${pageKey}`} route={route} go={go} />
           </Shell>
         </SessionContext.Provider>
