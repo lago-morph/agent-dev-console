@@ -120,12 +120,13 @@ describe('Endpoint form (IT-UI-22)', () => {
     expect(sideBox(/^External/).matches(':disabled')).toBe(false)
   })
 
-  describe('copy the Credential value (owner decision 2026-12-15)', () => {
+  describe('Copy button for the Credential value (docs/00 §27 items 3, 4)', () => {
     const displayable = (name: string, display: boolean) => ({
       ...credentials.find((c) => c.metadata.name === name)!,
       allowedActions: { ...allowAll, displayValue: display },
     })
-    const copyButton = () => screen.queryByRole('button', { name: "Copy the value of Credential 'caller-token'" })
+    const copyButton = () =>
+      within(screen.getByRole('group', { name: 'Credential' })).queryByRole('button', { name: 'Copy' })
 
     it('copies the fetched value without showing it, with Copied feedback', async () => {
       const user = userEvent.setup()
@@ -140,8 +141,11 @@ describe('Endpoint form (IT-UI-22)', () => {
       serveEndpoint(alice, obj, { creds: [displayable('hook-secret', true), displayable('caller-token', true)] })
       const { container } = renderAt('#/Endpoint/ci-hooks')
       const slot = await screen.findByRole('group', { name: 'Credential' })
-      const button = await within(slot).findByRole('button', { name: "Copy the value of Credential 'caller-token'" })
-      // Right of Admin relate, in the same row.
+      const button = await within(slot).findByRole('button', { name: 'Copy' })
+      // A labelled push button like the other secondary buttons, right of Admin relate in the same row.
+      expect(button.textContent).toBe('Copy')
+      expect(button.className).toBe('')
+      expect(button.title).toBe("Copy the value of Credential 'caller-token' to the clipboard (not shown)")
       expect(button.closest('.slot-modes')).not.toBeNull()
       expect(calls).toEqual([])
       await user.click(button)
@@ -164,9 +168,9 @@ describe('Endpoint form (IT-UI-22)', () => {
       serveEndpoint(alice, obj, { creds: [displayable('caller-token', true)] })
       renderAt('#/Endpoint/ci-hooks')
       await screen.findByRole('group', { name: 'Credential' })
-      expect(screen.queryByRole('button', { name: /Copy the value/ })).toBeNull()
+      expect(copyButton()).toBeNull()
       await userEvent.click(screen.getByRole('radio', { name: 'Console Credential' }))
-      expect(screen.queryByRole('button', { name: /Copy the value/ })).toBeNull()
+      expect(copyButton()).toBeNull()
       await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Console Credential' }), 'caller-token')
       expect(copyButton()).not.toBeNull()
       await userEvent.click(screen.getByRole('radio', { name: 'Kubernetes Secret' }))

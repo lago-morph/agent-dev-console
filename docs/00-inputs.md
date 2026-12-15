@@ -926,3 +926,17 @@ adc-pyt.12, adc-pyt.13). The API and the stored objects do not change.
    the credential selector, right of "Admin relate". It fetches the value when clicked and
    copies it without showing it, with a short "Copied" confirmation. It is not shown when the
    user may not display the value, nor for a Kubernetes Secret reference.
+
+Added the same day (beads adc-pyt.14, adc-pyt.15, adc-pyt.16):
+
+4. **The Endpoint copy control is a "Copy" button.** The copy control of item 3 was too small and
+   not obvious: it is a normal push button labelled "Copy", styled like the other secondary
+   buttons. Same visibility rules and "Copied" feedback as in item 3.
+5. **Copy on the Credential page.** Next to Display, a "Copy" push button copies the stored value
+   to the clipboard without showing it, with "Copied" feedback. Same permission rule as Display
+   (it uses the same value:display call).
+6. **Generate asks before replacing a value.** When the value field is not empty — typed, or, when
+   editing an existing Credential, a stored value exists (it counts as non-empty even though the
+   field shows nothing) — clicking Generate first asks "Replace the current value with a
+   generated one?" (confirm / cancel, the same confirmation dialog as delete). Cancel changes
+   nothing.

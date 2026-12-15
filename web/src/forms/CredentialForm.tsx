@@ -3,13 +3,18 @@
 // Users permitted to set the value can display it at any time (E16); for
 // others it is masked. The value lives only in this form's state, so it is
 // gone on navigation (NFR-001). Ported from the prototype's credential form.
+// Copy button and the Generate confirmation: owner decisions docs/00 §27
+// items 5 and 6.
 import { useId, useState } from 'react'
 import type { Schemas } from '../api/client.ts'
 import { displayCredentialValue } from '../api/credentials.ts'
 import { ErrorBox } from '../app/ErrorBox.tsx'
+import { CopyCredentialValue } from '../components/CopyCredentialValue.tsx'
 import { Row } from '../components/inputs.tsx'
 import type { KindFormProps } from '../pages/kindModule.ts'
 import { generateSecret } from './secret.ts'
+
+export const GENERATE_CONFIRM = 'Replace the current value with a generated one?'
 
 type CredentialType = Schemas['CredentialType']
 const TYPES: readonly CredentialType[] = ['api-key', 'bearer-token', 'webhook-shared-secret', 'generic']
@@ -29,6 +34,12 @@ export function CredentialForm({ state, setState, ctx }: KindFormProps<'Credenti
   const r = ctx.resource
   const mayWrite = r === null || r.allowedActions.writeValue === true
   const mayDisplay = r !== null && r.allowedActions.displayValue === true
+
+  // An existing Credential always has a stored value (it is required on create).
+  const generate = () => {
+    if ((state.value !== '' || r !== null) && !window.confirm(GENERATE_CONFIRM)) return
+    setState({ ...state, value: generateSecret(), changed: true })
+  }
 
   const display = async () => {
     if (r === null) return
@@ -82,10 +93,11 @@ export function CredentialForm({ state, setState, ctx }: KindFormProps<'Credenti
                 Display
               </button>
             )}{' '}
+            {mayDisplay && <CopyCredentialValue name={r.metadata.name} />}{' '}
             <button
               type="button"
               title="whsec_ + base64 of 32 random bytes, generated in this browser"
-              onClick={() => setState({ ...state, value: generateSecret(), changed: true })}
+              onClick={generate}
             >
               Generate
             </button>

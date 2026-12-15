@@ -1664,6 +1664,10 @@ Notes:
 * **UI-12 Credentials (inputs §19.2).** The value field is a text field with a **Generate** button
   (FR-043; runs in the browser only). Users permitted to set the value can display it at any time (FR-016); for others it is
   masked. Credentials are created only from the Credentials section (FR-047).
+  *(New 2026-12-15, inputs §27 items 5, 6:)* a **Copy** push button next to Display copies the
+  stored value without showing it ("Copied" feedback; same permission rule as Display). Generate
+  asks "Replace the current value with a generated one?" first when the field holds a typed value
+  or the Credential already has a stored value; cancel changes nothing.
 * **UI-13** Withdrawn (2026-12-10 r2: no Connector catalog).
 * **UI-14 Denials.** API `403` responses are shown as human-readable messages naming the flag and
   resource; a save that fails on a merge conflict shows the conflict detected, the commit of the
@@ -1715,6 +1719,8 @@ Notes:
   the user may display (UI-12, FR-016), a copy-to-clipboard button right of the credential's
   "Admin relate" fetches the value on click and copies it without showing it ("Copied"
   feedback); not shown otherwise, nor for a Kubernetes Secret reference.
+  *(Revised 2026-12-15, inputs §27 item 4:)* that control is a normal push button labelled
+  **Copy**, styled like the other secondary buttons.
 * **UI-22 Endpoint detail.** Shows type, served invocation modes (FR-186), enabled sides, the
   subscribing Workers and, per subscribed Runtime Agent,
   its Endpoint URL(s) with copy buttons.
