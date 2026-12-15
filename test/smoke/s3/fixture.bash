@@ -109,7 +109,7 @@ status() {
   printf '%s\n' "${s:-error}"
 }
 # body <stub output>: the response body of the call (the "end" line).
-body() { jq -r 'select(.event == "end") | .body // empty' <<<"$1" 2>/dev/null | tail -1; }
+body() { jq -rsj 'map(select(.event == "end")) | last | .body // empty' <<<"$1" 2>/dev/null; }
 
 # llm_saw <marker>: stub-llm recorded a request whose body contains <marker> (its admin port,
 # reachable only from adc-stubs, read with curl in the a2a-caller pod). Markers keep the
@@ -122,3 +122,36 @@ llm_saw() {
 # problem_norm <stub output>: "<status> <body without traceId>", the form in which two 404s of
 # the proxy must be identical (AC-ENDPOINT-08: byte-identical apart from request ids).
 problem_norm() { printf '%s %s\n' "$(status "$1")" "$(body "$1" | sed 's/"traceId":"[0-9a-f]*"//')"; }
+
+# set_sides <endpoint> <internal true|false> <external true|false>: alice saves the Endpoint
+# with these flags (everything else unchanged) and waits until ArgoCD has synced the commit.
+set_sides() {
+  BASE='' api alice GET "/api/v1/endpoints/$1"
+  expect_status 200 "GET /api/v1/endpoints/$1" || return 1
+  local cur="$API_BODY"
+  head_commit alice
+  api alice PUT "/api/v1/endpoints/$1" \
+    "$(jq -c --arg n "$1" --argjson i "$2" --argjson x "$3" '{metadata: {name: $n}, spec: (.spec + {internal: $i, external: $x})}' <<<"$cur")"
+  expect_status 200 "save $1 with internal=$2 external=$3" || { echo "$API_BODY" >&2; return 1; }
+  wait_synced "$API_COMMIT"
+}
+
+# served <stub output>: the proxy forwarded the call and kagent answered with an A2A result (a
+# JSON-RPC 200 with .result, or a webhook 202 with a taskId), whatever the run's outcome.
+served() {
+  case "$(status "$1")" in
+    200) body "$1" | jq -e '.result' >/dev/null 2>&1 ;;
+    202) body "$1" | jq -e '.taskId' >/dev/null 2>&1 ;;
+    *) return 1 ;;
+  esac
+}
+
+# answered <stub output> <text>: the agent's part of the A2A result (the task without its
+# history, or the message) contains <text>. The history echoes the caller's own message, so it
+# is left out.
+answered() {
+  body "$1" | jq -e --arg x "$2" '(.result.task // .result) | del(.history?) | tostring | contains($x)' >/dev/null 2>&1
+}
+# task_state <stub output>: the state of the A2A Task in the result (TASK_STATE_...).
+task_state() { body "$1" | jq -r '(.result.task // .result) | .status.state // empty' 2>/dev/null; }
+task_id() { body "$1" | jq -r '(.result.task // .result) | .id // empty' 2>/dev/null; }
