@@ -138,7 +138,7 @@ done
 # ---- AC-EGRESS-08 (a), (b): the agent never sees the credential ---------------------------------
 agent_ask "$A_AGENT" "#script:sh 'env; cat ~/.gitconfig ~/.netrc 2>/dev/null; true'"
 if grep -qF "$TOKEN" <<<"$AGENT_TEXT"; then echo "FAIL the agent's environment holds the Connection credential" >&2; fail=1; fi
-if stub_records stub-llm "$llm_since" | grep -qF "$TOKEN"; then
+if stub_records stub-llm "$llm_since" | grep -F "$TOKEN" >/dev/null; then
   echo "FAIL a request to stub-llm holds the Connection credential" >&2; fail=1
 fi
 

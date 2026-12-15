@@ -133,7 +133,7 @@ since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 probe "gone-at-$S" "$key_at"; probe "gone-dev-$S" "$key_dev"
 missing() { # <probe>: ESO logged "Secret does not exist" for it
   k -n external-secrets logs deploy/external-secrets --since-time="$since" 2>/dev/null \
-    | grep -F "\"name\":\"$1\"" | grep -qF 'Secret does not exist'
+    | grep -F "\"name\":\"$1\"" | grep -F 'Secret does not exist' >/dev/null
 }
 for p in "gone-at-$S" "gone-dev-$S"; do
   wait_until 60 missing "$p" || { echo "ESO did not report the Vault path of probe $p as missing" >&2; exit 1; }
