@@ -92,7 +92,9 @@ done
 
 # ---- AC-WORKER-01 / AC-MODEL-16: each agent uses its own Model and maxTokens --------------------
 # ---- AC-MODEL-18: the key is the Model's, the sender is the runtime, never agentgateway ----------
-recs="$(stub_records stub-llm "$since")"
+# Only this run's requests (other slices use stub-llm at the same time): those whose system
+# prompt holds this run's chain.
+recs="$(stub_records stub-llm "$since" | jq -c --arg mark "S2-BASE-$S" '[.[] | select(.llm.system | tostring | contains($mark))]')"
 keyhash="$(printf '%s' "$KEY" | sha256sum | cut -d' ' -f1)"
 gw_ips="$(k get pods -A -o json | jq -c '[.items[] | select(.metadata.namespace == "adc-system" or .metadata.namespace == "agentgateway-system") | .status.podIP | select(. != null)]')"
 rt_ips="$(k -n ate-system get pods -l app=atenet-egress -o json | jq -c '[.items[].status.podIP]')"

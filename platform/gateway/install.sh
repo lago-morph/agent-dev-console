@@ -77,32 +77,52 @@ step_crds() {
     agentgateway-crds oci://cr.agentgateway.dev/charts/agentgateway-crds >/dev/null
 }
 
-# ADC_NO_IPV6=1 (optional; README "Cloud sandbox"): for a host whose kernel has no IPv6
-# (ipv6.disable=1), where every agentgateway proxy stops at start with "Address family not
-# supported by protocol". Each proxy then gets the environment variable IPV6_ENABLED=false:
-# the Gateways' proxies through AgentgatewayParameters adc-no-ipv6, set as the parameters of
-# GatewayClass agentgateway (a Gateway's own parameters are merged over it); Substrate's
-# atenet-egress and atenet-router, whose chart has no value for it, by patching the Deployments.
+# Every Gateway of class agentgateway gets the parameters agentgateway-system/adc-platform (a
+# Gateway's own parameters are merged over them):
+# - trust of adc-private-ca for TLS origination (bead adc-2zg.2): the console's egress Gateway
+#   reaches a Connection's origin with the proxy's trusted roots (06 §3.4), and the test origins
+#   (echo-origin, area net) have private certificates. ConfigMap adc-private-ca (area net,
+#   export-ca.sh; optional, so a namespace without it keeps the public roots only) is mounted at
+#   /etc/adc-ca and added to the roots with SSL_CERT_DIR, next to the image's /etc/ssl/certs.
+# - ADC_NO_IPV6=1 (optional; README "Cloud sandbox"): for a host whose kernel has no IPv6
+#   (ipv6.disable=1), where every agentgateway proxy stops at start with "Address family not
+#   supported by protocol": the environment variable IPV6_ENABLED=false. Substrate's
+#   atenet-egress and atenet-router, whose chart has no value for it, get it by patching the
+#   Deployments.
 NO_IPV6="${ADC_NO_IPV6:-0}"
 
 step_agentgateway() {
-  log "agentgateway $AGENTGATEWAY_VERSION (controller, GatewayClass agentgateway)"
-  local extra=()
+  log "agentgateway $AGENTGATEWAY_VERSION (controller, GatewayClass agentgateway, parameters adc-platform)"
+  local ipv6=''
   if [ "$NO_IPV6" = 1 ]; then
-    log "ADC_NO_IPV6=1: GatewayClass agentgateway parameters adc-no-ipv6 (IPV6_ENABLED=false)"
-    k apply -f - >/dev/null <<'YAML'
+    log "ADC_NO_IPV6=1: IPV6_ENABLED=false in GatewayClass agentgateway parameters adc-platform"
+    ipv6='
+  - {name: IPV6_ENABLED, value: "false"}'
+  fi
+  k apply -f - >/dev/null <<YAML
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayParameters
-metadata: {name: adc-no-ipv6, namespace: agentgateway-system}
+metadata: {name: adc-platform, namespace: agentgateway-system}
 spec:
   env:
-  - {name: IPV6_ENABLED, value: "false"}
+  - {name: SSL_CERT_DIR, value: "/etc/ssl/certs:/etc/adc-ca"}${ipv6}
+  deployment:
+    spec:
+      template:
+        spec:
+          volumes:
+          - name: adc-private-ca
+            configMap: {name: adc-private-ca, optional: true}
+          containers:
+          - name: agentgateway
+            volumeMounts:
+            - {name: adc-private-ca, mountPath: /etc/adc-ca, readOnly: true}
 YAML
-    extra=(--set gatewayClassParametersRefs.agentgateway.name=adc-no-ipv6
-           --set gatewayClassParametersRefs.agentgateway.namespace=agentgateway-system)
-  fi
   h upgrade -i -n agentgateway-system --version "$AGENTGATEWAY_VERSION" --wait --timeout 5m \
-    -f "$GW_DIR/agentgateway-values.yaml" ${extra[@]+"${extra[@]}"} agentgateway oci://cr.agentgateway.dev/charts/agentgateway >/dev/null
+    -f "$GW_DIR/agentgateway-values.yaml" \
+    --set gatewayClassParametersRefs.agentgateway.name=adc-platform \
+    --set gatewayClassParametersRefs.agentgateway.namespace=agentgateway-system \
+    agentgateway oci://cr.agentgateway.dev/charts/agentgateway >/dev/null
   wait_for 120 "GatewayClass agentgateway Accepted" \
     k wait --for=condition=Accepted gatewayclass/agentgateway --timeout=5s
 }

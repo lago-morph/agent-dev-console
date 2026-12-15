@@ -39,3 +39,21 @@ cluster `kind-agent-dev-console-mvp`). Items marked ACCEPTED are recorded, not r
    (`test/smoke/s1/values-smoke.yaml`); a fresh install (`install-s1.sh`) is S1's (AC-INST-06)
    and would remove S3's objects on the shared cluster. The install is given back with
    `values-mvp.yaml` afterwards.
+6. **ACCEPTED: the console's egress Gateway trusts `adc-private-ca` through the platform's
+   GatewayClass parameters (bead adc-2zg.2).** A Connection's origin is reached with the proxy's
+   trusted roots (`06` §3.4; `tls.caBundleRef` withdrawn r7), and echo-origin's certificate is
+   private, so the proxy answered 503 "UnknownIssuer". Chose: `platform/gateway` sets
+   AgentgatewayParameters `agentgateway-system/adc-platform` as GatewayClass `agentgateway`'s
+   parameters: ConfigMap `adc-private-ca` (optional) at `/etc/adc-ca`,
+   `SSL_CERT_DIR=/etc/ssl/certs:/etc/adc-ca` (public roots kept; checked: api.github.com and
+   echo-origin both 200, and public still 200 without the ConfigMap). Nothing in the console or
+   the chart; the `ADC_NO_IPV6` env moved into the same parameters object (one parametersRef per
+   class). Alternative (a chart value for a CA bundle) adds a withdrawn feature.
+7. **ACCEPTED: S2 test origins use the Service name `echo-origin.adc-stubs.svc.cluster.local`
+   (bead adc-2zg.2).** `echo-a.test` (the `08` §4 fixture name, in the certificate) does not
+   resolve in the cluster; the Service name is in the same certificate.
+8. **ACCEPTED: parts of the S2 egress rows left out (bead adc-2zg.2).** AC-EGRESS-04: the
+   Anthropic origin with a non-inference path (Substrate's base policy admits the Model origin
+   for every agent; inference routing is the runtime's, `09` A-55 accepted). AC-EGRESS-08 (b):
+   the pod inspection is the agent's own view (`env`, git and netrc files in the sandbox), since
+   the agents run in Substrate sandboxes, not pods of their own.
