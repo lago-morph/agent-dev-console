@@ -4,7 +4,7 @@
 # change rebuilds the images and restarts only the Deployments whose image changed.
 #   ./install.sh <context>                          the four MVP stubs (docs/10 §6.1 row C10)
 #   STUBS="echo-origin agent-recorder" ./install.sh <context>
-#                                                   another set; agent-recorder and stub-mcp are
+#                                                   another set; agent-recorder, stub-mcp and mock-oidc are
 #                                                   deployed only when named here
 #   CERT_WAIT=1500 ./install.sh <context>           wait up to N s for ClusterIssuer adc-private-ca
 #                                                   (default 0: skip the echo-origin Certificate

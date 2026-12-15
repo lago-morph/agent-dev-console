@@ -1,0 +1,47 @@
+# Test IdP of the slice smoke sets (test/stubs/mock-oidc). Issuer
+# http://mock-oidc.adc-stubs.svc.cluster.local:8080 (the console reaches it in the cluster).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock-oidc
+  namespace: adc-stubs
+  labels: {app.kubernetes.io/name: mock-oidc, app.kubernetes.io/part-of: adc-test-stubs}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: mock-oidc}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: mock-oidc, app.kubernetes.io/part-of: adc-test-stubs}
+      annotations:
+        adc.dev/image-id: "__IMAGE_ID__"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: mock-oidc
+          image: adc-stub-mock-oidc:dev
+          imagePullPolicy: IfNotPresent
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          env:
+            - {name: ISSUER, value: "http://mock-oidc.adc-stubs.svc.cluster.local:8080"}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 2
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mock-oidc
+  namespace: adc-stubs
+  labels: {app.kubernetes.io/name: mock-oidc, app.kubernetes.io/part-of: adc-test-stubs}
+spec:
+  selector: {app.kubernetes.io/name: mock-oidc}
+  ports:
+    - {name: http, port: 8080, targetPort: http}

@@ -1,0 +1,14 @@
+# Overlay of the S1 smoke install (docs/10 §6.2 S1; bead adc-cy3.2), on top of
+# charts/adc/ci/values-mvp.yaml: the console signs in against the test IdP
+# mock-oidc in namespace adc-stubs (test/stubs/mock-oidc; docs/08 §3.1 "OIDC IdP
+# (test realm)", identities of §3.2), so the checks can log in alice, bob,
+# carol and dave without a browser. Sign in with Cloudflare stays the owner's
+# manual check (docs/10 §7 item 6).
+auth:
+  oidc:
+    issuerURL: http://mock-oidc.adc-stubs.svc.cluster.local:8080
+    clientID: adc-smoke
+    groupsClaim: groups
+  adminGroup: adc-admins
+  # dave is admin by the subject list only (AC-AUTH-03, second part).
+  adminSubjects: [sub-dave]

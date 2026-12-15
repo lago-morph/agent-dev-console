@@ -3,6 +3,7 @@
 Stub services of `docs/08` §3.3, Python 3.13 stdlib, one directory each (code, Dockerfile,
 README) plus the shared `_lib/`. The MVP uses four of them (`docs/10` §6.1 row C10, beads
 adc-tiy.1 and adc-tiy.4); `agent-recorder` and `stub-mcp` exist from the spikes and are deployed only when named.
+`mock-oidc` is the test IdP of the S1 smoke set (bead adc-cy3.2), also deployed only when named.
 
 ## Install on a cluster
 
@@ -38,6 +39,7 @@ run as UID 65532 with a read-only root, 1 replica.
 | stub-llm (Anthropic mode) | `stub-llm` | 8080 Anthropic Messages API (HTTP), 9090 admin | `stub-llm/` |
 | a2a-caller | `a2a-caller` (push callbacks) | 8080 (only while `--listen 8080` runs) | `a2a-caller/` |
 | hook-sender | none (exec only) | none | `hook-sender/` |
+| mock-oidc (test IdP, S1) | `mock-oidc` | 8080 OIDC issuer (HTTP) | `mock-oidc/` |
 | agent-recorder (not by default) | `agent-recorder` | 8083 any request / A2A 1.0, 9090 admin | `agent-recorder/` |
 | stub-mcp (not by default) | `stub-mcp` | 8080 `/mcp`, 9090 admin | `stub-mcp/` |
 
