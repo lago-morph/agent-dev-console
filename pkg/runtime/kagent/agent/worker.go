@@ -14,7 +14,8 @@ import (
 )
 
 // WorkerConfigMapName is the ConfigMap with a Worker's inline text and
-// generated sections, adc-worker-<w> (docs/06 §1.2, §5.1).
+// generated sections, adc-worker-<w> (docs/06 §1.2, §5.1), labeled
+// kagent.dev/prompt-library "true" like the Prompt ConfigMaps (§3.3).
 func WorkerConfigMapName(worker string) string { return "adc-worker-" + worker }
 
 // EgressPolicyName is the EgressPolicy of a Runtime Agent with egress,
@@ -95,6 +96,9 @@ func (g *Generator) Worker(w runtime.WorkerDesired) ([]core.Manifest, error) {
 		objs = append(objs, t, ag)
 	}
 	cm := kobj.New("v1", "ConfigMap", g.cfg.RuntimeNamespace, cmName, kobj.Owner{Kind: core.KindWorker, Name: w.Worker})
+	labels := cm.GetLabels()
+	labels[PromptLibraryLabel] = "true" // listed in kagent's PromptTemplate API (UI)
+	cm.SetLabels(labels)
 	cm.Object["data"] = data
 	objs[0] = cm
 	return kobj.Manifests(objs...)
