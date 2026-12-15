@@ -133,10 +133,11 @@ func TestAdminSubjects(t *testing.T) {
 	if s := str(mustFind(t, objs, "ConfigMap", "adc-admins"), "data", "subjects"); s != "sub-1\nsub-2\n" {
 		t.Errorf("subjects %q", s)
 	}
-	if s := str(mustFind(t, wantOK(t), "ConfigMap", "adc-admins"), "data", "subjects"); s != "" {
-		t.Errorf("default subjects %q", s)
+	empty := wantOK(t, nest("auth.adminSubjects", []string{}))
+	if s := str(mustFind(t, empty, "ConfigMap", "adc-admins"), "data", "subjects"); s != "" {
+		t.Errorf("empty subjects %q", s)
 	}
-	if podAnnotation(t, objs, "adc.dev/admins-checksum") == podAnnotation(t, wantOK(t), "adc.dev/admins-checksum") {
+	if podAnnotation(t, objs, "adc.dev/admins-checksum") == podAnnotation(t, empty, "adc.dev/admins-checksum") {
 		t.Error("admins checksum unchanged")
 	}
 	cfg := consoleConfig(t, objs)
