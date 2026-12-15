@@ -18,6 +18,9 @@ import (
 var (
 	matrixAdmin = core.Principal{Subject: "alice", Role: core.RoleAdmin}
 	matrixUser  = core.Principal{Subject: "bob", Role: core.RoleUser}
+	// matrixActing is the admin acting as user (X-ADC-Act-As: user; docs/00
+	// §28, FR-241): every cell must decide as for the user.
+	matrixActing, _ = authz.ActAs(matrixAdmin, "user")
 )
 
 type matrixRow struct {
@@ -275,6 +278,7 @@ func TestPermissionMatrix(t *testing.T) {
 			cells := []cell{
 				{"admin", matrixAdmin, false, r.Admin}, {"admin, flag set", matrixAdmin, true, r.Admin},
 				{"user, flag unset", matrixUser, false, r.Unset}, {"user, flag set", matrixUser, true, r.Set},
+				{"admin acting as user, flag unset", matrixActing, false, r.Unset}, {"admin acting as user, flag set", matrixActing, true, r.Set},
 			}
 			if r.Action == "create" {
 				// One cell per principal: the configured default decides.
@@ -282,7 +286,7 @@ func TestPermissionMatrix(t *testing.T) {
 				if d[r.Kind].Permissions.AdminEdit {
 					col = r.Set
 				}
-				cells = []cell{{"admin", matrixAdmin, false, r.Admin}, {"user", matrixUser, false, col}}
+				cells = []cell{{"admin", matrixAdmin, false, r.Admin}, {"user", matrixUser, false, col}, {"admin acting as user", matrixActing, false, col}}
 			}
 			for _, c := range cells {
 				name := fmt.Sprintf("%s: %s/%s, %s", file, r.Kind, r.Action, c.name)
@@ -306,6 +310,19 @@ func TestPermissionMatrix(t *testing.T) {
 					t.Errorf("%s: cell value %q", name, c.expect)
 				}
 				allowedActionsAgree(t, pe, c.p, r, s, dec, name)
+			}
+		}
+	}
+	// docs/00 §28, FR-241: the admin acting as user gets exactly the user's
+	// decision (reasons included) in every cell.
+	for file, cells := range results {
+		for cell, dec := range cells {
+			if !strings.Contains(cell, ", admin acting as user") {
+				continue
+			}
+			want := cells[strings.Replace(cell, ", admin acting as user", ", user", 1)]
+			if !reflect.DeepEqual(dec, want) {
+				t.Errorf("%s: %s: acting admin %+v, user %+v", file, cell, dec, want)
 			}
 		}
 	}

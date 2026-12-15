@@ -998,8 +998,13 @@ export interface components {
             issuer: string;
             /** @description For display only. */
             displayName?: string;
-            /** @enum {string} */
+            /**
+             * @description The real role, also while an admin acts as user.
+             * @enum {string}
+             */
             role: "user" | "admin";
+            /** @description True when the request came from an admin with `X-ADC-Act-As: user`: the server decided it as for a user (docs/00 §28, FR-241). */
+            actingAsUser: boolean;
         };
         /** @description Installation configuration from the Helm values (E2). */
         Config: {
