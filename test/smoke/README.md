@@ -162,7 +162,9 @@ The checks are in `s2/` (`docs/10` §6.2 row S2; each file names the AC rows it 
 chain, each Model's `maxTokens`, inference not through agentgateway, `curl`/`jq`/`git` in the
 harness), `s2/20-egress` (a Connection on echo-origin with one rule and a bearer Credential:
 allowed calls carry the injected credential, other paths, origins and a second Worker are
-refused, the agent never sees the credential). They create their objects through the console API like S1 (`console.bash`, test IdP
+refused, the agent never sees the credential), `s2/30-gitrepo` (a GitRepository on the GitOps
+repo with the install's token Secret: clone with GitHub's HEAD and the Worker's git identity,
+push to a throwaway branch `s2-<run>`, deleted again; other paths refused). They create their objects through the console API like S1 (`console.bash`, test IdP
 logins) and call the agents with `agent.bash`:
 
 | Helper (`agent.bash`) | What it does |

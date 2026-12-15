@@ -57,3 +57,15 @@ cluster `kind-agent-dev-console-mvp`). Items marked ACCEPTED are recorded, not r
    for every agent; inference routing is the runtime's, `09` A-55 accepted). AC-EGRESS-08 (b):
    the pod inspection is the agent's own view (`env`, git and netrc files in the sandbox), since
    the agents run in Substrate sandboxes, not pods of their own.
+9. **ACCEPTED: the GitRepository check uses the install's GitOps repo and token (bead
+   adc-2zg.3).** AC-GITREPO-15 wants a private GitHub repository with a read-only and a
+   read-write token. The host has one token for the MVP GitOps repo (Secret
+   `adc-system/adc-gitops-token`, from Vault through ESO), so the check points a GitRepository
+   (Basic scheme, user `x-access-token`, `secretRef` to that Secret: no token handled by the
+   check) at `$GITOPS_REPO`, pushes to a throwaway branch `s2-<run>` (ArgoCD follows `main`) and
+   deletes it with the caller's git credentials. The read-only half (push refused by GitHub) is
+   left out: it needs a second, read-only token; adding it is one more GitRepository in the check.
+10. **ACCEPTED: a clone lives only within one conversation (bead adc-2zg.3).** A new A2A context
+    starts with an empty `/data`; the identity check runs in the clone's context, and `#script:git
+    push` runs the clone instructions first (as the generated prompt says), so it works in any
+    context.
