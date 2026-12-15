@@ -32,7 +32,7 @@ func TestModelsCheckHook(t *testing.T) {
 	job := mustFind(t, objs, "Job", "adc-models-check")
 	spec := get(job, "spec", "template", "spec")
 	c := list(get(spec, "containers"))[0]
-	if str(spec, "serviceAccountName") != "adc-models-check" || str(c, "image") != "adc-console:0.0.0" || get(job, "spec", "backoffLimit") != float64(0) {
+	if str(spec, "serviceAccountName") != "adc-models-check" || str(c, "image") != "adc-console:dev" || get(job, "spec", "backoffLimit") != float64(0) {
 		t.Errorf("Job %v", job["spec"])
 	}
 	want := []any{"models-check", "--current=/etc/adc/current/values.yaml", "--next=/etc/adc/next/values.yaml", "--namespace=adc-system"}

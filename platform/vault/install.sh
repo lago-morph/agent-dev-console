@@ -55,4 +55,14 @@ else
   k -n "$VAULT_NS" exec "$VAULT_POD" -- mkdir -p "$(dirname "$VAULT_AUDIT_FILE")"
   vault_root audit enable -path=file file file_path="$VAULT_AUDIT_FILE" mode=0600 >/dev/null
 fi
+# Signing key of the Inbound Auth Proxy's identity JWT (charts/adc-inbound-proxy values
+# identityJwt.signingKey: remote key adc/inbound-identity-key, property value; docs/04 §3.17,
+# 00 §26.1 item 1). Random, made once and piped into vault-0, never printed; a rerun keeps it.
+if vault_root kv get -field=value adc/inbound-identity-key >/dev/null 2>&1; then
+  log "Vault adc/inbound-identity-key exists"
+else
+  log "writing a random signing key to Vault adc/inbound-identity-key (property value)"
+  head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' \
+    | vault_root_stdin kv put adc/inbound-identity-key value=- >/dev/null
+fi
 log "Vault ready: http://vault.vault.svc:8200 (in-cluster only), KV v2 at adc/"
