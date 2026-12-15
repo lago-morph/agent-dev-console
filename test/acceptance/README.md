@@ -25,7 +25,7 @@ cluster lock.
 
 ```sh
 C=kind-agent-dev-console-mvp
-flock /home/claude/orch/mvp.lock env CONTEXT=$C \
+flock -o /home/claude/orch/mvp.lock env CONTEXT=$C \
   GITOPS_REPO=https://github.com/lago-morph/adc-gitops-mvp.git NAMESPACE=adc-system \
   CONSOLE=deployment/adc-console PROXY=deployment/adc-inbound \
   ACC_VALUES="charts/adc/ci/values-mvp.yaml test/smoke/s1/values-smoke.yaml" \

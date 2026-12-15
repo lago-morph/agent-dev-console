@@ -189,12 +189,14 @@ the GatewayClass parameters `adc-platform` add the same root (`platform/gateway`
 
 Run on the MVP cluster (images as for slice 1; stubs `mock-oidc` and the defaults installed).
 The checks need the test IdP, so the install is switched to the S1 overlay and given back
-afterwards; no fresh install (it would remove other objects on the shared cluster):
+afterwards; no fresh install (it would remove other objects on the shared cluster). `flock -o`
+keeps the lock's file descriptor out of the command, so a background child that outlives it
+(e.g. a `kubectl port-forward`) cannot hold the lock:
 
 ```sh
 C=kind-agent-dev-console-mvp
 REPO=https://github.com/lago-morph/adc-gitops-mvp.git
-flock /home/claude/orch/mvp.lock bash -c "
+flock -o /home/claude/orch/mvp.lock bash -c "
   helm --kube-context $C upgrade adc charts/adc -n adc-system --wait \
     -f charts/adc/ci/values-mvp.yaml -f test/smoke/s1/values-smoke.yaml
   make -C test smoke SLICE=2 CONTEXT=$C GITOPS_REPO=$REPO NAMESPACE=adc-system \
@@ -234,7 +236,7 @@ owner's login afterwards:
 ```sh
 C=kind-agent-dev-console-mvp
 REPO=https://github.com/lago-morph/adc-gitops-mvp.git
-flock /home/claude/orch/mvp.lock bash -c "
+flock -o /home/claude/orch/mvp.lock bash -c "
   helm --kube-context $C upgrade adc charts/adc -n adc-system --wait \
     -f charts/adc/ci/values-mvp.yaml -f test/smoke/s1/values-smoke.yaml
   make -C test smoke SLICE=3 CONTEXT=$C GITOPS_REPO=$REPO NAMESPACE=adc-system \
@@ -270,7 +272,7 @@ through the platform collector's `filelog` receiver (`platform/telemetry/collect
 ```sh
 C=kind-agent-dev-console-mvp
 REPO=https://github.com/lago-morph/adc-gitops-mvp.git
-flock /home/claude/orch/mvp.lock make -C test smoke SLICE=4 CONTEXT=$C GITOPS_REPO=$REPO \
+flock -o /home/claude/orch/mvp.lock make -C test smoke SLICE=4 CONTEXT=$C GITOPS_REPO=$REPO \
   NAMESPACE=adc-system CONSOLE=deployment/adc-console PROXY=deployment/adc-inbound LOGS=kubectl
 ```
 
