@@ -24,6 +24,9 @@ gitops:
       property: token
 
 auth:
+  # The owner's Cloudflare sub, learned from their first sign-in (adc-cy3.3, 2026-12-14).
+  adminSubjects:
+    - a63fd48f575c7e8791ec1a1d1294670d
   oidc:
     issuerURL: https://dash.cloudflare.com
     # From platform/idp/install.sh; replaced when the OAuth client is recreated.
