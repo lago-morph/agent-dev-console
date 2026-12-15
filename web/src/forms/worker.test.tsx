@@ -1,9 +1,10 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Schemas } from '../api/client.ts'
 import { fill, renderAt } from '../test/render.tsx'
-import { alice, bob } from '../test/server.ts'
+import { alice, api, bob, ok, server } from '../test/server.ts'
 import { serveWorker, worker } from './workerFixtures.ts'
 import { MODEL_NOTE, NO_MODELS_CONFIRM, NO_MODELS_WARNING } from './workerModel.ts'
 
@@ -147,5 +148,25 @@ describe('Worker form', () => {
     expect(within(off).getByText('Disabled')).toBeDefined()
     expect(screen.getByLabelText('Harness').textContent).toContain('ghcr.io/kagent-dev/kagent/app:0.7.0')
     expect(screen.queryByRole('combobox', { name: /Harness/ })).toBeNull()
+  })
+
+  it('no Admin connect on a Worker; the stored adminConnect is sent back unchanged (00 §27)', async () => {
+    const obj = { ...worker({ modelRefs: [{ name: 'alpha' }] }), flags: { adminEdit: false, adminConnect: true } }
+    serveWorker(alice, obj)
+    const flagBodies: unknown[] = []
+    server.use(
+      http.put(api('/api/v1/workers/:name/flags'), async ({ request }) => {
+        flagBodies.push(await request.json())
+        return ok(obj)
+      }),
+    )
+    renderAt('#/Worker/review')
+    const group = await screen.findByRole('group', { name: 'Permissions' })
+    expect(within(group).getAllByRole('checkbox').map((c) => c.closest('label')!.textContent!.trim())).toEqual(['Admin edit'])
+    expect(screen.queryByRole('checkbox', { name: 'Admin connect' })).toBeNull()
+    await userEvent.click(within(group).getByRole('checkbox', { name: 'Admin edit' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(flagBodies).toHaveLength(1))
+    expect(flagBodies[0]).toEqual({ adminEdit: true, adminConnect: true })
   })
 })

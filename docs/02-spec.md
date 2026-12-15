@@ -1534,7 +1534,7 @@ unset)" name the chart's shipped defaults.
 | Worker | update | adminEdit | Y | Y | N |
 | Worker | delete | adminEdit | Y | Y | N |
 | Worker | delete with adminRelate set | Withdrawn (2026-12-12 r8: inputs §20.3 — FR-021 withdrawn; any object with a relationship cannot be deleted by anyone, note 6) | — | — | — |
-| Worker | connect (attach Worker elsewhere) | adminConnect (same rule as every kind, FR-015) | Y | Y | N |
+| Worker | connect (attach Worker elsewhere) | No effect (2026-12-15, inputs §27 item 7: nothing attaches a Worker; the stored adminConnect is kept but not shown in the UI) | — | — | — |
 | Worker | relate-edit (change or remove one Prompt chain entry, incl. inline text, or one Model, Connection, GitRepository or Endpoint reference) | adminRelate on that relationship (rewritten 2026-12-12 r8, inputs §20.1; FR-017, FR-018) | Y | Y | N |
 | Worker | reorder the Prompt chain, locked entries included (FR-195) | adminEdit on the Worker (inputs §20.17) | Y | Y | N |
 | Worker | invoke Runtime Agent | Withdrawn (2026-12-10: the console does not invoke agents) | — | — | — |
@@ -1626,6 +1626,9 @@ Notes:
   but show the current state; for admins they are enabled and pre-set to the configured kind
   defaults on create (FR-145). The "Admin relate" checkbox is shown per relationship (UI-6), not
   next to Save.
+  *(Revised 2026-12-15, inputs §27 item 7:)* the Worker form has no "Admin connect" checkbox and
+  the Worker list no adminConnect badge (nothing attaches a Worker, so the flag has no effect);
+  the stored value is sent back unchanged.
 * **UI-4 Read-only rendering.** When the user may not edit a resource, the form is shown read-only
   with an explanation ("Only an admin can edit this resource").
 * **UI-5 Pickers.** Pickers for Models, Connections, GitRepositories, Endpoints, Prompts and
