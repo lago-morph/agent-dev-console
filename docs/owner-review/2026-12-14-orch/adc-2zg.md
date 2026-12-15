@@ -69,3 +69,8 @@ cluster `kind-agent-dev-console-mvp`). Items marked ACCEPTED are recorded, not r
     starts with an empty `/data`; the identity check runs in the clone's context, and `#script:git
     push` runs the clone instructions first (as the generated prompt says), so it works in any
     context.
+11. **ACCEPTED: AC-MODEL-08 runs with haiku and sonnet, the key from `~/.secrets/claude-api-key`
+    (bead adc-2zg.4).** The host's Anthropic key file (override `S2_ANTHROPIC_KEY_FILE`) is read
+    by `jq --rawfile` straight into the Credential request; it is never printed. `fable` and the
+    trace part (the configured model id in Tempo) are left out: the trace is S4's, and two Models
+    prove the path; a third is one more Model in the check. `maxTokens: 64` keeps the calls cheap.
