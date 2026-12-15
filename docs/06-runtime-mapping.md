@@ -194,7 +194,7 @@ namespace; `adc-status` is withdrawn (A-28).
 | Namespace | Contents | Why |
 |---|---|---|
 | **Runtime namespace** `<runtime-ns>` (Helm `namespaces.runtime`, chosen by the installer) | kagent `Agent`, `AgentTemplate` (generated + the Helm default template), `ModelConfig`, `EgressPolicy`, prompt ConfigMaps, the single `Harness` `adc-kagent` (Helm-rendered), **inference Credential Secrets** (via ESO), unmanaged Secrets named by a Model `secretRef` (provided by others, `00` §19.2), gateway-token Secrets (via ESO) | kagent references are **same-namespace only** ([K] §2 `template.ref`, `egressPolicyRefs`; §3 `apiKeySecret`; §5 data sources). Must be in kagent's `global.watchNamespaces` ([K] §8) — platform prerequisite. |
-| **Console namespace** `<console-ns>` (= the namespace the Helm chart is installed into, `00` §19.6) | Everything else: console-object ConfigMaps (`05` §2.0); the console; the **Inbound Auth Proxy** instance(s) (§6.1) and the routing-table ConfigMap `adc-inbound-routes`; ingress Gateways per Helm configuration and the generated per-Endpoint ingress HTTPRoutes `adc-ep-<e>-<side>` (§6.2); agentgateway inbound `Gateway adc-ingress`, static `AgentgatewayBackend adc-kagent-a2a`, generated per-Runtime-Agent inbound `HTTPRoute`s and policies (§6.3); agentgateway egress `Gateway adc-egress` (Helm-rendered) with the generated `HTTPRoute`s, `AgentgatewayBackend`s and `AgentgatewayPolicy`s for Connections and GitRepositories; the value Secret of every console Credential (`adc-push-<cred-id>`) and gateway-token Secrets written by the Credential Store (`04` C5), PushSecrets for a store outside Kubernetes (manifests in git, §3.1.1); ExternalSecrets for Endpoint and egress-binding Credentials and gateway keys; unmanaged Secrets named by an Endpoint or binding `secretRef` | One namespace for everything that is not a Runtime Agent's (`00` §19.5). agentgateway Secret refs are local to the policy namespace ([A] §2 "LocalSecretKeyRef") and the proxy reads Secrets only here; both hold here. External credentials stay out of the runtime namespace. |
+| **Console namespace** `<console-ns>` (= the namespace the Helm chart is installed into, `00` §19.6) | Everything else: console-object ConfigMaps (`05` §2.0); the console; the **Inbound Auth Proxy** instance(s) (§6.1) and the routing-table ConfigMap `adc-inbound-routes`; ingress Gateways per Helm configuration and the generated per-Endpoint ingress HTTPRoutes `adc-ep-<e>-<side>` (§6.2); agentgateway inbound `Gateway adc-ingress`, static `AgentgatewayBackend adc-kagent-a2a`, generated per-Runtime-Agent inbound `HTTPRoute`s and policies (§6.3); agentgateway egress `Gateway adc-egress` (Helm-rendered) with the generated `HTTPRoute`s, `AgentgatewayBackend`s and `AgentgatewayPolicy`s for Connections and GitRepositories; the value Secret of every console Credential (`adc-push-<cred-id>`) and ~~gateway-token Secrets written by the Credential Store (`04` C5)~~ (withdrawn 2026-12-14, A6), PushSecrets for a store outside Kubernetes (manifests in git, §3.1.1); ExternalSecrets for Endpoint and egress-binding Credentials and ~~gateway keys~~ (withdrawn 2026-12-14, A6); unmanaged Secrets named by an Endpoint or binding `secretRef` | One namespace for everything that is not a Runtime Agent's (`00` §19.5). agentgateway Secret refs are local to the policy namespace ([A] §2 "LocalSecretKeyRef") and the proxy reads Secrets only here; both hold here. External credentials stay out of the runtime namespace. |
 
 MVP: one target cluster, one runtime namespace (DM-Q-2).
 
@@ -1095,7 +1095,16 @@ spec:
   - name: endpoint
     matches: [{path: {type: PathPrefix, value: <basePath>/<e>}}]   # segment-wise [GW]: /github does not match /github2
     backendRefs: [{name: <instance serving <side>>, port: <its ports.<side>>}]   # no rewrite: path and query reach the proxy as received
+  - name: other   # (added 2026-12-14, S3 decision 1, adc-80w)
+    matches: [{path: {type: PathPrefix, value: <basePath or />}}]
+    backendRefs: [{name: <instance serving <side>>, port: <its ports.<side>>}]
 ```
+
+* **Rule `other` (2026-12-14, S3, `docs/owner-review/2026-12-14-orch/adc-80w.md` decision 1):**
+  every side route also sends the rest of the side's base path (`PathPrefix <basePath>`, or `/`
+  when the base path is empty) to the proxy, so that unknown and disabled Endpoints get the
+  proxy's `404` (`00` §15.1) instead of the Gateway's own; the most specific match (`endpoint`)
+  still wins for `<e>`.
 
 * **DNS (A-12, accepted 2026-12-10 r6; mechanics verified 2026-12-12 G1, SP-29 — below):** the hostname is per side, not per Endpoint (all Endpoints share
   `<base-url>`), so one DNS record per side hostname serves every Endpoint. With
