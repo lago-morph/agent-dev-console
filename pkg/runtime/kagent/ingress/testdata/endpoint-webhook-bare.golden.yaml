@@ -25,3 +25,11 @@ spec:
         type: PathPrefix
         value: /github
     name: endpoint
+  - backendRefs:
+    - name: adc-inbound
+      port: 8080
+    matches:
+    - path:
+        type: PathPrefix
+        value: /
+    name: other
