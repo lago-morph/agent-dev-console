@@ -89,6 +89,21 @@ check "stub-llm: SSE stream, 3 text deltas >= 300 ms apart" \
 check "stub-llm: recorded body members, system prompt, x-api-key only as hash" \
   bash -c 'jq -e --arg s "SMOKE-SYS-$2" "[.requests[] | select(.llm.system==\$s)] | length==1 and (.[0] | .llm.members==[\"max_tokens\",\"messages\",\"model\",\"system\",\"temperature\"] and (.headers|any(.[0]==\"x-api-key\" and (.[1]|startswith(\"redacted:sha256=\")))))" <<<"$1" >/dev/null' _ "$(records stub-llm)" "$nonce"
 
+# 4a. stub-llm over HTTPS (a Model's baseUrl is https://, FR-205), verified against the private CA
+if k -n "$NS" get secret stub-llm-tls >/dev/null 2>&1; then
+  for _ in $(seq 1 30); do caller test -s /etc/adc-ca/ca.crt && break; sleep 5; done   # kubelet syncs the optional Secret
+  body='{"model":"stub","max_tokens":16,"messages":[{"role":"user","content":"#script:answer tls-'"$nonce"'"}]}'
+  out="$(caller a2a-caller --no-a2a-version --cacert /etc/adc-ca/ca.crt -H 'x-api-key: smoke-key' --data "$body" "https://stub-llm.$NS.svc:8443/v1/messages")"
+  # shellcheck disable=SC2016
+  check "stub-llm https: scripted answer with verified certificate (CA adc-private-ca)" \
+    bash -c '[ "$(jq -r "select(.event==\"end\") | .json.content[0].text" <<<"$1")" = "tls-$2" ]' _ "$out" "$nonce"
+  # shellcheck disable=SC2016
+  check "stub-llm https: recorded tls=true on listener https" \
+    jqe --arg a "tls-$nonce" '[.requests[] | select(.llm.answer==$a and .tls and .listener=="https")] | length==1' <<<"$(records stub-llm)"
+else
+  fail "stub-llm https: Secret stub-llm-tls missing (ClusterIssuer adc-private-ca)"
+fi
+
 # 4b. stub-llm: what the slice checks read from a record, and the directives they use
 llm() { caller a2a-caller --no-a2a-version -H 'x-api-key: smoke-key' --data "$1" "http://stub-llm.$NS.svc:8080/v1/messages"; }
 answer() { jq -r 'select(.event=="end") | .json.content[0].text'; }

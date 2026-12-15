@@ -46,3 +46,17 @@ marked ACCEPTED are recorded, not reviewed.
    must hold exactly one of `credentialRef` / `secretRef`; so deleting a Model whose key is a
    console Credential needs an edit to a `secretRef` first (the smoke does this). Same for an
    Endpoint of type `bearer-token` (switch to `open` first). As specified; listed for review R1.
+8. **ACCEPTED: stub-llm gets an HTTPS listener on 8443, HTTP 8080 kept (bead adc-tiy.8).** A
+   Model's `baseUrl` must be `https://` (FR-205), so S2 could not point a Model at the stub.
+   Same pattern as echo-origin: Certificate `adc-stubs/stub-llm` from ClusterIssuer
+   `adc-private-ca`, Model base URL `https://stub-llm.adc-stubs.svc:8443`. Whether the agent pod
+   trusts the private CA is the runtime's business (S2 checks it; `05` DM-Q-25: container CA roots).
+9. **ACCEPTED: the console keeps requesting only `openid` from Cloudflare; no scopes key added.**
+   The client is registered for `openid user-details.read` (adc-njl.9), but `docs/04` §9.1 lists
+   `auth.oidc.scopes` among the withdrawn keys ("authn/authz design outside this effort beyond
+   A-23"), so the chart has no such value and none was added. The console needs only `sub`, which
+   SP-40 saw in the ID token itself (not from `/userinfo`); requesting a subset of the registered
+   scopes is allowed, and `/auth/login` reaches Cloudflare's sign-in page with `scope=openid`.
+   Effect: the header may show the `sub` instead of an email if Cloudflare sends `email` only with
+   `user-details.read`. If the owner's sign-in (adc-cy3.3) fails or the email is wanted: add the
+   key `auth.oidc.scopes` back (docs/04 §9.1, C3 `pkg/authz/oidc` and C9 chart, small).

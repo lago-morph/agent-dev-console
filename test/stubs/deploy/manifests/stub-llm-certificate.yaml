@@ -1,0 +1,18 @@
+# Issued by the private CA (ClusterIssuer adc-private-ca): a Model's baseUrl must be https:// (FR-205).
+# Applied by install.sh only once ClusterIssuer adc-private-ca exists (until then: HTTP only).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: stub-llm
+  namespace: adc-stubs
+spec:
+  secretName: stub-llm-tls
+  issuerRef: {group: cert-manager.io, kind: ClusterIssuer, name: adc-private-ca}
+  duration: 2160h
+  renewBefore: 360h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  dnsNames:
+    - stub-llm
+    - stub-llm.adc-stubs
+    - stub-llm.adc-stubs.svc
+    - stub-llm.adc-stubs.svc.cluster.local

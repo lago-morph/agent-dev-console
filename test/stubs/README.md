@@ -8,9 +8,9 @@ adc-tiy.1 and adc-tiy.4); `agent-recorder` and `stub-mcp` exist from the spikes 
 ## Install on a cluster
 
 Needs `docker`, `kind`, `kubectl` and `jq` on `PATH`, and the cluster's ClusterIssuer
-`adc-private-ca` (platform area net) for echo-origin's HTTPS listener.
+`adc-private-ca` (platform area net) for the HTTPS listeners of echo-origin and stub-llm.
 
-    test/stubs/deploy/install.sh <context>   # build images, kind load, apply, issue the certificate
+    test/stubs/deploy/install.sh <context>   # build images, kind load, apply, issue the certificates
     test/stubs/deploy/smoke.sh <context>     # PASS/FAIL per check; exit code = failures
 
 `<context>` is required and must be `kind-agent-dev-console-<name>` (AGENTS.md host rules); any
@@ -21,7 +21,7 @@ image changed (pod annotation `adc.dev/image-id`).
 | Variable (`install.sh`) | Default | Meaning |
 |---|---|---|
 | `STUBS` | `echo-origin stub-llm a2a-caller hook-sender` | the stubs to build and deploy. A listed test that needs another existing stub names it here, e.g. `STUBS=agent-recorder` for the SP-30 re-run (`docs/10` §5) |
-| `CERT_WAIT` | `0` | seconds to wait for ClusterIssuer `adc-private-ca`; when it is missing after that, echo-origin serves HTTP only until `install.sh` is re-run |
+| `CERT_WAIT` | `0` | seconds to wait for ClusterIssuer `adc-private-ca`; when it is missing after that, echo-origin and stub-llm serve HTTP only until `install.sh` is re-run |
 | `ADC_DOCKER_BUILD_ARGS` | none | extra `docker build` arguments, split at spaces, for a host whose builds need them (e.g. `--build-context` to take the pinned base image from a mirror) |
 
 Not wired into `platform/up.sh`. The dev cluster's copy of these scripts
@@ -36,7 +36,7 @@ run as UID 65532 with a read-only root, 1 replica.
 | Stub | Service (`.adc-stubs.svc`) | Ports | README |
 |---|---|---|---|
 | echo-origin | `echo-origin` | 443 → 8443 HTTPS, 80 → 8080 HTTP, 9090 admin | `echo-origin/` |
-| stub-llm (Anthropic mode) | `stub-llm` | 8080 Anthropic Messages API (HTTP), 9090 admin | `stub-llm/` |
+| stub-llm (Anthropic mode) | `stub-llm` | 8443 Anthropic Messages API (HTTPS), 8080 the same over HTTP, 9090 admin | `stub-llm/` |
 | a2a-caller | `a2a-caller` (push callbacks) | 8080 (only while `--listen 8080` runs) | `a2a-caller/` |
 | hook-sender | none (exec only) | none | `hook-sender/` |
 | mock-oidc (test IdP, S1) | `mock-oidc` | 8080 OIDC issuer (HTTP) | `mock-oidc/` |
@@ -46,6 +46,9 @@ run as UID 65532 with a read-only root, 1 replica.
 * Certificate `adc-stubs/echo-origin` → Secret `echo-origin-tls` (ClusterIssuer `adc-private-ca`),
   SANs `echo-{a,b,c}.test`, `echo-origin[.adc-stubs[.svc[.cluster.local]]]`; its `ca.crt` is
   mounted at `/etc/adc-ca/ca.crt` in `a2a-caller` and `hook-sender`.
+* Certificate `adc-stubs/stub-llm` → Secret `stub-llm-tls` (same issuer), SANs
+  `stub-llm[.adc-stubs[.svc[.cluster.local]]]`: a Model's `baseUrl` must be `https://` (FR-205),
+  so a Model points at `https://stub-llm.adc-stubs.svc:8443`.
 * Optional Secret `stub-llm-keys` (one key per data entry) switches stub-llm from "open" (any
   non-empty key) to checked keys (401 otherwise).
 * NetworkPolicy `stubs-admin-port`: admin port 9090 only from pods in `adc-stubs`; 8080, 8083 and
@@ -55,14 +58,15 @@ run as UID 65532 with a read-only root, 1 replica.
 
 ## Smoke check
 
-`smoke.sh` has 30 checks: the 4 Deployments Available, then
+`smoke.sh` has 32 checks: the 4 Deployments Available, then
 
 * echo-origin: over HTTP 200 and the request not reflected; the raw target
   `/smoke/x/%2F//y?b=2&a=1&c=%20&d`, query and a header recorded byte for byte; `Authorization`
   and `traceparent` recorded as sent, `body_sha256`, `body_len` and the first 4096 of 5000 body
   bytes; over HTTPS as `echo-a.test`, `echo-b.test` and `echo-c.test`, each verified against
   `adc-private-ca` (200; `tls` and `sni` recorded).
-* stub-llm: scripted answer; SSE deltas at least 300 ms apart at the client; body members and
+* stub-llm: over HTTPS on `stub-llm.adc-stubs.svc:8443`, verified against `adc-private-ca`
+  (scripted answer; `tls` and listener `https` recorded); over HTTP: scripted answer; SSE deltas at least 300 ms apart at the client; body members and
   system prompt recorded, `x-api-key` only as a hash; `echo-system`; source address (the caller
   pod), `traceparent` and the raw JSON body recorded; `delay` followed by `echo-input`; `fail`
   (500); `http`, `sh`, `git clone` and `git push` (with a system prompt holding a generated
@@ -94,6 +98,8 @@ Recorded runs, context `kind-agent-dev-console-mvp`:
   `failures: 0`. The first try failed the two echo-origin https checks: `install.sh` returned
   before echo-origin's https listener was up (the certificate Secret reaches the pod some
   seconds after it starts); `install.sh` now waits for that listener.
+* 2026-12-14 (adc-tiy.8), on the MVP cluster: `STUBS=stub-llm install.sh` (Certificate
+  `stub-llm` issued, https listener up), then `smoke.sh`: 32 of 32 PASS, `failures: 0`.
 
 ## Checked against `docs/08` §3.3 (bead adc-tiy.4)
 
