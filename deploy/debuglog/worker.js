@@ -126,7 +126,7 @@ async function login(env, url) {
   const auth = new URL(meta.authorization_endpoint);
   auth.search = new URLSearchParams({
     response_type: "code", client_id: env.CLIENT_ID, redirect_uri: `${url.origin}/auth/callback`,
-    scope: "openid", state, nonce, code_challenge: await s256(verifier), code_challenge_method: "S256",
+    scope: "openid user-details.read", state, nonce, code_challenge: await s256(verifier), code_challenge_method: "S256",
   });
   const value = await sign(env, JSON.stringify({ state, nonce, verifier, back: url.pathname,
     exp: now() + LOGIN_SECONDS }));
