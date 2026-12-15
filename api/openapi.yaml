@@ -22,6 +22,13 @@ info:
       `mergeConflict`.
     * Console login is OIDC. How a request is authenticated is outside this
       document (docs/00-inputs.md §19.1.3), so no security scheme is declared.
+    * Act as user (docs/00-inputs.md §28, docs/02 FR-241): every `/api/`
+      operation accepts the request header `X-ADC-Act-As: user`. For an admin
+      it makes the server decide every authorization (writes, `allowedActions`,
+      value display, flags) as for a user; `getMe` reports the real role and
+      `actingAsUser`. For a user, and for any other value, it is ignored: it
+      can only lower the role. Commits still record the admin's subject. It
+      is a convention of every operation, not a parameter of each.
     * References between objects are by name in this API (stored by id,
       05 §2.3). Object ids are never shown.
     * The API never returns a Credential value except from
@@ -1930,12 +1937,20 @@ components:
     Me:
       description: The logged-in principal (04 §4.1 Principal).
       type: object
-      required: [subject, issuer, role]
+      required: [subject, issuer, role, actingAsUser]
       properties:
         subject: {type: string, description: IdP subject.}
         issuer: {type: string}
         displayName: {type: string, description: For display only.}
-        role: {type: string, enum: [user, admin]}
+        role:
+          description: The real role, also while an admin acts as user.
+          type: string
+          enum: [user, admin]
+        actingAsUser:
+          description: >-
+            True when the request came from an admin with `X-ADC-Act-As: user`:
+            the server decided it as for a user (docs/00 §28, FR-241).
+          type: boolean
     Config:
       description: Installation configuration from the Helm values (E2).
       type: object

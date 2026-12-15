@@ -4,12 +4,20 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+
+	"github.com/lago-morph/agent-dev-console/pkg/core"
 )
 
-// GetMe implements E1: the logged-in principal and role.
+// GetMe implements E1: the logged-in principal and its real role; an admin
+// acting as user is reported as admin with actingAsUser (docs/00 §28,
+// FR-241).
 func (s *Server) GetMe(w http.ResponseWriter, r *http.Request) {
-	p := principal(r.Context())
-	me := Me{Subject: p.Subject, Issuer: p.Issuer, Role: MeRole(p.Role)}
+	p, acting := principal(r.Context()), actingAsUser(r.Context())
+	role := p.Role
+	if acting {
+		role = core.RoleAdmin
+	}
+	me := Me{Subject: p.Subject, Issuer: p.Issuer, Role: MeRole(role), ActingAsUser: acting}
 	if p.DisplayName != "" {
 		me.DisplayName = ptr(p.DisplayName)
 	}
