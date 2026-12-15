@@ -1,5 +1,5 @@
 // Package sessions is the kagent runtime.SessionReader of the Worker session
-// viewer (docs/00-inputs.md §28; docs/02 FR-241, FR-242). It reads kagent's
+// viewer (docs/00-inputs.md §29; docs/02 FR-242, FR-243). It reads kagent's
 // sessions with the A2A 1.0 JSON-RPC method ListTasks on the controller's
 // agent URL /agents/<runtime-ns>/<runtime-agent>, one task list per session
 // (contextId), as each Endpoint principal: kagent keeps sessions private to

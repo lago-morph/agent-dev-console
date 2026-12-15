@@ -9,8 +9,8 @@ import (
 )
 
 // GetMe implements E1: the logged-in principal and its real role; an admin
-// acting as user is reported as admin with actingAsUser (docs/00 §28,
-// FR-241).
+// acting as user is reported as admin with actingAsUser (docs/00 §29,
+// FR-242).
 func (s *Server) GetMe(w http.ResponseWriter, r *http.Request) {
 	p, acting := principal(r.Context()), actingAsUser(r.Context())
 	role := p.Role

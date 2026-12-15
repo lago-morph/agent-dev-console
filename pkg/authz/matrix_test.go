@@ -19,7 +19,7 @@ var (
 	matrixAdmin = core.Principal{Subject: "alice", Role: core.RoleAdmin}
 	matrixUser  = core.Principal{Subject: "bob", Role: core.RoleUser}
 	// matrixActing is the admin acting as user (X-ADC-Act-As: user; docs/00
-	// §28, FR-241): every cell must decide as for the user.
+	// §29, FR-242): every cell must decide as for the user.
 	matrixActing, _ = authz.ActAs(matrixAdmin, "user")
 )
 
@@ -313,7 +313,7 @@ func TestPermissionMatrix(t *testing.T) {
 			}
 		}
 	}
-	// docs/00 §28, FR-241: the admin acting as user gets exactly the user's
+	// docs/00 §29, FR-242: the admin acting as user gets exactly the user's
 	// decision (reasons included) in every cell.
 	for file, cells := range results {
 		for cell, dec := range cells {

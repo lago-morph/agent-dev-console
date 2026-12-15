@@ -202,7 +202,7 @@ type (
 // authenticate resolves the Principal of every /api/ request before any
 // other check (docs/04 §3.2 step 1; 401 first, docs/07 IT-PM-08). /auth/*
 // and the UI's files need no login. An admin who sends X-ADC-Act-As: user
-// acts as a user (docs/00 §28, FR-241): the Principal in the context has
+// acts as a user (docs/00 §29, FR-242): the Principal in the context has
 // role user, so every decision of the request is a user's.
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

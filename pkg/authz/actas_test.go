@@ -8,7 +8,7 @@ import (
 )
 
 // TestActAsUser: only an admin sending "user" is lowered to role user; the
-// subject is kept and the header never raises a user (docs/00 §28, FR-241).
+// subject is kept and the header never raises a user (docs/00 §29, FR-242).
 // The decisions of the acting admin across the permission matrix are in
 // TestPermissionMatrix.
 func TestActAsUser(t *testing.T) {

@@ -1044,7 +1044,7 @@ type KindDefaults struct {
 
 // Me The logged-in principal (04 §4.1 Principal).
 type Me struct {
-	// ActingAsUser True when the request came from an admin with `X-ADC-Act-As: user`: the server decided it as for a user (docs/00 §28, FR-241).
+	// ActingAsUser True when the request came from an admin with `X-ADC-Act-As: user`: the server decided it as for a user (docs/00 §29, FR-242).
 	ActingAsUser bool `json:"actingAsUser"`
 
 	// DisplayName For display only.

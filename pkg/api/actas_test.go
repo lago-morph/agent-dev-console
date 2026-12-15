@@ -15,7 +15,7 @@ func actAs(who map[string]string, value string) map[string]string {
 }
 
 // TestActAsUserMe: /me reports the real role and actingAsUser; the header is
-// ignored for a user (docs/00 §28, FR-241).
+// ignored for a user (docs/00 §29, FR-242).
 func TestActAsUserMe(t *testing.T) {
 	h := newHarness(t)
 	for _, c := range []struct {
