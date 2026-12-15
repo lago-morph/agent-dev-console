@@ -3,8 +3,10 @@
 // bearer-token (console Credential of the matching type or Secret name + key);
 // Internal / External, greyed when the side has no base URL; "Disabled" when
 // neither; webhook settings; warning for open + External. Ported from
-// prototype/devconsole/src/client/forms/endpoint.ts.
-import { useId } from 'react'
+// prototype/devconsole/src/client/forms/endpoint.ts. Copy of the chosen
+// Credential's value: owner decision docs/00 §27 item 3.
+import { useId, useState } from 'react'
+import { displayCredentialValue } from '../api/credentials.ts'
 import { CredentialSlot } from '../components/CredentialSlot.tsx'
 import { Checkbox, Row, UrlField } from '../components/inputs.tsx'
 import type { KindFormProps } from '../pages/kindModule.ts'
@@ -21,6 +23,47 @@ import {
   type State,
 } from './endpointModel.ts'
 
+const CLIPBOARD = '\u{1F4CB}'
+
+/**
+ * Copies a console Credential's value to the clipboard (E16 value:display,
+ * fetched on click) without showing it. Rendered only when the principal may
+ * display the value (allowedActions.displayValue, as the Credential page).
+ */
+export function CopyCredentialValue({ name }: { name: string }) {
+  const [status, setStatus] = useState('')
+  const [busy, setBusy] = useState(false)
+  const copy = async () => {
+    setBusy(true)
+    setStatus('')
+    try {
+      await navigator.clipboard.writeText(await displayCredentialValue(name))
+      setStatus('Copied')
+    } catch {
+      setStatus('Copy failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <span className="copy-credential">
+      <button
+        type="button"
+        className="small icon"
+        aria-label={`Copy the value of Credential '${name}'`}
+        title={`Copy the value of Credential '${name}' to the clipboard (not shown)`}
+        disabled={busy}
+        onClick={() => void copy()}
+      >
+        {CLIPBOARD}
+      </button>
+      <span className="copy-status small-text" role="status">
+        {status}
+      </span>
+    </span>
+  )
+}
+
 export function EndpointForm({ state, setState, ctx }: KindFormProps<'Endpoint', State>) {
   const typeId = useId()
   const urlId = useId()
@@ -31,6 +74,10 @@ export function EndpointForm({ state, setState, ctx }: KindFormProps<'Endpoint',
   const original = ctx.resource?.spec.credentialRef?.name
   const reserved = config.reservedEndpointNames.includes(ctx.name)
   const modes = ENDPOINT_MODES[state.type]
+  const credName = state.credential.credentialRef?.name
+  const mayCopy =
+    credName !== undefined &&
+    (ctx.lists.Credential ?? []).some((c) => c.metadata.name === credName && c.allowedActions.displayValue === true)
 
   const side = (s: Side, label: string) => {
     const base = config.inbound[s]?.baseUrl
@@ -89,6 +136,7 @@ export function EndpointForm({ state, setState, ctx }: KindFormProps<'Endpoint',
             allowedTypes={[ENDPOINT_CREDENTIAL_TYPE[state.type]]}
             originalName={original}
             disabled={!ctx.editable}
+            beside={mayCopy ? <CopyCredentialValue key={credName} name={credName} /> : undefined}
           />
         </Row>
       )}

@@ -900,3 +900,29 @@ batched into reviews A and B; the rest were accepted as the plan. Full table wit
   1–5, 10–13; `adc-5fz.md` all but 7, 9, 13 (those are B5); `adc-6yi.md` 1–12; `adc-8b9.md` 2–16;
   `adc-b1y.md` all but 10, 14 (B5); `adc-njl.9.md` 2–3; `adc-pyt.md` 2–13; `adc-r6u.md` 1–17;
   `adc-xq7.1.md` 1; `adc-vg1.md` 3–7, 10–13.
+
+## 27. Decisions of 2026-12-15 — console UI changes (supersede anything above that conflicts)
+
+Requested by the product owner on 2026-12-15, relayed by the orchestrator (beads adc-pyt.11,
+adc-pyt.12, adc-pyt.13). The API and the stored objects do not change.
+
+1. **Worker references without a checkbox per object.** On the Worker form the Connections,
+   Models, GitRepositories and Endpoints sections no longer list every existing object with a
+   checkbox ("does not scale"). Each section has an "Add <kind>…" drop-down of the objects not
+   yet attached (choosing one attaches it; no separate Add button), and lists the attached
+   objects below it, one row each: the object's name as a link to its page, its description on
+   one line (the full text in a tooltip), the per-relationship "Admin relate" control as before
+   (same permission and greyed-out rules: adminConnect objects cannot be chosen by users, a
+   relationship with Admin relate cannot be removed by users) and a trash button that removes
+   it (disabled, with the reason, when Admin relate locks it for a user).
+2. **Connection description is agent instructions.** The Connection form shows helper text by
+   the Description field: the text is put into the agent's system prompt with the Connection
+   (base URLs, allowed calls) when a session starts, so it should say how to use the API
+   (endpoints, headers, paging); several lines are fine; no credentials. (The GitRepository
+   description is not put into the system prompt, so it gets no such text.)
+3. **Copy an Endpoint's credential value.** On the Endpoint form, when the credential is a
+   console Credential (webhook shared secret or bearer token) whose value the user may display
+   (the same rule as Display on the Credential page), a copy-to-clipboard button sits next to
+   the credential selector, right of "Admin relate". It fetches the value when clicked and
+   copies it without showing it, with a short "Copied" confirmation. It is not shown when the
+   user may not display the value, nor for a Kubernetes Secret reference.

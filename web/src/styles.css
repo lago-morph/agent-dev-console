@@ -53,9 +53,13 @@ fieldset.sides legend { font-weight: 600; padding: 0 4px; }
 .check { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; }
 label:has(input:disabled) { color: var(--disabled); cursor: not-allowed; }
 .picker { display: flex; flex-direction: column; gap: 4px; }
-.picker-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
-.picker-row > .check:first-child { margin-right: 0; }
-.picker-row > .check:first-child > input { vertical-align: -2px; margin: 0 6px 0 0; }
+.picker > select { align-self: flex-start; max-width: 100%; }
+.picked { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.picker-row { display: flex; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.picker-row > .trunc { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-extra { white-space: nowrap; }
+button.icon { line-height: 1.2; }
+.copy-credential { display: inline-flex; align-items: baseline; gap: 6px; }
 .check.relate { font-size: 12px; }
 .url-field { display: inline-flex; align-items: stretch; max-width: 100%; }
 .url-field > .url-prefix { padding: 4px 6px; border: 1px solid var(--border); border-right: 0; border-radius: 5px 0 0 5px; background: var(--surface-3); color: var(--text-2); }

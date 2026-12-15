@@ -30,7 +30,7 @@ describe('Worker form', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Move entry 3 up' }))
     fireEvent.click(screen.getByRole('button', { name: 'Remove entry 1' }))
     expect(entries()).toHaveLength(2)
-    fireEvent.click(within(screen.getByRole('group', { name: 'Model picker' })).getByRole('checkbox', { name: 'alpha' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Add Model…' }), { target: { value: 'alpha' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(bodies).toHaveLength(1))
     expect(specOf(bodies[0]!)).toEqual({
@@ -89,9 +89,8 @@ describe('Worker form', () => {
     expect(isDisabled(screen.getByRole('button', { name: 'Remove entry 2' }))).toBe(true)
     expect(isDisabled(screen.getByRole('button', { name: 'Remove entry 3' }))).toBe(false)
     expect(isDisabled(within(e3!).getByRole('checkbox', { name: /Admin relate/ }))).toBe(true)
-    const models = screen.getByRole('group', { name: 'Model picker' })
-    expect(isDisabled(within(models).getByRole('checkbox', { name: 'beta' }))).toBe(true)
-    expect(isDisabled(within(models).getByRole('checkbox', { name: 'alpha' }))).toBe(false)
+    expect(isDisabled(screen.getByRole('button', { name: 'Remove beta' }))).toBe(true)
+    expect(isDisabled(screen.getByRole('button', { name: 'Remove alpha' }))).toBe(false)
     // Moving a locked entry is allowed and saved.
     await userEvent.click(screen.getByRole('button', { name: 'Move entry 1 down' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -107,8 +106,8 @@ describe('Worker form', () => {
     const bodies = serveWorker(alice, worker({ modelRefs: [{ name: 'alpha' }] }))
     renderAt('#/Worker/review')
     const models = await screen.findByRole('group', { name: 'Model picker' })
-    await userEvent.click(within(models).getByRole('checkbox', { name: 'beta' }))
-    const row = within(models).getByRole('checkbox', { name: 'beta' }).closest('.picker-row') as HTMLElement
+    fireEvent.change(within(models).getByRole('combobox', { name: 'Add Model…' }), { target: { value: 'beta' } })
+    const row = within(models).getByRole('listitem', { name: 'beta' })
     await userEvent.click(within(row).getByRole('checkbox', { name: /Admin relate/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(bodies).toHaveLength(1))
@@ -119,11 +118,10 @@ describe('Worker form', () => {
     serveWorker(bob, worker({}))
     renderAt('#/new/Worker')
     const models = await screen.findByRole('group', { name: 'Model picker' })
-    const locked = within(models).getByRole('checkbox', { name: 'stub-locked' })
-    expect(isDisabled(locked)).toBe(true)
+    const locked = within(within(models).getByRole('combobox', { name: 'Add Model…' })).getByRole('option', { name: /stub-locked/ }) as HTMLOptionElement
+    expect(locked.disabled).toBe(true)
     expect(locked.getAttribute('aria-disabled')).toBe('true')
-    await userEvent.click(locked)
-    expect((locked as HTMLInputElement).checked).toBe(false)
+    expect(within(models).queryAllByRole('checkbox')).toHaveLength(0)
     const option = within(screen.getByRole('combobox', { name: 'Prompt to add' })).getByRole('option', { name: /p-locked/ }) as HTMLOptionElement
     expect(option.disabled).toBe(true)
   })
@@ -132,18 +130,19 @@ describe('Worker form', () => {
     serveWorker(alice, worker({}))
     renderAt('#/new/Worker')
     const models = await screen.findByRole('group', { name: 'Model picker' })
-    expect(isDisabled(within(models).getByRole('checkbox', { name: 'stub-locked' }))).toBe(false)
+    const opt = within(within(models).getByRole('combobox', { name: 'Add Model…' })).getByRole('option', { name: /stub-locked/ }) as HTMLOptionElement
+    expect(opt.disabled).toBe(false)
   })
 
   it('Endpoint picker shows type, modes and sides, disabled marked; harness read-only (UI-7, FR-077)', async () => {
-    serveWorker(alice, worker({}))
-    renderAt('#/new/Worker')
+    serveWorker(alice, worker({ endpointRefs: [{ name: 'hooks' }, { name: 'off' }] }))
+    renderAt('#/Worker/review')
     const eps = await screen.findByRole('group', { name: 'Endpoint picker' })
-    const hooks = within(eps).getByRole('checkbox', { name: 'hooks' }).closest('label') as HTMLElement
+    const hooks = within(eps).getByRole('listitem', { name: 'hooks' })
     expect(hooks.textContent).toContain('webhook')
     expect(hooks.textContent).toContain('async')
     expect(hooks.textContent).toContain('internal + external')
-    const off = within(eps).getByRole('checkbox', { name: 'off' }).closest('label') as HTMLElement
+    const off = within(eps).getByRole('listitem', { name: 'off' })
     expect(off.textContent).toContain('async, sync, sync-streaming')
     expect(within(off).getByText('Disabled')).toBeDefined()
     expect(screen.getByLabelText('Harness').textContent).toContain('ghcr.io/kagent-dev/kagent/app:0.7.0')

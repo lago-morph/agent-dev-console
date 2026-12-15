@@ -40,6 +40,8 @@ export interface KindModule<K extends Kind, S> {
   loadExtra?(): Promise<unknown>
   /** Form state from the stored object, or the create defaults. */
   init(resource: ResourceMap[K] | null, config: Config, extra: unknown): S
+  /** Helper text under the frame's Description field (e.g. where the text is used). */
+  readonly descriptionHelp?: string
   /** The kind-specific spec; the frame adds `description`. */
   toSpec(state: S): Omit<SpecMap[K], 'description' | 'permissions'>
   /** Console objects the spec holds a relationship to (UI-40). */

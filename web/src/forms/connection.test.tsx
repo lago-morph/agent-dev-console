@@ -6,6 +6,7 @@ import type { Schemas } from '../api/client.ts'
 import { fill, renderAt } from '../test/render.tsx'
 import { alice, allowAll, api, bob, metadata, ok, server, signedIn } from '../test/server.ts'
 import { QUERY_HINT, RULES_NONE_HINT, RULES_SOME_HINT } from './ConnectionForm.tsx'
+import { DESCRIPTION_HELP } from './connectionModel.ts'
 
 const credentials: Schemas['CredentialResource'][] = [
   { kind: 'Credential', metadata: metadata('gh-token'), flags: { adminEdit: true, adminConnect: false }, spec: { type: 'bearer-token' }, allowedActions: allowAll },
@@ -179,5 +180,15 @@ describe('Connection form (IT-UI-40)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(bodies).toHaveLength(1))
     expect((bodies[0]!.body.spec as Schemas['ConnectionSpec']).credential).toEqual(queryCred)
+  })
+
+  it('Description has the helper text: it goes into the agent system prompt, no credentials (owner decision 2026-12-15)', async () => {
+    serve(alice)
+    renderAt('#/new/Connection')
+    const desc = await screen.findByRole('textbox', { name: 'Description' })
+    expect(DESCRIPTION_HELP).toMatch(/system prompt/)
+    expect(DESCRIPTION_HELP).toMatch(/Do not put credentials here/)
+    expect(desc.getAttribute('aria-describedby')).not.toBeNull()
+    expect(document.getElementById(desc.getAttribute('aria-describedby')!)!.textContent).toBe(DESCRIPTION_HELP)
   })
 })

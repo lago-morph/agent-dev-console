@@ -229,7 +229,18 @@ function Editor({ kind, module, go, loaded }: ObjectPageProps & { loaded: Loaded
             <DnsLabelInput id={nameId} value={name} onChange={setName} placeholder="e.g. my-object" required />
           </Row>
           <Row label="Description" htmlFor={descId}>
-            <textarea id={descId} rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <textarea
+              id={descId}
+              rows={2}
+              value={description}
+              aria-describedby={module.descriptionHelp !== undefined ? `${descId}-help` : undefined}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+            {module.descriptionHelp !== undefined && (
+              <p className="hint" id={`${descId}-help`}>
+                {module.descriptionHelp}
+              </p>
+            )}
           </Row>
           <Form state={state} setState={setState} ctx={ctx} />
           <RequiredNote />

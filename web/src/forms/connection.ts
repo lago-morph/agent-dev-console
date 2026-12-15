@@ -1,10 +1,11 @@
 import type { KindModule } from '../pages/kindModule.ts'
 import { ConnectionForm } from './ConnectionForm.tsx'
-import { HTTP_METHODS, newId, newOrigin, type State } from './connectionModel.ts'
+import { DESCRIPTION_HELP, HTTP_METHODS, newId, newOrigin, type State } from './connectionModel.ts'
 
 export const connectionModule: KindModule<'Connection', State> = {
   kind: 'Connection',
   needs: ['Credential'],
+  descriptionHelp: DESCRIPTION_HELP,
   init: (r) => {
     const cred = r?.spec.credential
     return {

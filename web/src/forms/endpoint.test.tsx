@@ -1,10 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http } from 'msw'
 import { describe, expect, it } from 'vitest'
 import type { Schemas } from '../api/client.ts'
 import { renderAt } from '../test/render.tsx'
-import { alice, bob } from '../test/server.ts'
-import { bothSides, endpoint, serveEndpoint } from './endpointFixtures.ts'
+import { alice, allowAll, api, bob, ok, server } from '../test/server.ts'
+import { bothSides, credentials, endpoint, serveEndpoint } from './endpointFixtures.ts'
 import { DISABLED_TEXT, OPEN_EXTERNAL_WARNING, PREAMBLE_HELP, sideUnconfigured } from './endpointModel.ts'
 
 const typeSelect = () => screen.getByRole('combobox', { name: /^Type/ })
@@ -117,5 +118,59 @@ describe('Endpoint form (IT-UI-22)', () => {
     expect(typeSelect().matches(':disabled')).toBe(true)
     expect(screen.getByRole('combobox', { name: 'Console Credential' }).matches(':disabled')).toBe(true)
     expect(sideBox(/^External/).matches(':disabled')).toBe(false)
+  })
+
+  describe('copy the Credential value (owner decision 2026-12-15)', () => {
+    const displayable = (name: string, display: boolean) => ({
+      ...credentials.find((c) => c.metadata.name === name)!,
+      allowedActions: { ...allowAll, displayValue: display },
+    })
+    const copyButton = () => screen.queryByRole('button', { name: "Copy the value of Credential 'caller-token'" })
+
+    it('copies the fetched value without showing it, with Copied feedback', async () => {
+      const user = userEvent.setup()
+      const calls: string[] = []
+      server.use(
+        http.post(api('/api/v1/credentials/:name/value\\:display'), ({ params }) => {
+          calls.push(String(params.name))
+          return ok({ value: 'TOKEN-VALUE-123' })
+        }),
+      )
+      const obj = endpoint({ type: 'bearer-token', credentialRef: { name: 'caller-token' } })
+      serveEndpoint(alice, obj, { creds: [displayable('hook-secret', true), displayable('caller-token', true)] })
+      const { container } = renderAt('#/Endpoint/ci-hooks')
+      const slot = await screen.findByRole('group', { name: 'Credential' })
+      const button = await within(slot).findByRole('button', { name: "Copy the value of Credential 'caller-token'" })
+      // Right of Admin relate, in the same row.
+      expect(button.closest('.slot-modes')).not.toBeNull()
+      expect(calls).toEqual([])
+      await user.click(button)
+      expect(await within(slot).findByText('Copied')).toBeDefined()
+      expect(calls).toEqual(['caller-token'])
+      expect(await navigator.clipboard.readText()).toBe('TOKEN-VALUE-123')
+      expect(container.innerHTML).not.toContain('TOKEN-VALUE-123')
+    })
+
+    it('hidden when the user may not display the value', async () => {
+      const obj = endpoint({ type: 'bearer-token', credentialRef: { name: 'caller-token' } })
+      serveEndpoint(bob, obj, { creds: [displayable('caller-token', false)] })
+      renderAt('#/Endpoint/ci-hooks')
+      await screen.findByRole('group', { name: 'Credential' })
+      expect(copyButton()).toBeNull()
+    })
+
+    it('hidden for a Kubernetes Secret and when no Credential is chosen', async () => {
+      const obj = endpoint({ type: 'bearer-token', secretRef: { name: 'callers', key: 'token' } })
+      serveEndpoint(alice, obj, { creds: [displayable('caller-token', true)] })
+      renderAt('#/Endpoint/ci-hooks')
+      await screen.findByRole('group', { name: 'Credential' })
+      expect(screen.queryByRole('button', { name: /Copy the value/ })).toBeNull()
+      await userEvent.click(screen.getByRole('radio', { name: 'Console Credential' }))
+      expect(screen.queryByRole('button', { name: /Copy the value/ })).toBeNull()
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Console Credential' }), 'caller-token')
+      expect(copyButton()).not.toBeNull()
+      await userEvent.click(screen.getByRole('radio', { name: 'Kubernetes Secret' }))
+      expect(copyButton()).toBeNull()
+    })
   })
 })
