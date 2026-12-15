@@ -10,6 +10,7 @@
 #   app.kubernetes.io/name=adc-inbound-proxy           the Inbound Auth Proxy pods, every instance
 #                                                      (proposed to C7 in a comment on adc-vg1)
 #   app.kubernetes.io/name=kagent, app.kubernetes.io/component=controller   kagent chart
+#   app.kubernetes.io/name=adc-console                 the console pods (charts/adc)
 #   app=atenet-egress (ate-system)                     Substrate chart
 #   app.kubernetes.io/name=opentelemetry-collector (observability)   area telemetry/collector
 #
@@ -22,7 +23,9 @@
 #   no other workload of namespace kagent calls the port), and
 # - Substrate's egress gateway atenet-egress: kagent's own agent runtimes reach the controller
 #   (control plane and gateway URL http://kagent-controller.kagent.svc.cluster.local:8083, in
-#   every actor's base egress policy, SP-03) only through it.
+#   every actor's base egress policy, SP-03) only through it, and
+# - the console pods (app.kubernetes.io/name=adc-console in the console namespace): the Worker
+#   session viewer reads kagent's sessions with A2A ListTasks (00 §29, 02 FR-242, FR-243).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -49,6 +52,10 @@ spec:
         matchLabels: {kubernetes.io/metadata.name: ate-system}
       podSelector:
         matchLabels: {app: atenet-egress}
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: "@CONSOLE_NS@"}
+      podSelector:
+        matchLabels: {app.kubernetes.io/name: adc-console}
     ports:
     - {protocol: TCP, port: 8083}
 ---

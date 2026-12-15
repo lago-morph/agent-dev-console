@@ -1081,6 +1081,17 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   read-only presets panel and its neutrality exemption are withdrawn 2026-12-11 r7: not
   requested, A-16.)
 
+* **FR-242 Worker sessions (new 2026-12-15, inputs §29).** For each Worker the console lists the
+  sessions the runtime recorded for its Runtime Agents (one per Model) from the callers of its
+  Endpoints, newest first, with metadata only: start time, time of the last activity, Runtime
+  Agent and its Model, Endpoint. Anyone who may view the Worker may see the list. The console
+  only reads the runtime's records; it never changes, continues or deletes a session.
+* **FR-243 Session transcript and download (new 2026-12-15, inputs §29).** A user who may edit
+  the Worker (FR-014: admin, or user when adminEdit is not set) may open one
+  session: a read-only transcript in time order (user and agent messages, the agent's tool
+  calls and their results, timestamps) and the complete session as JSONL (one JSON object per
+  line, the runtime's own records) for download. Anyone else gets `403 forbidden`.
+
 ### 4.8 Invocation (outside the console) and endpoints
 
 The console is purely for setup (inputs §13.6): it does not invoke Runtime Agents and keeps no
@@ -1794,6 +1805,15 @@ Notes:
   re-reads its data so that greyed-out states and read-only forms are a user's. The choice is
   remembered per browser. A user never sees the switch.
 
+* **UI-56 Worker sessions (new 2026-12-15, inputs §29; FR-242, FR-243).** The Worker page has a
+  "Sessions" button that opens a popup listing the Worker's sessions (newest first: started, last
+  activity, Runtime Agent/Model, Endpoint), with loading, empty and error states. Selecting a
+  session shows its read-only transcript: user and agent messages as chat bubbles with
+  timestamps, markdown rendered safely (no raw HTML), tool calls and results collapsible; and a
+  "Download JSONL" button that saves the full session as `<worker>-<session-id>.jsonl`. For a
+  user who may not edit the Worker the rows are not selectable and there is no Download, with
+  the reason shown.
+
 ---
 
 ## 7. Non-functional requirements
@@ -1956,6 +1976,7 @@ status (inputs §19.5).
 | §21.7, §21.8 Anthropic only for the MVP; Bedrock and OpenAI (Codex) post-MVP (narrows §19.4 and §19.6 Q-52, not withdrawn) | §1.2, §1.5, FR-050, FR-054, FR-056, FR-057, UC-3, UI-19, Q-33, Q-52 |
 | §21.9 AWS SigV4-signed Connections post-MVP (SP-06 deferred) | §1.5, §4.11 |
 | §28 Admin "act as user" toggle | FR-241, UI-55 |
+| §29 Worker session viewer: list for viewers, transcript and JSONL download for editors | FR-242, FR-243, UI-56 |
 
 ---
 

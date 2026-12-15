@@ -964,3 +964,21 @@ adc-b1y.16, adc-pyt.18). The owner's words:
   user. The header can only lower the role; a user's header is ignored. `GET /me` reports the
   real role plus `actingAsUser`. Commits still record the admin's subject. The UI remembers
   the choice per browser. See `02` FR-241 and UI-55.
+
+## 29. Decisions of 2026-12-15 — Worker session viewer (supersede anything above that conflicts)
+
+Requested by the product owner on 2026-12-15, relayed by the orchestrator (epic adc-f2v.4).
+
+1. **Feature request, in the owner's words:** "For each Worker, there should be a popup where we
+   can see all the sessions for that agent. If one is selected, it shows a read-only nicely
+   formatted transcript of the agent session. There should be a 'download' option that will
+   download the full jsonl session to a file on the user's computer."
+2. **Who may see what, in the owner's words (decided the same day):** "anyone who can VIEW the
+   Worker can see the LIST of sessions (metadata only: times, Runtime Agent/Model, Endpoint).
+   Only users who can EDIT the Worker (PolicyEngine's edit decision for that Worker: admin, or
+   user when adminEdit is not set) may open an individual session transcript or download the
+   JSONL." The API enforces it (403 with the usual problem response); the UI shows the rows
+   not clickable and no Download, with the reason, like other disabled controls.
+
+The console only reads the runtime's session records; it does not change, continue or delete
+sessions. Provisional choices made while building it: docs/owner-review/2026-12-14-orch/adc-f2v.4.md.

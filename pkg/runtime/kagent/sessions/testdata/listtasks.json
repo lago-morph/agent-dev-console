@@ -1,0 +1,108 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "tasks": [
+      {
+        "id": "01a27bc8-89be-7220-9a9c-bf8d89cecad6",
+        "artifacts": [
+          {
+            "artifactId": "01a27bc8-959f-7f16-bf25-c79184e9df13",
+            "metadata": {
+              "kagent.dev/a2a/timeline-position": "2026-12-15T22:17:52.79117Z",
+              "kagent.dev/a2a/usage": {
+                "candidatesTokenCount": 282,
+                "promptTokenCount": 2154
+              }
+            },
+            "parts": [
+              {
+                "data": {
+                  "args": {
+                    "command": "pwd; ls -la; find . -maxdepth 3 -type f \\( -iname '*issue*' -o -iname '*event*' -o -iname '*.json' \\) 2>/dev/null | head -50",
+                    "description": "List workspace contents and look for issue-related files"
+                  },
+                  "id": "toolu_01NHyhxWt53Xy2fu6nvXSiz7",
+                  "name": "bash"
+                },
+                "metadata": {
+                  "kagent.dev/a2a/part-type": "function_call"
+                }
+              }
+            ]
+          },
+          {
+            "artifactId": "01a27bc8-9662-7875-8a90-92502934f567",
+            "metadata": {
+              "kagent.dev/a2a/timeline-position": "2026-12-15T22:17:52.98503Z"
+            },
+            "parts": [
+              {
+                "data": {
+                  "id": "toolu_01NHyhxWt53Xy2fu6nvXSiz7",
+                  "name": "bash",
+                  "response": {
+                    "result": "/data/workspace\ntotal 0\ndrwxr-xr-x    2 kagent   kagent          40 Dec 15 22:17 .\ndrwxrwxrwx    4 root     root           100 Dec 15 22:17 .."
+                  }
+                },
+                "metadata": {
+                  "kagent.dev/a2a/part-type": "function_response"
+                }
+              }
+            ]
+          },
+          {
+            "artifactId": "01a27bc8-b5cd-7993-ab4a-a86040d33f43",
+            "metadata": {
+              "kagent.dev/a2a/timeline-position": "2026-12-15T22:18:03.096228Z",
+              "kagent.dev/a2a/usage": {
+                "candidatesTokenCount": 725,
+                "promptTokenCount": 8513
+              }
+            },
+            "parts": [
+              {
+                "text": "**Summary: there is no GitHub issue to report on yet.**\n\n- **Trigger:** The only input I received was `{\"zen\":\"probe from orchestrator\",\"hook_id\":0}`. That looks like a webhook ping or connectivity te"
+              }
+            ]
+          }
+        ],
+        "contextId": "01a27bc8-839c-7de8-847f-fa4b372ef51f",
+        "history": [
+          {
+            "messageId": "5c279dc9-0e49-49ac-9417-309d8dd690a7",
+            "contextId": "01a27bc8-839c-7de8-847f-fa4b372ef51f",
+            "metadata": {
+              "kagent.dev/a2a/timeline-position": "2026-12-15T22:17:48.604744465Z"
+            },
+            "parts": [
+              {
+                "text": "{\"zen\":\"probe from orchestrator\",\"hook_id\":0}"
+              }
+            ],
+            "role": "ROLE_USER",
+            "taskId": "01a27bc8-89be-7220-9a9c-bf8d89cecad6"
+          }
+        ],
+        "metadata": {
+          "https://google.github.io/adk-docs/a2a/a2a-extension/": true,
+          "https://kagent.dev/extensions/usage/v1": {
+            "cachedInputTokens": 0,
+            "inputTokens": 18888,
+            "outputTokens": 1947,
+            "reasoningTokens": 0,
+            "totalTokens": 20835
+          },
+          "kagent.dev/a2a/task-created-at": "2026-12-15T22:17:50.300547Z"
+        },
+        "status": {
+          "state": "TASK_STATE_COMPLETED",
+          "timestamp": "2026-12-15T22:18:03.113Z"
+        }
+      }
+    ],
+    "nextPageToken": "",
+    "pageSize": 100,
+    "totalSize": 1
+  }
+}
