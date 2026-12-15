@@ -7,7 +7,7 @@ import (
 )
 
 // ActAsHeader is the request header with which an admin asks the console API
-// to decide as for a user (docs/00 §29, FR-242).
+// to decide as for a user (docs/00 §28, FR-241).
 const ActAsHeader = "X-ADC-Act-As"
 
 // ActAs returns the Principal whose role every authorization decision of the
