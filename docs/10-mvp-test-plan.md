@@ -70,7 +70,7 @@ fixed in a bead, or the test is removed with the owner's OK; there is no quarant
 
 ## 4. Permissions and secret hygiene
 
-* **Permission matrix:** `test/fixtures/policy/matrix.yaml`, the rows of `02` §5 (withdrawn rows
+* **Permission matrix:** `pkg/authz/testdata/policy/matrix.yaml` (test `pkg/authz/matrix_test.go`; *corrected 2026-12-15, adc-cqp.1:* was `test/fixtures/policy/matrix.yaml`), the rows of `02` §5 (withdrawn rows
   removed), drives one table-driven unit test of the PolicyEngine (C3). It covers the cases of
   IT-PE-07, -08, -09, -10, -11, -12, -16, -18, -20 and -22…-28, and the contains / Admin relate
   rules of `00` §20.1–§20.3. Property rows (IT-PE-04, -05, -06, -30, -33) become table rows where
