@@ -91,6 +91,17 @@ What carries over and what is new after a rebuild:
 | restart check | `vault-0` deleted: the host timer `adc-vault-unseal` (runs `platform/vault/unseal.sh` of the main checkout every 2 min) unsealed it with the new keys file 1m42s later |
 | test stubs | `test/stubs/deploy/install.sh kind-agent-dev-console-mvp` (36 s), then `smoke.sh`: 30 of 30 PASS (`install.sh` now waits for echo-origin's https listener) |
 
+**Recorded rebuild from nothing (2026-12-14 22:38, host, bead adc-cqp.4, acceptance)**: steps 1-4
+above from `origin/main` at `fe3f607` (`kind delete cluster`, keys file moved to
+`vault.20261214-223845`); the run that proves the S2 seam fixes (`gateway/install.sh`:
+`atenetEgress.upstreamCABundle`, `SSL_CERT_DIR`) and the S4 collector paths.
+
+| Run | Result |
+| --- | --- |
+| `up.sh` #1 (from nothing) | exit 0, **26m15s** (1575 s; host load about 18 from other work); tunnel id unchanged (`e0ca3b1c-...`); a fourth Let's Encrypt production certificate for `*.mvp.int.shareplay.com` this week; OAuth client replaced (new id `8d935dfbadfbba48989b1a497cdc2657`) |
+| `smoke.sh` #1 | 14m43s, **`PLATFORM PASS`**, 221 PASS, 0 FAIL, 2 SKIP (telemetry/collector: the console and proxy log lines, before the chart is installed) |
+| `up.sh` #2 | exit 0, 6m43s, changed nothing (`unchanged` / `kept`) |
+
 Only one cluster at a time may run external-dns with owner ids `adc-mvp-external` /
 `adc-mvp-internal` (see DNS): with policy `sync` two clusters delete each other's records.
 
@@ -113,7 +124,7 @@ external-dns-internal within a minute). Then `platform/smoke.sh`.
 | private CA | ClusterIssuer `adc-private-ca`; root in ConfigMap `adc-private-ca` (key `ca.crt`) in `adc-system`, `adc-runtime`, `agentgateway-system` | net |
 | ClusterSecretStore | `platform-store` (Vault KV v2 at `adc/`) | eso |
 | `gitops.*` | repo `https://github.com/lago-morph/adc-gitops-mvp.git`, branch `main`, path `console`, author `adc-console-bot <adc-console-bot@noreply.invalid>`, remote key `adc/gitops-token` property `token`, ArgoCD namespace `argocd` | argocd |
-| `auth.oidc.*` | issuer `https://dash.cloudflare.com`, client id from `idp/install.sh` (since the rebuild of 2026-12-14: `671de67937c609341199c4c0f37be7bd`; before: `007176ef0eb436d1ec009e57dfa04490`), remote key `adc/oidc-client-secret` property `clientSecret` | idp |
+| `auth.oidc.*` | issuer `https://dash.cloudflare.com`, client id from `idp/install.sh` (since the ACC rebuild of 2026-12-14 22:38: `8d935dfbadfbba48989b1a497cdc2657`; before: `671de67937c609341199c4c0f37be7bd`, `007176ef0eb436d1ec009e57dfa04490`), remote key `adc/oidc-client-secret` property `clientSecret` | idp |
 | telemetry | OpenTelemetry Collector `otel-collector.observability.svc:4317` (gRPC), `:4318` (HTTP) | telemetry/collector |
 | harness registry | `10.96.200.10:5000` (Service `adc-registry/registry`) | gateway/registry |
 | console and proxy images | `adc-console:dev`, `adc-inbound-proxy:dev` (`console.image`, `adc-inbound-proxy.image` in `values-mvp.yaml`): built from `cmd/adc-console/Dockerfile` and `cmd/adc-inbound-proxy/Dockerfile` and loaded with `kind load docker-image ... --name agent-dev-console-mvp` (ordinary pods; only the harness needs the registry). After a rebuild, `kubectl rollout restart` the Deployment (`IfNotPresent`) | host |
@@ -461,7 +472,7 @@ cluster's `deploy/dev-cluster/vault-oidc.sh` registers Vault's (branch `claude/s
 
 Values for the MVP Helm install (C9): `auth.oidc.issuerURL: https://dash.cloudflare.com`,
 `auth.oidc.clientID`: the id `idp/install.sh` logs (also `vault kv get -field=clientId
-adc/oidc-client-secret`; since the rebuild of 2026-12-14: `671de67937c609341199c4c0f37be7bd`), `auth.oidc.clientSecret.externalSecret.remoteKey:
+adc/oidc-client-secret`; since the ACC rebuild of 2026-12-14 22:38: `8d935dfbadfbba48989b1a497cdc2657`), `auth.oidc.clientSecret.externalSecret.remoteKey:
 adc/oidc-client-secret` with property `clientSecret`. The property name is a provisional decision
 (`docs/owner-review/2026-12-14-orch/adc-njl.9.md`).
 
