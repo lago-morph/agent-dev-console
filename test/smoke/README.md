@@ -89,6 +89,9 @@ A check is one file `test/smoke/s<n>/<name>.sh`:
   `$SMOKE_LIB`. Use `k` for every kubectl call and do not call `kubectl`
   directly, so that the context is always named.
 - No fixed `sleep`: wait with `wait_until` (`docs/10` §2).
+- Do not end a pipe with `grep -q`: it exits at the first match, the command in front gets
+  SIGPIPE, and under `pipefail` the pipe fails although it matched (seen on `s3/40-calls`,
+  2026-12-14). Write `grep -F ... >/dev/null`, which reads all of its input.
 - Checks do not depend on the directory they are started from.
 - A slice directory without a `*.sh` file is an error, not a pass.
 

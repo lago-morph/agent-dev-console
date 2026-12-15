@@ -116,7 +116,7 @@ body() { jq -rsj 'map(select(.event == "end")) | last | .body // empty' <<<"$1" 
 # checks apart from other users of the shared stub.
 llm_saw() {
   k -n "$S3_STUBS" exec deploy/a2a-caller -- curl -sS --max-time 10 http://stub-llm.adc-stubs.svc:9090/_requests \
-    | grep -qF -- "$1"
+    | grep -F -- "$1" >/dev/null
 }
 
 # problem_norm <stub output>: "<status> <body without traceId>", the form in which two 404s of

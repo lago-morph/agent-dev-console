@@ -118,7 +118,7 @@ expect_status 200 "alice PUT /api/v1/credentials/s2tok-$S/value" || { echo "$API
 dir="$(gitops_sync)"
 if [ -n "$API_COMMIT" ] && [ "$API_COMMIT" != "$before" ]; then
   changed="$(git -C "$dir" diff --name-only "$before" "$API_COMMIT")"
-  if git -C "$dir" diff "$before" "$API_COMMIT" | grep -qF -e "$TOK1" -e "$TOK2"; then
+  if git -C "$dir" diff "$before" "$API_COMMIT" | grep -F -e "$TOK1" -e "$TOK2" >/dev/null; then
     echo "the credential change commit holds a value" >&2; exit 1
   fi
   if grep -qE 'connections/|workers/' <<<"$changed"; then
