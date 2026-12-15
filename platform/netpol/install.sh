@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Area netpol of the MVP platform (bead adc-njl.12; 04 §7, §9.5 step 1; 06 §6.1): the three
 # NetworkPolicies of policies.yaml. kagent's A2A port admits only Gateway adc-ingress (and the
-# controller itself and kagent's own runtimes through Substrate's egress gateway), adc-ingress
+# controller itself, kagent's own runtimes through Substrate's egress gateway and the console's
+# session viewer), adc-ingress
 # admits only the Inbound Auth Proxy, the proxy's external port admits only Gateway adc-edge.
 # The console namespace is the adc chart's (owner decision B7), made by area namespaces before
 # the chart's pods exist, so the policies are there first; the private CA ConfigMap is written into it whenever it is missing
