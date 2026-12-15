@@ -21,7 +21,7 @@ for req in "GET /api/v1/me" "GET /api/v1/workers" "GET /api/v1/prompts/any" \
   fi
 done
 loc="$(curl -sS -o /dev/null -w '%{redirect_url}' "$CONSOLE_URL/auth/login?returnTo=/")"
-issuer="$(k -n "$NAMESPACE" get configmap adc-config -o jsonpath='{.data.values\.yaml}' | sed -n 's/^ *issuerURL: *//p' | head -1 | tr -d '"')"
+issuer="$(k -n "$NAMESPACE" get configmap adc-config -o jsonpath='{.data.values\.yaml}' | sed -n 's/^ *issuerURL: *//p' | sed -n 1p | tr -d '"')"
 case "$loc" in
   "$issuer"/*) ;;
   *) echo "GET /auth/login: redirect to '$loc', want the IdP $issuer" >&2; fail=1 ;;

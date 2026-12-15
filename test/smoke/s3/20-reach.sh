@@ -45,7 +45,7 @@ print(a, ",".join(v for k, v in c.getpeercert()["subjectAltName"]))' "$HOST_INT"
 
 # External side: the public record (external-dns ownership TXT of the CNAME to the tunnel) and
 # a public address, from Cloudflare's DNS-over-HTTPS resolver.
-published() { doh "extdns-cname-$HOST_EXT" TXT | grep -q 'external-dns/owner=adc-mvp-external,external-dns/resource=httproute/adc-system/adc-ep-'; }
+published() { doh "extdns-cname-$HOST_EXT" TXT | grep -F 'external-dns/owner=adc-mvp-external,external-dns/resource=httproute/adc-system/adc-ep-' >/dev/null; }
 wait_until 180 published || { echo "no external-dns record for $HOST_EXT in the public zone" >&2; fail=1; }
 wait_until 120 ext_resolve "$BASE_EXT" || { echo "$HOST_EXT has no public address" >&2; fail=1; }
 

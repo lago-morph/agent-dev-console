@@ -108,7 +108,7 @@ probe_hash() {
   agent_ask "$WC-$M" "#script:http GET $BASE_URL /items/$mark" >/dev/null
   stub_records echo-origin "$since" | jq -r --arg m "$mark" \
     '.[] | select(.target | contains($m)) | [.headers[] | select(.[0] | ascii_downcase == "authorization") | .[1]] | .[0] // ""' |
-    head -1 | tr -d '\n' | sha256sum | cut -d' ' -f1
+    sed -n 1p | tr -d '\n' | sha256sum | cut -d' ' -f1
 }
 [ "$(probe_hash)" = "$h1" ] || { echo "probe before the change: echo-origin did not get the current value" >&2; exit 1; }
 
