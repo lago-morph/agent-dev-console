@@ -118,23 +118,32 @@ function html(active, title, body) {
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} - debug log</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,sans-serif;color:#1f2328;display:flex;min-height:100vh}
-nav{width:200px;flex:none;background:#1f2937;color:#e5e7eb;padding:1.2em 0}
+:root{--bg:#fff;--fg:#1f2328;--dim:#6b7280;--line:#d0d7de;--code:#f6f8fa;--nav:#1f2937;--navfg:#e5e7eb;--hover:#374151;--on:#111827;color-scheme:light}
+:root[data-theme=dark]{--bg:#0d1117;--fg:#e6edf3;--dim:#8b949e;--line:#30363d;--code:#161b22;--nav:#010409;--navfg:#c9d1d9;--hover:#21262d;--on:#161b22;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,sans-serif;color:var(--fg);background:var(--bg);display:flex;min-height:100vh}
+nav{width:200px;flex:none;background:var(--nav);color:var(--navfg);padding:1.2em 0;display:flex;flex-direction:column}
 nav .brand{font-weight:600;padding:0 1.2em 1em;color:#fff}
 nav a,nav button{display:block;width:100%;text-align:left;padding:.55em 1.2em;color:inherit;text-decoration:none;
  background:none;border:0;font:inherit;cursor:pointer}
-nav a:hover,nav button:hover{background:#374151}nav a.on{background:#111827;color:#fff;font-weight:600}
+nav a:hover,nav button:hover{background:var(--hover)}nav a.on{background:var(--on);color:#fff;font-weight:600}
+nav #theme{margin-top:auto;color:var(--dim)}
 main{flex:1;padding:1.5em 2em;min-width:0}h1{margin-top:0}h2{font-size:1em;margin:1.5em 0 .4em}
-.dim{color:#6b7280}.m{font-weight:600}
-.entry{border:1px solid #d0d7de;border-radius:6px;margin:.5em 0}.entry summary{padding:.5em .8em;cursor:pointer}
-.entry pre{margin:0;padding:.8em;background:#f6f8fa;overflow:auto;border-top:1px solid #d0d7de}
+.dim{color:var(--dim)}.m{font-weight:600}
+.entry{border:1px solid var(--line);border-radius:6px;margin:.5em 0}.entry summary{padding:.5em .8em;cursor:pointer}
+.entry pre{margin:0;padding:.8em;background:var(--code);overflow:auto;border-top:1px solid var(--line)}
 .copy{display:flex;gap:.5em;max-width:46em}.copy input{flex:1;font:13px monospace;padding:.45em}
 .copy button{padding:.45em 1em}
 </style>
+<script>document.documentElement.dataset.theme = localStorage.theme ||
+  (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>
 <nav><div class="brand">Debug log</div>${link("/read", "Read")}
 <form method="post" action="/read" onsubmit="return confirm('Delete every entry?')"><button>Clear</button></form>
-${link("/token", "Token")}</nav>
-<main><h1>${title}</h1>${body}</main></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+${link("/token", "Token")}
+<button id="theme"></button></nav>
+<main><h1>${title}</h1>${body}</main>
+<script>{const t = document.getElementById("theme"), h = document.documentElement;
+const show = () => t.textContent = h.dataset.theme === "dark" ? "\u2600 Light mode" : "\u263E Dark mode";
+t.onclick = () => { h.dataset.theme = localStorage.theme = h.dataset.theme === "dark" ? "light" : "dark"; show(); }; show();}</script></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
 
 function esc(s) {
