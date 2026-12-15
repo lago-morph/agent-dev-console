@@ -23,6 +23,22 @@ k() { kubectl --context "$CTX" "$@"; }
 log() { printf '==> %s\n' "$*" >&2; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
+# port_forward <log> <kubectl args...>: starts `kubectl --context $CTX <args>` (a port-forward) in
+# the background, output to <log>, and appends its pid to the file $PF_PIDS. The background job is
+# kubectl itself (exec), so a kill stops it; a function in the background (k ... &) would leave
+# kubectl running. The pid goes to a file, not a variable, so a call inside $(...) is recorded too.
+# stop_port_forwards (call it from the EXIT trap) kills every recorded port-forward.
+port_forward() {
+  local log="$1"; shift
+  (exec kubectl --context "$CTX" "$@" >"$log" 2>&1) &
+  echo "$!" >>"${PF_PIDS:?port_forward needs PF_PIDS}"
+}
+stop_port_forwards() {
+  [ -s "${PF_PIDS:-}" ] || return 0
+  # shellcheck disable=SC2046 # one pid per line
+  kill $(cat "$PF_PIDS") 2>/dev/null || true
+}
+
 # pin <dotted.path>: prints a scalar from versions.yaml, e.g. "pin calico.version".
 # A small reader for the block-mapping style of versions.yaml (no yq needed); list items are
 # skipped; a flow map ({name: x, version: y}) can be read one level down (pin vault.chart.version); lists cannot.

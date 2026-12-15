@@ -24,20 +24,19 @@ GW_NS=adc-smoke-collector
 fails=0
 check() { if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1 (got '$2', want '$3')"; fails=$((fails+1)); fi; }
 hex() { od -An -tx1 -N"$1" /dev/urandom | tr -d ' \n'; }
-pids=()
 cleanup() {
-  [ "${#pids[@]}" -eq 0 ] || kill "${pids[@]}" 2>/dev/null
+  stop_port_forwards
   rm -rf "$tmp"
   [ "${KEEP:-0}" = 1 ] || k delete namespace "$GW_NS" --ignore-not-found --wait=true --timeout=120s >/dev/null
 }
 tmp="$(mktemp -d)"
+PF_PIDS="$tmp/port-forward.pids"
 trap cleanup EXIT
 
 # pf <service> <port>: port-forwards the Service on a free local port and prints that port.
 pf() {
   local log="$tmp/pf-$1-$2" port
-  k -n "$NS" port-forward "svc/$1" ":$2" >"$log" 2>&1 &
-  pids+=("$!")
+  port_forward "$log" -n "$NS" port-forward "svc/$1" ":$2"
   for _ in $(seq 1 50); do
     port="$(sed -n 's/^Forwarding from 127.0.0.1:\([0-9]*\) .*/\1/p' "$log" | head -1)"
     [ -n "$port" ] && { echo "$port"; return; }

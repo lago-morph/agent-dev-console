@@ -17,11 +17,11 @@ NS="adc-smoke-gateway"
 IMAGE="$(pin openTelemetryCollector.images.busybox)"
 REGISTRY="10.96.200.10:5000"   # images/harness/registry.yaml (C8)
 fails=0
-pf=""
+PF_PIDS="$(mktemp)"
 check() { if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1 (got '$2', want '$3')"; fails=$((fails+1)); fi; }
 ok() { "$@" >/dev/null 2>&1 && echo yes || echo no; }
 cleanup() {
-  [ -n "$pf" ] && kill "$pf" 2>/dev/null
+  stop_port_forwards; rm -f "$PF_PIDS"
   [ "${KEEP:-0}" = 1 ] || k delete namespace "$NS" --ignore-not-found --wait=true --timeout=120s >/dev/null
 }
 trap cleanup EXIT
@@ -51,8 +51,7 @@ check "Substrate (ate-system) $ndeploy Deployments Available" "${notavail:-none}
 cm="$(k -n kagent get configmap -o json | jq -r '[.items[].data // {} | to_entries[] | .value] | join("\n")')"
 check "kagent auth mode trusted-proxy (config)" "$(grep -q 'trusted-proxy' <<<"$cm" && echo yes)" yes
 pflog="$(mktemp)"
-k -n kagent port-forward svc/kagent-controller :8083 >"$pflog" 2>&1 &
-pf=$!
+port_forward "$pflog" -n kagent port-forward svc/kagent-controller :8083
 port=""
 for _ in $(seq 1 20); do
   port="$(sed -n 's/^Forwarding from 127.0.0.1:\([0-9]*\) .*/\1/p' "$pflog" | head -n1)"
@@ -62,7 +61,7 @@ code="$(curl -s -o /dev/null -w '%{http_code}' -m 10 "http://127.0.0.1:${port:-0
   -H 'Content-Type: application/json' -H 'A2A-Version: 1.0' \
   -d '{"jsonrpc":"2.0","id":1,"method":"SendMessage","params":{"message":{"messageId":"smoke","role":"ROLE_USER","parts":[{"text":"ping"}]}}}')"
 check "kagent A2A without Authorization -> 401 (trusted-proxy)" "$code" 401
-kill "$pf" 2>/dev/null; pf=""; rm -f "$pflog"
+stop_port_forwards; : >"$PF_PIDS"; rm -f "$pflog"
 roles="$(k -n "$RUNTIME_NS" get role -o name | grep -c kagent)"
 check "kagent Roles in $RUNTIME_NS (watchNamespaces)" "$([ "$roles" -gt 0 ] && echo yes)" yes
 grant="$(k -n ate-system get configmap k8s-credential-provider-namespace-policy -o jsonpath='{.data.namespace-policy\.yaml}' \
