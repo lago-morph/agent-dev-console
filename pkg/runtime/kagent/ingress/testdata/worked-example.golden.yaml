@@ -25,6 +25,14 @@ spec:
         type: PathPrefix
         value: /github
     name: endpoint
+  - backendRefs:
+    - name: adc-inbound
+      port: 8081
+    matches:
+    - path:
+        type: PathPrefix
+        value: /
+    name: other
 ---
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayPolicy
@@ -170,6 +178,14 @@ spec:
         type: PathPrefix
         value: /api
     name: endpoint
+  - backendRefs:
+    - name: adc-inbound
+      port: 8080
+    matches:
+    - path:
+        type: PathPrefix
+        value: /
+    name: other
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -197,6 +213,14 @@ spec:
         type: PathPrefix
         value: /api
     name: endpoint
+  - backendRefs:
+    - name: adc-inbound
+      port: 8081
+    matches:
+    - path:
+        type: PathPrefix
+        value: /
+    name: other
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute

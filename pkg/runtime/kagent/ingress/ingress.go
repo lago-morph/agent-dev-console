@@ -99,8 +99,9 @@ func (g *Generator) Endpoint(e runtime.EndpointDesired) ([]core.Manifest, error)
 
 // sideRoute is HTTPRoute adc-ep-<e>-<side> (docs/06 §6.2): on the side's
 // ingress Gateway listener, for the side hostname (which external-dns
-// publishes; no annotation, SP-29), matching <basePath>/<e> segment-wise, to
-// the proxy instance serving the side; path and query unchanged.
+// publishes; no annotation, SP-29), matching <basePath>/<e> segment-wise (rule
+// endpoint) and every other path under <basePath> (rule other), to the proxy
+// instance serving the side; path and query unchanged.
 func (g *Generator) sideRoute(endpoint string, s runtime.EndpointSide) (*unstructured.Unstructured, error) {
 	instance, port, ok := g.instanceFor(s.Side)
 	if !ok {
@@ -113,15 +114,36 @@ func (g *Generator) sideRoute(endpoint string, s runtime.EndpointSide) (*unstruc
 	if s.Ingress.Gateway.SectionName != "" {
 		parent["sectionName"] = s.Ingress.Gateway.SectionName
 	}
+	base := strings.TrimRight(s.BasePath, "/")
+	other := base
+	if other == "" {
+		other = "/"
+	}
+	backend := func() []any { return []any{map[string]any{"name": instance, "port": int64(port)}} }
 	spec := map[string]any{
 		"parentRefs": []any{parent},
-		"rules": []any{map[string]any{
-			"name": "endpoint",
-			"matches": []any{map[string]any{
-				"path": map[string]any{"type": "PathPrefix", "value": strings.TrimRight(s.BasePath, "/") + "/" + endpoint},
-			}},
-			"backendRefs": []any{map[string]any{"name": instance, "port": int64(port)}},
-		}},
+		"rules": []any{
+			map[string]any{
+				"name": "endpoint",
+				"matches": []any{map[string]any{
+					"path": map[string]any{"type": "PathPrefix", "value": base + "/" + endpoint},
+				}},
+				"backendRefs": backend(),
+			},
+			// Every other path of the side (an unknown or disabled Endpoint,
+			// no agent address) also goes to the proxy, which answers the
+			// same 404 as for a missing subscription (docs/00 §15.1, docs/08
+			// AC-ENDPOINT-07/-08; bead adc-80w.6). Every side route carries
+			// this identical rule, so it exists while any Endpoint is enabled
+			// on the side, like the side DNS record.
+			map[string]any{
+				"name": "other",
+				"matches": []any{map[string]any{
+					"path": map[string]any{"type": "PathPrefix", "value": other},
+				}},
+				"backendRefs": backend(),
+			},
+		},
 	}
 	if s.Ingress.Hostname != "" {
 		spec["hostnames"] = []any{s.Ingress.Hostname}

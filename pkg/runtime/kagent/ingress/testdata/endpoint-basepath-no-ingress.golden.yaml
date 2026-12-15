@@ -25,3 +25,11 @@ spec:
         type: PathPrefix
         value: /agents/api
     name: endpoint
+  - backendRefs:
+    - name: adc-inbound
+      port: 8081
+    matches:
+    - path:
+        type: PathPrefix
+        value: /agents
+    name: other
