@@ -16,3 +16,25 @@ Items marked ACCEPTED are recorded, not reviewed.
    on the side); identical rules in several routes all lead to the same backend (checked with
    two such routes on agentgateway: both Accepted). (c) would publish the DNS record with no
    Endpoint (AC-ENDPOINT-06). `06` §6.2 does not show the rule yet (a docs bead in F0 if wanted).
+2. **ACCEPTED: the S3 fixture stays between runs (bead adc-80w.1).** S1 creates and deletes
+   per-run objects; S3 needs a running Runtime Agent for most checks, and a fresh Worker per run
+   would add the agent's start to every run. The `s3-` objects are created where missing, their
+   Endpoint Credentials get new canary values on every run (kept in Secret
+   `adc-smoke-s3/s3-values` for the later checks), and `test/smoke/cleanup-s3.sh` removes them.
+   Per-run objects instead: move the create part of `10-setup` into a trap-cleaned run; small.
+3. **ACCEPTED: the S3 smoke runs on the S1 overlay install (mock-oidc), switched with `helm
+   upgrade` and switched back, not on a fresh install.** The console API is needed to create the
+   fixture, and only the test IdP allows a scripted login (adc-cy3 item 4).
+4. **ACCEPTED: parts of the S3 rows left out of `30-reject`.** AC-ENDPOINT-08 (d) (an open
+   Endpoint the Worker is not subscribed to): the 404 path is the same proxy step as (a), which is
+   checked on a bearer-token and a webhook Endpoint. AC-ENDPOINT-15 / -32 in install variant R
+   (`agent-recorder` as agentgateway's backend): not installed; G2 (SP-31, SP-23) covered the
+   wire form, and the standard-install parts are checked with `stub-llm`'s input (adc-80w.2,
+   adc-80w.3). The proxy's log lines per rejection are not asserted one by one; the canary check
+   scans the proxy log for the tokens and secrets.
+5. **ACCEPTED: the external DNS record is checked through external-dns's public ownership
+   record.** The external records are Cloudflare-proxied, so a public lookup of
+   `adc-api.shareplay.com` returns Cloudflare addresses, not the CNAME to the tunnel (which
+   AC-ENDPOINT-06 / AC-INST-10 name). The check reads the TXT record
+   `extdns-cname-adc-api.shareplay.com` (owner `adc-mvp-external`, resource a side route) and
+   makes a call through the tunnel; it needs no Cloudflare API token.

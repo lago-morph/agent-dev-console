@@ -155,6 +155,41 @@ charts/adc/ci/values-mvp.yaml`).
 On a host without `go` on `PATH`, build the scanner in the pinned Go image and pass it as
 `SMOKE_CANARY_BIN=<path>` (the variable the self-test uses).
 
+## Slice 3 (calls through Endpoints)
+
+The checks are in `s3/` (`docs/10` §6.2 row S3; each file names the AC rows it covers):
+`10-setup` (the fixture, fresh Endpoint credentials, ArgoCD synced, the proxy's routing table,
+the Endpoint URLs on the Worker), `20-reach` (side routes, internal DNS and certificate, the
+public DNS record of the external side, both sides reach the proxy) and `30-reject` (`401`
+for bad credentials and identical `404`s, on both sides, with no run). They use the console
+client of S1 (`console.bash`, logins through `mock-oidc`) and `s3/fixture.bash`.
+
+The fixture (`s3/fixture.bash`) is a set of console objects with the prefix `s3-` that stays
+between runs: five Endpoints (open, two bearer-token, two webhook; both sides), a Model on
+`stub-llm` and the Worker `s3-w` subscribed to `s3-open`, `s3-bearer` and `s3-hook` (Runtime
+Agent `s3-w-s3-stub`). `10-setup` creates what is missing and writes new canary values to the
+four Endpoint Credentials on every run; the values of the run are kept in Secret
+`adc-smoke-s3/s3-values` and are only ever piped into the stubs. Calls on the internal side run
+in the pods `a2a-caller` and `hook-sender` of `adc-stubs`; calls on the external side run the
+same stubs on this host (`python3`), through Cloudflare and the tunnel, with the address taken
+from Cloudflare's DNS-over-HTTPS resolver (so the host's resolver cache does not matter).
+`test/smoke/cleanup-s3.sh <context>` removes the fixture and the namespace.
+
+The run needs the release with the S1 overlay (`mock-oidc` login), not a fresh install; on the
+MVP cluster other slices share the release, so take the lock and give the console back to the
+owner's login afterwards:
+
+```sh
+C=kind-agent-dev-console-mvp
+REPO=https://github.com/lago-morph/adc-gitops-mvp.git
+flock /home/claude/orch/mvp.lock bash -c "
+  helm --kube-context $C upgrade adc charts/adc -n adc-system --wait \
+    -f charts/adc/ci/values-mvp.yaml -f test/smoke/s1/values-smoke.yaml
+  make -C test smoke SLICE=3 CONTEXT=$C GITOPS_REPO=$REPO NAMESPACE=adc-system \
+    CONSOLE=deployment/adc-console PROXY=deployment/adc-inbound LOGS=kubectl
+  helm --kube-context $C upgrade adc charts/adc -n adc-system --wait -f charts/adc/ci/values-mvp.yaml"
+```
+
 ## Self-test
 
 `smoke_test.go` runs `run.sh` and the two make targets without a cluster: the
