@@ -4,8 +4,9 @@
 #   2. private OAuth client adc-debuglog ("Sign in with Cloudflare", as platform/idp/install.sh),
 #      kept while the Worker holds its secret, else recreated;
 #   3. Worker adc-debuglog (bindings DB, CLIENT_ID), no workers.dev address;
-#   4. Worker secrets: OAUTH_CLIENT_SECRET (from the create answer), WRITE_TOKEN (from
-#      ~/.secrets/agent-dev-console-mvp/debuglog-token, generated once), SESSION_KEY (generated once);
+#   4. Worker secrets: OAUTH_CLIENT_SECRET (from the create answer), WRITE_TOKEN and WEBHOOK_SECRET
+#      (from ~/.secrets/agent-dev-console-mvp/debuglog-{token,webhook-secret}, generated once),
+#      SESSION_KEY (generated once);
 #   5. custom domain debug.shareplay.com.
 # Needs curl, jq, openssl and ~/.secrets/cloudflare. Prints no secret.
 set -euo pipefail
@@ -18,6 +19,7 @@ NAME="adc-debuglog"
 HOST="debug.shareplay.com"
 ZONE="shareplay.com"
 TOKEN_FILE="${HOME}/.secrets/agent-dev-console-mvp/debuglog-token"
+HOOK_FILE="${HOME}/.secrets/agent-dev-console-mvp/debuglog-webhook-secret"
 CF_SECRETS_FILE="${HOME}/.secrets/cloudflare"
 
 # cf METHOD PATH [JSON-BODY], as platform/tunnel/settings.sh (credentials read in a subshell only).
@@ -98,10 +100,12 @@ if [ ! -s "$TOKEN_FILE" ]; then
   (umask 077; openssl rand -hex 32 | tr -d '\n' >"$TOKEN_FILE")
 fi
 put_secret WRITE_TOKEN <"$TOKEN_FILE"
+[ -s "$HOOK_FILE" ] || (umask 077; printf 'whsec_%s' "$(openssl rand -base64 32)" >"$HOOK_FILE")
+put_secret WEBHOOK_SECRET <"$HOOK_FILE"
 grep -qx SESSION_KEY <<<"$secrets" || openssl rand -hex 32 | tr -d '\n' | put_secret SESSION_KEY
 
 # 5. custom domain
 zid="$(cf GET "/zones?name=${ZONE}" | cf_ok "finding zone" | jq -r '.result[0].id')"
 cf PUT "/accounts/@ACCOUNT@/workers/domains" "$(jq -nc --arg h "$HOST" --arg s "$NAME" --arg z "$zid" \
   '{hostname: $h, service: $s, zone_id: $z, environment: "production"}')" | cf_ok "attaching $HOST" >/dev/null
-log "done: https://${HOST}/read (write token: https://${HOST}/token or $TOKEN_FILE)"
+log "done: https://${HOST}/read (token and webhook secret: https://${HOST}/token, $TOKEN_FILE, $HOOK_FILE)"

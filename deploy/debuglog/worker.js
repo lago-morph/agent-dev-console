@@ -1,11 +1,14 @@
 // Debug log Worker (deploy/debuglog/README.md). One file, no dependencies.
 //   /       redirects to /read.
 //   /write  any method, "Authorization: Bearer <WRITE_TOKEN>": records the request.
+//   /write-hook  any method, Standard Webhooks v1 signature (webhook-id, webhook-timestamp,
+//           webhook-signature "v1,<base64 HMAC-SHA256(key, id.timestamp.body)>", WEBHOOK_SECRET
+//           "whsec_<base64 key>"), as pkg/inbound/webhook/hmac.go (no timestamp tolerance): records it.
 //   /read   signed in: every recorded request, oldest first; POST (its Clear button) deletes them.
-//   /token  signed in: the bearer token for /write, with a copy button.
+//   /token  signed in: the bearer token and the webhook secret, with copy buttons.
 // Sign-in is "Sign in with Cloudflare" (OIDC code flow at https://dash.cloudflare.com) with a
 // private OAuth client: only members of the owner's Cloudflare account can sign in.
-// Bindings: DB (D1), CLIENT_ID (text); secrets WRITE_TOKEN, SESSION_KEY, OAUTH_CLIENT_SECRET.
+// Bindings: DB (D1), CLIENT_ID (text); secrets WRITE_TOKEN, WEBHOOK_SECRET, SESSION_KEY, OAUTH_CLIENT_SECRET.
 
 const ISSUER = "https://dash.cloudflare.com";
 const SESSION_COOKIE = "dl_session";
@@ -19,6 +22,7 @@ export default {
     const url = new URL(req.url);
     switch (url.pathname) {
       case "/write": return write(req, env);
+      case "/write-hook": return writeHook(req, env);
       case "/": return Response.redirect(`${url.origin}/read`, 302);
       case "/auth/callback": return callback(req, env, url);
     }
@@ -36,6 +40,30 @@ async function write(req, env) {
   if (!m || !(await equal(m[1], env.WRITE_TOKEN))) {
     return new Response("unauthorized\n", { status: 401, headers: { "www-authenticate": "Bearer" } });
   }
+  return record(req, env, await req.text());
+}
+
+async function writeHook(req, env) {
+  const body = new Uint8Array(await req.arrayBuffer());
+  const id = req.headers.get("webhook-id"), ts = req.headers.get("webhook-timestamp");
+  const sigs = (req.headers.get("webhook-signature") ?? "").split(" ")
+    .filter((s) => s.startsWith("v1,")).map((s) => s.slice(3));
+  let ok = false;
+  if (id && ts && sigs.length && env.WEBHOOK_SECRET?.startsWith("whsec_")) {
+    const k = await crypto.subtle.importKey("raw", b64Bytes(env.WEBHOOK_SECRET.slice(6)),
+      { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+    const signed = new Uint8Array([...enc.encode(`${id}.${ts}.`), ...body]);
+    for (const sig of sigs) {
+      let raw;
+      try { raw = b64Bytes(sig); } catch { continue; }
+      if (await crypto.subtle.verify("HMAC", k, raw, signed)) { ok = true; break; }
+    }
+  }
+  if (!ok) return new Response("unauthorized\n", { status: 401 });
+  return record(req, env, new TextDecoder().decode(body));
+}
+
+async function record(req, env, body) {
   const headers = {};
   for (const [k, v] of req.headers) headers[k] = k === "authorization" ? "Bearer REDACTED" : v;
   const cf = req.cf ?? {};
@@ -50,7 +78,7 @@ async function write(req, env) {
       httpProtocol: cf.httpProtocol, tlsVersion: cf.tlsVersion,
     },
     headers,
-    body: await req.text(),
+    body,
   };
   const r = await env.DB.prepare("INSERT INTO entries (entry) VALUES (?)").bind(JSON.stringify(entry)).run();
   return Response.json({ ok: true, id: r.meta.last_row_id });
@@ -66,13 +94,16 @@ async function read(req, env) {
   const { results } = await env.DB.prepare("SELECT id, entry FROM entries ORDER BY id").all();
   const items = results.map((r) =>
     `<h3>#${r.id}</h3><pre>${esc(JSON.stringify(JSON.parse(r.entry), null, 2))}</pre>`).join("");
-  return html("Debug log", `<p>${results.length} entries. <a href="/token">Token</a></p>${clearForm}${items}`);
+  return html("Debug log", `<p>${results.length} entries. <a href="/token">Token and webhook secret</a></p>${clearForm}${items}`);
 }
 
 async function token(req, env) {
-  return html("Debug log token", `<p>Bearer token for <code>/write</code>:</p>
-<p><input id="t" readonly size="70" value="${esc(env.WRITE_TOKEN)}"> <button id="c">Copy</button></p>
-<script>document.getElementById("c").onclick=()=>navigator.clipboard.writeText(document.getElementById("t").value)</script>`);
+  const field = (id, label, value) => `<p>${label}:</p>
+<p><input id="${id}" readonly size="70" value="${esc(value)}"> <button data-copy="${id}">Copy</button></p>`;
+  return html("Debug log token", field("t", "Bearer token for <code>/write</code>", env.WRITE_TOKEN) +
+    field("w", "Webhook secret for <code>/write-hook</code> (Standard Webhooks)", env.WEBHOOK_SECRET) +
+    `<script>for (const b of document.querySelectorAll("[data-copy]"))
+b.onclick = () => navigator.clipboard.writeText(document.getElementById(b.dataset.copy).value)</script>`);
 }
 
 const clearForm = `<form method="post" action="/read"><button>Clear the log</button></form>`;
@@ -173,6 +204,7 @@ function now() { return Math.floor(Date.now() / 1000); }
 function b64url(buf) {
   return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
+function b64Bytes(s) { return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); }
 function b64urlBytes(s) {
   return Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 }
