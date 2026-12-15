@@ -28,9 +28,10 @@ type Config struct {
 
 	Auth struct {
 		OIDC struct {
-			IssuerURL   string `json:"issuerURL"`
-			ClientID    string `json:"clientID"`
-			GroupsClaim string `json:"groupsClaim"`
+			IssuerURL   string   `json:"issuerURL"`
+			ClientID    string   `json:"clientID"`
+			GroupsClaim string   `json:"groupsClaim"`
+			Scopes      []string `json:"scopes"`
 		} `json:"oidc"`
 		// AdminGroup is auth.adminGroup (A-23).
 		AdminGroup string `json:"adminGroup"`

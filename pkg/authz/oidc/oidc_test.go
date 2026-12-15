@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -125,6 +126,33 @@ func TestReturnToIsLocal(t *testing.T) {
 	} {
 		if _, got := s.login(t, in); got != want {
 			t.Errorf("returnTo %q came back as %q, want %q", in, got, want)
+		}
+	}
+}
+
+// auth.oidc.scopes: openid is always requested, then the configured scopes
+// (adc-cy3.md item 10).
+func TestScopes(t *testing.T) {
+	for _, tc := range []struct {
+		scopes []string
+		want   string
+	}{
+		{nil, "openid"},
+		{[]string{"openid"}, "openid"},
+		{[]string{"user-details.read"}, "openid user-details.read"},
+		{[]string{"openid", "user-details.read", "user-details.read"}, "openid user-details.read"},
+	} {
+		s := newSetup(t, func(c *oidc.Config) { c.Scopes = tc.scopes })
+		to, err := s.a.BeginLogin(s.ctx, httptest.NewRecorder(), "/")
+		if err != nil {
+			t.Fatalf("BeginLogin: %v", err)
+		}
+		u, err := url.Parse(to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := u.Query().Get("scope"); got != tc.want {
+			t.Errorf("scopes %q: scope=%q, want %q", tc.scopes, got, tc.want)
 		}
 	}
 }

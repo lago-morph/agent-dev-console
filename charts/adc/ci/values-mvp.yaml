@@ -28,6 +28,9 @@ auth:
     issuerURL: https://dash.cloudflare.com
     # From platform/idp/install.sh; replaced when the OAuth client is recreated.
     clientID: 671de67937c609341199c4c0f37be7bd
+    # The client is registered for these scopes (platform/idp/install.sh, SP-40);
+    # Cloudflare fails the sign-in with only openid.
+    scopes: [openid, user-details.read]
     clientSecret:
       externalSecret:
         storeRef: {kind: ClusterSecretStore, name: platform-store}

@@ -60,3 +60,9 @@ marked ACCEPTED are recorded, not reviewed.
    Effect: the header may show the `sub` instead of an email if Cloudflare sends `email` only with
    `user-details.read`. If the owner's sign-in (adc-cy3.3) fails or the email is wanted: add the
    key `auth.oidc.scopes` back (docs/04 §9.1, C3 `pkg/authz/oidc` and C9 chart, small).
+10. **ACCEPTED: Helm value `auth.oidc.scopes` restored (overrides item 9 and the docs/04 §9.1
+   withdrawal).** The owner's Cloudflare sign-in failed after consent ("authorization failed")
+   with only `scope=openid`; the client is registered for `openid user-details.read`, which SP-40
+   proved works. `auth.oidc.scopes` (default `[openid]`; `openid` is always requested) is passed
+   through adc-config to `pkg/authz/oidc`; `charts/adc/ci/values-mvp.yaml` sets
+   `[openid, user-details.read]`. docs/04 §9.1 lists the key and no longer lists it as withdrawn.
