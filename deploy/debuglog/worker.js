@@ -1,4 +1,5 @@
 // Debug log Worker (deploy/debuglog/README.md). One file, no dependencies.
+//   /       redirects to /read.
 //   /write  any method, "Authorization: Bearer <WRITE_TOKEN>": records the request.
 //   /read   signed in: every recorded request, oldest first; POST (its Clear button) deletes them.
 //   /token  signed in: the bearer token for /write, with a copy button.
@@ -18,6 +19,7 @@ export default {
     const url = new URL(req.url);
     switch (url.pathname) {
       case "/write": return write(req, env);
+      case "/": return Response.redirect(`${url.origin}/read`, 302);
       case "/auth/callback": return callback(req, env, url);
     }
     const page = { "/read": read, "/token": token }[url.pathname];
