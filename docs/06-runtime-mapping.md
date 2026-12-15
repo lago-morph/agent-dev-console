@@ -617,6 +617,13 @@ new fields to `models.providers.anthropic.fields[]`; no console object or adapte
 
 Generated only while ≥ 1 Worker with ≥ 1 Runtime Agent references the Prompt.
 
+The per-Worker ConfigMap `adc-worker-<w>` (§5.1) carries the same label
+`kagent.dev/prompt-library: "true"`, so the kagent UI lists it next to the Prompts
+(*added 2026-12-15, owner request, adc-6yi.10*). The label only controls visibility in
+kagent's PromptTemplate API; the AgentTemplates use the ConfigMaps as data sources with or without
+it ([K] §5). kagent v1.1.0-beta1 reads no annotation for display (the PromptTemplate API returns
+name, keys and data only), so none is set for kagent.
+
 ### 3.4 Connection → agentgateway (egress only)
 
 *Revised 2026-12-10 r2 (`00` §14.1, §14.2):* Connection is **outbound only**; inbound moved to
@@ -841,6 +848,7 @@ Rules:
   user text — so no user input is evaluated by the runtime's Go template engine
   ([K] §5: `systemPrompt` is a template; included text is not re-rendered).
 * Inline item at chain position *i* (1-based) → key `inline-<i>` in `adc-worker-<w>`.
+* `adc-worker-<w>` has the label `kagent.dev/prompt-library: "true"` (§3.3), like `adc-prompt-<p>`.
 * A missing ConfigMap/key fails the kagent revision ([K] §5) (surfaced on the kagent Agent, not
   by the console, A-28). The ConfigMaps are generated in the same commit as the AgentTemplates.
 
@@ -1707,7 +1715,7 @@ spec:
 # --- Worker-owned prompt segments ---
 apiVersion: v1
 kind: ConfigMap
-metadata: {name: adc-worker-review, namespace: <runtime-ns>, labels: <owner labels: Worker review>}
+metadata: {name: adc-worker-review, namespace: <runtime-ns>, labels: {<owner labels: Worker review>, kagent.dev/prompt-library: "true"}}
 data:
   inline-3: |-
     Only comment on lines changed by the pull request.

@@ -8,6 +8,7 @@ metadata:
     console.adc.dev/adapter-version: "1"
     console.adc.dev/owner-kind: Worker
     console.adc.dev/owner-name: solo
+    kagent.dev/prompt-library: "true"
   name: adc-worker-solo
   namespace: adc-runtime
 ---

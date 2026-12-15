@@ -171,6 +171,7 @@ metadata:
     console.adc.dev/adapter-version: "1"
     console.adc.dev/owner-kind: Worker
     console.adc.dev/owner-name: review
+    kagent.dev/prompt-library: "true"
   name: adc-worker-review
   namespace: adc-runtime
 ---
