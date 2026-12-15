@@ -7,7 +7,7 @@
 # Pipelines (every one also runs memory_limiter, k8sattributes, transform/redact, batch):
 #   traces:  otlp                                   -> Tempo (OTLP gRPC)
 #   metrics: otlp + prometheus (agentgateway :15020) -> Thanos Receive (remote write)
-#   logs:    otlp + filelog (kagent, agentgateway)   -> Loki (OTLP HTTP)
+#   logs:    otlp + filelog (kagent, agentgateway, adc-console, Inbound Auth Proxy) -> Loki (OTLP HTTP)
 mode: daemonset
 fullnameOverride: otel-collector
 image:
@@ -45,11 +45,16 @@ config:
       # /var/log/pods/<namespace>_<pod>_<uid>/<container>/<n>.log. kagent: every container in
       # namespace kagent but its PostgreSQL; agentgateway: the controller (namespace
       # agentgateway-system) and every Gateway proxy, wherever the Gateway is (container
-      # "agentgateway"), except Substrate's own atenet proxies in ate-system.
+      # "agentgateway"), except Substrate's own atenet proxies in ate-system. The console's own
+      # components in namespace adc-system (S4, bead adc-bvw.1; FR-150): adc-console (container
+      # "console", slog JSON on stderr) and the Inbound Auth Proxy (container "proxy", JSON lines
+      # with trace_id on stdout); the console chart's Gateways there are the "agentgateway" line.
       include:
         - /var/log/pods/kagent_*/*/*.log
         - /var/log/pods/agentgateway-system_*/*/*.log
         - /var/log/pods/*/agentgateway/*.log
+        - /var/log/pods/adc-system_*/console/*.log
+        - /var/log/pods/adc-system_*/proxy/*.log
       exclude:
         - /var/log/pods/kagent_*/postgresql/*.log
         - /var/log/pods/ate-system_*/*/*.log

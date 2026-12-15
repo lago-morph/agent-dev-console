@@ -10,7 +10,8 @@
 #   - an OTLP/HTTP log record sent to the collector is found in Loki by its id;
 #   - an OTLP/HTTP gauge sent to the collector is returned by Thanos Query;
 #   - the latest kagent controller log line and agentgateway controller log line (kubectl logs)
-#     are found in Loki (filelog receiver);
+#     are found in Loki (filelog receiver); so are the latest lines of adc-console and the Inbound
+#     Auth Proxy (namespace adc-system), when the console is installed;
 #   - a throwaway Gateway (ClusterIP AgentgatewayParameters) in namespace adc-smoke-collector:
 #     a log line of its proxy is found in Loki and its agentgateway_config_synchronized metric,
 #     scraped from :15020, in Thanos. The namespace (Gateway, client pod) is deleted at the end unless KEEP=1.
@@ -150,6 +151,16 @@ check "kagent controller log line found in Loki" \
 line="$(latest agentgateway-system agentgateway)"
 check "agentgateway controller log line found in Loki" \
   "$([ -n "$line" ] && retry 90 loki_has '{k8s_namespace_name="agentgateway-system", k8s_container_name="controller"}' "$line" && echo found)" found
+# The console's own components (adc-system; S4, bead adc-bvw.1), when the console is installed.
+for w in adc-console:console adc-inbound:proxy; do
+  if k -n adc-system get "deployment/${w%%:*}" >/dev/null 2>&1; then
+    line="$(latest adc-system "${w%%:*}")"
+    check "${w%%:*} log line found in Loki" \
+      "$([ -n "$line" ] && retry 90 loki_has "{k8s_namespace_name=\"adc-system\", k8s_container_name=\"${w#*:}\"}" "$line" && echo found)" found
+  else
+    echo "SKIP ${w%%:*} log line (no deployment/${w%%:*} in adc-system)"
+  fi
+done
 
 # The throwaway Gateway's proxy: logs and :15020 metrics.
 k -n "$GW_NS" wait --for=condition=Available deployment/smoke-gw --timeout=120s >/dev/null
