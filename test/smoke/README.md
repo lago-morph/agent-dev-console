@@ -241,6 +241,38 @@ flock /home/claude/orch/mvp.lock bash -c "
   helm --kube-context $C upgrade adc charts/adc -n adc-system --wait -f charts/adc/ci/values-mvp.yaml"
 ```
 
+## Slice 4 (observability)
+
+The checks are in `s4/` (`docs/10` §6.2 row S4; each file names the AC rows it covers):
+`10-trace` (AC-OBS-01: one call on `s3-bearer` with a `traceparent` of a fresh trace id; Tempo
+has in that trace the side route's span on `adc-internal`, the Inbound Auth Proxy's server span
+with `adc.endpoint` and `adc.runtime_agent` and its client span, `adc-ingress`'s span on the
+agent's inbound route, kagent's controller and the runtime's default spans: `invoke_agent` of
+service `s3-w-s3-stub` in `service.namespace` `adc-runtime` with `gen_ai.conversation.id` and
+`a2a.task.id`, and the model call `generate_content`) and `20-logs` (AC-OBS-01 log half,
+AC-AUDIT-09: an accepted and a rejected call; Loki has the proxy's line of each, with the trace
+id, naming `endpoint` `s3-bearer`; the access lines of `adc-internal` and `adc-ingress` and
+kagent's controller lines carry the accepted call's trace id; the runtime's spans carry
+`user.id` with principal `endpoint:s3-bearer`; the GitOps repo's HEAD does not move). No egress
+call is checked (`00` §24.1). A run takes under a minute (38 s on 2026-12-14).
+
+They reuse the S3 fixture (`s3/fixture.bash`: Runtime Agent `s3-w-s3-stub`, the run's token in
+Secret `adc-smoke-s3/s3-values`), so slice 3 must have run once on the install; they fail with
+"run slice 3 first" otherwise. They need no console login (the Endpoint URL is read from the
+side route `adc-ep-s3-bearer-internal`), so the install keeps `values-mvp.yaml` and no overlay
+is switched. Tempo and Loki are queried through the API server's service proxy (`kubectl get
+--raw /api/v1/namespaces/observability/services/{tempo:3200,loki:3100}/proxy/...`, helpers in
+`s4/obs.bash`): no port-forward, no credential. The proxy's and the console's logs reach Loki
+through the platform collector's `filelog` receiver (`platform/telemetry/collector`, containers
+`proxy` and `console` of `adc-system`).
+
+```sh
+C=kind-agent-dev-console-mvp
+REPO=https://github.com/lago-morph/adc-gitops-mvp.git
+flock /home/claude/orch/mvp.lock make -C test smoke SLICE=4 CONTEXT=$C GITOPS_REPO=$REPO \
+  NAMESPACE=adc-system CONSOLE=deployment/adc-console PROXY=deployment/adc-inbound LOGS=kubectl
+```
+
 ## Self-test
 
 `smoke_test.go` runs `run.sh` and the two make targets without a cluster: the
