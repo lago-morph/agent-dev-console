@@ -63,3 +63,9 @@ func TestPermissivePolicyEngine(t *testing.T) {
 		return fakes.PermissivePolicyEngine{}
 	})
 }
+
+func TestFakeSessionReader(t *testing.T) {
+	contracttest.SessionReader(t, func(_ *testing.T, sessions []runtime.Session) runtime.SessionReader {
+		return fakes.NewSessionReader(sessions...)
+	})
+}
