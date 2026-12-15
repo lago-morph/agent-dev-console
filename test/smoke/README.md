@@ -155,6 +155,40 @@ charts/adc/ci/values-mvp.yaml`).
 On a host without `go` on `PATH`, build the scanner in the pinned Go image and pass it as
 `SMOKE_CANARY_BIN=<path>` (the variable the self-test uses).
 
+## Slice 2 (Workers run, egress)
+
+The checks are in `s2/` (`docs/10` §6.2 row S2; each file names the AC rows it covers):
+`s2/10-worker` (a Worker with two Models on stub-llm: one Ready agent per Model, the prompt
+chain, each Model's `maxTokens`, inference not through agentgateway, `curl`/`jq`/`git` in the
+harness). They create their objects through the console API like S1 (`console.bash`, test IdP
+logins) and call the agents with `agent.bash`:
+
+| Helper (`agent.bash`) | What it does |
+|---|---|
+| `agent_call <agent> <text> [<context id>]` | one A2A `SendMessage` to Runtime Agent `<agent>` in `adc-runtime`, through a `kubectl port-forward` to `kagent-controller:8083` that the first call starts and the check's exit stops; sets `AGENT_STATE`, `AGENT_TEXT`, `AGENT_CONTEXT`, `AGENT_BODY` |
+| `agent_ask <agent> <text>` | `agent_call`, failing unless the task completed |
+| `agent_ready <agent>` | the Runtime Agent is Ready |
+| `stub_records <stub> <seq>`, `stub_seq <stub>` | the records of a test stub after a sequence number, through the `a2a-caller` pod |
+
+A Model of a check points at `https://stub-llm.adc-stubs.svc.cluster.local:8443` (the agent
+sandbox resolves only full Service names). Agents reach it because Substrate's egress proxy
+trusts `adc-private-ca` (`platform/gateway`, `atenetEgress.upstreamCABundle`).
+
+Run on the MVP cluster (images as for slice 1; stubs `mock-oidc` and the defaults installed).
+The checks need the test IdP, so the install is switched to the S1 overlay and given back
+afterwards; no fresh install (it would remove other objects on the shared cluster):
+
+```sh
+C=kind-agent-dev-console-mvp
+REPO=https://github.com/lago-morph/adc-gitops-mvp.git
+flock /home/claude/orch/mvp.lock bash -c "
+  helm --kube-context $C upgrade adc charts/adc -n adc-system --wait \
+    -f charts/adc/ci/values-mvp.yaml -f test/smoke/s1/values-smoke.yaml
+  make -C test smoke SLICE=2 CONTEXT=$C GITOPS_REPO=$REPO NAMESPACE=adc-system \
+    CONSOLE=deployment/adc-console PROXY=deployment/adc-inbound LOGS=kubectl
+  helm --kube-context $C upgrade adc charts/adc -n adc-system --wait -f charts/adc/ci/values-mvp.yaml"
+```
+
 ## Slice 3 (calls through Endpoints)
 
 The checks are in `s3/` (`docs/10` §6.2 row S3; each file names the AC rows it covers):

@@ -43,6 +43,27 @@ need_runtime_ns() {
   k get namespace "$RUNTIME_NS" >/dev/null 2>&1 || die "namespace $RUNTIME_NS does not exist: run platform/namespaces/install.sh first"
 }
 
+# Substrate's egress proxy (atenet-egress) re-originates every HTTPS call of an agent and checks
+# the upstream certificate against one bundle, by default the image's public roots. The test
+# origins (stub-llm as a Model baseUrl, echo-origin) have certificates of adc-private-ca (area
+# net), so the bundle is the public roots of the kind node plus that root: ConfigMap
+# ate-system/adc-upstream-ca, set as atenetEgress.upstreamCABundle in substrate-values.yaml
+# (bead adc-2zg.1). Written before the CLI runs, so the proxy starts with it.
+upstream_ca() {
+  local tmp; tmp="$(mktemp -d)"
+  # shellcheck disable=SC2064
+  trap "rm -rf '$tmp'" RETURN
+  k -n cert-manager get secret adc-private-ca-root -o jsonpath='{.data.ca\.crt}' | base64 -d >"$tmp/private.pem"
+  [ -s "$tmp/private.pem" ] || die "Secret cert-manager/adc-private-ca-root has no ca.crt: run platform/net/install.sh first"
+  docker exec "$CLUSTER-control-plane" cat /etc/ssl/certs/ca-certificates.crt >"$tmp/bundle.pem"
+  grep -q 'BEGIN CERTIFICATE' "$tmp/bundle.pem" || die "no public CA bundle on node $CLUSTER-control-plane"
+  cat "$tmp/private.pem" >>"$tmp/bundle.pem"
+  k get namespace ate-system >/dev/null 2>&1 || k create namespace ate-system >/dev/null
+  k -n ate-system create configmap adc-upstream-ca --from-file=ca.crt="$tmp/bundle.pem" \
+    --dry-run=client -o yaml | k apply --server-side --force-conflicts -f - >/dev/null
+  log "ConfigMap ate-system/adc-upstream-ca written (public roots + adc-private-ca)"
+}
+
 # Prints file $1 with @RUNTIME_NS@, @OTEL_HOST@ and @WORKER_IMAGE@ filled in.
 render() {
   sed -e "s|@RUNTIME_NS@|${RUNTIME_NS}|g" -e "s|@OTEL_HOST@|${OTEL_HOST}|g" \
@@ -104,6 +125,7 @@ step_kagent() {
   # The runtime namespace must exist for kagent's namespaced Roles: area namespaces makes it
   # from charts/adc (bead adc-njl.17).
   need_runtime_ns
+  upstream_ca
   local tmp; tmp="$(mktemp -d)"
   # shellcheck disable=SC2064
   trap "rm -rf '$tmp'" RETURN
