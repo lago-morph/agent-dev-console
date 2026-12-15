@@ -210,6 +210,7 @@ func authenticator(ctx context.Context, cfg *Config, o Options) (authz.Authentic
 	oc := oidc.Config{
 		IssuerURL: cfg.Auth.OIDC.IssuerURL, ClientID: cfg.Auth.OIDC.ClientID,
 		RedirectURL: strings.TrimSuffix(cfg.Endpoints.External.URL, "/") + "/auth/callback",
+		Scopes:      cfg.Auth.OIDC.Scopes,
 		GroupsClaim: cfg.Auth.OIDC.GroupsClaim, AdminGroup: cfg.Auth.AdminGroup, HTTPClient: o.OIDCClient,
 	}
 	if o.OIDCClientSecretFile != "" {

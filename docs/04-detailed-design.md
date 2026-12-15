@@ -3972,6 +3972,7 @@ auth:
     clientSecret:
       externalSecret: {enabled: true, storeRef: {kind: ClusterSecretStore, name: platform-store}, remoteKey: adc/oidc-client-secret}
     groupsClaim: groups
+    scopes: [openid]               # 2026-12-14 (owner-review adc-cy3.md item 10): scopes requested at login; openid always requested. MVP (Cloudflare): [openid, user-details.read]
   adminGroup: adc-admins           # A-23: the group that grants the admin role (used when oidc.groupsClaim is set; kept, 00 §26.1 item 3)
   adminSubjects: []                # 2026-12-14, 00 §26.1 item 3 (09 A-70): OIDC subs that are admins; rendered into ConfigMap adc-admins (key subjects)
 
@@ -4216,7 +4217,7 @@ adc-ingress` (→ `adc-edge`).
 | `inbound.proxy.maxBodyBytes`, `defaults.endpoint.webhook.payload.maxBodyBytes`, `defaults.endpoint.webhook.signature` | all Endpoint payload limits removed; Standard Webhooks v1 fixed format (`00` §19.6, Q-50) |
 | `namespaces.status`, `gitops.syncTimeout` | no status, no sync timeout (A-28) |
 | `storage.configmap.validatingWebhook.*`, `admission.*`, `networkPolicies.*` (chart) | admission withdrawn (C8); NetworkPolicies are platform (`06` §6.1) |
-| `auth.oidc.scopes`, `auth.oidc.subjectClaim`, `auth.oidc.apiAudience`, `auth.session.*` | authn/authz design outside this effort beyond A-23 |
+| `auth.oidc.subjectClaim`, `auth.oidc.apiAudience`, `auth.session.*` | authn/authz design outside this effort beyond A-23 |
 | `runtime.kagent.gatewayToken.*` | gateway-token rotation not requested |
 | `runtime.egressGateway.baseUrl`, `runtime.egressGateway.tokenHeader` | 2026-12-14, owner decision A6 (`00` §25): no gateway token; the per-Connection URL is derived from `name`, the console namespace and `listenerPort` (`06` §2.3) |
 | `runtime.egressGateway.allowInsecureTLS` | origin TLS options not requested; container CA roots (`00` §19.6, `05` DM-Q-25) |

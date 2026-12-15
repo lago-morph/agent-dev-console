@@ -67,6 +67,9 @@ auth:
         remoteKey: adc/oidc-client-secret
         property: clientSecret
     groupsClaim: groups
+    # Scopes the console requests at login; openid is always requested
+    # (adc-cy3.md item 10: the MVP IdP Cloudflare needs user-details.read).
+    scopes: [openid]
   # A-23: members of this group (in groupsClaim) are admins.
   adminGroup: adc-admins
   # ID token subjects (sub) that are admins; rendered into ConfigMap adc-admins

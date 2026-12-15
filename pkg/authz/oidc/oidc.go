@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,6 +50,9 @@ type Config struct {
 	// RedirectURL is the console's OIDC callback URL. Its scheme decides the
 	// Secure attribute of the cookies.
 	RedirectURL string
+	// Scopes is auth.oidc.scopes, the scopes requested at login; openid is
+	// always requested, also when absent here.
+	Scopes []string
 	// GroupsClaim is auth.oidc.groupsClaim; empty turns the group rule off.
 	GroupsClaim string
 	AdminGroup  string // auth.adminGroup (A-23)
@@ -118,7 +122,7 @@ func New(ctx context.Context, cfg Config) (*Authenticator, error) {
 		cfg: cfg,
 		oauth: oauth2.Config{
 			ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, RedirectURL: cfg.RedirectURL,
-			Endpoint: provider.Endpoint(), Scopes: []string{coreoidc.ScopeOpenID},
+			Endpoint: provider.Endpoint(), Scopes: scopes(cfg.Scopes),
 		},
 		verifier: provider.Verifier(&coreoidc.Config{ClientID: cfg.ClientID, Now: cfg.Now}),
 		issuer:   claims.Issuer,
@@ -318,4 +322,15 @@ func (a *Authenticator) clearCookie(w http.ResponseWriter, name string) {
 		Name: name, Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteLaxMode,
 	})
+}
+
+// scopes is openid followed by the configured scopes, without duplicates.
+func scopes(configured []string) []string {
+	out := []string{coreoidc.ScopeOpenID}
+	for _, s := range configured {
+		if s != "" && !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
 }

@@ -322,7 +322,11 @@
               "type": "string"
             },
             "scopes": {
-              "description": "withdrawn: none: authn design outside this effort beyond A-23"
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             },
             "subjectClaim": {
               "description": "withdrawn: none: authn design outside this effort beyond A-23"
