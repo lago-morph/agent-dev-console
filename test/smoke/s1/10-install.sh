@@ -42,7 +42,7 @@ fi
 # console path's README), and it is the console's first commit.
 dir="$(gitops_sync)"
 path="$(k -n "$ARGO_NS" get application "$ARGO_APP" -o jsonpath='{.spec.source.path}')"
-first="$(git -C "$dir" log --reverse --format=%H -- "$path" | head -1)"
+first="$(git -C "$dir" log --reverse --format=%H -- "$path" | sed -n 1p)"
 if [ -z "$first" ]; then
   echo "no commit touches $path in the GitOps repo" >&2; fail=1
 else
