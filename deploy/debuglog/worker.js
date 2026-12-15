@@ -1,7 +1,6 @@
 // Debug log Worker (deploy/debuglog/README.md). One file, no dependencies.
 //   /write  any method, "Authorization: Bearer <WRITE_TOKEN>": records the request.
-//   /read   signed in: every recorded request, oldest first.
-//   /clear  signed in, POST (the button on /read and /clear): deletes every entry.
+//   /read   signed in: every recorded request, oldest first; POST (its Clear button) deletes them.
 //   /token  signed in: the bearer token for /write, with a copy button.
 // Sign-in is "Sign in with Cloudflare" (OIDC code flow at https://dash.cloudflare.com) with a
 // private OAuth client: only members of the owner's Cloudflare account can sign in.
@@ -21,7 +20,7 @@ export default {
       case "/write": return write(req, env);
       case "/auth/callback": return callback(req, env, url);
     }
-    const page = { "/read": read, "/clear": clear, "/token": token }[url.pathname];
+    const page = { "/read": read, "/token": token }[url.pathname];
     if (!page) return new Response("not found\n", { status: 404 });
     if (!(await session(req, env))) return login(env, url);
     return page(req, env);
@@ -58,16 +57,14 @@ async function write(req, env) {
 // ---------------------------------------------------------------- pages
 
 async function read(req, env) {
+  if (req.method === "POST") {
+    await env.DB.prepare("DELETE FROM entries").run();
+    return Response.redirect(req.url, 303);
+  }
   const { results } = await env.DB.prepare("SELECT id, entry FROM entries ORDER BY id").all();
   const items = results.map((r) =>
     `<h3>#${r.id}</h3><pre>${esc(JSON.stringify(JSON.parse(r.entry), null, 2))}</pre>`).join("");
   return html("Debug log", `<p>${results.length} entries. <a href="/token">Token</a></p>${clearForm}${items}`);
-}
-
-async function clear(req, env) {
-  if (req.method !== "POST") return html("Clear the debug log", clearForm);
-  await env.DB.prepare("DELETE FROM entries").run();
-  return Response.redirect(new URL("/read", req.url).href, 303);
 }
 
 async function token(req, env) {
@@ -76,7 +73,7 @@ async function token(req, env) {
 <script>document.getElementById("c").onclick=()=>navigator.clipboard.writeText(document.getElementById("t").value)</script>`);
 }
 
-const clearForm = `<form method="post" action="/clear"><button>Clear the log</button></form>`;
+const clearForm = `<form method="post" action="/read"><button>Clear the log</button></form>`;
 
 function html(title, body) {
   return new Response(`<!doctype html><meta charset="utf-8"><title>${title}</title>
