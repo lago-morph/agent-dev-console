@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Debug log Worker at https://adc-debug.shareplay.com (worker.js). Idempotent:
+# Debug log Worker at https://debug.shareplay.com (worker.js). Idempotent:
 #   1. D1 database adc-debuglog with table entries;
 #   2. private OAuth client adc-debuglog ("Sign in with Cloudflare", as platform/idp/install.sh),
 #      kept while the Worker holds its secret, else recreated;
 #   3. Worker adc-debuglog (bindings DB, CLIENT_ID), no workers.dev address;
 #   4. Worker secrets: OAUTH_CLIENT_SECRET (from the create answer), WRITE_TOKEN (from
 #      ~/.secrets/agent-dev-console-mvp/debuglog-token, generated once), SESSION_KEY (generated once);
-#   5. custom domain adc-debug.shareplay.com.
+#   5. custom domain debug.shareplay.com.
 # Needs curl, jq, openssl and ~/.secrets/cloudflare. Prints no secret.
 set -euo pipefail
 case "$-" in *x*) echo "refusing to run with set -x: it would print secrets" >&2; exit 1;; esac
@@ -15,7 +15,7 @@ log() { printf '==> %s\n' "$*" >&2; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 NAME="adc-debuglog"
-HOST="adc-debug.shareplay.com"
+HOST="debug.shareplay.com"
 ZONE="shareplay.com"
 TOKEN_FILE="${HOME}/.secrets/agent-dev-console-mvp/debuglog-token"
 CF_SECRETS_FILE="${HOME}/.secrets/cloudflare"

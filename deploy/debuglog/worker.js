@@ -32,7 +32,7 @@ export default {
 // ---------------------------------------------------------------- /write
 
 async function write(req, env) {
-  const m = /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "");
+  const m = /^Bearer +(.+)$/i.exec(req.headers.get("authorization") ?? "");
   if (!m || !(await equal(m[1], env.WRITE_TOKEN))) {
     return new Response("unauthorized\n", { status: 401, headers: { "www-authenticate": "Bearer" } });
   }
