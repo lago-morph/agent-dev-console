@@ -2,7 +2,10 @@
 
 Deterministic **Anthropic Messages API** endpoint (08 §3.3). Model base URL:
 `https://stub-llm.adc-stubs.svc:8443` (a Model's `baseUrl` must be `https://`, FR-205; certificate
-`stub-llm-tls` from ClusterIssuer `adc-private-ca`, served once the Secret is mounted). The same API
+`stub-llm-tls` from ClusterIssuer `adc-private-ca`, served once the Secret is mounted). For a Model
+that a Runtime Agent uses, write the full name `https://stub-llm.adc-stubs.svc.cluster.local:8443`:
+the agent sandbox resolves only fully qualified names, and reaches the stub because Substrate's
+egress proxy trusts `adc-private-ca` (`platform/gateway`, bead adc-2zg.1). The same API
 over plain HTTP: `http://stub-llm.adc-stubs.svc:8080`. Admin: 9090.
 
 * `POST /v1/messages` (also `/anthropic/v1/messages`): `stream: false` → one `message` object;

@@ -8,3 +8,7 @@ credentialProvider:
   namespacePolicies:
   - {atespace: kagent, allowedNamespaces: [kagent]}
   - {atespace: "@RUNTIME_NS@", allowedNamespaces: ["@RUNTIME_NS@"]}
+# Upstream trust of the egress proxy: public roots + adc-private-ca (install.sh upstream_ca;
+# bead adc-2zg.1), so agents reach the test origins' HTTPS (stub-llm as a Model baseUrl).
+atenetEgress:
+  upstreamCABundle: {configMap: adc-upstream-ca, key: ca.crt}
