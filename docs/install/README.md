@@ -159,9 +159,11 @@ subscribed by the Worker gives the URLs to call it; the Worker page shows them.
 helm upgrade adc charts/adc -n adc-system -f my-values.yaml
 ```
 
-A pre-upgrade check (`adc-models-check`) fails the upgrade, naming the Models, if it would
-remove a model id, a field or an allowed value that a Model still uses. Change or delete those
-Models first. After an upgrade the console regenerates the runtime manifests and commits any
+A pre-upgrade check (`adc-models-check`) fails the upgrade if it would remove a model id, a
+field or an allowed value that a Model still uses. `helm` only reports that the hook failed; the
+hook Job's log names each Model and what it uses (`kubectl -n adc-system logs
+job/adc-models-check`, e.g. `Model fable uses model id anthropic/claude-fable-5-2, which the new
+values remove`). Change or delete those Models first. After an upgrade the console regenerates the runtime manifests and commits any
 difference. To uninstall: `helm uninstall adc -n adc-system`; the runtime namespace and the
 GitOps repository are kept.
 
