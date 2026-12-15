@@ -194,8 +194,13 @@ flock /home/claude/orch/mvp.lock bash -c "
 The checks are in `s3/` (`docs/10` §6.2 row S3; each file names the AC rows it covers):
 `10-setup` (the fixture, fresh Endpoint credentials, ArgoCD synced, the proxy's routing table,
 the Endpoint URLs on the Worker), `20-reach` (side routes, internal DNS and certificate, the
-public DNS record of the external side, both sides reach the proxy) and `30-reject` (`401`
-for bad credentials and identical `404`s, on both sides, with no run). They use the console
+public DNS record of the external side, both sides reach the proxy), `30-reject` (`401`
+for bad credentials and identical `404`s, on both sides, with no run), `40-calls` (sync, async
+and streaming calls on the open and bearer-token Endpoints, both sides), `50-webhook` (Standard
+Webhooks and GitHub signatures, both sides, the run gets the payload and no stripped header),
+`60-disable` (both flags cleared, internal only, both again) and `70-console-down` (the console
+scaled to zero, the proxy keeps serving). A full run takes about 10 minutes (589 s on
+2026-12-14). They use the console
 client of S1 (`console.bash`, logins through `mock-oidc`) and `s3/fixture.bash`.
 
 The fixture (`s3/fixture.bash`) is a set of console objects with the prefix `s3-` that stays

@@ -66,7 +66,10 @@ for c in s3-bearer-tok s3-bearer2-tok s3-hook-sec s3-hook2-sec; do
   expect_status 200 "write the value of $c" || { echo "$API_BODY" | sed 's/CANARY-[A-Za-z0-9_-]*/CANARY-.../g' >&2; exit 1; }
 done
 ensure models "$S3_MODEL" \
-  "{\"metadata\":{\"name\":\"$S3_MODEL\"},\"spec\":{\"provider\":\"anthropic\",\"modelId\":\"claude-haiku-5-5\",\"baseUrl\":\"https://stub-llm.adc-stubs.svc:8443\",\"credentialRef\":{\"name\":\"s3-llm-key\"},\"fields\":{\"maxTokens\":1024}}}"
+  "{\"metadata\":{\"name\":\"$S3_MODEL\"},\"spec\":{\"provider\":\"anthropic\",\"modelId\":\"claude-haiku-5-5\",\"baseUrl\":\"https://stub-llm.adc-stubs.svc.cluster.local:8443\",\"credentialRef\":{\"name\":\"s3-llm-key\"},\"fields\":{\"maxTokens\":1024}}}"
+# The agent sandbox's resolver has no cluster search path: the full name (as S2, adc-2zg.1).
+ensure_spec models "$S3_MODEL" '.baseUrl == "https://stub-llm.adc-stubs.svc.cluster.local:8443"' \
+  '{"baseUrl":"https://stub-llm.adc-stubs.svc.cluster.local:8443"}'
 ensure endpoints s3-open '{"metadata":{"name":"s3-open"},"spec":{"type":"open","internal":true,"external":true}}'
 for e in bearer bearer2 hook hook2; do
   case "$e" in bearer*) t=bearer-token c="s3-$e-tok" ;; *) t=webhook c="s3-$e-sec" ;; esac
