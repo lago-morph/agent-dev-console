@@ -340,7 +340,7 @@ so a restarted collector resumes where it stopped). Resources: request 50m/128Mi
 | --- | --- | --- |
 | traces | `otlp` | Tempo, OTLP gRPC `tempo.observability.svc:4317` |
 | metrics | `otlp`; `prometheus`: agentgateway proxies' `:15020/metrics` | Thanos Receive, remote write `http://thanos-receive-router.observability.svc:19291/api/v1/receive` |
-| logs | `otlp`; `filelog`: kagent and agentgateway container stdout | Loki, OTLP HTTP `http://loki.observability.svc:3100/otlp` |
+| logs | `otlp`; `filelog`: kagent, agentgateway, `adc-console` and Inbound Auth Proxy container stdout/stderr | Loki, OTLP HTTP `http://loki.observability.svc:3100/otlp` |
 
 Every pipeline runs `memory_limiter`, `k8sattributes` (pod metadata: namespace, pod, container,
 deployment, ...), `transform/redact` and `batch`. `transform/redact` (FR-155) deletes resource,
@@ -353,8 +353,10 @@ rewritten.
 
 - `filelog` reads `/var/log/pods/kagent_*/*/*.log` (but not `postgresql`),
   `/var/log/pods/agentgateway-system_*/*/*.log` (the controller) and `/var/log/pods/*/agentgateway/*.log`
-  (every Gateway proxy, wherever the console chart puts its Gateways), but not `ate-system`
-  (Substrate's own atenet proxies). The collector's own logs are not collected. In Loki the
+  (every Gateway proxy, wherever the console chart puts its Gateways),
+  `/var/log/pods/adc-system_*/console/*.log` and `/var/log/pods/adc-system_*/proxy/*.log`
+  (`adc-console` and the Inbound Auth Proxy in the console's namespace `adc-system`), but not
+  `ate-system` (Substrate's own atenet proxies). The collector's own logs are not collected. In Loki the
   streams carry `k8s_namespace_name`, `k8s_pod_name`, `k8s_container_name`, `k8s_deployment_name`,
   `service_name`, e.g. `{k8s_namespace_name="kagent", k8s_container_name="controller"}`.
 - `prometheus` discovers pods on its node labelled
