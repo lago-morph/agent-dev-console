@@ -4,9 +4,9 @@
 // Internal / External, greyed when the side has no base URL; "Disabled" when
 // neither; webhook settings; warning for open + External. Ported from
 // prototype/devconsole/src/client/forms/endpoint.ts. Copy of the chosen
-// Credential's value: owner decision docs/00 §27 item 3.
-import { useId, useState } from 'react'
-import { displayCredentialValue } from '../api/credentials.ts'
+// Credential's value: owner decisions docs/00 §27 items 3 and 4.
+import { useId } from 'react'
+import { CopyCredentialValue } from '../components/CopyCredentialValue.tsx'
 import { CredentialSlot } from '../components/CredentialSlot.tsx'
 import { Checkbox, Row, UrlField } from '../components/inputs.tsx'
 import type { KindFormProps } from '../pages/kindModule.ts'
@@ -22,47 +22,6 @@ import {
   type Side,
   type State,
 } from './endpointModel.ts'
-
-const CLIPBOARD = '\u{1F4CB}'
-
-/**
- * Copies a console Credential's value to the clipboard (E16 value:display,
- * fetched on click) without showing it. Rendered only when the principal may
- * display the value (allowedActions.displayValue, as the Credential page).
- */
-export function CopyCredentialValue({ name }: { name: string }) {
-  const [status, setStatus] = useState('')
-  const [busy, setBusy] = useState(false)
-  const copy = async () => {
-    setBusy(true)
-    setStatus('')
-    try {
-      await navigator.clipboard.writeText(await displayCredentialValue(name))
-      setStatus('Copied')
-    } catch {
-      setStatus('Copy failed')
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <span className="copy-credential">
-      <button
-        type="button"
-        className="small icon"
-        aria-label={`Copy the value of Credential '${name}'`}
-        title={`Copy the value of Credential '${name}' to the clipboard (not shown)`}
-        disabled={busy}
-        onClick={() => void copy()}
-      >
-        {CLIPBOARD}
-      </button>
-      <span className="copy-status small-text" role="status">
-        {status}
-      </span>
-    </span>
-  )
-}
 
 export function EndpointForm({ state, setState, ctx }: KindFormProps<'Endpoint', State>) {
   const typeId = useId()

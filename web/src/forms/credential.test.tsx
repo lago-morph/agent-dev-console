@@ -146,6 +146,76 @@ describe('Credential form', () => {
     expect(confirm).toHaveBeenCalledWith("Delete Credential 'gh-token'? Only this object is removed. Its value is deleted as well.")
   })
 
+  describe('Copy button (docs/00 §27 item 5)', () => {
+    it('copies the stored value without showing it, with Copied feedback', async () => {
+      const user = userEvent.setup()
+      const calls = serve(alice, cred())
+      const { container } = renderAt('#/Credential/gh-token')
+      const button = await screen.findByRole('button', { name: 'Copy' })
+      expect(button.title).toBe("Copy the value of Credential 'gh-token' to the clipboard (not shown)")
+      expect(calls).toEqual([])
+      await user.click(button)
+      expect(await screen.findByText('Copied')).toBeDefined()
+      expect(calls.map((c) => [c.method, c.path])).toEqual([['POST', '/api/v1/credentials/gh-token/value:display']])
+      expect(await navigator.clipboard.readText()).toBe(SECRET)
+      expect(valueBox().value).toBe('')
+      expect(container.innerHTML).not.toContain(SECRET)
+    })
+
+    it('follows the Display rule: not offered without displayValue, nor on create', async () => {
+      serve(alice, cred({ displayValue: false }))
+      const { unmount } = renderAt('#/Credential/gh-token')
+      await screen.findByRole('textbox', { name: /^Value/ })
+      expect(screen.queryByRole('button', { name: 'Display' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull()
+      unmount()
+      renderAt('#/new/Credential')
+      await screen.findByRole('textbox', { name: /^Value/ })
+      expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull()
+    })
+  })
+
+  describe('Generate confirmation (docs/00 §27 item 6)', () => {
+    it('asks before replacing a typed value; cancel leaves it unchanged, confirm replaces it', async () => {
+      serve(alice, cred())
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+      renderAt('#/new/Credential')
+      await userEvent.type(await screen.findByRole('textbox', { name: /^Value/ }), 'typed')
+      await userEvent.click(screen.getByRole('button', { name: 'Generate' }))
+      expect(confirm).toHaveBeenCalledWith('Replace the current value with a generated one?')
+      expect(valueBox().value).toBe('typed')
+      confirm.mockReturnValue(true)
+      await userEvent.click(screen.getByRole('button', { name: 'Generate' }))
+      expect(confirm).toHaveBeenCalledTimes(2)
+      expect(valueBox().value).toMatch(/^whsec_/)
+    })
+
+    it('does not ask on create while the field is empty', async () => {
+      serve(alice, cred())
+      const confirm = vi.spyOn(window, 'confirm')
+      renderAt('#/new/Credential')
+      await screen.findByRole('textbox', { name: /^Value/ })
+      await userEvent.click(screen.getByRole('button', { name: 'Generate' }))
+      expect(confirm).not.toHaveBeenCalled()
+      expect(valueBox().value).toMatch(/^whsec_/)
+    })
+
+    it('counts the stored value of an existing Credential; cancel changes nothing', async () => {
+      const calls = serve(alice, cred())
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+      renderAt('#/Credential/gh-token')
+      await screen.findByRole('textbox', { name: /^Value/ })
+      expect(valueBox().value).toBe('')
+      await userEvent.click(screen.getByRole('button', { name: 'Generate' }))
+      expect(confirm).toHaveBeenCalledWith('Replace the current value with a generated one?')
+      expect(valueBox().value).toBe('')
+      expect(calls).toEqual([])
+      confirm.mockReturnValue(true)
+      await userEvent.click(screen.getByRole('button', { name: 'Generate' }))
+      expect(valueBox().value).toMatch(/^whsec_/)
+    })
+  })
+
   it('has no Admin relate checkbox (UI-6)', async () => {
     serve(alice, cred())
     renderAt('#/Credential/gh-token')
