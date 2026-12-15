@@ -5,6 +5,8 @@ import { api, ApiError, call, type Config, type Me } from '../api/client.ts'
 export interface Session {
   readonly me: Me
   readonly config: Config
+  /** The role that decides what the UI offers: user while an admin acts as user (UI-55); me.role is the real role. */
+  readonly role: Me['role']
 }
 
 export type SessionState =
@@ -17,7 +19,8 @@ export type SessionState =
 export async function loadSession(): Promise<SessionState> {
   try {
     const [me, config] = await Promise.all([call(api.GET('/api/v1/me')), call(api.GET('/api/v1/config'))])
-    return { state: 'ready', session: { me: me.data, config: config.data } }
+    const role = me.data.actingAsUser ? 'user' : me.data.role
+    return { state: 'ready', session: { me: me.data, config: config.data, role } }
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return { state: 'signedOut' }
     return { state: 'failed', error }

@@ -86,7 +86,7 @@ export function ObjectPage(props: ObjectPageProps) {
       <a href={hrefList(kind)}>← {KIND_LABELS[kind]}</a>
     </div>
   )
-  if (name === null && !canCreate(kind, session.me.role, session.config)) {
+  if (name === null && !canCreate(kind, session.role, session.config)) {
     return (
       <div>
         {head}
@@ -120,7 +120,7 @@ export function ObjectPage(props: ObjectPageProps) {
 
 function Editor({ kind, module, go, loaded }: ObjectPageProps & { loaded: Loaded }) {
   const session = useSession()
-  const isAdmin = session.me.role === 'admin'
+  const isAdmin = session.role === 'admin'
   const resource = loaded.resource as {
     metadata: Schemas['Metadata']
     flags: Schemas['Flags']

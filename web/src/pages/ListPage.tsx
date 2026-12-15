@@ -61,7 +61,7 @@ type Result = { state: 'ok'; items: AnyResource[] } | { state: 'failed'; error: 
 type Load = { state: 'loading' } | Result
 
 export function ListPage({ kind }: { kind: Kind }) {
-  const { me, config } = useSession()
+  const { role, config } = useSession()
   const { attempt } = useApiStatus()
   const flash = useFlash()
   const [reload, setReload] = useState(0)
@@ -85,7 +85,7 @@ export function ListPage({ kind }: { kind: Kind }) {
     <div>
       <div className="page-head">
         <h2>{KIND_LABELS[kind]}</h2>
-        {canCreate(kind, me.role, config) ? (
+        {canCreate(kind, role, config) ? (
           <a className="button primary" href={hrefNew(kind)}>
             New {kind}
           </a>

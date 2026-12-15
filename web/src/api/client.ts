@@ -3,6 +3,7 @@
 // served under <externalPath>/ (04 §3.1 "Deployment unit").
 import createClient from 'openapi-fetch'
 import type { components, paths } from './schema.gen.ts'
+import { ACT_AS_HEADER, actingAsUser } from '../app/actAs.ts'
 import { reportReachable, reportUnreachable } from '../app/apiStatus.ts'
 
 export type Schemas = components['schemas']
@@ -43,8 +44,12 @@ export function consoleBaseUrl(): string {
 
 export const api = createClient<paths>({
   baseUrl: consoleBaseUrl(),
-  // Looked up per call so test mocks installed after import are used.
-  fetch: (request) => globalThis.fetch(request),
+  // Looked up per call so test mocks installed after import are used. An
+  // admin acting as user sends X-ADC-Act-As on every call (UI-55).
+  fetch: (request) => {
+    if (actingAsUser()) request.headers.set(ACT_AS_HEADER, 'user')
+    return globalThis.fetch(request)
+  },
   credentials: 'same-origin',
 })
 
