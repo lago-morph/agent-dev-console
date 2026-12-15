@@ -940,3 +940,11 @@ Added the same day (beads adc-pyt.14, adc-pyt.15, adc-pyt.16):
    field shows nothing) — clicking Generate first asks "Replace the current value with a
    generated one?" (confirm / cancel, the same confirmation dialog as delete). Cancel changes
    nothing.
+
+Added the same day (bead adc-pyt.17; orchestrator decision, offered to the product owner):
+
+7. **Hidden on Worker: adminConnect has no effect because nothing attaches a Worker.** The Worker
+   form does not show the "Admin connect" checkbox and the Worker list shows no adminConnect
+   badge. The stored field and the API are unchanged: a Worker still carries
+   permissions.adminConnect and the UI sends the existing value back unchanged. Prompts, Models,
+   Connections, GitRepositories, Endpoints and Credentials keep their "Admin connect".

@@ -50,6 +50,23 @@ describe('lists (UI-2)', () => {
     expect(rows[2].textContent).toBe('offopen DisabledadminConnect0')
   })
 
+  it('Workers show no adminConnect badge: the flag has no effect on a Worker (00 §27)', async () => {
+    const w: Schemas['WorkerResource'] = {
+      kind: 'Worker',
+      metadata: metadata('review'),
+      flags: { adminEdit: true, adminConnect: true },
+      spec: {},
+      allowedActions: allowAll,
+    }
+    const quiet: Schemas['WorkerResource'] = { ...w, metadata: metadata('quiet'), flags: { adminEdit: false, adminConnect: true } }
+    server.use(...signedIn(alice), http.get(api('/api/v1/workers'), () => ok({ items: [w, quiet], commit: COMMIT })))
+    show('#/Worker')
+    const rows = within(await screen.findByRole('table')).getAllByRole('row')
+    const flagsCell = (i: number) => rows[i].querySelectorAll('td')[3]!.textContent
+    expect(flagsCell(1)).toBe('adminEdit')
+    expect(flagsCell(2)).toBe('—')
+  })
+
   it('offers New to a user only for kinds whose configured adminEdit default is false', async () => {
     server.use(...signedIn(bob), ...emptyLists)
     show('#/Worker')

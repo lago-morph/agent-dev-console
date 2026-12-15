@@ -10,12 +10,15 @@ import { useFlash } from '../app/flash.ts'
 import { hrefNew, hrefObject } from '../app/route.ts'
 import { useSession } from '../app/session.ts'
 
-function FlagBadges({ flags }: { flags: Schemas['Flags'] }) {
-  if (!flags.adminEdit && !flags.adminConnect) return <span className="muted">—</span>
+// adminConnect is not shown for Workers: nothing attaches a Worker, so the
+// flag has no effect there (00 §27).
+function FlagBadges({ flags, kind }: { flags: Schemas['Flags']; kind: Kind }) {
+  const connect = flags.adminConnect && kind !== 'Worker'
+  if (!flags.adminEdit && !connect) return <span className="muted">—</span>
   return (
     <span className="flag-badges">
       {flags.adminEdit && <span className="badge flag">adminEdit</span>}
-      {flags.adminConnect && <span className="badge flag">adminConnect</span>}
+      {connect && <span className="badge flag">adminConnect</span>}
     </span>
   )
 }
@@ -116,7 +119,7 @@ export function ListPage({ kind }: { kind: Kind }) {
                 <td>{o.metadata.description ?? ''}</td>
                 <td>{summary(kind, o)}</td>
                 <td>
-                  <FlagBadges flags={o.flags} />
+                  <FlagBadges flags={o.flags} kind={kind} />
                 </td>
                 <td>{o.usedBy?.count ?? 0}</td>
               </tr>

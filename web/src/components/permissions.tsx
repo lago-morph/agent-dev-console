@@ -13,13 +13,18 @@ export interface PermissionCheckboxesProps {
   readonly onChange: (flags: Flags) => void
   /** Only an admin may change the flags (AllowedActions.changeFlags; on create: role admin). */
   readonly canChange: boolean
+  /**
+   * Show "Admin connect" (default true). Hidden on Workers: nothing attaches
+   * a Worker, so the flag has no effect (00 §27). The stored value is kept.
+   */
+  readonly showConnect?: boolean
 }
 
 /**
  * "Admin edit" and "Admin connect" (UI-3): enabled for admins; for users
  * greyed out, showing the current state and the reason as text (IT-UI-01).
  */
-export function PermissionCheckboxes({ flags, onChange, canChange }: PermissionCheckboxesProps) {
+export function PermissionCheckboxes({ flags, onChange, canChange, showConnect = true }: PermissionCheckboxesProps) {
   const reason = 'Only an admin can change the permission flags.'
   return (
     <div className="flags" role="group" aria-label="Permissions">
@@ -31,14 +36,16 @@ export function PermissionCheckboxes({ flags, onChange, canChange }: PermissionC
       >
         Admin edit
       </Checkbox>
-      <Checkbox
-        checked={flags.adminConnect}
-        disabled={!canChange}
-        title={canChange ? 'Only an admin can add the object to a containing object.' : reason}
-        onChange={(v) => onChange({ ...flags, adminConnect: v })}
-      >
-        Admin connect
-      </Checkbox>
+      {showConnect && (
+        <Checkbox
+          checked={flags.adminConnect}
+          disabled={!canChange}
+          title={canChange ? 'Only an admin can add the object to a containing object.' : reason}
+          onChange={(v) => onChange({ ...flags, adminConnect: v })}
+        >
+          Admin connect
+        </Checkbox>
+      )}
       {!canChange && <span className="hint flags-reason">{reason}</span>}
     </div>
   )

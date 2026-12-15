@@ -246,7 +246,12 @@ function Editor({ kind, module, go, loaded }: ObjectPageProps & { loaded: Loaded
           <RequiredNote />
         </fieldset>
         <div className="actions">
-          <PermissionCheckboxes flags={flags} onChange={setFlagsState} canChange={creating ? isAdmin : actions!.changeFlags} />
+          <PermissionCheckboxes
+            flags={flags}
+            onChange={setFlagsState}
+            canChange={creating ? isAdmin : actions!.changeFlags}
+            showConnect={kind !== 'Worker'}
+          />
           {editable && (
             <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
               {creating ? 'Create' : 'Save'}
