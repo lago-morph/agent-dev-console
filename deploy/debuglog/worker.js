@@ -4,7 +4,7 @@
 //   /write-hook  any method, Standard Webhooks v1 signature (webhook-id, webhook-timestamp,
 //           webhook-signature "v1,<base64 HMAC-SHA256(key, id.timestamp.body)>", WEBHOOK_SECRET
 //           "whsec_<base64 key>"), as pkg/inbound/webhook/hmac.go (no timestamp tolerance): records it.
-//   /read   signed in: every recorded request, oldest first; POST (its Clear button) deletes them.
+//   /read   signed in: every recorded request, oldest first; POST (Clear in the sidebar) deletes them.
 //   /token  signed in: the bearer token and the webhook secret, with copy buttons.
 // Sign-in is "Sign in with Cloudflare" (OIDC code flow at https://dash.cloudflare.com) with a
 // private OAuth client: only members of the owner's Cloudflare account can sign in.
@@ -91,27 +91,50 @@ async function read(req, env) {
     await env.DB.prepare("DELETE FROM entries").run();
     return Response.redirect(req.url, 303);
   }
-  const { results } = await env.DB.prepare("SELECT id, entry FROM entries ORDER BY id").all();
-  const items = results.map((r) =>
-    `<h3>#${r.id}</h3><pre>${esc(JSON.stringify(JSON.parse(r.entry), null, 2))}</pre>`).join("");
-  return html("Debug log", `<p>${results.length} entries. <a href="/token">Token and webhook secret</a></p>${clearForm}${items}`);
+  const { results } = await env.DB.prepare("SELECT id, entry FROM entries ORDER BY id DESC").all();
+  const items = results.map((r) => {
+    const e = JSON.parse(r.entry);
+    const path = new URL(e.url).pathname;
+    return `<details class="entry"><summary><b>#${r.id}</b> <span class="m">${esc(e.method)}</span>
+<code>${esc(path)}</code> <span class="dim">${esc(e.time)} &middot; ${esc(e.source?.ip ?? "")}</span></summary>
+<pre>${esc(JSON.stringify(e, null, 2))}</pre></details>`;
+  }).join("");
+  return html("/read", "Debug log", `<p class="dim">${results.length} entries, newest first.</p>${items}`);
 }
 
 async function token(req, env) {
-  const field = (id, label, value) => `<p>${label}:</p>
-<p><input id="${id}" readonly size="70" value="${esc(value)}"> <button data-copy="${id}">Copy</button></p>`;
-  return html("Debug log token", field("t", "Bearer token for <code>/write</code>", env.WRITE_TOKEN) +
+  const field = (id, label, value) => `<h2>${label}</h2>
+<div class="copy"><input id="${id}" readonly value="${esc(value)}"><button data-copy="${id}">Copy</button></div>`;
+  return html("/token", "Token", field("t", "Bearer token for <code>/write</code>", env.WRITE_TOKEN) +
     field("w", "Webhook secret for <code>/write-hook</code> (Standard Webhooks)", env.WEBHOOK_SECRET) +
     `<script>for (const b of document.querySelectorAll("[data-copy]"))
-b.onclick = () => navigator.clipboard.writeText(document.getElementById(b.dataset.copy).value)</script>`);
+b.onclick = () => navigator.clipboard.writeText(document.getElementById(b.dataset.copy).value)
+  .then(() => { b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy", 1500); });</script>`);
 }
 
-const clearForm = `<form method="post" action="/read"><button>Clear the log</button></form>`;
-
-function html(title, body) {
-  return new Response(`<!doctype html><meta charset="utf-8"><title>${title}</title>
-<style>body{font-family:sans-serif;margin:2em}pre{background:#f4f4f4;padding:1em;overflow:auto}</style>
-<h1>${title}</h1>${body}`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+// Page layout: sidebar menu (Read, Clear, Token) and the page's content. Clear posts to /read.
+function html(active, title, body) {
+  const link = (href, label) => `<a href="${href}"${href === active ? ' class="on"' : ""}>${label}</a>`;
+  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} - debug log</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,sans-serif;color:#1f2328;display:flex;min-height:100vh}
+nav{width:200px;flex:none;background:#1f2937;color:#e5e7eb;padding:1.2em 0}
+nav .brand{font-weight:600;padding:0 1.2em 1em;color:#fff}
+nav a,nav button{display:block;width:100%;text-align:left;padding:.55em 1.2em;color:inherit;text-decoration:none;
+ background:none;border:0;font:inherit;cursor:pointer}
+nav a:hover,nav button:hover{background:#374151}nav a.on{background:#111827;color:#fff;font-weight:600}
+main{flex:1;padding:1.5em 2em;min-width:0}h1{margin-top:0}h2{font-size:1em;margin:1.5em 0 .4em}
+.dim{color:#6b7280}.m{font-weight:600}
+.entry{border:1px solid #d0d7de;border-radius:6px;margin:.5em 0}.entry summary{padding:.5em .8em;cursor:pointer}
+.entry pre{margin:0;padding:.8em;background:#f6f8fa;overflow:auto;border-top:1px solid #d0d7de}
+.copy{display:flex;gap:.5em;max-width:46em}.copy input{flex:1;font:13px monospace;padding:.45em}
+.copy button{padding:.45em 1em}
+</style>
+<nav><div class="brand">Debug log</div>${link("/read", "Read")}
+<form method="post" action="/read" onsubmit="return confirm('Delete every entry?')"><button>Clear</button></form>
+${link("/token", "Token")}</nav>
+<main><h1>${title}</h1>${body}</main></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
 
 function esc(s) {
