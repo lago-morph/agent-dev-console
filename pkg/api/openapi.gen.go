@@ -1044,16 +1044,21 @@ type KindDefaults struct {
 
 // Me The logged-in principal (04 §4.1 Principal).
 type Me struct {
+	// ActingAsUser True when the request came from an admin with `X-ADC-Act-As: user`: the server decided it as for a user (docs/00 §28, FR-241).
+	ActingAsUser bool `json:"actingAsUser"`
+
 	// DisplayName For display only.
 	DisplayName *string `json:"displayName,omitempty"`
 	Issuer      string  `json:"issuer"`
-	Role        MeRole  `json:"role"`
+
+	// Role The real role, also while an admin acts as user.
+	Role MeRole `json:"role"`
 
 	// Subject IdP subject.
 	Subject string `json:"subject"`
 }
 
-// MeRole defines model for Me.Role.
+// MeRole The real role, also while an admin acts as user.
 type MeRole string
 
 // MergeConflict Details of a 409 `mergeConflict` (00 §19.5).

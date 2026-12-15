@@ -20,8 +20,8 @@ export function problem(status: number, code: Schemas['Problem']['code'], extra:
   return HttpResponse.json(body, { status, headers: { 'Content-Type': 'application/problem+json' } })
 }
 
-export const alice: Schemas['Me'] = { subject: 'alice', issuer: 'https://idp.test', displayName: 'Alice', role: 'admin' }
-export const bob: Schemas['Me'] = { subject: 'bob', issuer: 'https://idp.test', role: 'user' }
+export const alice: Schemas['Me'] = { subject: 'alice', issuer: 'https://idp.test', displayName: 'Alice', role: 'admin', actingAsUser: false }
+export const bob: Schemas['Me'] = { subject: 'bob', issuer: 'https://idp.test', role: 'user', actingAsUser: false }
 
 const flags = (adminEdit: boolean, adminConnect = false): Schemas['Flags'] => ({ adminEdit, adminConnect })
 const kindDefault = (adminEdit: boolean): Schemas['KindDefault'] => ({

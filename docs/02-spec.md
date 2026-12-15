@@ -732,6 +732,12 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   user if its flags allow).
 * **FR-005** Authorization MUST be enforced server-side in the API; the UI greying-out is a
   convenience and not a control.
+* **FR-241 Act as user (new 2026-12-15, inputs §28).** An admin can switch between admin and
+  user permissions. While switched to user, the API decides every authorization of the admin's
+  requests (writes, allowed actions, Credential value display and write, flags) exactly as for
+  a user; the request carries the header `X-ADC-Act-As: user`. The header can only lower the
+  role: for a user it is ignored. `GET /me` returns the real role and `actingAsUser`. The
+  admin's identity (subject) is unchanged, so commits record it as usual (FR-004).
 
 ### 4.2 Permission flags
 
@@ -1782,6 +1788,11 @@ Notes:
   of every console screen, including console screens shown before sign-in. The choice is
   remembered per browser (not per user, not stored by the console server); until the user has
   chosen, the mode follows the system preference (the browser's colour-scheme setting).
+* **UI-55 Act as user toggle (new 2026-12-15, inputs §28; FR-241).** For an admin only, the
+  header shows an "Act as user" switch next to the role badge. While it is on, the UI sends
+  `X-ADC-Act-As: user` on every API call, the badge reads "user (acting)", and every screen
+  re-reads its data so that greyed-out states and read-only forms are a user's. The choice is
+  remembered per browser. A user never sees the switch.
 
 ---
 
@@ -1944,6 +1955,7 @@ status (inputs §19.5).
 | §21.2 ESO is the only interface to the secret provider; PushSecret deletionPolicy Delete; one PushSecret / store entry per Credential | FR-240, FR-045, FR-046, FR-138 |
 | §21.7, §21.8 Anthropic only for the MVP; Bedrock and OpenAI (Codex) post-MVP (narrows §19.4 and §19.6 Q-52, not withdrawn) | §1.2, §1.5, FR-050, FR-054, FR-056, FR-057, UC-3, UI-19, Q-33, Q-52 |
 | §21.9 AWS SigV4-signed Connections post-MVP (SP-06 deferred) | §1.5, §4.11 |
+| §28 Admin "act as user" toggle | FR-241, UI-55 |
 
 ---
 

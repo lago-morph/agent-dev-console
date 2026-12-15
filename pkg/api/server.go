@@ -194,11 +194,16 @@ func noStore(next http.Handler) http.Handler {
 	})
 }
 
-type principalKey struct{}
+type (
+	principalKey struct{}
+	actingKey    struct{}
+)
 
 // authenticate resolves the Principal of every /api/ request before any
 // other check (docs/04 §3.2 step 1; 401 first, docs/07 IT-PM-08). /auth/*
-// and the UI's files need no login.
+// and the UI's files need no login. An admin who sends X-ADC-Act-As: user
+// acts as a user (docs/00 §28, FR-241): the Principal in the context has
+// role user, so every decision of the request is a user's.
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api" && !strings.HasPrefix(r.URL.Path, "/api/") {
@@ -210,12 +215,21 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			s.writeError(w, r, err)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
+		p, acting := authz.ActAs(p, r.Header.Get(authz.ActAsHeader))
+		ctx := context.WithValue(context.WithValue(r.Context(), principalKey{}, p), actingKey{}, acting)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
-// principal returns the Principal that authenticate put in the context.
+// principal returns the Principal that authenticate put in the context:
+// the role that decides, user for an admin acting as user.
 func principal(ctx context.Context) core.Principal {
 	p, _ := ctx.Value(principalKey{}).(core.Principal)
 	return p
+}
+
+// actingAsUser reports whether the request's admin acts as user.
+func actingAsUser(ctx context.Context) bool {
+	a, _ := ctx.Value(actingKey{}).(bool)
+	return a
 }
