@@ -33,12 +33,12 @@ export const bothSides = config({
 export function serveEndpoint(
   me: Schemas['Me'],
   obj: Schemas['EndpointResource'],
-  opts: { cfg?: Schemas['Config']; urls?: Schemas['EndpointUrls'] } = {},
+  opts: { cfg?: Schemas['Config']; urls?: Schemas['EndpointUrls']; creds?: Schemas['CredentialResource'][] } = {},
 ) {
   const bodies: Record<string, unknown>[] = []
   server.use(
     ...signedIn(me, opts.cfg),
-    http.get(api('/api/v1/credentials'), () => ok({ items: credentials, commit: 'c1' })),
+    http.get(api('/api/v1/credentials'), () => ok({ items: opts.creds ?? credentials, commit: 'c1' })),
     http.get(api('/api/v1/endpoints'), () => ok({ items: [obj], commit: 'c1' })),
     http.get(api('/api/v1/endpoints/:name'), () => ok(obj)),
     http.get(api('/api/v1/endpoints/:name/referrers'), () => ok({ referrers: [] })),

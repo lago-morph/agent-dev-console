@@ -1630,6 +1630,12 @@ Notes:
   with an explanation ("Only an admin can edit this resource").
 * **UI-5 Pickers.** Pickers for Models, Connections, GitRepositories, Endpoints, Prompts and
   Credentials list all resources; adminConnect items are greyed out and unselectable for users.
+  *(Revised 2026-12-15, inputs §27 item 1:)* the Worker's Models, Connections, GitRepositories
+  and Endpoints pickers are an "Add <kind>…" drop-down of the objects not yet attached (choosing
+  one attaches it) above a list of the attached objects; each row shows the name as a link to
+  the object, the description on one line (full text in a tooltip), the relationship's "Admin
+  relate" (UI-6) and a trash button to remove it, disabled with the reason when Admin relate
+  locks it for a user. No checkbox per existing object.
   Every credential field offers both choices of FR-048: a console Credential, or a Kubernetes
   Secret name + key.
 * **UI-6 Protected associations** *(rewritten 2026-12-12 r8, inputs §20.1, §20.17)*. Each
@@ -1648,7 +1654,8 @@ Notes:
   Model's URL and path, and a note that these APIs are permitted for the Worker's agents);
   read-only display of the platform harness (FR-077); Endpoint URLs per Runtime Agent and
   subscribed Endpoint (UI-17). (Invocation-mode selector withdrawn r4; live preview and presets
-  panel withdrawn 2026-12-11 r7: not requested, A-16.)
+  panel withdrawn 2026-12-11 r7: not requested, A-16.) The four reference pickers follow UI-5
+  (revised 2026-12-15, inputs §27 item 1).
 * **UI-8 Warnings.** Saving a Worker without Models shows the warning in UC-8. (Other proposed
   warnings withdrawn 2026-12-11 r7: not requested.)
 * **UI-9** Withdrawn (2026-12-11 r7: A-28).
@@ -1704,6 +1711,10 @@ Notes:
   the webhook payload in the message the agent receives." (FR-226; *revised 2026-12-12 r8, inputs
   §20.18*); warning for `open` + `External` (accepted
   2026-12-10 r6, A-11). These two checkboxes are visually separate from the permission checkboxes.
+  *(New 2026-12-15, inputs §27 item 3:)* when the credential is a console Credential whose value
+  the user may display (UI-12, FR-016), a copy-to-clipboard button right of the credential's
+  "Admin relate" fetches the value on click and copies it without showing it ("Copied"
+  feedback); not shown otherwise, nor for a Kubernetes Secret reference.
 * **UI-22 Endpoint detail.** Shows type, served invocation modes (FR-186), enabled sides, the
   subscribing Workers and, per subscribed Runtime Agent,
   its Endpoint URL(s) with copy buttons.
@@ -1735,6 +1746,10 @@ Notes:
   every method on every path is allowed; once it has a rule, the form says only matching requests
   pass (FR-092). One credential section for the whole Connection (FR-048, FR-094), stating that
   it is sent on every request to every origin.
+  *(New 2026-12-15, inputs §27 item 2:)* helper text by the Description field says that the
+  text goes into the agent's system prompt with the Connection (base URLs, allowed calls) when a
+  session starts, should say how to use the API (endpoints, headers, paging), may span several
+  lines and must not contain credentials.
 * **UI-50 URL fields (new 2026-12-12 r8, inputs §20.4).** Every field that takes a URL — Connection
   origin URLs (UI-43), the GitRepository remote URL, the Model API endpoint (UI-19, FR-050) and
   the Endpoint external-system configuration URL (UI-21, FR-170) — shows a fixed, non-editable

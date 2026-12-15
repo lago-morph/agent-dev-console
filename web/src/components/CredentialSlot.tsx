@@ -32,6 +32,8 @@ export interface CredentialSlotProps {
   readonly originalName?: string
   /** The containing object cannot be changed at all (adminEdit). */
   readonly disabled?: boolean
+  /** Controls shown right of Admin relate while a console Credential is chosen (e.g. copy its value). */
+  readonly beside?: ReactNode
   /** Extra how-it-is-sent fields, locked together with the slot (UI-37). */
   readonly children?: ReactNode
 }
@@ -79,6 +81,7 @@ export function CredentialSlot(props: CredentialSlotProps) {
           canEdit={canEditRelate && props.disabled !== true}
           onChange={props.onAdminRelateChange}
         />
+        {mode === 'credential' && props.beside}
       </div>
       {mode === 'credential' && (
         <div className="slot-part">
