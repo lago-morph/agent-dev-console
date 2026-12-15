@@ -1,6 +1,8 @@
 """stub-llm (08 §3.3): deterministic Anthropic Messages API endpoint. Python stdlib only.
 
-Main listener PORT (8080), plain HTTP:
+Main listener PORT (8080), plain HTTP, and HTTPS_PORT (8443), TLS with the certificate from
+TLS_CERT / TLS_KEY (default /tls/tls.crt, /tls/tls.key, a cert-manager Certificate Secret; started as
+soon as both files exist). Both serve:
   POST /v1/messages, POST /anthropic/v1/messages   Anthropic Messages API (stream false / true)
   GET  /v1/models,   GET  /anthropic/v1/models     a one-entry model list
   /openai/...                                      501 (OpenAI mode is post-MVP, 00 §21.8)
@@ -25,6 +27,7 @@ import json
 import os
 import re
 import shlex
+import threading
 import time
 import uuid
 
@@ -314,6 +317,23 @@ def main():
     port = int(os.environ.get("PORT", "8080"))
     stubkit.log("keys", mode="checked" if load_keys() else "open")
     stubkit.start(stubkit.Server(("", port), h), "main")
+
+    cert = os.environ.get("TLS_CERT", "/tls/tls.crt")
+    key = os.environ.get("TLS_KEY", "/tls/tls.key")
+    https_port = int(os.environ.get("HTTPS_PORT", "8443"))
+
+    def tls_when_ready():
+        waited = False
+        while not (os.path.exists(cert) and os.path.exists(key)):
+            if not waited:
+                stubkit.log("waiting for TLS certificate", cert=cert)
+                waited = True
+            time.sleep(5)
+        hs = stubkit.make_handler(LLM, rec, "https",
+                                  redact_headers=stubkit.env_set("REDACT_HEADERS", "x-api-key,authorization"))
+        stubkit.start(stubkit.TLSServer(("", https_port), hs, cert, key), "https")
+
+    threading.Thread(target=tls_when_ready, daemon=True).start()
     stubkit.wait_forever()
 
 

@@ -22,6 +22,7 @@ spec:
           imagePullPolicy: IfNotPresent
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           ports:
+            - {name: https, containerPort: 8443}
             - {name: http, containerPort: 8080}
             - {name: admin, containerPort: 9090}
           readinessProbe:
@@ -32,9 +33,12 @@ spec:
             limits: {memory: 256Mi}
           volumeMounts:
             - {name: keys, mountPath: /etc/stub-llm/keys, readOnly: true}
+            - {name: tls, mountPath: /tls, readOnly: true}
       volumes:
         - name: keys
           secret: {secretName: stub-llm-keys, optional: true}
+        - name: tls
+          secret: {secretName: stub-llm-tls, optional: true}
 ---
 apiVersion: v1
 kind: Service
@@ -45,5 +49,6 @@ metadata:
 spec:
   selector: {app.kubernetes.io/name: stub-llm}
   ports:
+    - {name: https, port: 8443, targetPort: https}
     - {name: http, port: 8080, targetPort: http}
     - {name: admin, port: 9090, targetPort: admin}

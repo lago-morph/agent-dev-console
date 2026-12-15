@@ -1,7 +1,9 @@
 # stub-llm
 
 Deterministic **Anthropic Messages API** endpoint (08 §3.3). Model base URL:
-`http://stub-llm.adc-stubs.svc:8080` (Service port 8080; admin 9090).
+`https://stub-llm.adc-stubs.svc:8443` (a Model's `baseUrl` must be `https://`, FR-205; certificate
+`stub-llm-tls` from ClusterIssuer `adc-private-ca`, served once the Secret is mounted). The same API
+over plain HTTP: `http://stub-llm.adc-stubs.svc:8080`. Admin: 9090.
 
 * `POST /v1/messages` (also `/anthropic/v1/messages`): `stream: false` → one `message` object;
   `stream: true` → SSE (`message_start`, `content_block_start`, `ping`, `content_block_delta`…,

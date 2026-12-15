@@ -7,8 +7,8 @@
 #                                                   another set; agent-recorder, stub-mcp and mock-oidc are
 #                                                   deployed only when named here
 #   CERT_WAIT=1500 ./install.sh <context>           wait up to N s for ClusterIssuer adc-private-ca
-#                                                   (default 0: skip the echo-origin Certificate
-#                                                   if the issuer is missing; HTTP only)
+#                                                   (default 0: skip the echo-origin and stub-llm
+#                                                   Certificates if the issuer is missing; HTTP only)
 #   ADC_DOCKER_BUILD_ARGS="..." ./install.sh <context>
 #                                                   extra "docker build" arguments, split at
 #                                                   spaces (default none), for a host whose
@@ -44,37 +44,42 @@ for s in $STUBS; do
   log "applied $s (image ${id:7:12})"
 done
 
-case " $STUBS " in *" echo-origin "*)
+# Stubs with an HTTPS listener: a Certificate from the private CA (manifests/<stub>-certificate.yaml).
+TLS_STUBS=""
+for s in $STUBS; do [ -f "$DEPLOY_DIR/manifests/$s-certificate.yaml" ] && TLS_STUBS+=" $s"; done
+if [ -n "$TLS_STUBS" ]; then
   waited=0
   until k get clusterissuer adc-private-ca >/dev/null 2>&1; do
     if [ "$waited" -ge "$CERT_WAIT" ]; then break; fi
     log "waiting for ClusterIssuer adc-private-ca ..."; sleep 30; waited=$((waited + 30))
   done
-  if k get clusterissuer adc-private-ca >/dev/null 2>&1; then
-    k apply -f "$DEPLOY_DIR/manifests/echo-origin-certificate.yaml" >/dev/null
-    if k -n "$NS" wait --for=condition=Ready certificate/echo-origin --timeout=120s >/dev/null; then
-      log "Certificate echo-origin Ready (Secret echo-origin-tls)"
+  for s in $TLS_STUBS; do
+    if k get clusterissuer adc-private-ca >/dev/null 2>&1; then
+      k apply -f "$DEPLOY_DIR/manifests/$s-certificate.yaml" >/dev/null
+      if k -n "$NS" wait --for=condition=Ready "certificate/$s" --timeout=120s >/dev/null; then
+        log "Certificate $s Ready (Secret $s-tls)"
+      else
+        log "WARNING: Certificate $s not Ready yet"
+      fi
     else
-      log "WARNING: Certificate echo-origin not Ready yet"
+      log "WARNING: ClusterIssuer adc-private-ca missing; $s serves HTTP only until install.sh is re-run"
     fi
-  else
-    log "WARNING: ClusterIssuer adc-private-ca missing; echo-origin serves HTTP only until install.sh is re-run"
-  fi
-esac
+  done
+fi
 
 for s in $STUBS; do
   k -n "$NS" rollout status "deploy/$s" --timeout=180s >/dev/null || die "deploy/$s not ready"
   log "deploy/$s ready"
 done
-# echo-origin starts its https listener only once kubelet has put the Secret into the pod (it may
+# A TLS stub starts its https listener only once kubelet has put the Secret into the pod (it may
 # appear after the pod starts): wait for it, so smoke.sh right after install.sh finds it up.
-if [ -n "$(k -n "$NS" get secret echo-origin-tls --ignore-not-found -o name 2>/dev/null)" ] \
-   && [[ " $STUBS " == *" echo-origin "* ]]; then
+for s in $TLS_STUBS; do
+  [ -n "$(k -n "$NS" get secret "$s-tls" --ignore-not-found -o name 2>/dev/null)" ] || continue
   waited=0
-  until k -n "$NS" logs deploy/echo-origin 2>/dev/null | grep -q '"listener": "https", "port"'; do
-    [ "$waited" -lt 180 ] || die "echo-origin https listener not up after 180 s"
+  until k -n "$NS" logs "deploy/$s" 2>/dev/null | grep -q '"listener": "https", "port"'; do
+    [ "$waited" -lt 180 ] || die "$s https listener not up after 180 s"
     sleep 3; waited=$((waited + 3))
   done
-  log "echo-origin https listener up"
-fi
+  log "$s https listener up"
+done
 log "stubs installed in namespace $NS (context $CTX)"
