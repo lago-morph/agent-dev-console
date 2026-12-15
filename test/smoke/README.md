@@ -160,7 +160,9 @@ On a host without `go` on `PATH`, build the scanner in the pinned Go image and p
 The checks are in `s2/` (`docs/10` §6.2 row S2; each file names the AC rows it covers):
 `s2/10-worker` (a Worker with two Models on stub-llm: one Ready agent per Model, the prompt
 chain, each Model's `maxTokens`, inference not through agentgateway, `curl`/`jq`/`git` in the
-harness). They create their objects through the console API like S1 (`console.bash`, test IdP
+harness), `s2/20-egress` (a Connection on echo-origin with one rule and a bearer Credential:
+allowed calls carry the injected credential, other paths, origins and a second Worker are
+refused, the agent never sees the credential). They create their objects through the console API like S1 (`console.bash`, test IdP
 logins) and call the agents with `agent.bash`:
 
 | Helper (`agent.bash`) | What it does |
@@ -172,7 +174,9 @@ logins) and call the agents with `agent.bash`:
 
 A Model of a check points at `https://stub-llm.adc-stubs.svc.cluster.local:8443` (the agent
 sandbox resolves only full Service names). Agents reach it because Substrate's egress proxy
-trusts `adc-private-ca` (`platform/gateway`, `atenetEgress.upstreamCABundle`).
+trusts `adc-private-ca` (`platform/gateway`, `atenetEgress.upstreamCABundle`); the console's
+egress Gateway reaches echo-origin (`https://echo-origin.adc-stubs.svc.cluster.local`) because
+the GatewayClass parameters `adc-platform` add the same root (`platform/gateway`).
 
 Run on the MVP cluster (images as for slice 1; stubs `mock-oidc` and the defaults installed).
 The checks need the test IdP, so the install is switched to the S1 overlay and given back
