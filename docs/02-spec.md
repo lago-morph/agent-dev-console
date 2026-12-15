@@ -1075,12 +1075,12 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   read-only presets panel and its neutrality exemption are withdrawn 2026-12-11 r7: not
   requested, A-16.)
 
-* **FR-241 Worker sessions (new 2026-12-15, inputs §28).** For each Worker the console lists the
+* **FR-242 Worker sessions (new 2026-12-15, inputs §29).** For each Worker the console lists the
   sessions the runtime recorded for its Runtime Agents (one per Model) from the callers of its
   Endpoints, newest first, with metadata only: start time, time of the last activity, Runtime
   Agent and its Model, Endpoint. Anyone who may view the Worker may see the list. The console
   only reads the runtime's records; it never changes, continues or deletes a session.
-* **FR-242 Session transcript and download (new 2026-12-15, inputs §28).** A user who may edit
+* **FR-243 Session transcript and download (new 2026-12-15, inputs §29).** A user who may edit
   the Worker (FR-014: admin, or user when adminEdit is not set) may open one
   session: a read-only transcript in time order (user and agent messages, the agent's tool
   calls and their results, timestamps) and the complete session as JSONL (one JSON object per
@@ -1793,7 +1793,7 @@ Notes:
   of every console screen, including console screens shown before sign-in. The choice is
   remembered per browser (not per user, not stored by the console server); until the user has
   chosen, the mode follows the system preference (the browser's colour-scheme setting).
-* **UI-55 Worker sessions (new 2026-12-15, inputs §28; FR-241, FR-242).** The Worker page has a
+* **UI-56 Worker sessions (new 2026-12-15, inputs §29; FR-242, FR-243).** The Worker page has a
   "Sessions" button that opens a popup listing the Worker's sessions (newest first: started, last
   activity, Runtime Agent/Model, Endpoint), with loading, empty and error states. Selecting a
   session shows its read-only transcript: user and agent messages as chat bubbles with
@@ -1956,7 +1956,7 @@ status (inputs §19.5).
 | §20.4 Fixed `https://` label on every URL field; Model API endpoint and Endpoint configuration URL `https://` only | UI-50, FR-050, FR-170, UI-19, UI-21 |
 | §20.13 DNS-label fields; §20.14 disabled checkbox labels; §20.15 required marks | UI-51, UI-52, UI-53 |
 | §20.20 Dark mode switch | UI-54 |
-| §28 Worker session viewer: list for viewers, transcript and JSONL download for editors | FR-241, FR-242, UI-55 |
+| §29 Worker session viewer: list for viewers, transcript and JSONL download for editors | FR-242, FR-243, UI-56 |
 | §20.16 Prompt has no format field; §20.18 Endpoint preamble helper text; §20.19 Anthropic `maxTokens` has no default | FR-060; FR-226, UI-21; FR-056, UI-19 |
 | §20.6–§20.12, §20.21 GitRepository: one remote URL, derived GET/POST egress, `.git` optional, clone root + console name, name independent of the remote, push decided by token scopes, credential scheme (Bearer / Basic + username / custom header) with provider hint | FR-110, FR-112, FR-113, FR-213–FR-217, FR-049, UC-5, UI-18, Q-23, Q-59 |
 | §20.5, §20.21 Connection origins, optional prefix rules (default allow), hidden rule ids, one credential per Connection | FR-090, FR-092, FR-094, FR-206, UI-43, UC-4, NFR-003, Q-49, Q-15 |

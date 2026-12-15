@@ -1,6 +1,6 @@
-# adc-f2v.4 — Worker session viewer (docs/00 §28; docs/02 FR-241, FR-242, UI-55)
+# adc-f2v.4 — Worker session viewer (docs/00 §29; docs/02 FR-242, FR-243, UI-56)
 
-1. OWNER (decided 2026-12-15, docs/00 §28 item 2): the session list is visible to anyone who can
+1. OWNER (decided 2026-12-15, docs/00 §29 item 2): the session list is visible to anyone who can
    view the Worker; a transcript and the JSONL download only to users who can edit it (FR-014).
    This replaces the first proposal "anyone who can view the Worker can view its sessions".
    Security note: the console reads the sessions of every Endpoint principal with a JWT it mints

@@ -949,7 +949,7 @@ Added the same day (bead adc-pyt.17; orchestrator decision, offered to the produ
    permissions.adminConnect and the UI sends the existing value back unchanged. Prompts, Models,
    Connections, GitRepositories, Endpoints and Credentials keep their "Admin connect".
 
-## 28. Decisions of 2026-12-15 — Worker session viewer (supersede anything above that conflicts)
+## 29. Decisions of 2026-12-15 — Worker session viewer (supersede anything above that conflicts)
 
 Requested by the product owner on 2026-12-15, relayed by the orchestrator (epic adc-f2v.4).
 
