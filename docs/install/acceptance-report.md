@@ -94,15 +94,35 @@ test tooling only).
 
 AC-EGRESS-04 Anthropic non-inference path; AC-EGRESS-08 (b) as the sandbox's own view;
 AC-MODEL-18 with Substrate's `atenet-egress` as the source (Tempo part with S4); AC-ENDPOINT-08
-(d); AC-ENDPOINT-15 / -32 / -31 in install variant R; the read-only half of AC-GITREPO-15 (needs
-token T1).
+(d); AC-ENDPOINT-15 / -32 / -31 in install variant R. (The read-only half of AC-GITREPO-15 now
+passes: First Connections below.)
 
-## First Connections (`00` §9; bead adc-cqp.6): OWNER
+## First Connections (`00` §9; bead adc-cqp.6): PASS
 
-None of T1-T4 (`~/.secrets/agent-dev-console-mvp/github-ro-token`, `github-issues-token`,
-`github-actions-token`, `ghcr-read-token`) was there on 2026-12-15, so no Connection was
-created. With the tokens: Git provider read-only (T1, also the read-only half of AC-GITREPO-15),
-GitHub Issues (T2), GitHub Actions (T3), GHCR (T4).
+With the owner's tokens T1-T4 (checklist §1), `test/acceptance/connections.sh <context> create`
+(as alice, on the S1 overlay for about one minute, then `values-mvp.yaml` again) created these
+objects and added them to the demo Worker `demo`. `connections.sh <context> prove` then made one
+real call per Connection from the Runtime Agent `demo-demo-haiku` (the real Haiku model runs the
+command in its shell; the script checks the answer against GitHub): **CONNECTIONS PASS** on
+2026-12-15.
+
+| `00` §9 Connection | Console objects | Real call by the agent | Result |
+| --- | --- | --- | --- |
+| Git provider, read-only git | GitRepository `adc-gitops-ro` (`lago-morph/adc-gitops-mvp`, basic, Credential `github-ro-token` = T1) | clone with the generated instructions | PASS: clone HEAD `6cb7c88` = GitHub's main |
+| Git provider, read-only API | Connection `github-repo-ro` (`api.github.com`, GET on `/repos/lago-morph/agent-dev-console` and `/repos/lago-morph/adc-gitops-mvp`, T1) | `GET /repos/lago-morph/agent-dev-console` | PASS: 200, `full_name` matches |
+| Issues, read-only | Connection `github-issues` (GET `/repos/lago-morph/agent-dev-console/issues`, Credential `github-issues-token` = T2) | list issues | PASS: 200, latest #192 as `gh` reports |
+| CI/CD | Connection `github-actions` (GET and POST `/repos/lago-morph/agent-dev-console/actions`, Credential `github-actions-token` = T3) | list workflow runs | PASS: 200, 155 runs |
+| Container registry, read-only | Connection `ghcr` (`ghcr.io`, GET `/token`, `Basic {{value}}`, Credential `ghcr-read-token` = base64 of `ghcr:<T4>`) | registry login: `GET /token?service=ghcr.io&scope=repository:lago-morph/agent-dev-console:pull` | PASS: 200 and a registry token (no `lago-morph` package exists to pull, so login only) |
+
+**AC-GITREPO-15, read-only half: PASS.** In the same conversation the agent ran `git push origin
+HEAD:refs/heads/acc-ro-095253` in its clone: refused by GitHub through the derived egress
+(`remote: Write access to repository not granted.`, non-zero exit), and `git ls-remote` shows no
+such branch.
+
+The demo Worker can now, besides answering on `demo-api`: read both repositories' metadata and
+contents through the GitHub API, clone and read the GitOps repository, list the issues and pull
+requests of `agent-dev-console`, list (and trigger) its Actions workflow runs, and log in to GHCR.
+Decisions: `docs/owner-review/2026-12-14-orch/adc-cqp.6.md`.
 
 ## Demo objects for the manual session
 
@@ -110,13 +130,13 @@ Created by `test/acceptance/demo.sh` and left in place: Worker `demo` with Model
 (Anthropic `claude-haiku-5-5`, the real key as Credential `demo-anthropic-key`; it answered
 `PONG`) and Endpoint `demo-api` (bearer-token on Credential `demo-token`, both sides):
 `https://adc-api.mvp.int.shareplay.com/demo-api/demo-demo-haiku` and
-`https://adc-api.shareplay.com/demo-api/demo-demo-haiku`. The install is on `values-mvp.yaml`.
+`https://adc-api.shareplay.com/demo-api/demo-demo-haiku`. Since adc-cqp.6 the Worker also has the
+Connections `github-repo-ro`, `github-issues`, `github-actions`, `ghcr` and the GitRepository
+`adc-gitops-ro` (above). The install is on `values-mvp.yaml`.
 
 ## What the owner still has to do
 
 1. The manual session of `acceptance-owner-checklist.md` §2 (about 15 minutes at
    `https://adc.shareplay.com`): items 1-5; for item 5 tell the agent to take you off the admin
    list and back.
-2. Optional: tokens T1-T4 (checklist §1) for the first Connections and the read-only half of
-   AC-GITREPO-15; otherwise waive them.
-3. Accept this report, or waive the OWNER items and the left-out parts above.
+2. Accept this report, or waive the OWNER items and the left-out parts above.

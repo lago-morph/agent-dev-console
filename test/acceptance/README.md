@@ -43,6 +43,12 @@ values are canaries or generated, compared by hash, and piped.
 real Anthropic key from `~/.secrets/claude-api-key`) and Endpoint `demo-api` for the owner's
 manual session, and leaves them in place.
 
+`connections.sh <context> create|prove` (not a check; bead adc-cqp.6) creates the first
+Connections of `00` §9 from the owner's tokens T1-T4 (`~/.secrets/agent-dev-console-mvp/`, read by
+path, never printed; `create` as alice, so on the S1 overlay) and adds them to the Worker `demo`;
+`prove` needs no console session: one real call per Connection by the demo Runtime Agent and the
+read-only push refusal of AC-GITREPO-15, then `CONNECTIONS PASS|FAIL`.
+
 The canary check on the final state is the harness's: `make -C test canary ...`
 (`test/smoke/README.md`).
 
