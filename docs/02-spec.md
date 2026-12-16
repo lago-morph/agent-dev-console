@@ -235,7 +235,7 @@ Kubernetes Secret name + key (FR-048).
      (2026-12-11 r7: Design default (r7, not a product-owner decision), Q-57; FR-046).) This is the only place where Credentials are
      created (FR-047).
   3. Permission checkboxes are pre-set to the configured Credential kind defaults (shipped:
-     adminEdit set, adminConnect unset; FR-011, FR-145); admin may change them. (A Credential
+     adminEdit set, adminConnect set (inputs §30); FR-011, FR-145); admin may change them. (A Credential
      has no adminRelate checkbox: Admin relate sits on the relationships that use it, inputs
      §20.1.)
   4. Admin saves. The console writes the value into the Credential's Kubernetes Secret in the
@@ -534,7 +534,7 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 
 * **Actor:** admin, then user.
 * **Main flow:**
-  1. Admin creates a Credential (UC-2) and unticks adminEdit (adminConnect unset; a Credential has
+  1. Admin creates a Credential (UC-2) and unticks adminEdit and adminConnect (a Credential has
      no adminRelate of its own, inputs §20.1).
   2. Admin creates or edits a Connection with adminEdit unset that binds this Credential (or the
      user binds it, step 4).
@@ -749,7 +749,8 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 * **FR-011 Kind defaults (inputs §18.6; rewritten 2026-12-12 r8, inputs §20.1).** The default
   permission flags of every kind are **configured in the Helm values** (FR-145); they are not
   hard-coded. The chart ships these defaults: Model, Connection, GitRepository, Credential,
-  Endpoint — adminEdit **set**, adminConnect unset; Worker, Prompt — both unset. Endpoint is
+  Endpoint — adminEdit **set**, adminConnect unset, except Credential: adminConnect **set** too
+  (changed 2026-12-16, inputs §30); Worker, Prompt — both unset. Endpoint is
   handled like every other kind. Defaults apply at creation; an admin may override them at
   creation time. There is no configured default for adminRelate: a new relationship starts with
   it unset (FR-194).

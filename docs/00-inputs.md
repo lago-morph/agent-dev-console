@@ -982,3 +982,16 @@ Requested by the product owner on 2026-12-15, relayed by the orchestrator (epic 
 
 The console only reads the runtime's session records; it does not change, continue or delete
 sessions. Provisional choices made while building it: docs/owner-review/2026-12-14-orch/adc-f2v.4.md.
+
+## 30. Decision of 2026-12-16 — Credentials are adminConnect by default (supersedes anything above that conflicts)
+
+Requested by the product owner on 2026-12-16, in the owner's words: "make credentials
+adminconnect by default if created by an administrator".
+
+The shipped Credential kind default (Helm `defaults.credential.permissions`) becomes adminEdit
+set **and adminConnect set**, so the Credential create form starts with "Admin connect" ticked
+and only an admin may attach a new Credential; the admin may untick it, as with every default.
+Existing Credentials keep their flags (defaults apply only at creation). With the shipped
+defaults only admins create Credentials (adminEdit set makes the kind admin-only), so "created
+by an administrator" is every new Credential. See `02` FR-011.
+
