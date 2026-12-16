@@ -1,6 +1,6 @@
 # Integration guide: wiring the console into your environment
 
-Release 0.2, in progress (bead adc-eye.13; chapters adc-eye.14, adc-eye.15, adc-eye.16).
+Release 0.2 (bead adc-eye.13; chapters adc-eye.14, adc-eye.15, adc-eye.16).
 
 **Who this is for.** An AI agent asked to install the Agent Dev Console into an environment it
 controls (for example AWS with kind on an EC2 node, EKS, or another Kubernetes cluster), and
@@ -47,7 +47,7 @@ changes values and the platform, not Go code.
 
 | Point | What the console expects from the platform | What the console produces | Helm values | Chapter |
 |---|---|---|---|---|
-| **Runtime** (fixed: kagent, `00` §32) | kagent with Substrate watching the runtime namespace, auth mode `trusted-proxy`, WorkerPool `kagent-default` in the runtime namespace, Substrate's credential-provider grant for the runtime namespace; agentgateway with GatewayClass `agentgateway`; the kagent controller's A2A port 8083 reachable from the console pods (`04` §9.5 step 1; [install guide](../README.md) §1) | kagent `Agent` and `ModelConfig` manifests (`06` §9.1), the agentgateway egress (Gateway `adc-egress`, one Service per Connection), the Harness, the AgentTemplate (`04` §4.4.2 row Runtime, §9.5 step 2) | `runtime.kagent.*`, `runtime.egressGateway.*`, `models.*`, `namespaces.runtime`, `namespaces.labels.runtime` | §5 below (summary); content owned by adc-dqr.6 |
+| **Runtime** (fixed: kagent, `00` §32) | kagent with Substrate watching the runtime namespace, auth mode `trusted-proxy`, WorkerPool `kagent-default` in the runtime namespace, Substrate's credential-provider grant for the runtime namespace; agentgateway with GatewayClass `agentgateway`; the kagent controller's A2A port 8083 reachable from the console pods (`04` §9.5 step 1; [install guide](../README.md) §1) | kagent `Agent` and `ModelConfig` manifests (`06` §9.1), the agentgateway egress (Gateway `adc-egress`, one Service per Connection), the Harness, the AgentTemplate (`04` §4.4.2 row Runtime, §9.5 step 2) | `runtime.kagent.*`, `runtime.egressGateway.*`, `models.*`, `namespaces.runtime`, `namespaces.labels.runtime` | §5 below (summary) |
 | **Secret store** | the External Secrets Operator (API `external-secrets.io/v1`, PushSecret `v1alpha1`) and one store the chart can name, holding the git token, the OIDC client secret and the proxy signing key, and taking Credential values (`04` §3.5, §9.1; `06` §3.1, §3.1.1) | `ExternalSecret adc-cred-<cred>` per consumer namespace; `PushSecret adc-push-<cred-id>` and value Secret `adc-push-<cred-id>` when the store is outside Kubernetes; the ExternalSecrets of the console's own secrets, plus the ArgoCD repository Secret `adc-gitops-repo` in the ArgoCD namespace (`04` §4.4.2 row Secret store); with `secrets.storeRef.create: true` the chart's in-cluster `ClusterSecretStore` and no PushSecret | `secrets.storeRef` {`kind`, `name`, `create`}, `secrets.remoteKeyPrefix`, the `externalSecret` blocks of `gitops.credential`, `auth.oidc.clientSecret`, `adc-inbound-proxy.identityJwt.signingKey` | [secret-store.md](secret-store.md) (adc-eye.14) |
 | **Ingress** (console host, Endpoint sides) | something that carries HTTPS traffic for the console host to Service `adc-console` port 8080 and for each Endpoint side's base URL to the proxy instance Service and that side's port, keeping path, query, body and headers and not buffering responses: a Gateway API implementation (any class), or any forwarder (tunnel, load balancer, API gateway, function URL) (`04` §4.4.2 row Ingress; `06` §6.1, §6.2) | with `ingress.profile: gateway` the console route `adc-console` on the edge Gateway, which the chart renders (`adc-edge`, class `gatewayClassName`) or you own (`ingress.gateway.create: false`); side Gateways with `inbound.<side>.ingress.create: true`; `HTTPRoute adc-ep-<e>-<side>` per Endpoint side that has `inbound.<side>.ingress` (GitOps commit; absent by default = no route) | `endpoints.external.url`, `inbound.<side>.baseUrl`, `inbound.<side>.ingress`, `ingress.profile` (`gateway` \| `none`), `ingress.gateway.*`, `adc-inbound-proxy.instances`, `adc-inbound-proxy.streaming` | [ingress.md](ingress.md) |
 | **DNS** (internet zone, internal zone) | someone who makes the console host and one hostname per side resolvable for their callers: static records (required for names no route carries), or a controller that reads Gateway API route hostnames (external-dns with any provider; publishes only Accepted routes, record target from the Gateway) (`04` §4.4.2 row DNS; `06` §6.2) | no records: only the hostnames on the routes above; `inbound.<side>.dns` is informational and changes no manifest | `endpoints.external.url`, `inbound.<side>.ingress.hostname`, `inbound.<side>.dns`, `ingress.gateway.annotations`, the Gateways' `tls.secretName` | [dns.md](dns.md) |
@@ -74,7 +74,7 @@ Before the plan, check that the environment can provide each of these; the
   version yourself).
 * ArgoCD; the External Secrets Operator and one secret store; optionally cert-manager,
   external-dns and an OpenTelemetry Collector.
-* A git repository and a push token; an OIDC client; a model provider API key (0.1 ships the
+* A git repository and a push token; an OIDC client; a model provider API key (0.2 ships the
   Anthropic provider only).
 * Images: build `cmd/adc-console/Dockerfile`, `cmd/adc-inbound-proxy/Dockerfile` and
   `images/harness` (`make harness-image`) and push them to your registry; no published images
@@ -105,8 +105,7 @@ Follows `docs/04` §9.5 "Bootstrap order".
 
 ## 5. Runtime (kagent): what the platform must provide
 
-Summary of today's install table ([install guide](../README.md) §1) and `docs/04` §9.5 step 1;
-the content of this section is owned by adc-dqr.6 and may change with it.
+Summary of the install table ([install guide](../README.md) §1) and `docs/04` §9.5 step 1.
 
 * kagent with Substrate, watching the runtime namespace (`namespaces.runtime`), auth mode
   `trusted-proxy`; values `runtime.kagent.namespace` and `.a2aHost` name where it runs.
@@ -119,6 +118,10 @@ the content of this section is owned by adc-dqr.6 and may change with it.
 * If NetworkPolicies guard the kagent controller's port 8083, admit the console pods
   (`app.kubernetes.io/name=adc-console`) for the session viewer and the Gateway `adc-ingress`
   pods for agent calls (`platform/README.md` "netpol").
+* If NetworkPolicies or a firewall limit egress: the console pods reach the Kubernetes API, the git remote, the IdP,
+  the kagent controller and the collector; the Inbound Auth Proxy reaches the git provider's API
+  (`api.github.com`, `https://<host>/api/v3`, `api.bitbucket.org`) when a Worker uses the
+  pull-request filter ([install guide](../README.md) §6; `docs/00` §34 item 6).
 
 ## 6. Verifying an install
 
@@ -177,10 +180,11 @@ The owner answered the three questions of bead adc-dqr.14 on 2026-12-16 (`docs/0
    follow the same steps with your environment's tools. Configurable scripts for contributors'
    development environments are a separate idea for release 0.3 (bead adc-dqr.29).
 
-Interface traps the 0.2 cleanup beads remove (`docs/04` §4.4.2, owning beads): the Credential
+Interface traps that release 0.2 removed (`docs/04` §4.4.2, owning beads): the Credential
 remote key shape and the store kind (adc-eye.10), the edge profile, the console route on a
 bring-your-own Gateway and implicit side routes (adc-eye.11), and the DNS values wording
-(adc-eye.12). The chapters describe the state after those beads.
+(adc-eye.12). The chapters describe 0.2; an install of 0.1 follows the upgrade notes in the
+[install guide](../README.md) §7.
 
 ## 8. Files
 

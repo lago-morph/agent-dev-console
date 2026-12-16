@@ -5,10 +5,12 @@ on Kubernetes simpler: a web console where a small dev team sets up what each ag
 with which credentials, on which model, and how the outside world can reach it. Without writing
 YAML and without putting a secret in git.**
 
-> **Status: release 0.1, in active early development.** 0.1 is the MVP the owner accepted on
-> 2026-12-16, plus per-origin Connection credentials. It runs on one test platform (a kind
-> cluster behind a Cloudflare tunnel). No container images are published (the Dockerfiles to build
-> them are provided), and APIs and stored formats may still change. See the [roadmap](docs/roadmap.md) for what comes next.
+> **Status: release 0.2, in active early development.** 0.1 was the MVP the owner accepted on
+> 2026-12-16, plus per-origin Connection credentials; 0.2 adds a pull-request path filter for
+> webhooks, console telemetry, cleaner interface points and an integration guide for other
+> environments. It is tested on one platform (a kind cluster behind a Cloudflare tunnel). No
+> container images are published (the Dockerfiles to build them are provided), and APIs and
+> stored formats may still change. See the [roadmap](docs/roadmap.md) for what comes next.
 
 ## Why it exists
 
@@ -39,33 +41,43 @@ kagent (and agentgateway, ArgoCD, the External Secrets Operator) are supplied by
 console is installed on; the console does not bundle or control them. One goal is to make
 kagent's own UI unnecessary for developers.
 
-## What 0.1 includes
+## What it includes
 
 * Console UI and REST API for all seven object kinds. OIDC sign-in (Cloudflare tested; Google
   described). Dark mode. A usable layout at phone width.
-* Runtime adapter for **kagent** (with agentgateway for egress and inbound routing). One Runtime
-  Agent per Worker and Model. Anthropic models, with model fields defined in the Helm values.
+* **kagent** as the runtime (with agentgateway for egress and inbound routing), hidden behind the
+  console's own objects: one Runtime Agent per Worker and Model. Anthropic models, with model
+  fields defined in the Helm values.
 * Connections with several origins, optional path/method rules and a credential per origin.
 * Endpoints with internal and external sides, served by the Inbound Auth Proxy.
+* A **"filter to" path** per GitRepository on a Worker (new in 0.2): a webhook starts the Worker
+  only for a newly opened pull request that changes a file under that path (GitHub tested;
+  Bitbucket Cloud built but not tested against the live service).
 * A read-only **session viewer** per Worker. Anyone who can view the Worker sees the session
   list. People who can edit the Worker can open a transcript or download it as JSONL.
 * An admin **"Act as user"** switch, so admins can see the console as a user sees it.
-* Credentials created by admins start as "Admin connect" (only admins attach them).
-* A Helm chart (`charts/adc`) that also renders the agentgateway Gateways, the ArgoCD
-  Application and the External Secrets wiring. Tracing and logs go to an OpenTelemetry Collector.
+* Credentials created by admins start as "Admin connect" (only admins attach them), and only
+  admins may point a credential slot at a Kubernetes Secret (0.2).
+* A Helm chart (`charts/adc`) that also renders the edge Gateway and console route (any Gateway
+  API implementation, or your own Gateway), the agentgateway Gateways, the ArgoCD Application
+  and the External Secrets wiring. The console and the proxy export traces and metrics over
+  OTLP and write JSON logs (the console's export is new in 0.2).
+* An **[integration guide](docs/install/integration/README.md)** (0.2) that maps the interface
+  points (secret store, ingress, DNS, ...) for an AI agent wiring the console into another
+  environment, with the owner's platform as the worked example and untested recipes for AWS and
+  others.
 
-Not in 0.1: other runtimes, model providers other than Anthropic, published images (none are
-planned: build them from the provided Dockerfiles), and
-production hardening beyond the MVP's tests. The [roadmap](docs/roadmap.md) lists the ideas for
-0.2 and 0.3.
+Not included: other runtimes (kagent is the only one), model providers other than Anthropic,
+published images (none are planned: build them from the provided Dockerfiles), and production
+hardening beyond the tests. The [roadmap](docs/roadmap.md) lists the ideas for later releases.
 
 ## Adopting it
 
 You need a Kubernetes cluster with kagent, agentgateway, ArgoCD, the External Secrets Operator
 and a secret store, an OIDC provider, a GitOps repository and a model API key. The
 **[installation guide](docs/install/README.md)** walks through the platform, the Helm values,
-the login, the install and the first objects. The owner's own test platform is scripted in
-[`platform/`](platform/README.md) as a worked example. To wire the console into another environment
+the login, the install, the first objects and the upgrade notes. The owner's own test platform
+is scripted in [`platform/`](platform/README.md) as a worked example, not an installer. To wire the console into another environment
 (for example AWS), the [integration guide](docs/install/integration/README.md) maps the interface
 points.
 
@@ -83,7 +95,7 @@ helm install adc charts/adc -n adc-system --create-namespace -f my-values.yaml
 | `api/openapi.yaml` | The REST API contract |
 | `charts/` | Helm charts: `adc` (console) and `adc-inbound-proxy` |
 | `images/harness/` | The agent harness image |
-| `platform/` | Scripts that build the test platform on kind |
+| [`platform/`](platform/README.md) | Scripts that build the owner's test platform on kind (a worked example) |
 | `test/` | Stubs, cluster smoke tests and acceptance checks |
 | [`util/`](util/README.md) | Owner utilities outside the product (debug log Worker, roadmap board) |
 

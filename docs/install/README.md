@@ -1,6 +1,7 @@
 # Installing the Agent Dev Console
 
-Release 0.1 (the MVP accepted on 2026-12-16 plus per-origin Connection credentials). For
+Release 0.2 (the MVP accepted on 2026-12-16, per-origin Connection credentials of 0.1, and the
+0.2 changes; upgrading from 0.1: section 7). For
 someone who wants to run the console for a small dev team (`docs/00` §22 item 1). The console is a
 static configuration console: people define Workers, Prompts, Models, Connections,
 GitRepositories, Credentials and Endpoints in a browser; the console writes them as ConfigMaps
@@ -25,20 +26,21 @@ kind cluster behind a Cloudflare tunnel) is the worked example: its platform scr
   Google (section 4).
 * A DNS zone where the console and the external Endpoint host can live, and a way for the
   internet to reach the cluster (the MVP uses a Cloudflare tunnel, so the host opens no port).
-* An API key of a model provider. Release 0.1 ships the Anthropic provider only.
+* An API key of a model provider. Release 0.2 ships the Anthropic provider only.
 
 **Platform on the cluster** (the versions the console is tested with are pinned in
 [`platform/versions.yaml`](../../platform/versions.yaml); use those):
 
 | Piece | What the console needs from it | MVP script |
 | --- | --- | --- |
-| Gateway API CRDs and agentgateway | the Gateways `adc-edge`, `adc-ingress`, `adc-egress` (and `adc-internal`) the chart renders | `platform/gateway` |
+| Gateway API CRDs and agentgateway | the Gateways `adc-ingress`, `adc-egress` and, by default, the edge Gateway `adc-edge` the chart renders (plus a side Gateway such as `adc-internal` where `inbound.<side>.ingress.create` is set); the edge and side Gateways may be any Gateway API implementation or your own Gateway ([integration/ingress.md](integration/ingress.md)) | `platform/gateway` |
 | kagent with Substrate | runs the agents; watches the runtime namespace; `trusted-proxy` auth mode; a WorkerPool `kagent-default` in the runtime namespace; Substrate's credential-provider grant for the runtime namespace (`docs/04` §9.5 step 1). The session viewer reads sessions from the kagent controller's A2A port 8083: if NetworkPolicies guard that port, admit the console pods (`app.kubernetes.io/name=adc-console`) | `platform/gateway`, `platform/netpol` |
 | A registry the agent nodes pull from | the harness image (below) | `platform/registry` |
 | ArgoCD | applies the GitOps repository (the chart creates the AppProject and Application) | `platform/argocd` |
 | External Secrets Operator and a secret store | a `ClusterSecretStore` the chart reads the git token and the OIDC client secret from, and writes Credential values to (the MVP: Vault KV v2 as `platform-store`) | `platform/vault`, `platform/eso` |
 | cert-manager, DNS | TLS and DNS names for the internal Endpoint side (optional); external-dns for the external hostnames (optional) | `platform/net` |
 | An OpenTelemetry Collector | where the console and the proxy send traces and metrics (OTLP gRPC to `telemetry.otlp.endpoint`); both write JSON logs with trace ids to stdout, which the collector reads from the pod logs (e.g. a `filelog` receiver) (optional) | `platform/telemetry` |
+| Outbound HTTPS from the proxy (only with the pull-request filter, section 6) | the Inbound Auth Proxy asks the git provider's API (`api.github.com`, `https://<host>/api/v3` for GitHub Enterprise, `api.bitbucket.org`) for a pull request's changed files; if NetworkPolicies or a firewall limit the proxy pods' egress, admit those hosts | — |
 | The tunnel or a load balancer | forwards the console host and the external Endpoint host to the Gateway `adc-edge` (port 80 behind the Cloudflare tunnel) | `platform/tunnel` |
 
 The scripts in `platform/` build all of this on kind for the owner's domain (`shareplay.com`).
@@ -80,7 +82,7 @@ is yours. `charts/adc/values.yaml` documents every key; the schema rejects unkno
 | `secrets.remoteKeyPrefix` | the remote key of a new Credential's value is `<remoteKeyPrefix><Credential id>` (default `adc/credentials/`); use a prefix without `/` (e.g. `adc-credentials-`) if your store forbids `/` in key names. Existing Credentials keep their key |
 | `console.image`, `adc-inbound-proxy.image`, `runtime.kagent.harness.image` | your images (section 1) |
 | `runtime.kagent.namespace`, `.a2aHost` | where kagent runs |
-| `telemetry.otlp.endpoint` and `adc-inbound-proxy.telemetry.otlpEndpoint` | your collector (both the same) |
+| `telemetry.otlp.endpoint` and `adc-inbound-proxy.telemetry.otlpEndpoint` | your collector (both the same). The console exports over gRPC only: with `telemetry.otlp.protocol: http` or an empty endpoint it exports no traces or metrics and logs a warning at start |
 | `models.providers` | the model ids and fields people may choose; remove what you do not offer |
 | `defaults.<kind>` | who may create each kind and the permission flags new objects start with (below) |
 
@@ -187,6 +189,14 @@ description is put into the agent's system prompt, so write there how to use the
   (times, Runtime Agent, Endpoint) for everyone who can view the Worker; people who can edit the
   Worker can open a read-only transcript and download it as JSONL. The console only reads the
   sessions kagent keeps.
+* **Pull-request filter.** On a Worker, each GitRepository has a **filter to** path. When one
+  is set, the Worker's webhook Endpoints start it only for a newly opened pull request (GitHub
+  `pull_request` `opened`, Bitbucket Cloud `pullrequest:created`) of one of the Worker's
+  GitRepositories that changes a file under that path (a repository without a path passes any
+  file). Other deliveries are acknowledged with `202` and start nothing. The proxy lists the
+  changed files with the GitRepository's credential; if it cannot, it answers `502` and the
+  provider shows a failed delivery. GitHub is tested; Bitbucket Cloud is built but not tested
+  against the live service (Bitbucket Data Center is not supported).
 * **Credential values.** Anyone who may see a Credential's value can use Display and Copy on its page,
   and Copy next to an Endpoint's credential. Generate makes a random value and asks before it
   replaces one.
@@ -212,6 +222,43 @@ GitOps repository are kept.
 upgrade, move each such credential into every origin of its Connection
 (`spec.egress.origins[].credential`) with one commit to the GitOps repository, then upgrade
 (`docs/00` §31; this is how the owner's MVP install was migrated, bead adc-2l2.12).
+
+**From 0.1 to 0.2.** Check your values file against these changes before `helm upgrade`:
+
+* **`runtime.adapter` is removed** (kagent is the only runtime, `docs/00` §32). A values file
+  that still sets it fails the chart schema: delete the key.
+* **`secrets.remoteKeyPrefix` now holds the whole key path.** The default changed from `adc/` to
+  `adc/credentials/`, which gives the same keys as before. If you set your own prefix, append
+  `credentials/` to it (e.g. `team/` becomes `team/credentials/`) to keep new Credentials where
+  they were; existing Credentials keep the key recorded in them. `secrets.storeRef.create: true`
+  now requires `kind: ClusterSecretStore` (a chart-created `SecretStore` existed only in the
+  release namespace, so Model credentials never appeared); an install that used it switches to
+  `ClusterSecretStore`, and Credentials created on the old store keep it, so re-create them
+  ([integration/secret-store.md](integration/secret-store.md) §2.4, §2.5).
+* **Ingress values.** `ingress.profile` is `gateway` or `none`; `cloudflare-tunnel` still works
+  as a deprecated alias of `gateway` (the install notes warn): set `gateway`.
+  `ingress.cloudflareTunnel` is withdrawn (cloudflared is the platform's) and fails the render
+  with a message: delete the block. The chart no longer has default `inbound.<side>.ingress`
+  blocks: without the block no route is generated for that side. If your values set only part
+  of a side's block (for example only `hostname`) and took the rest from the 0.1 defaults, write
+  the whole block; the 0.1 defaults were `gateway: {name: adc-internal, sectionName: https,
+  listenerPort: 443, tls: {secretName: adc-internal-tls}, annotations: {}}` (with
+  `create: false`) for the internal side and `gateway: {name: adc-edge, sectionName: https}`
+  (with `create: false`) for the external side
+  ([integration/ingress.md](integration/ingress.md) §3).
+* **Only admins set, change or remove a `secretRef`** (a Kubernetes Secret name + key) in a
+  credential slot (`docs/00` §33). A user's save that adds, changes or removes one is refused
+  (`403 secretRefAdminOnly`); a `secretRef` already stored stays and is shown read-only, and does
+  not block a user's other edits. Users who need a secret use a console Credential, or ask an
+  admin.
+* **API:** `GET /api/v1/runtime/platform` (E38) and the `harness` field of `GET /api/v1/config`
+  are removed (the console API no longer exposes the kagent harness, `docs/00` §34 item 1). The
+  harness stays a Helm value (`runtime.kagent.harness`). Scripts that read either must stop.
+* **Telemetry:** the console now exports traces and metrics to `telemetry.otlp.endpoint` (OTLP
+  gRPC) and writes JSON logs with trace ids to stdout, like the proxy. If NetworkPolicies limit
+  the console pods' egress, admit the collector.
+* **New:** the pull-request filter (section 6) is off until someone sets a filter-to path; with
+  it the proxy needs outbound HTTPS to the git provider's API (section 1).
 
 ## 8. Where things are
 
