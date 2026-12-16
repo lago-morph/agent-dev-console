@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/lago-morph/agent-dev-console/pkg/manifest/manifesttest"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kagenttest"
 )
 
 func egressWorker() runtime.WorkerDesired {
@@ -23,7 +23,7 @@ func TestWorkerEgressPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kagenttest.Golden(t, "worker-egress-policy", out)
+	manifesttest.Golden(t, "worker-egress-policy", out)
 }
 
 // IT-RAG-07: a Runtime Agent without Connections or GitRepositories gets no

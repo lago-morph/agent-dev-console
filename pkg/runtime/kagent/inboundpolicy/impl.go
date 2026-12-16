@@ -11,7 +11,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
 	"github.com/lago-morph/agent-dev-console/pkg/inbound"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kobj"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest"
 )
 
 // Object identities of the generated policies (docs/06 §6.3, §6.4).
@@ -125,8 +125,8 @@ func (g *Generator) Generate(rules []RuleInput) (Generated, error) {
 }
 
 func (g *Generator) policy(name string, r RuleInput) *unstructured.Unstructured {
-	return kobj.New(policyAPIVersion, policyKind, g.namespace, name,
-		kobj.Owner{Kind: core.KindWorker, Name: r.Worker, RuntimeAgent: r.RuntimeAgent})
+	return manifest.New(policyAPIVersion, policyKind, g.namespace, name,
+		manifest.Owner{Kind: core.KindWorker, Name: r.Worker, RuntimeAgent: r.RuntimeAgent})
 }
 
 func targetRef(r RuleInput) map[string]any {

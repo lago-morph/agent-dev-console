@@ -1,51 +1,59 @@
 //go:build envtest
 
-package kagenttest_test
+package manifesttest_test
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/lago-morph/agent-dev-console/pkg/contracttest/envtest"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kagenttest"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest/manifesttest"
 )
 
-// TestGoldenDryRun applies every golden of the kagent adapter
-// (pkg/runtime/kagent/*/testdata/*.golden.yaml: C13 agent, C14 egress, C15
-// ingress; pkg/runtime/kagent/testdata/*.golden.yaml: the worked example) with a server-side dry-run to an API server with the pinned
-// kagent, agentgateway, Gateway API and External Secrets CRDs (crds/,
-// fetched by crds/fetch.sh). One API server serves all goldens.
+// TestGoldenDryRun applies every golden of generated manifests under pkg/
+// (any testdata/*.golden.yaml: today the kagent adapter's agent, egress,
+// ingress, inboundpolicy and the worked example) with a server-side dry-run
+// to an API server with the pinned kagent, agentgateway, Gateway API and
+// External Secrets CRDs (crds/, fetched by crds/fetch.sh). One API server
+// serves all goldens.
 func TestGoldenDryRun(t *testing.T) {
 	cfg := envtest.Start(t, "crds")
-	d, err := kagenttest.NewDryRunner(cfg)
+	d, err := manifesttest.NewDryRunner(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
 
 	t.Run("goldens", func(t *testing.T) {
-		files, err := filepath.Glob("../*/testdata/*.golden.yaml")
+		const root = "../.." // pkg/
+		var files []string
+		err := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !e.IsDir() && filepath.Base(filepath.Dir(path)) == "testdata" && strings.HasSuffix(path, ".golden.yaml") {
+				files = append(files, path)
+			}
+			return nil
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		top, err := filepath.Glob("../testdata/*.golden.yaml")
-		if err != nil {
-			t.Fatal(err)
-		}
-		files = append(files, top...)
 		if len(files) == 0 {
-			t.Fatal("no golden files under pkg/runtime/kagent/*/testdata")
+			t.Fatal("no golden files under pkg/**/testdata")
 		}
 		for _, f := range files {
-			name, _ := filepath.Rel("..", f)
+			name, _ := filepath.Rel(root, f)
 			t.Run(name, func(t *testing.T) {
 				b, err := os.ReadFile(f)
 				if err != nil {
 					t.Fatal(err)
 				}
-				docs, err := kagenttest.Documents(b)
+				docs, err := manifesttest.Documents(b)
 				if err != nil {
 					t.Fatal(err)
 				}

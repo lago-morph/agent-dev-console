@@ -12,6 +12,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest/manifesttest"
 	"github.com/lago-morph/agent-dev-console/pkg/objectstore"
 	"github.com/lago-morph/agent-dev-console/pkg/prompt"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
@@ -20,7 +21,6 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/agent"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/egress"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/ingress"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kagenttest"
 )
 
 const (
@@ -215,13 +215,13 @@ func workedExampleGenerator(t *testing.T) *generator.Generator {
 			endpoints.SideExternal: side("adc-edge", "api.example.com"),
 		},
 		InboundUpstream: "http://adc-ingress." + weConsoleNS + ".svc.cluster.local:8080",
-	}, r, res, a)
+	}, r, res, generator.Backends{Runtime: a})
 }
 
 // TestWorkedExample generates the worked example of docs/06 §9 through the
 // generator core and the kagent adapter: the manifests are the golden file
 // testdata/worked-example.golden.yaml (dry-run against the pinned CRDs by
-// kagenttest, build tag envtest), and the object count per namespace and
+// pkg/manifest/manifesttest, build tag envtest), and the object count per namespace and
 // kind is the one of docs/06 §9.4. Every generated object carries the owner
 // labels (docs/06 §1.3; IT-RAG-24).
 func TestWorkedExample(t *testing.T) {
@@ -229,7 +229,7 @@ func TestWorkedExample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kagenttest.Golden(t, "worked-example", out)
+	manifesttest.Golden(t, "worked-example", out)
 
 	count := map[string]int{}
 	for _, m := range out {

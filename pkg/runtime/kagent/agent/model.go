@@ -11,8 +11,8 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kobj"
 )
 
 // KagentAPIVersion is the API version of the kagent objects (docs/06 §9.1;
@@ -77,10 +77,10 @@ func (g *Generator) Model(m *v1alpha1.Model, cred runtime.SecretKeyRef) ([]core.
 	if len(block) > 0 {
 		spec[p.block] = block
 	}
-	u := kobj.New(KagentAPIVersion, "ModelConfig", g.cfg.RuntimeNamespace, ModelConfigName(m.Name),
-		kobj.Owner{Kind: core.KindModel, Name: m.Name})
+	u := manifest.New(KagentAPIVersion, "ModelConfig", g.cfg.RuntimeNamespace, ModelConfigName(m.Name),
+		manifest.Owner{Kind: core.KindModel, Name: m.Name})
 	u.Object["spec"] = spec
-	return kobj.Manifests(u)
+	return manifest.Manifests(u)
 }
 
 // fieldValue decodes a stored field value; nil for null or "" (no value).

@@ -16,7 +16,7 @@
 set -euo pipefail
 
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-versions="$(cd "$dir/../../../../.." && pwd)/platform/versions.yaml"
+versions="$(cd "$dir/../../../.." && pwd)/platform/versions.yaml"
 pin() { local v; v="$(yq -e "$1" "$versions")" || { echo "no $1 in $versions" >&2; exit 1; }; printf '%s\n' "$v"; }
 
 # kagent's CRD chart: the repository `kagent install` (the pinned CLI) installs

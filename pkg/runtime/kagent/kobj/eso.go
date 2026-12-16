@@ -1,6 +1,13 @@
+// Package kobj builds the External Secrets objects (ExternalSecret,
+// PushSecret) of the kagent Runtime Adapter's credential generator; the
+// ownership labels and canonical serialisation are in pkg/manifest.
 package kobj
 
-import "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+import (
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
+	"github.com/lago-morph/agent-dev-console/pkg/manifest"
+)
 
 // ESO API versions (docs/06 §3.1, §3.1.1; verified on ESO 2.15, G1 SP-15,
 // SP-24).
@@ -26,8 +33,8 @@ type ExternalSecretData struct {
 // same name (creationPolicy Owner, docs/06 §1.4 item 4) and the data entries
 // in the order given. refreshInterval is left to the ESO default (docs/06
 // §3.1). annotations may be nil.
-func ExternalSecret(namespace, name string, o Owner, store StoreRef, data []ExternalSecretData, annotations map[string]string) *unstructured.Unstructured {
-	u := New(ExternalSecretAPIVersion, "ExternalSecret", namespace, name, o)
+func ExternalSecret(namespace, name string, o manifest.Owner, store StoreRef, data []ExternalSecretData, annotations map[string]string) *unstructured.Unstructured {
+	u := manifest.New(ExternalSecretAPIVersion, "ExternalSecret", namespace, name, o)
 	if len(annotations) > 0 {
 		u.SetAnnotations(annotations)
 	}
@@ -51,8 +58,8 @@ func ExternalSecret(namespace, name string, o Owner, store StoreRef, data []Exte
 // entry remoteKey: exactly one data entry, deletionPolicy Delete (the
 // provider entry goes with the PushSecret) and updatePolicy Replace (docs/06
 // §3.1.1, §2.4 item 1).
-func PushSecret(namespace, sourceSecret string, o Owner, store StoreRef, secretKey, remoteKey, property string) *unstructured.Unstructured {
-	u := New(PushSecretAPIVersion, "PushSecret", namespace, sourceSecret, o)
+func PushSecret(namespace, sourceSecret string, o manifest.Owner, store StoreRef, secretKey, remoteKey, property string) *unstructured.Unstructured {
+	u := manifest.New(PushSecretAPIVersion, "PushSecret", namespace, sourceSecret, o)
 	u.Object["spec"] = map[string]any{
 		"deletionPolicy":  "Delete",
 		"updatePolicy":    "Replace",

@@ -8,8 +8,8 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest/manifesttest"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kagenttest"
 )
 
 // testConfig is the Helm configuration of the worked example (docs/06
@@ -119,7 +119,7 @@ func TestWorkedExampleGolden(t *testing.T) {
 	if got := names(all); !reflect.DeepEqual(got, want) {
 		t.Errorf("objects %v\nwant %v", got, want)
 	}
-	kagenttest.Golden(t, "worked-example", all)
+	manifesttest.Golden(t, "worked-example", all)
 }
 
 func TestEndpointGolden(t *testing.T) {
@@ -141,7 +141,7 @@ func TestEndpointGolden(t *testing.T) {
 		{"endpoint-webhook-bare", bare},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			kagenttest.Golden(t, c.name, must(t)(New(testConfig()).Endpoint(c.e)))
+			manifesttest.Golden(t, c.name, must(t)(New(testConfig()).Endpoint(c.e)))
 		})
 	}
 }
@@ -180,7 +180,7 @@ func TestWorker(t *testing.T) {
 	if got, want := names(out), []string{"HTTPRoute/review-alpha-inbound", "HTTPRoute/review-beta-inbound"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("webhook only: %v, want %v", got, want)
 	}
-	kagenttest.Golden(t, "worker-webhook-only", out[:1])
+	manifesttest.Golden(t, "worker-webhook-only", out[:1])
 	// The subscription order does not matter.
 	a := must(t)(g.Worker(reviewWorker(subAPI, subGithub)))
 	b := must(t)(g.Worker(reviewWorker(subGithub, subOff, subAPI, subAPI)))

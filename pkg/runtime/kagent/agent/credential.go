@@ -6,6 +6,7 @@ import (
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kobj"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
@@ -55,7 +56,7 @@ func (g *Generator) Credential(c *v1alpha1.Credential, consumerNamespaces []stri
 	if id == "" {
 		return nil, fmt.Errorf("agent: Credential %q has no label %s", c.Name, v1alpha1.LabelID)
 	}
-	owner := kobj.Owner{Kind: core.KindCredential, Name: c.Name}
+	owner := manifest.Owner{Kind: core.KindCredential, Name: c.Name}
 	src := c.Spec.Source.RemoteRef
 	store := kobj.StoreRef{Kind: src.StoreRef.Kind, Name: src.StoreRef.Name}
 	inKubernetes := g.cfg.KubernetesStore != nil &&
@@ -81,5 +82,5 @@ func (g *Generator) Credential(c *v1alpha1.Credential, consumerNamespaces []stri
 		ps.SetAnnotations(map[string]string{ForceSyncAnnotation: forceSync, SyncWaveAnnotation: PushSecretSyncWave})
 		objs = append(objs, ps)
 	}
-	return kobj.Manifests(objs...)
+	return manifest.Manifests(objs...)
 }

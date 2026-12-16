@@ -1,8 +1,10 @@
-// Package kobj holds the helpers every generator of the kagent Runtime
-// Adapter shares: the ownership labels of docs/06 §1.3 and the canonical
-// serialisation of a generated object into a core.Manifest (docs/04 §3.6,
-// §4.2.8).
-package kobj
+// Package manifest holds the helpers every manifest generator shares (the
+// generator core, the runtime and the other backend points): the ownership
+// labels of docs/06 §1.3 and the canonical serialisation of a generated
+// object into a core.Manifest (docs/04 §3.6, §4.2.8). The label values keep
+// their original names (managed-by adc-runtime-adapter, adapter-version 1)
+// so generated manifests stay byte-identical.
+package manifest
 
 import (
 	"fmt"
@@ -64,11 +66,11 @@ func New(apiVersion, kind, namespace, name string, o Owner) *unstructured.Unstru
 // objects give byte-identical bodies).
 func Manifest(u *unstructured.Unstructured) (core.Manifest, error) {
 	if u.GetAPIVersion() == "" || u.GetKind() == "" || u.GetName() == "" {
-		return core.Manifest{}, fmt.Errorf("kobj: object %s/%s %q lacks apiVersion, kind or name", u.GetAPIVersion(), u.GetKind(), u.GetName())
+		return core.Manifest{}, fmt.Errorf("manifest: object %s/%s %q lacks apiVersion, kind or name", u.GetAPIVersion(), u.GetKind(), u.GetName())
 	}
 	body, err := yaml.Marshal(u.Object)
 	if err != nil {
-		return core.Manifest{}, fmt.Errorf("kobj: %s %s/%s: %w", u.GetKind(), u.GetNamespace(), u.GetName(), err)
+		return core.Manifest{}, fmt.Errorf("manifest: %s %s/%s: %w", u.GetKind(), u.GetNamespace(), u.GetName(), err)
 	}
 	return core.Manifest{
 		APIVersion: u.GetAPIVersion(), Kind: u.GetKind(),

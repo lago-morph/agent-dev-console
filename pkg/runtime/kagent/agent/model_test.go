@@ -9,8 +9,8 @@ import (
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest/manifesttest"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kagenttest"
 )
 
 // commonFields are the shipped Helm models.commonFields (docs/05 §3.2.1).
@@ -83,7 +83,7 @@ func TestGenerateModel(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			kagenttest.Golden(t, c.golden, out)
+			manifesttest.Golden(t, c.golden, out)
 		})
 	}
 }

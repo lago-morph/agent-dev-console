@@ -10,9 +10,9 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
 	"github.com/lago-morph/agent-dev-console/pkg/inbound"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/inboundpolicy"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kobj"
 )
 
 // Config is the Helm configuration the inbound generator uses (docs/04
@@ -94,7 +94,7 @@ func (g *Generator) Endpoint(e runtime.EndpointDesired) ([]core.Manifest, error)
 			us = append(us, p.Webhook)
 		}
 	}
-	return kobj.Manifests(us...)
+	return manifest.Manifests(us...)
 }
 
 // sideRoute is HTTPRoute adc-ep-<e>-<side> (docs/06 §6.2): on the side's
@@ -148,8 +148,8 @@ func (g *Generator) sideRoute(endpoint string, s runtime.EndpointSide) (*unstruc
 	if s.Ingress.Hostname != "" {
 		spec["hostnames"] = []any{s.Ingress.Hostname}
 	}
-	u := kobj.New(routeAPIVersion, routeKind, g.cfg.ConsoleNamespace, "adc-ep-"+endpoint+"-"+s.Side,
-		kobj.Owner{Kind: core.KindEndpoint, Name: endpoint})
+	u := manifest.New(routeAPIVersion, routeKind, g.cfg.ConsoleNamespace, "adc-ep-"+endpoint+"-"+s.Side,
+		manifest.Owner{Kind: core.KindEndpoint, Name: endpoint})
 	u.Object["spec"] = spec
 	return u, nil
 }
@@ -200,8 +200,8 @@ func (g *Generator) Worker(w runtime.WorkerDesired) ([]core.Manifest, error) {
 				})
 			}
 		}
-		route := kobj.New(routeAPIVersion, routeKind, g.cfg.ConsoleNamespace, inboundpolicy.InboundRouteName(a.Name),
-			kobj.Owner{Kind: core.KindWorker, Name: w.Worker, RuntimeAgent: a.Name})
+		route := manifest.New(routeAPIVersion, routeKind, g.cfg.ConsoleNamespace, inboundpolicy.InboundRouteName(a.Name),
+			manifest.Owner{Kind: core.KindWorker, Name: w.Worker, RuntimeAgent: a.Name})
 		route.Object["spec"] = map[string]any{
 			"parentRefs": []any{map[string]any{"name": g.cfg.IngressGateway}},
 			"rules":      rules,
@@ -215,7 +215,7 @@ func (g *Generator) Worker(w runtime.WorkerDesired) ([]core.Manifest, error) {
 			us = append(us, p.Rewrite)
 		}
 	}
-	return kobj.Manifests(us...)
+	return manifest.Manifests(us...)
 }
 
 // inboundRule is rule ep-<e> of <a>-inbound (docs/06 §6.3): PathPrefix

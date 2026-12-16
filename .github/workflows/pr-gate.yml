@@ -40,7 +40,7 @@ jobs:
           # golden: the paths of the golden / envtest stage (docs/10 §3), plus
           # its harness (pkg/contracttest/envtest, the Makefile, go.mod / go.sum).
           golden=false
-          if grep -qE '^((pkg/runtime|pkg/credentials|pkg/contracttest/envtest|charts|test/fixtures/golden)/|Makefile$|go\.(mod|sum)$)' <<<"$files"; then golden=true; fi
+          if grep -qE '^((pkg/manifest|pkg/runtime|pkg/credentials|pkg/contracttest/envtest|charts|test/fixtures/golden)/|Makefile$|go\.(mod|sum)$)' <<<"$files"; then golden=true; fi
           # harness: the harness image and its base pin (epic C8).
           harness=false
           if grep -qE '^(images/harness/|platform/versions\.yaml$)' <<<"$files"; then harness=true; fi
@@ -87,7 +87,7 @@ jobs:
   # Golden / envtest stage (docs/10-mvp-test-plan.md §3, budget about 10 min):
   # the tests with build tag envtest (`make golden`) against an API server from
   # the pinned envtest binaries: the server-side dry-run of every kagent
-  # adapter golden against the pinned CRDs (pkg/runtime/kagent/kagenttest) and
+  # adapter golden against the pinned CRDs (pkg/manifest/manifesttest) and
   # the CredentialStore envtest rows (pkg/credentials).
   golden:
     name: Golden / envtest

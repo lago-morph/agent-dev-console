@@ -14,10 +14,9 @@
 //     GenerateInbound call package ingress; GenerateWorker returns the
 //     manifests of agent, then egress, then ingress for the same
 //     WorkerDesired.
-//   - kobj (C13): shared helpers for every sub-package: ownership labels
-//     (docs/06 §1.3) and the canonical serialisation of a generated object
-//     into a core.Manifest. The other adapter epics may add files to it; a
-//     change to an existing file is agreed on bead adc-6yi first.
+//   - kobj (C13): the External Secrets objects of package agent. The
+//     ownership labels (docs/06 §1.3) and the canonical serialisation of a
+//     generated object into a core.Manifest are in pkg/manifest (adc-eye.19).
 //   - agent (C13): ModelConfig, prompt-library ConfigMaps, Credential
 //     ExternalSecrets / PushSecrets, and per Worker the Agent, the merged
 //     AgentTemplate and the ConfigMap adc-worker-<w> (docs/06 §3.1-§3.3,
