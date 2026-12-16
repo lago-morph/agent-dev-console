@@ -206,5 +206,6 @@ upgrade, move each such credential into every origin of its Connection
 | the owner's MVP platform and its checks | `platform/README.md` |
 | the API | `api/openapi.yaml` |
 | acceptance of the MVP | `docs/10-mvp-test-plan.md` §7, [acceptance-owner-checklist.md](acceptance-owner-checklist.md), [acceptance-report.md](acceptance-report.md) |
+| wiring the console into another environment (interface points, the owner's platform as worked example; for AI agents and their reviewers) | [integration/README.md](integration/README.md) |
 | the test environments (clusters, Vault, tunnel, test IdP, demo) | [`docs/test-infrastructure.md`](../test-infrastructure.md) |
 | what comes next | [`docs/roadmap.md`](../roadmap.md) |

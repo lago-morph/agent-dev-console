@@ -64,7 +64,9 @@ You need a Kubernetes cluster with kagent, agentgateway, ArgoCD, the External Se
 and a secret store, an OIDC provider, a GitOps repository and a model API key. The
 **[installation guide](docs/install/README.md)** walks through the platform, the Helm values,
 the login, the install and the first objects. The owner's own test platform is scripted in
-[`platform/`](platform/README.md) as a worked example.
+[`platform/`](platform/README.md) as a worked example. To wire the console into another environment
+(for example AWS), the [integration guide](docs/install/integration/README.md) maps the interface
+points.
 
 ```sh
 helm install adc charts/adc -n adc-system --create-namespace -f my-values.yaml
