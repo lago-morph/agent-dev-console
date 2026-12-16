@@ -119,10 +119,11 @@ func (f PRFilter) Decide(ctx context.Context, filters []RepoFilter, h http.Heade
 		return d, err
 	}
 	under := func(p string) bool { return p != "" && pathUnder(p, match.Path) }
-	c := apiClient{client: f.Client, auth: auth}
-	if c.client == nil {
-		c.client = &http.Client{Timeout: 10 * time.Second}
+	client := f.Client
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Second}
 	}
+	c := apiClient{client: onAPIHost(client, base), auth: auth}
 	var found bool
 	switch pr.provider {
 	case ProviderGitHub:
@@ -299,6 +300,28 @@ func authHeader(a *RepoAuth, secret func(SecretKey) ([]byte, bool)) (http.Header
 		return nil, fmt.Errorf("unknown credential scheme %q", a.Scheme)
 	}
 	return h, nil
+}
+
+// onAPIHost returns a copy of client that follows a redirect only on the
+// scheme and host of the API base: the repository credential stays on the
+// provider API (Go drops Authorization on a redirect to another host, but not
+// a custom credential header, and it follows https to http).
+func onAPIHost(client *http.Client, base string) *http.Client {
+	c := *client
+	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		b, err := url.Parse(base)
+		if err != nil {
+			return err
+		}
+		if req.URL.Scheme != b.Scheme || !strings.EqualFold(req.URL.Host, b.Host) {
+			return fmt.Errorf("redirect to %s://%s is not on the API host", req.URL.Scheme, req.URL.Host)
+		}
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		return nil
+	}
+	return &c
 }
 
 type apiClient struct {

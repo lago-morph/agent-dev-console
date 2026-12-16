@@ -234,7 +234,10 @@ upgrade, move each such credential into every origin of its Connection
   now requires `kind: ClusterSecretStore` (a chart-created `SecretStore` existed only in the
   release namespace, so Model credentials never appeared); an install that used it switches to
   `ClusterSecretStore`, and Credentials created on the old store keep it, so re-create them
-  ([integration/secret-store.md](integration/secret-store.md) §2.4, §2.5).
+  ([integration/secret-store.md](integration/secret-store.md) §2.4, §2.5). The chart-created
+  store now admits only the release namespace and `namespaces.runtime` (`spec.conditions`): an
+  ExternalSecret of your own in another namespace that used it stops syncing; give it its own
+  store.
 * **Ingress values.** `ingress.profile` is `gateway` or `none`; `cloudflare-tunnel` still works
   as a deprecated alias of `gateway` (the install notes warn): set `gateway`.
   `ingress.cloudflareTunnel` is withdrawn (cloudflared is the platform's) and fails the render

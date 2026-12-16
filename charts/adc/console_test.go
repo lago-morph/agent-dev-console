@@ -192,7 +192,8 @@ func TestArgoApplication(t *testing.T) {
 }
 
 // secrets.storeRef.create: the Kubernetes-backed store writes Secrets of the
-// release namespace only.
+// release namespace only and serves only the release and the runtime
+// namespace (its conditions).
 func TestSecretStore(t *testing.T) {
 	if find(wantOK(t), "ClusterSecretStore", "adc-store") != nil {
 		t.Fatal("store rendered with create: false")
@@ -202,6 +203,11 @@ func TestSecretStore(t *testing.T) {
 	if str(s, "spec", "provider", "kubernetes", "remoteNamespace") != "adc-system" ||
 		str(s, "spec", "provider", "kubernetes", "auth", "serviceAccount", "name") != "adc-store" {
 		t.Errorf("store %v", s["spec"])
+	}
+	// Only the namespaces of the Credential ExternalSecrets may use it.
+	if c := list(get(s, "spec", "conditions")); len(c) != 1 ||
+		!slices.Equal(list(get(c[0], "namespaces")), []any{"adc-system", "adc-runtime"}) {
+		t.Errorf("store conditions %v", get(s, "spec", "conditions"))
 	}
 	r := mustFind(t, objs, "Role", "adc-store")
 	rules := list(r["rules"])
