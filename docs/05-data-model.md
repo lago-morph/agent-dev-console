@@ -434,7 +434,7 @@ defaults:                       # one entry per console kind; key = lowercase ki
     # cloneInstructions.directory — Withdrawn (2026-12-12 r8: no clone-directory field; the
     # clone root is the installation setting gitRepositories.cloneRoot, 00 §20.9, §3.4)
   credential:
-    permissions: {adminEdit: true,  adminConnect: false}
+    permissions: {adminEdit: true,  adminConnect: true}    # 00 §30 (2026-12-16)
     # rotation, generation: Withdrawn (2026-12-11 r7: not requested) — §3.1
   endpoint:
     permissions: {adminEdit: true,  adminConnect: false}

@@ -1649,7 +1649,7 @@ defaults:                                                    # new r6, 05 §2.2.
   model:         {permissions: {adminEdit: true,  adminConnect: false}}
   connection:    {permissions: {adminEdit: true,  adminConnect: false}}
   gitrepository: {permissions: {adminEdit: true,  adminConnect: false}}
-  credential:    {permissions: {adminEdit: true,  adminConnect: false}}
+  credential:    {permissions: {adminEdit: true,  adminConnect: true}}   # 00 §30
   endpoint:      {permissions: {adminEdit: true,  adminConnect: false}, internal: true, external: false}
 ```
 

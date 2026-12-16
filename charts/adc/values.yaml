@@ -203,7 +203,8 @@ defaults:
   gitrepository:
     permissions: {adminEdit: true, adminConnect: false}
   credential:
-    permissions: {adminEdit: true, adminConnect: false}
+    # adminConnect set: only admins attach a new Credential (docs/00 §30).
+    permissions: {adminEdit: true, adminConnect: true}
   endpoint:
     permissions: {adminEdit: true, adminConnect: false}
     internal: true

@@ -54,7 +54,8 @@ func TestModelsSchema(t *testing.T) {
 func TestDefaultsSchema(t *testing.T) {
 	cfg := consoleConfig(t, wantOK(t))
 	for kind, edit := range map[string]bool{"model": true, "connection": true, "gitrepository": true, "credential": true, "endpoint": true, "worker": false, "prompt": false} {
-		if get(cfg, "defaults", kind, "permissions", "adminEdit") != edit || get(cfg, "defaults", kind, "permissions", "adminConnect") != false {
+		connect := kind == "credential" // docs/00 §30
+		if get(cfg, "defaults", kind, "permissions", "adminEdit") != edit || get(cfg, "defaults", kind, "permissions", "adminConnect") != connect {
 			t.Errorf("defaults.%s.permissions %v", kind, get(cfg, "defaults", kind, "permissions"))
 		}
 	}
