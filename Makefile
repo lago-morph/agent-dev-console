@@ -130,7 +130,7 @@ $(CACHE)/helm-$(HELM_VERSION)/helm: | $(CACHE)
 # envtest binaries. Not part of `all`.
 ENVTEST_ARCH   := $(patsubst x86_64,amd64,$(patsubst aarch64,arm64,$(shell uname -m)))
 ENVTEST_ASSETS := $(CACHE)/envtest/$(ENVTEST_K8S_VERSION)-linux-$(ENVTEST_ARCH)
-ENVTEST_PKGS   := ./pkg/manifest/... ./pkg/runtime/kagent/... ./pkg/secretstore/... ./pkg/credentials/...
+ENVTEST_PKGS   := ./pkg/manifest/... ./pkg/ingress/... ./pkg/runtime/kagent/... ./pkg/secretstore/... ./pkg/credentials/...
 
 envtest-assets: $(ENVTEST_ASSETS)/kube-apiserver
 

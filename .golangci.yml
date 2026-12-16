@@ -46,6 +46,16 @@ linters:
           deny:
             - pkg: github.com/lago-morph/agent-dev-console/pkg/secretstore/eso
               desc: ESO specifics stay in pkg/secretstore/eso; use the secretstore.Generator interface of pkg/secretstore
+        ingress-backend:
+          # Backend contract point (docs/04 §4.4.1 item 3): only cmd/** wires
+          # the Gateway API side routes.
+          files:
+            - "$all"
+            - "!**/pkg/ingress/gatewayapi/**"
+            - "!**/cmd/**"
+          deny:
+            - pkg: github.com/lago-morph/agent-dev-console/pkg/ingress/gatewayapi
+              desc: the Gateway API specifics stay in pkg/ingress/gatewayapi; use the ingress.Generator interface of pkg/ingress
         contract-tests:
           # Suites, fakes and test servers are for tests only (bead adc-4jv).
           files:

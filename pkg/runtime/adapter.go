@@ -187,8 +187,11 @@ type RuntimeAdapter interface {
 	// Endpoint. It may write gateway tokens through the CredentialStore.
 	// Errors: *errs.UnsupportedError, *errs.UnavailableError{secretStore}.
 	GenerateWorker(ctx context.Context, w WorkerDesired) ([]Manifest, error)
-	// GenerateEndpoint returns, for a valid Endpoint (DM-INV-33…39), one
-	// ingress route per enabled side that has an Ingress.
+	// GenerateEndpoint returns the runtime's objects of a valid Endpoint
+	// (DM-INV-33…39): for kagent, the webhook policy of every subscribed
+	// Runtime Agent of a webhook Endpoint (docs/06 §6.4); nothing for a
+	// disabled Endpoint. The side routes are ingress.Generator's (docs/04
+	// §4.4).
 	GenerateEndpoint(e EndpointDesired) ([]Manifest, error)
 	// GenerateInbound returns the ConfigMap adc-inbound-routes (key
 	// routes.yaml, docs/06 §6.5) for the table the generator core built from

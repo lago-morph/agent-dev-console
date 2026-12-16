@@ -34,11 +34,12 @@ func (g *Generator) Generate(ctx context.Context, s objectstore.Snapshot) ([]cor
 	return g.Manifests(ctx, p)
 }
 
-// Manifests hands the desired state of a plan to the RuntimeAdapter, in this
+// Manifests hands the desired state of a plan to the backends, in this
 // order: every Credential (with the namespaces of its credentialRef
 // consumers), the Models and Prompts used by at least one Runtime Agent, the
 // attached Connections and GitRepositories, every Worker with at least one
-// Runtime Agent, every Endpoint, then the routing table.
+// Runtime Agent, every Endpoint (its runtime objects, then its side routes
+// from the ingress backend), then the routing table.
 func (g *Generator) Manifests(ctx context.Context, p *Plan) ([]core.Manifest, error) {
 	t := p.Tree
 	var out []core.Manifest
@@ -146,6 +147,9 @@ func (g *Generator) Manifests(ctx context.Context, p *Plan) ([]core.Manifest, er
 	}
 	for _, e := range p.Endpoints {
 		if err := add(g.adapter.GenerateEndpoint(e)); err != nil {
+			return nil, err
+		}
+		if err := add(g.ingress.GenerateEndpointRoutes(e)); err != nil {
 			return nil, err
 		}
 	}

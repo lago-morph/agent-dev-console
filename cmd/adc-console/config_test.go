@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
+	"github.com/lago-morph/agent-dev-console/pkg/ingress/gatewayapi"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/agent"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/egress"
@@ -65,8 +66,8 @@ func TestChartConfig(t *testing.T) {
 	}
 }
 
-// TestKagentConfig: the kagent adapter's configuration from the chart's
-// adc-config (docs/04 §9.1).
+// TestKagentConfig: the configuration of the kagent adapter and of the side
+// routes from the chart's adc-config (docs/04 §9.1).
 func TestKagentConfig(t *testing.T) {
 	cfg, err := LoadConfig("testdata/adc-config.yaml")
 	if err != nil {
@@ -80,16 +81,20 @@ func TestKagentConfig(t *testing.T) {
 			HarnessName: "adc-kagent", DefaultTemplateSpec: map[string]any{},
 			CommonFields: []string{"stream", "defaultHeaders"},
 		},
-		Egress: egress.Config{GatewayName: "adc-egress", ListenerPort: 8080},
-		Ingress: ingress.Config{
-			ProxyInstances: []endpoints.ProxyInstance{{Name: "adc-inbound",
-				Sides: []endpoints.Side{endpoints.SideInternal, endpoints.SideExternal},
-				Ports: map[endpoints.Side]int{endpoints.SideInternal: 8080, endpoints.SideExternal: 8081}}},
-			IngressGateway: "adc-ingress", KagentBackend: "adc-kagent-a2a",
-		},
+		Egress:  egress.Config{GatewayName: "adc-egress", ListenerPort: 8080},
+		Ingress: ingress.Config{IngressGateway: "adc-ingress", KagentBackend: "adc-kagent-a2a"},
 	}
 	if got := kagentConfig(cfg, "adc-system"); !reflect.DeepEqual(got, want) {
 		t.Errorf("kagentConfig:\n%+v\nwant\n%+v", got, want)
+	}
+	wantIngress := gatewayapi.Config{
+		ConsoleNamespace: "adc-system",
+		ProxyInstances: []endpoints.ProxyInstance{{Name: "adc-inbound",
+			Sides: []endpoints.Side{endpoints.SideInternal, endpoints.SideExternal},
+			Ports: map[endpoints.Side]int{endpoints.SideInternal: 8080, endpoints.SideExternal: 8081}}},
+	}
+	if got := ingressConfig(cfg, "adc-system"); !reflect.DeepEqual(got, wantIngress) {
+		t.Errorf("ingressConfig:\n%+v\nwant\n%+v", got, wantIngress)
 	}
 
 }

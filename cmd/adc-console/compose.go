@@ -21,6 +21,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/credentials/kubesecret"
 	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
+	"github.com/lago-morph/agent-dev-console/pkg/ingress/gatewayapi"
 	"github.com/lago-morph/agent-dev-console/pkg/models"
 	"github.com/lago-morph/agent-dev-console/pkg/objectstore"
 	"github.com/lago-morph/agent-dev-console/pkg/objectstore/gitops"
@@ -181,7 +182,11 @@ func Compose(ctx context.Context, cfg *Config, o Options) (*Console, error) {
 		return nil, err
 	}
 
-	gen := generator.New(generatorConfig(cfg, o.Namespace), renderer, resolver, generator.Backends{Runtime: adapter, Secrets: secrets})
+	gen := generator.New(generatorConfig(cfg, o.Namespace), renderer, resolver, generator.Backends{
+		Runtime: adapter, Secrets: secrets,
+		// The ingress backend (docs/04 §4.4): Gateway API side routes.
+		Ingress: gatewayapi.New(ingressConfig(cfg, o.Namespace)),
+	})
 	srv, err := api.New(api.Deps{
 		Authenticator: authn, Policy: policy, Store: st, Credentials: creds,
 		Generator: gen, KindDefaults: kd, Models: catalog, Codec: backend.Codec(),
@@ -274,19 +279,16 @@ func tokenFile(path string) func() (string, string, error) {
 
 // kagentConfig is the kagent adapter's configuration from the Helm values
 // (docs/04 §9.1): runtime.kagent.*, runtime.egressGateway.*,
-// inbound.proxy.instances, inbound.ingressGateway, inbound.kagentBackend,
-// models.commonFields and secrets.storeRef.
+// inbound.ingressGateway, inbound.kagentBackend, models.commonFields and
+// secrets.storeRef.
 func kagentConfig(cfg *Config, ns string) kagent.Config {
 	k := cfg.Runtime.Kagent
 	kc := kagent.Config{
 		ConsoleNamespace: ns, RuntimeNamespace: cfg.Namespaces.Runtime,
 		HarnessImage: k.Harness.Image, DefaultTemplateName: k.DefaultTemplate.Name,
-		Agent:  agent.Config{HarnessName: k.Harness.Name, DefaultTemplateSpec: k.DefaultTemplate.Spec},
-		Egress: egress.Config{GatewayName: cfg.Runtime.EgressGateway.Name, ListenerPort: cfg.Runtime.EgressGateway.ListenerPort},
-		Ingress: ingress.Config{
-			ProxyInstances: resolverConfig(cfg).Instances,
-			IngressGateway: cfg.Inbound.IngressGateway.Name, KagentBackend: cfg.Inbound.KagentBackend.Name,
-		},
+		Agent:   agent.Config{HarnessName: k.Harness.Name, DefaultTemplateSpec: k.DefaultTemplate.Spec},
+		Egress:  egress.Config{GatewayName: cfg.Runtime.EgressGateway.Name, ListenerPort: cfg.Runtime.EgressGateway.ListenerPort},
+		Ingress: ingress.Config{IngressGateway: cfg.Inbound.IngressGateway.Name, KagentBackend: cfg.Inbound.KagentBackend.Name},
 	}
 	for _, f := range cfg.Models.CommonFields {
 		kc.Agent.CommonFields = append(kc.Agent.CommonFields, f.Name)
@@ -302,6 +304,12 @@ func esoConfig(cfg *Config, ns string) eso.Config {
 		ec.KubernetesStore = &eso.StoreRef{Kind: s.Kind, Name: s.Name}
 	}
 	return ec
+}
+
+// ingressConfig is the Gateway API side routes' configuration from the Helm
+// values (docs/04 §9.1): inbound.proxy.instances.
+func ingressConfig(cfg *Config, ns string) gatewayapi.Config {
+	return gatewayapi.Config{ConsoleNamespace: ns, ProxyInstances: resolverConfig(cfg).Instances}
 }
 
 func resolverConfig(cfg *Config) endpoints.Config {

@@ -40,7 +40,7 @@ jobs:
           # golden: the paths of the golden / envtest stage (docs/10 §3), plus
           # its harness (pkg/contracttest/envtest, the Makefile, go.mod / go.sum).
           golden=false
-          if grep -qE '^((pkg/manifest|pkg/runtime|pkg/secretstore|pkg/credentials|cmd/adc-console/testdata|pkg/contracttest/envtest|charts|test/fixtures/golden)/|Makefile$|go\.(mod|sum)$)' <<<"$files"; then golden=true; fi
+          if grep -qE '^((pkg/manifest|pkg/ingress|pkg/runtime|pkg/secretstore|pkg/credentials|cmd/adc-console/testdata|pkg/contracttest/envtest|charts|test/fixtures/golden)/|Makefile$|go\.(mod|sum)$)' <<<"$files"; then golden=true; fi
           # harness: the harness image and its base pin (epic C8).
           harness=false
           if grep -qE '^(images/harness/|platform/versions\.yaml$)' <<<"$files"; then harness=true; fi

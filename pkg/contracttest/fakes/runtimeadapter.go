@@ -33,9 +33,9 @@ type ModelInput struct {
 // RuntimeAdapter is a fake runtime.RuntimeAdapter, the stand-in for the kagent
 // adapter in the generator and API tests. It records every Generate call (the
 // plan the generator core built) and returns small deterministic manifests:
-// the objects that are not kagent kinds under their real names (the side
-// route adc-ep-<e>-<side>, ConfigMap adc-inbound-routes) and placeholder
-// objects of FakeAPIVersion for the runtime's own kinds.
+// the objects that are not kagent kinds under their real names (ConfigMap
+// adc-inbound-routes) and placeholder objects of FakeAPIVersion for the
+// runtime's own kinds. The side routes are IngressGenerator's.
 type RuntimeAdapter struct {
 	mu    sync.Mutex
 	calls []Call
@@ -115,12 +115,14 @@ func (a *RuntimeAdapter) GenerateWorker(_ context.Context, w runtime.WorkerDesir
 // GenerateEndpoint implements runtime.RuntimeAdapter.
 func (a *RuntimeAdapter) GenerateEndpoint(e runtime.EndpointDesired) ([]runtime.Manifest, error) {
 	a.record("GenerateEndpoint", e)
+	if len(e.Sides) == 0 || e.Type != inbound.TypeWebhook {
+		return nil, nil
+	}
+	// One placeholder per subscriber of a webhook Endpoint (the kagent
+	// adapter's webhook policies).
 	var out []runtime.Manifest
-	for _, side := range e.Sides {
-		if side.Ingress == nil {
-			continue
-		}
-		out = append(out, manifest("gateway.networking.k8s.io/v1", "HTTPRoute", ConsoleNamespace, "adc-ep-"+e.Endpoint+"-"+side.Side, nil))
+	for _, s := range e.Subscribers {
+		out = append(out, manifest(FakeAPIVersion, "FakeWebhookPolicy", ConsoleNamespace, s.RuntimeAgent+"-ep-"+e.Endpoint+"-webhook", nil))
 	}
 	return out, nil
 }

@@ -1,0 +1,105 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Endpoint
+    console.adc.dev/owner-name: github
+  name: adc-ep-github-external
+  namespace: adc-system
+spec:
+  hostnames:
+  - api.example.com
+  parentRefs:
+  - name: adc-edge
+    namespace: adc-system
+    sectionName: https
+  rules:
+  - backendRefs:
+    - name: adc-inbound
+      port: 8081
+    matches:
+    - path:
+        type: PathPrefix
+        value: /github
+    name: endpoint
+  - backendRefs:
+    - name: adc-inbound
+      port: 8081
+    matches:
+    - path:
+        type: PathPrefix
+        value: /
+    name: other
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Endpoint
+    console.adc.dev/owner-name: api
+  name: adc-ep-api-internal
+  namespace: adc-system
+spec:
+  hostnames:
+  - agents.internal.example.com
+  parentRefs:
+  - name: adc-internal
+    namespace: adc-system
+    sectionName: https
+  rules:
+  - backendRefs:
+    - name: adc-inbound
+      port: 8080
+    matches:
+    - path:
+        type: PathPrefix
+        value: /api
+    name: endpoint
+  - backendRefs:
+    - name: adc-inbound
+      port: 8080
+    matches:
+    - path:
+        type: PathPrefix
+        value: /
+    name: other
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: adc-runtime-adapter
+    console.adc.dev/adapter-version: "1"
+    console.adc.dev/owner-kind: Endpoint
+    console.adc.dev/owner-name: api
+  name: adc-ep-api-external
+  namespace: adc-system
+spec:
+  hostnames:
+  - api.example.com
+  parentRefs:
+  - name: adc-edge
+    namespace: adc-system
+    sectionName: https
+  rules:
+  - backendRefs:
+    - name: adc-inbound
+      port: 8081
+    matches:
+    - path:
+        type: PathPrefix
+        value: /api
+    name: endpoint
+  - backendRefs:
+    - name: adc-inbound
+      port: 8081
+    matches:
+    - path:
+        type: PathPrefix
+        value: /
+    name: other

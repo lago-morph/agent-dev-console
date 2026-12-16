@@ -166,7 +166,7 @@ func testConfig() Config {
 
 func newGenerator(t *testing.T, a runtime.RuntimeAdapter) *Generator {
 	t.Helper()
-	return newGeneratorWith(t, Backends{Runtime: a, Secrets: fakes.NewSecretStore()})
+	return newGeneratorWith(t, Backends{Runtime: a, Secrets: fakes.NewSecretStore(), Ingress: fakes.NewIngressGenerator()})
 }
 
 func newGeneratorWith(t *testing.T, b Backends) *Generator {
