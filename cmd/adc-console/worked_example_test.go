@@ -21,7 +21,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/agent"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/egress"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/ingress"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/inbound"
 	"github.com/lago-morph/agent-dev-console/pkg/secretstore/eso"
 )
 
@@ -191,7 +191,7 @@ func workedExampleGenerator(t *testing.T) *generator.Generator {
 			DefaultTemplateSpec: map[string]any{"tools": []any{}, "skills": []any{}},
 		},
 		Egress:  eg,
-		Ingress: ingress.Config{IngressGateway: "adc-ingress", KagentBackend: "adc-kagent-a2a"},
+		Inbound: inbound.Config{IngressGateway: "adc-ingress", KagentBackend: "adc-kagent-a2a"},
 	})
 	r, err := prompt.New(prompt.Config{})
 	if err != nil {

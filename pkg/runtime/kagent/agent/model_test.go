@@ -14,7 +14,7 @@ import (
 )
 
 func testConfig() Config {
-	return Config{ConsoleNamespace: "adc-system", RuntimeNamespace: "adc-runtime"}
+	return Config{RuntimeNamespace: "adc-runtime"}
 }
 
 // commonFields are the shipped Helm models.commonFields (docs/05 §3.2.1).

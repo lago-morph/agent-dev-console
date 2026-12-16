@@ -349,8 +349,8 @@ Kubernetes Secret name + key (FR-048).
      the Runtime Agents that will be created, one per selected Model, by id
      `<worker-name>-<model-name>`: for Worker `review`, `review-alpha` and `review-beta`
      (inputs §16.2). Next to each selected Model the form shows the informational message of
-     FR-058 (A-30). The harness is the single platform harness from the Helm values and is shown
-     read-only (FR-077).
+     FR-058 (A-30). The harness is the single platform harness from the Helm values and is not
+     shown (FR-077; *revised 2026-12-16, `00` §34 item 1: was "shown read-only"*).
   6. Withdrawn (2026-12-10 r4: mode chosen per request, constrained by Endpoint type).
   7. Saves.
 * **Alternate / error flows:**
@@ -1086,7 +1086,8 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   the Helm values: the multi-provider **kagent harness**, run from **this project's own harness
   image**, layered on the kagent Go ADK image (`golang-adk`) and adding `curl`, `jq` and other
   tools agents need (FR-103). There is no per-Worker harness override in the MVP. The Worker form
-  shows the platform harness read-only.
+  does not show the harness (*revised 2026-12-16, `00` §34 item 1: the console hides kagent
+  objects; was "shows the platform harness read-only"*).
 * **FR-078 Endpoint URLs.** For each Runtime Agent the console displays one Endpoint URL per
   subscribed Endpoint and per side (`internal` / `external`) enabled on it (FR-175).
 * **FR-079 Default AgentTemplate (inputs §13.2).** MCP tools and Skills MAY be preset in the
@@ -1695,7 +1696,9 @@ Notes:
   Endpoints marked); Models multi-select with derived Runtime Agent ids
   `<worker-name>-<model-name>` and, next to each Model, the informational message of FR-058 (the
   Model's URL and path, and a note that these APIs are permitted for the Worker's agents);
-  read-only display of the platform harness (FR-077); Endpoint URLs per Runtime Agent and
+  no harness field or display: every Runtime Agent uses the single platform harness of FR-077,
+  which the form does not show (*revised 2026-12-16, `00` §34 item 1, bead adc-dqr.6.1: was
+  "read-only display of the platform harness"*); Endpoint URLs per Runtime Agent and
   subscribed Endpoint (UI-17). (Invocation-mode selector withdrawn r4; live preview and presets
   panel withdrawn 2026-12-11 r7: not requested, A-16.) The four reference pickers follow UI-5
   (revised 2026-12-15, inputs §27 item 1).

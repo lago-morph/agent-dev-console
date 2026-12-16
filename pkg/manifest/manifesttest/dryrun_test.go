@@ -16,7 +16,8 @@ import (
 
 // TestGoldenDryRun applies every golden of generated manifests under pkg/
 // and cmd/ (any testdata/*.golden.yaml: today the kagent adapter's agent,
-// egress, ingress, inboundpolicy, the ESO secret store and the worked example
+// egress, inbound, the generator core's routing table, the ESO secret store,
+// the Gateway API side routes and the worked example
 // in cmd/adc-console) with a server-side dry-run
 // to an API server with the pinned kagent, agentgateway, Gateway API and
 // External Secrets CRDs (crds/, fetched by crds/fetch.sh). One API server

@@ -9,7 +9,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/agent"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/egress"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/ingress"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/inbound"
 	"github.com/lago-morph/agent-dev-console/pkg/secretstore/eso"
 )
 
@@ -82,7 +82,7 @@ func TestKagentConfig(t *testing.T) {
 			CommonFields: []string{"stream", "defaultHeaders"},
 		},
 		Egress:  egress.Config{GatewayName: "adc-egress", ListenerPort: 8080},
-		Ingress: ingress.Config{IngressGateway: "adc-ingress", KagentBackend: "adc-kagent-a2a"},
+		Inbound: inbound.Config{IngressGateway: "adc-ingress", KagentBackend: "adc-kagent-a2a"},
 	}
 	if got := kagentConfig(cfg, "adc-system"); !reflect.DeepEqual(got, want) {
 		t.Errorf("kagentConfig:\n%+v\nwant\n%+v", got, want)

@@ -47,11 +47,11 @@ ones. The repo layout follows `docs/04-detailed-design.md` §2.
 
 | Epic | Bead | Owned paths |
 |---|---|---|
-| F0 Foundations and contracts | adc-xq7 | `go.mod`, `Makefile`, `.golangci.yml`, `.github/**`, `AGENTS.md`, `api/**`, the F0 contract files listed under Layout (interface and error files at any depth under `pkg/`, incl. `pkg/core/**`, `pkg/inbound/routetable.go`, `pkg/inbound/webhook/verifier.go`), `pkg/contracttest/**`, `pkg/telemetry/**`, `web/` skeleton, `charts/` skeleton, `docs/**` (docs beads) |
+| F0 Foundations and contracts | adc-xq7 | `go.mod`, `Makefile`, `.golangci.yml`, `.github/**`, `AGENTS.md`, `api/**`, the F0 contract files listed under Layout (interface and error files at any depth under `pkg/`, incl. `pkg/core/**`, `pkg/inbound/routetable.go`, `pkg/inbound/webhook/verifier.go`, `pkg/secretstore/secretstore.go`, `pkg/ingress/ingress.go`), `pkg/contracttest/**`, `pkg/telemetry/**`, `web/` skeleton, `charts/` skeleton, `docs/**` (docs beads) |
 | C1 Object model and storage | adc-5fz | `pkg/storage/**`, `pkg/models/**` (ModelCatalog implementation from the Helm values; the interface file is F0's), the object-model types wherever F0 put them (coordinate through F0's interface files) |
 | C2 Object Store and GitOps writer | adc-8b9 | `pkg/objectstore/**` |
 | C3 Authentication and PolicyEngine | adc-24f | `pkg/authz/**` |
-| C4 Generator core, Prompt Renderer, Endpoint URL Resolver | adc-r6u | `pkg/prompt/**`, `pkg/endpoints/**`, `pkg/runtime/generator/**` (the neutral generator core; it may import `pkg/objectstore`), other non-interface files of `pkg/runtime/` (not `pkg/runtime/kagent`) |
+| C4 Generator core, Prompt Renderer, Endpoint URL Resolver | adc-r6u | `pkg/prompt/**`, `pkg/endpoints/**`, `pkg/runtime/generator/**` (the neutral generator core, incl. the routing table ConfigMap `routes.go`; it may import `pkg/objectstore`), other non-interface files of `pkg/runtime/` (not `pkg/runtime/kagent`) |
 | C5 Console API server | adc-b1y | `cmd/adc-console/**`, `pkg/api/**` (handlers), `api/openapi.yaml` after R0 (tell C6) |
 | C6 Console UI | adc-pyt | `web/**` |
 | C7 Inbound Auth Proxy and side ingress | adc-vg1 | `cmd/adc-inbound-proxy/**`, `pkg/inbound/**`, `charts/adc-inbound-proxy/**` (chart values with C9) |
@@ -60,9 +60,9 @@ ones. The repo layout follows `docs/04-detailed-design.md` §2.
 | C10 Test environment | adc-tiy | `test/**` except `test/spikes/**` |
 | C11 MVP platform on a fresh kind cluster | adc-njl | `platform/**` |
 | C12 Credential Store | adc-pyd | `pkg/credentials/**` |
-| C13 Runtime Adapter core | adc-6yi | `pkg/runtime/kagent/**`, own sub-package (agreed in the first adapter Decompose bead) |
+| C13 Runtime Adapter core | adc-6yi | `pkg/runtime/kagent/**`, own sub-package (agreed in the first adapter Decompose bead); `pkg/manifest/**`; `pkg/secretstore/eso/**` (secret-store backend point) |
 | C14 Runtime Adapter egress | adc-mk9 | `pkg/runtime/kagent/**`, own sub-package |
-| C15 Runtime Adapter inbound | adc-bbt | `pkg/runtime/kagent/**`, own sub-package |
+| C15 Runtime Adapter inbound | adc-bbt | `pkg/runtime/kagent/**`, own sub-package (`pkg/runtime/kagent/inbound`); `pkg/ingress/gatewayapi/**` (ingress backend point) |
 | S1-S4 slices | adc-cy3, adc-2zg, adc-80w, adc-bvw | no paths of their own: a defect fix touches the owning component's paths and says so in the bead |
 | ACC Acceptance | adc-cqp | `docs/install/**`, `test/acceptance/**` (if the MVP test plan puts it there), fixes as named in each bead |
 | Spikes | adc-6qj | `test/spikes/**` |
@@ -73,21 +73,29 @@ One Go module, `github.com/lago-morph/agent-dev-console` (Go 1.27):
 
 - `cmd/adc-console`, `cmd/adc-inbound-proxy`: the two binaries (composition roots).
 - `pkg/api`, `pkg/authz`, `pkg/objectstore`, `pkg/storage` (+ `pkg/storage/configmap`),
-  `pkg/credentials`, `pkg/runtime` (+ `pkg/runtime/kagent`), `pkg/endpoints`,
-  `pkg/inbound`, `pkg/prompt`, `pkg/telemetry`.
+  `pkg/credentials`, `pkg/runtime` (+ `pkg/runtime/generator`, the generator core, and
+  `pkg/runtime/kagent`, the kagent adapter: sub-packages `agent`, `egress`, `inbound`,
+  `sessions`), `pkg/manifest` (+ `pkg/manifest/manifesttest`: ownership labels and
+  serialisation of generated objects, golden helpers), the backend points of docs/04 §4.4
+  `pkg/secretstore` (+ `pkg/secretstore/eso`) and `pkg/ingress` (+ `pkg/ingress/gatewayapi`),
+  `pkg/endpoints`, `pkg/inbound`, `pkg/prompt`, `pkg/telemetry`.
 - The F0 contract (bead adc-zrd; docs/04 §4.1, §4.2): `pkg/core` (common types),
   `pkg/core/errs` (typed errors), `pkg/apis/console/v1alpha1` (object model,
   docs/05 §3), the interface files in the packages above, `pkg/models`
   (ModelCatalog), `pkg/inbound/webhook` (WebhookVerifier), the routing
-  table `pkg/inbound/routetable.go` (with `SetHashes`). A change to these
+  table `pkg/inbound/routetable.go` (with `SetHashes`), the backend-point
+  interfaces `pkg/secretstore/secretstore.go` and `pkg/ingress/ingress.go`. A change to these
   files is a bead in F0. `core.Manifest` (alias `runtime.Manifest`) lives in
   `pkg/core` so that the generator core `pkg/runtime/generator` can import
   `pkg/objectstore`. Provisional contract decisions of R0 (bead adc-mee):
   `docs/owner-review/2026-12-14-orch/adc-mee.md`. kagent is the only runtime
   (docs/00 §32): `pkg/runtime` (RuntimeAdapter, SessionReader) is the seam the
-  console core is tested through with fakes, not a runtime selector;
-  `pkg/runtime/kagent/inboundpolicy` is a plain helper of the kagent adapter
-  (since 0.2 no F0 contract).
+  console core is tested through with fakes, not a runtime selector. The
+  adapter holds only the code that reconciles console objects with kagent
+  objects (docs/00 §34; ADR-016, adc-eye.19): the kagent objects and the
+  agentgateway objects that wire kagent agents. The secret store, the ingress
+  side routes and the routing table are outside it (docs/04 §4.4), wired as
+  `generator.Backends` in `cmd/adc-console/compose.go`.
 - `web/`: Console UI, React + TypeScript + Vite, Vitest.
 - `charts/adc`: Helm chart.
 - `images/harness`: harness image.
@@ -101,6 +109,13 @@ violation):
 - `pkg/runtime/kagent` and `pkg/storage/configmap` are imported only by
   themselves and by `cmd/**`; everything else uses the interfaces in
   `pkg/runtime` and `pkg/storage`, so the console core is tested with fakes.
+- The backend-point implementations follow the same rule (docs/04 §4.4.1
+  item 3): `pkg/secretstore/eso` (rule `secret-store`) and
+  `pkg/ingress/gatewayapi` (rule `ingress-backend`) are imported only by
+  themselves and by `cmd/**`; everything else uses `secretstore.Generator`
+  and `ingress.Generator`.
+- `pkg/contracttest` (suites, fakes, test servers) is imported only by
+  `_test.go` files.
 - `pkg/inbound` and `cmd/adc-inbound-proxy` import neither `pkg/authz` nor the
   console API packages (`pkg/api`, `cmd/adc-console`).
 

@@ -1,4 +1,4 @@
-package ingress
+package inbound
 
 import (
 	"reflect"
@@ -6,10 +6,10 @@ import (
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
-	"github.com/lago-morph/agent-dev-console/pkg/inbound"
 	"github.com/lago-morph/agent-dev-console/pkg/manifest/manifesttest"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/generator"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime/generator/generatortest"
 )
 
 // testConfig is the Helm configuration of the worked example (docs/06
@@ -75,37 +75,6 @@ var (
 )
 
 // must(t)(g.Endpoint(e)) fails the test on an error.
-// workedTable is the routing table of the worked example (docs/06 §9.3):
-// Endpoints github (webhook, external) and api (bearer-token, both sides),
-// subscribed by the Runtime Agents review-alpha and review-beta. The hashes
-// are left empty; generator.RouteTableConfigMap sets them. The same table is
-// in the generator core's tests (routetable_test.go); here it completes the
-// worked-example golden.
-func workedTable() inbound.RouteTable {
-	return inbound.RouteTable{
-		Version: inbound.RouteTableVersion,
-		Sides: map[string]inbound.SideConf{
-			inbound.SideInternal: {BasePath: "", Port: 8080, Instance: "adc-inbound"},
-			inbound.SideExternal: {BasePath: "", Port: 8081, Instance: "adc-inbound"},
-		},
-		Upstream: "http://adc-ingress.adc-system.svc.cluster.local:8080",
-		Identity: inbound.IdentityConf{SubjectPrefix: "endpoint:"},
-		Endpoints: []inbound.EndpointEntry{
-			{Name: "api", Type: inbound.TypeBearerToken, Sides: []string{"internal", "external"},
-				Credential: &inbound.SecretKey{Secret: "adc-cred-api-bearer-token", Key: "value"}},
-			{Name: "github", Type: inbound.TypeWebhook, Sides: []string{"external"},
-				Credential: &inbound.SecretKey{Secret: "adc-cred-github-webhook-secret", Key: "value"},
-				Webhook:    &inbound.WebhookEntry{ForwardHeaders: []string{"X-GitHub-Event", "X-GitHub-Delivery"}}},
-		},
-		Routes: []inbound.Route{
-			{Endpoint: "api", RuntimeAgent: "review-alpha", Worker: "review", UpstreamPath: "/api/review-alpha"},
-			{Endpoint: "api", RuntimeAgent: "review-beta", Worker: "review", UpstreamPath: "/api/review-beta"},
-			{Endpoint: "github", RuntimeAgent: "review-alpha", Worker: "review", UpstreamPath: "/github/review-alpha"},
-			{Endpoint: "github", RuntimeAgent: "review-beta", Worker: "review", UpstreamPath: "/github/review-beta"},
-		},
-	}
-}
-
 func must(t *testing.T) func([]core.Manifest, error) []core.Manifest {
 	return func(ms []core.Manifest, err error) []core.Manifest {
 		t.Helper()
@@ -136,7 +105,7 @@ func TestWorkedExampleGolden(t *testing.T) {
 	all = append(all, must(t)(g.Endpoint(githubEndpoint()))...)
 	all = append(all, must(t)(g.Endpoint(apiEndpoint()))...)
 	all = append(all, must(t)(g.Worker(reviewWorker(subGithub, subAPI, subOff)))...)
-	rt, err := generator.RouteTableConfigMap(testConfig().ConsoleNamespace, workedTable())
+	rt, err := generator.RouteTableConfigMap(testConfig().ConsoleNamespace, generatortest.WorkedExampleRouteTable())
 	if err != nil {
 		t.Fatal(err)
 	}

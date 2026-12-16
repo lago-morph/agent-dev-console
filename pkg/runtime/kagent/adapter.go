@@ -8,7 +8,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/agent"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/egress"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/ingress"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/inbound"
 )
 
 // Config is the Helm configuration of the kagent Runtime Adapter (docs/04
@@ -26,7 +26,7 @@ type Config struct {
 
 	Agent   agent.Config
 	Egress  egress.Config
-	Ingress ingress.Config
+	Inbound inbound.Config
 }
 
 // The adapter's constants (docs/04 §4.2.8; docs/06 §1.2, §6.3, §7).
@@ -36,15 +36,15 @@ const (
 	MaxRuntimeAgentName = 63
 )
 
-// egressGenerator and ingressGenerator are the parts of package egress and
-// package ingress the adapter composes (layout: docs/owner-review/
+// egressGenerator and inboundGenerator are the parts of package egress and
+// package inbound the adapter composes (layout: docs/owner-review/
 // 2026-12-14-orch/adc-6yi.md item 1).
 type egressGenerator interface {
 	Connection(c runtime.ConnectionDesired) ([]core.Manifest, error)
 	Worker(ctx context.Context, w runtime.WorkerDesired) ([]core.Manifest, error)
 }
 
-type ingressGenerator interface {
+type inboundGenerator interface {
 	Endpoint(e runtime.EndpointDesired) ([]core.Manifest, error)
 	Worker(w runtime.WorkerDesired) ([]core.Manifest, error)
 }
@@ -56,22 +56,22 @@ type Adapter struct {
 	caps    runtime.Capabilities
 	agent   *agent.Generator
 	egress  egressGenerator
-	ingress ingressGenerator
+	inbound inboundGenerator
 }
 
 var _ runtime.RuntimeAdapter = (*Adapter)(nil)
 
 // New returns the kagent Runtime Adapter.
 func New(cfg Config) *Adapter {
-	cfg.Agent.ConsoleNamespace, cfg.Agent.RuntimeNamespace = cfg.ConsoleNamespace, cfg.RuntimeNamespace
+	cfg.Agent.RuntimeNamespace = cfg.RuntimeNamespace
 	cfg.Egress.ConsoleNamespace, cfg.Egress.RuntimeNamespace = cfg.ConsoleNamespace, cfg.RuntimeNamespace
-	cfg.Ingress.ConsoleNamespace, cfg.Ingress.RuntimeNamespace = cfg.ConsoleNamespace, cfg.RuntimeNamespace
+	cfg.Inbound.ConsoleNamespace, cfg.Inbound.RuntimeNamespace = cfg.ConsoleNamespace, cfg.RuntimeNamespace
 	return &Adapter{
 		cfg:     cfg,
 		caps:    capabilities(),
 		agent:   agent.New(cfg.Agent),
 		egress:  egress.New(cfg.Egress),
-		ingress: ingress.New(cfg.Ingress),
+		inbound: inbound.New(cfg.Inbound),
 	}
 }
 
@@ -116,7 +116,7 @@ func (a *Adapter) GenerateConnection(c runtime.ConnectionDesired) ([]runtime.Man
 }
 
 // GenerateWorker returns the objects of package agent, then package egress,
-// then package ingress for the same Worker (docs/04 §3.7 WorkerSync,
+// then package inbound for the same Worker (docs/04 §3.7 WorkerSync,
 // EgressGrant, InboundSync).
 func (a *Adapter) GenerateWorker(ctx context.Context, w runtime.WorkerDesired) ([]runtime.Manifest, error) {
 	out, err := a.agent.Worker(w)
@@ -127,14 +127,15 @@ func (a *Adapter) GenerateWorker(ctx context.Context, w runtime.WorkerDesired) (
 	if err != nil {
 		return nil, err
 	}
-	in, err := a.ingress.Worker(w)
+	in, err := a.inbound.Worker(w)
 	if err != nil {
 		return nil, err
 	}
 	return append(append(out, eg...), in...), nil
 }
 
-// GenerateEndpoint: package ingress (docs/06 §6.2).
+// GenerateEndpoint: package inbound, the webhook policies of the Endpoint
+// (docs/06 §6.4).
 func (a *Adapter) GenerateEndpoint(e runtime.EndpointDesired) ([]runtime.Manifest, error) {
-	return a.ingress.Endpoint(e)
+	return a.inbound.Endpoint(e)
 }

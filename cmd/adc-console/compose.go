@@ -32,7 +32,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/agent"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/egress"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/ingress"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/inbound"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/sessions"
 	"github.com/lago-morph/agent-dev-console/pkg/secretstore/eso"
 	"github.com/lago-morph/agent-dev-console/pkg/storage"
@@ -288,7 +288,7 @@ func kagentConfig(cfg *Config, ns string) kagent.Config {
 		HarnessImage: k.Harness.Image, DefaultTemplateName: k.DefaultTemplate.Name,
 		Agent:   agent.Config{HarnessName: k.Harness.Name, DefaultTemplateSpec: k.DefaultTemplate.Spec},
 		Egress:  egress.Config{GatewayName: cfg.Runtime.EgressGateway.Name, ListenerPort: cfg.Runtime.EgressGateway.ListenerPort},
-		Ingress: ingress.Config{IngressGateway: cfg.Inbound.IngressGateway.Name, KagentBackend: cfg.Inbound.KagentBackend.Name},
+		Inbound: inbound.Config{IngressGateway: cfg.Inbound.IngressGateway.Name, KagentBackend: cfg.Inbound.KagentBackend.Name},
 	}
 	for _, f := range cfg.Models.CommonFields {
 		kc.Agent.CommonFields = append(kc.Agent.CommonFields, f.Name)

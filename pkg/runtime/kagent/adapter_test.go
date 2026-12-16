@@ -48,7 +48,7 @@ func TestPlatformTemplate(t *testing.T) {
 	}
 }
 
-// fakePart stands for package egress / ingress: it returns one manifest
+// fakePart stands for package egress / inbound: it returns one manifest
 // named after the part, or its error.
 type fakePart struct {
 	name string
@@ -77,8 +77,8 @@ func (f fakeEgress) Worker(_ context.Context, w runtime.WorkerDesired) ([]core.M
 
 func TestGenerateWorkerComposes(t *testing.T) {
 	a := New(testConfig())
-	eg, in := &fakePart{name: "egress"}, &fakePart{name: "ingress"}
-	a.egress, a.ingress = fakeEgress{eg}, in
+	eg, in := &fakePart{name: "egress"}, &fakePart{name: "inbound"}
+	a.egress, a.inbound = fakeEgress{eg}, in
 	w := runtime.WorkerDesired{Worker: "review", RuntimeAgents: []runtime.RuntimeAgentDesired{{
 		Name: "review-alpha", Model: "alpha",
 		Prompt: prompt.Rendered{Segments: []prompt.Segment{{Source: prompt.SegmentSourcePrompt, Name: "base", Text: "Be brief.\n"}}, Text: "Be brief.\n"},
@@ -91,27 +91,27 @@ func TestGenerateWorkerComposes(t *testing.T) {
 	for _, m := range out {
 		names = append(names, m.Kind+"/"+m.Name)
 	}
-	want := []string{"ConfigMap/adc-worker-review", "AgentTemplate/review-alpha", "Agent/review-alpha", "ConfigMap/egress", "ConfigMap/ingress"}
+	want := []string{"ConfigMap/adc-worker-review", "AgentTemplate/review-alpha", "Agent/review-alpha", "ConfigMap/egress", "ConfigMap/inbound"}
 	if !reflect.DeepEqual(names, want) {
 		t.Errorf("GenerateWorker = %v, want %v", names, want)
 	}
 	if len(eg.got) != 1 || len(in.got) != 1 || !reflect.DeepEqual(eg.got[0], w) || !reflect.DeepEqual(in.got[0], w) {
-		t.Error("egress and ingress did not get the WorkerDesired")
+		t.Error("egress and inbound did not get the WorkerDesired")
 	}
 
 	boom := errors.New("boom")
-	a.ingress = &fakePart{name: "ingress", err: boom}
+	a.inbound = &fakePart{name: "inbound", err: boom}
 	if _, err := a.GenerateWorker(context.Background(), w); !errors.Is(err, boom) {
-		t.Errorf("ingress error: got %v", err)
+		t.Errorf("inbound error: got %v", err)
 	}
 }
 
 func TestDelegation(t *testing.T) {
 	a := New(testConfig())
-	a.egress, a.ingress = fakeEgress{&fakePart{name: "egress"}}, &fakePart{name: "ingress"}
+	a.egress, a.inbound = fakeEgress{&fakePart{name: "egress"}}, &fakePart{name: "inbound"}
 	for name, call := range map[string]func() ([]core.Manifest, error){
 		"egress":  func() ([]core.Manifest, error) { return a.GenerateConnection(runtime.ConnectionDesired{}) },
-		"ingress": func() ([]core.Manifest, error) { return a.GenerateEndpoint(runtime.EndpointDesired{}) },
+		"inbound": func() ([]core.Manifest, error) { return a.GenerateEndpoint(runtime.EndpointDesired{}) },
 	} {
 		out, err := call()
 		if err != nil || len(out) != 1 || out[0].Name != name {
