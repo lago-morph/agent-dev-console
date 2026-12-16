@@ -12,8 +12,9 @@ import (
 // docs/04 §4.2.14) from the desired Endpoints of one tree (DM-INV-38): the
 // configured sides, the enabled Endpoints sorted by name and one route per
 // (enabled Endpoint, Runtime Agent) subscription sorted by Endpoint, then
-// Runtime Agent; hashes set by inbound.SetHashes.
-func (g *Generator) routeTable(eps []runtime.EndpointDesired) (inbound.RouteTable, error) {
+// Runtime Agent; hashes set by inbound.SetHashes. filters (per Worker,
+// repoFilters; bead adc-eye.1) go onto the routes of webhook Endpoints.
+func (g *Generator) routeTable(eps []runtime.EndpointDesired, filters map[string][]inbound.RepoFilter) (inbound.RouteTable, error) {
 	t := inbound.RouteTable{
 		Version:   inbound.RouteTableVersion,
 		Sides:     map[string]inbound.SideConf{},
@@ -53,8 +54,12 @@ func (g *Generator) routeTable(eps []runtime.EndpointDesired) (inbound.RouteTabl
 		subs := append([]runtime.Subscriber(nil), e.Subscribers...)
 		sort.Slice(subs, func(i, j int) bool { return subs[i].RuntimeAgent < subs[j].RuntimeAgent })
 		for _, s := range subs {
-			t.Routes = append(t.Routes, inbound.Route{Endpoint: e.Endpoint, RuntimeAgent: s.RuntimeAgent, Worker: s.Worker,
-				UpstreamPath: "/" + e.Endpoint + "/" + s.RuntimeAgent})
+			route := inbound.Route{Endpoint: e.Endpoint, RuntimeAgent: s.RuntimeAgent, Worker: s.Worker,
+				UpstreamPath: "/" + e.Endpoint + "/" + s.RuntimeAgent}
+			if e.Type == "webhook" {
+				route.Filters = filters[s.Worker]
+			}
+			t.Routes = append(t.Routes, route)
 		}
 	}
 	if err := inbound.SetHashes(&t); err != nil {

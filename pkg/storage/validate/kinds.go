@@ -20,7 +20,7 @@ var reservedEndpointNames = []string{"healthz", "livez", "readyz", "metrics"}
 var reservedModelNames = []string{"providers"}
 
 // authHeaders may never be copied into a webhook message (DM-INV-42).
-var authHeaders = []string{"authorization", "cookie", "proxy-authorization", "webhook-signature", "x-hub-signature-256"}
+var authHeaders = []string{"authorization", "cookie", "proxy-authorization", "webhook-signature", "x-hub-signature-256", "x-hub-signature"}
 
 func prompt(f *findings, s *v1alpha1.PromptSpec) {
 	switch {

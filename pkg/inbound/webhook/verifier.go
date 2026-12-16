@@ -24,8 +24,8 @@ const (
 
 // WebhookVerifier verifies the signature of a webhook delivery with the
 // Endpoint's one credential. A delivery is accepted if it carries a valid
-// signature in either of two fixed formats (docs/00 §19.6 Q-50, §19.7 Q-58;
-// FR-172); there is no format selector, no timestamp-tolerance (replay) check
+// signature in one of three fixed formats (docs/00 §19.6 Q-50, §19.7 Q-58;
+// FR-172; Bitbucket Cloud added by bead adc-eye.1); there is no format selector, no timestamp-tolerance (replay) check
 // and no webhook-id deduplication (A-21, A-40).
 type WebhookVerifier interface {
 	// Verify returns OK iff
@@ -39,7 +39,12 @@ type WebhookVerifier interface {
 	//
 	// (b) GitHub: X-Hub-Signature-256 is "sha256=<hex>" and the hex-decoded
 	// <hex> equals HMAC-SHA256(secret, rawBody) with secret the stored bytes
-	// unchanged (the whole "whsec_…" string; no decoding).
+	// unchanged (the whole "whsec_…" string; no decoding); or
+	//
+	// (c) Bitbucket Cloud (bead adc-eye.1; not tested against a live
+	// Bitbucket endpoint): X-Hub-Signature is "sha256=<hex>", checked as in
+	// (b). Any other X-Hub-Signature value (GitHub's legacy "sha1=") is
+	// ignored.
 	//
 	// secret is the stored value ("whsec_<base64>"); rawBody is the exact
 	// received body, read in full before any parsing. Comparisons are

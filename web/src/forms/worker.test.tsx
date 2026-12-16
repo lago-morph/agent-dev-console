@@ -169,4 +169,24 @@ describe('Worker form', () => {
     await waitFor(() => expect(flagBodies).toHaveLength(1))
     expect(flagBodies[0]).toEqual({ adminEdit: true, adminConnect: true })
   })
+
+  it('filter to: a path next to each GitRepository, sent trimmed; locked for users (adc-eye.1)', async () => {
+    const bodies = serveWorker(alice, worker({ modelRefs: [{ name: 'alpha' }], gitRepositoryRefs: [{ name: 'docs', filterTo: 'guides' }] }))
+    renderAt('#/Worker/review')
+    const docs = await screen.findByRole('textbox', { name: 'Filter to (docs)' })
+    expect((docs as HTMLInputElement).value).toBe('guides')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Add GitRepository…' }), { target: { value: 'app' } })
+    fill(screen.getByRole('textbox', { name: 'Filter to (app)' }), ' /services/billing/ ')
+    fill(docs, '')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(specOf(bodies[0]!).gitRepositoryRefs).toEqual([{ name: 'docs' }, { name: 'app', filterTo: 'services/billing' }])
+  })
+
+  it('filter to on a locked GitRepository entry cannot be changed by a user (adc-eye.1)', async () => {
+    serveWorker(alice, worker({ gitRepositoryRefs: [{ name: 'app', filterTo: 'src', adminRelate: true }] }, { editRelateFlags: false }))
+    renderAt('#/Worker/review')
+    const f = await screen.findByRole('textbox', { name: 'Filter to (app)' })
+    expect(isDisabled(f)).toBe(true)
+  })
 })

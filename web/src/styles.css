@@ -59,6 +59,8 @@ label:has(input:disabled) { color: var(--disabled); cursor: not-allowed; }
 .picker-row { display: flex; align-items: baseline; gap: 4px 12px; min-width: 0; }
 .picker-row > .trunc { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picker-extra { white-space: nowrap; }
+.picker-row > .filter-to { flex: 0 1 300px; min-width: 160px; display: inline-flex; align-items: baseline; gap: 6px; }
+.picker-row > .filter-to > input { flex: 1 1 auto; min-width: 0; }
 button.icon { line-height: 1.2; }
 .copy-credential { display: inline-flex; align-items: baseline; gap: 6px; }
 .check.relate { font-size: 12px; }
@@ -168,6 +170,7 @@ button.link { border: 0; padding: 0; background: none; color: var(--accent); tex
   .picker-extra { white-space: normal; }
   .picker-row > .trunc:not(:empty) { flex-basis: 100%; }
   .picker-row > .relate { margin-left: auto; }
+  .picker-row > .filter-to { flex-basis: 100%; }
   .table-scroll > table { min-width: 520px; }
   .modal-backdrop { padding: 8px; }
   .modal { padding: 12px; max-height: calc(100vh - 16px); }

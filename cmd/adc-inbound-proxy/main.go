@@ -161,6 +161,11 @@ func serve(ctx context.Context, cfg config, src *inbound.Source, runSource func(
 			},
 			Transport: transport,
 			Streaming: cfg.streaming,
+			// adc-eye.1: provider API calls of the pull request filter.
+			PRFilter: inbound.PRFilter{Client: &http.Client{
+				Timeout:   10 * time.Second,
+				Transport: telemetry.Transport(http.DefaultTransport.(*http.Transport).Clone()),
+			}},
 		})
 		servers = append(servers, &http.Server{Addr: ":" + strconv.Itoa(port), Handler: telemetry.Handler(h)})
 	}

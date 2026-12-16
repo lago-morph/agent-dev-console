@@ -500,3 +500,23 @@ func TestMergeValidationFailed(t *testing.T) {
 		t.Errorf("prompts %s", names(l))
 	}
 }
+
+// adc-eye.1: a GitRepository reference carries filterTo through the API;
+// it is part of the relation, so a user cannot change it on an entry an
+// admin locked; an invalid path and filterTo on another list are 422.
+func TestWorkerFilterTo(t *testing.T) {
+	h := newHarness(t, realPolicy)
+	createAll(t, h)
+	expect(t, h.write("PATCH", "/api/v1/workers/review", `{"spec":{"gitRepositoryRefs":[{"name":"repo","filterTo":"services/billing","adminRelate":true}]}}`, "", asBob), 200, "")
+	var w genericResource
+	h.do("GET", "/api/v1/workers/review", nil, asAlice).decode(t, &w)
+	if got := string(mustJSON(t, w.Spec["gitRepositoryRefs"])); got != `[{"adminRelate":true,"filterTo":"services/billing","name":"repo"}]` {
+		t.Errorf("gitRepositoryRefs %s", got)
+	}
+	if s := h.stored(core.ObjectRef{Kind: core.KindWorker, Name: "review"}).Spec.(*v1alpha1.WorkerSpec); s.GitRepositoryRefs[0].FilterTo != "services/billing" {
+		t.Errorf("stored %+v", s.GitRepositoryRefs)
+	}
+	expect(t, h.write("PATCH", "/api/v1/workers/review", `{"spec":{"gitRepositoryRefs":[{"name":"repo","filterTo":"docs","adminRelate":true}]}}`, "", asAlice), 403, codeForbidden)
+	expect(t, h.write("PATCH", "/api/v1/workers/review", `{"spec":{"gitRepositoryRefs":[{"name":"repo","filterTo":"/docs/"}]}}`, "", asBob), 422, codeValidation)
+	expect(t, h.write("PATCH", "/api/v1/workers/review", `{"spec":{"connectionRefs":[{"name":"github-api","filterTo":"docs"}]}}`, "", asBob), 422, codeValidation)
+}

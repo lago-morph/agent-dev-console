@@ -20,7 +20,8 @@ type Endpoint struct {
 }
 
 // EndpointType is the authentication type of an Endpoint: open (none),
-// webhook (Standard Webhooks v1 or GitHub X-Hub-Signature-256 signature;
+// webhook (Standard Webhooks v1, GitHub X-Hub-Signature-256 or Bitbucket
+// X-Hub-Signature sha256 signature;
 // async only), bearer-token (Authorization: Bearer <token>).
 //
 // +kubebuilder:validation:Enum=open;webhook;bearer-token
@@ -102,11 +103,12 @@ type WebhookEndpointSpec struct {
 // WebhookPayload says how a webhook delivery becomes the A2A input message.
 // includeHeaders never copies authentication material (A-05).
 //
-// +kubebuilder:validation:XValidation:rule="!has(self.includeHeaders) || self.includeHeaders.all(h, !(h.lowerAscii() in ['authorization','cookie','proxy-authorization','webhook-signature','x-hub-signature-256']))",message="Authorization, Cookie and signature headers cannot be copied into the message (A-05)"
+// +kubebuilder:validation:XValidation:rule="!has(self.includeHeaders) || self.includeHeaders.all(h, !(h.lowerAscii() in ['authorization','cookie','proxy-authorization','webhook-signature','x-hub-signature-256','x-hub-signature']))",message="Authorization, Cookie and signature headers cannot be copied into the message (A-05)"
 type WebhookPayload struct {
 	// Request headers copied into the input message (e.g. X-GitHub-Event).
 	// Never the Authorization or Cookie headers nor the signature headers
-	// webhook-signature and X-Hub-Signature-256 (CEL above; DM-INV-42).
+	// webhook-signature, X-Hub-Signature-256 and X-Hub-Signature (Bitbucket;
+	// bead adc-eye.1) (CEL above; DM-INV-42).
 	// +optional
 	IncludeHeaders []string `json:"includeHeaders,omitempty"`
 	// Text placed before the webhook payload in the message the agent receives

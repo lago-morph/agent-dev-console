@@ -1509,7 +1509,23 @@ data:
         forwardHeaders: [...]                          # = payload.includeHeaders (not stripped; used by the agentgateway policy)
     routes:                                            # one per (enabled Endpoint, Runtime Agent) subscription
     - {endpoint: <e>, runtimeAgent: <a>, worker: <w>, upstreamPath: /<e>/<a>}
+      filters:                                         # adc-eye.1, webhook routes only, only if a gitRepositoryRefs entry of <w> has filterTo
+      - {gitRepository: <g>, url: <spec.url>, path: <filterTo or absent>,
+         auth: {credential: {secret: adc-cred-<cred>, key: value}, scheme: basic|bearer|header, username: …}}  # auth absent = anonymous
 ```
+
+*Added 2026-12-16 (bead adc-eye.1, owner request for a demo; provisional decisions in
+`owner-review/2026-12-14-orch/adc-eye.1.md`):* a route with `filters` is forwarded only for a
+verified delivery that announces a newly opened pull request (GitHub `X-GitHub-Event:
+pull_request`, action `opened`; Bitbucket Cloud `X-Event-Key: pullrequest:created`) of one of
+the listed repositories (matched on the remote URL) whose changed files — listed by the proxy
+from the provider API with the repository credential (GitHub `GET
+/repos/{o}/{r}/pulls/{n}/files`; Bitbucket Cloud `GET
+/2.0/repositories/{w}/{s}/pullrequests/{id}/diffstat`) — include one at or below `path` (no
+`path` = any). Every other delivery is answered `202 {"forwarded":false,"reason":…}` and not
+forwarded; a failed API lookup is `502`. The Bitbucket Cloud parts (and its `X-Hub-Signature:
+sha256=…` signature, now accepted by the webhook verifier) are not tested against a live
+Bitbucket endpoint.
 
 
 ### 6.6 Endpoint URLs shown by the console (agent cards not routed)

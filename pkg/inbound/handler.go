@@ -39,6 +39,10 @@ type HandlerConfig struct {
 	Streaming StreamConfig
 	// Logger receives one line per request; nil means slog.Default().
 	Logger *slog.Logger
+	// PRFilter evaluates the GitRepository filters of a webhook route
+	// (Route.Filters, bead adc-eye.1); the zero value calls the real
+	// provider APIs.
+	PRFilter PRFilter
 }
 
 // NewHandler returns the request handler of one side listener: the steps of
@@ -47,8 +51,9 @@ type HandlerConfig struct {
 // route) — then forwarding of /<e>/<a><rest>?<query> byte for byte to the
 // table's upstream, with the body unchanged, the authentication and client
 // identity headers stripped, one identity JWT added and the response streamed
-// back unbuffered. The proxy parses no body; it reads one in full only to
-// verify a webhook signature.
+// back unbuffered. The proxy reads a body in full only to verify a webhook
+// signature; it parses one only on a route with GitRepository filters
+// (Route.Filters, bead adc-eye.1), after the signature was verified.
 func NewHandler(cfg HandlerConfig) http.Handler {
 	h := &handler{cfg: cfg}
 	if h.cfg.Logger == nil {
@@ -171,6 +176,24 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request) outcome {
 		return o
 	}
 	o.runtimeAgent = route.RuntimeAgent
+
+	// adc-eye.1: a Worker's GitRepository path filter. Only after the
+	// signature was verified; only webhook Endpoints carry Filters.
+	if len(route.Filters) > 0 && e.Type == TypeWebhook {
+		d, err := h.cfg.PRFilter.Decide(r.Context(), route.Filters, r.Header, rawBody, h.cfg.Secret)
+		if err != nil {
+			h.cfg.Logger.WarnContext(r.Context(), "inbound: pull request filter failed",
+				"endpoint", e.Name, "runtime_agent", route.RuntimeAgent, "repository", d.Repository, "error", err.Error())
+			writeProblem(w, r, problemFilterLookup)
+			o.result, o.reason = "filter_error", "filter_lookup"
+			return o
+		}
+		if !d.Forward {
+			writeFiltered(w, d.Reason)
+			o.result, o.reason = "filtered", d.Reason
+			return o
+		}
+	}
 
 	// Step 5: forward.
 	out := r.Clone(r.Context())

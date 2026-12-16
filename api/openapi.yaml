@@ -2226,6 +2226,31 @@ components:
         adminRelate:
           description: Admin relate on this reference - a user cannot change or remove it.
           type: boolean
+    WorkerGitRepositoryRef:
+      description: >-
+        A Worker's reference to a GitRepository, with an optional `filterTo` path
+        (bead adc-eye.1). When any GitRepository of the Worker has `filterTo`, a
+        webhook delivery to the Worker's Runtime Agents is forwarded only if it
+        announces a newly opened pull request (GitHub `pull_request` action
+        `opened`, Bitbucket Cloud `pullrequest:created`, Bitbucket Data Center
+        `pr:opened`) of one of the Worker's GitRepositories that changes a file
+        at or below that repository's `filterTo` (no `filterTo` = any file);
+        other deliveries are acknowledged with 202 and not forwarded.
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {$ref: "#/components/schemas/Name"}
+        adminRelate:
+          description: Admin relate on this reference - a user cannot change or remove it (nor its filterTo).
+          type: boolean
+        filterTo:
+          description: >-
+            Repository path, segments separated by "/", no leading or trailing "/",
+            no empty, "." or ".." segment.
+          type: string
+          minLength: 1
+          maxLength: 1024
     WorkerSpec:
       type: object
       additionalProperties: false
@@ -2245,7 +2270,7 @@ components:
           items: {$ref: "#/components/schemas/WorkerRef"}
         gitRepositoryRefs:
           type: array
-          items: {$ref: "#/components/schemas/WorkerRef"}
+          items: {$ref: "#/components/schemas/WorkerGitRepositoryRef"}
         endpointRefs:
           description: Endpoint subscriptions; entries are unique.
           type: array

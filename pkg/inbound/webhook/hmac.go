@@ -16,12 +16,18 @@ const (
 	HeaderTimestamp = "webhook-timestamp"
 	HeaderSignature = "webhook-signature"
 	HeaderGitHub    = "X-Hub-Signature-256"
+	// HeaderBitbucket is Bitbucket Cloud's signature header (bead adc-eye.1;
+	// NOT tested against a live Bitbucket endpoint): "sha256=<hex>" of
+	// HMAC-SHA256(secret, body). GitHub also sends this header with a legacy
+	// "sha1=" value, which is ignored.
+	HeaderBitbucket = "X-Hub-Signature"
 )
 
 const secretPrefix = "whsec_"
 
 // HMACVerifier is the WebhookVerifier of docs/04 §4.2.11: Standard Webhooks
-// v1.0.0 (symmetric) or GitHub X-Hub-Signature-256, either valid suffices.
+// v1.0.0 (symmetric), GitHub X-Hub-Signature-256 or Bitbucket Cloud
+// X-Hub-Signature (sha256), any valid one suffices.
 type HMACVerifier struct{}
 
 var _ WebhookVerifier = HMACVerifier{}
@@ -35,6 +41,14 @@ func (HMACVerifier) Verify(_ context.Context, secret []byte, h http.Header, rawB
 	reason := ReasonMissingSignature
 
 	if v := h.Get(HeaderGitHub); v != "" {
+		if verifyGitHub(secret, v, rawBody) {
+			return Result{OK: true}
+		}
+		reason = ReasonBadSignature
+	}
+	// Only the sha256 form counts; GitHub's legacy "sha1=" value is neither
+	// checked nor a failure.
+	if v := h.Get(HeaderBitbucket); strings.HasPrefix(v, "sha256=") {
 		if verifyGitHub(secret, v, rawBody) {
 			return Result{OK: true}
 		}
@@ -99,7 +113,8 @@ func verifyStandard(key []byte, id, ts, sigs string, body []byte) bool {
 }
 
 // verifyGitHub checks "sha256=<hex>" against HMAC-SHA256(secret, body), the
-// secret used exactly as stored.
+// secret used exactly as stored (GitHub X-Hub-Signature-256 and Bitbucket
+// Cloud X-Hub-Signature share this form).
 func verifyGitHub(secret []byte, value string, body []byte) bool {
 	h, ok := strings.CutPrefix(value, "sha256=")
 	if !ok {

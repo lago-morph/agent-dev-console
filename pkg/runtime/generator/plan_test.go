@@ -2,6 +2,7 @@ package generator
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -387,5 +388,57 @@ func TestRouteTable_IT_RA_29(t *testing.T) {
 		if inTable != (len(e.Sides) > 0) {
 			t.Errorf("%s: sides %v but in table %v", e.Endpoint, e.Sides, inTable)
 		}
+	}
+}
+
+// adc-eye.1: a Worker with a filterTo on one of its GitRepositories gets
+// Filters (all its GitRepositories, in Worker order, with URL and
+// credential) on its webhook routes only; other Workers and non-webhook
+// routes are unchanged.
+func TestRouteTable_RepoFilters(t *testing.T) {
+	b := gEndpoint()
+	b.cred("git-token")
+	b.add(core.KindGitRepository, "app", v1alpha1.GitRepositorySpec{URL: "https://bitbucket.org/acme/app.git",
+		Auth: &v1alpha1.GitAuth{CredentialRef: lref("git-token"), Scheme: "basic", Username: "x-token-auth"}})
+	b.add(core.KindGitRepository, "docs", v1alpha1.GitRepositorySpec{URL: "https://github.com/acme/docs"})
+	app := ref("app")
+	app.FilterTo = "services/billing"
+	b.worker("at-filter", v1alpha1.WorkerSpec{ModelRefs: refs("stub-a"), EndpointRefs: refs("ep-hook", "ep-bearer"),
+		GitRepositoryRefs: []v1alpha1.WorkerRef{app, ref("docs")}})
+	// Same repositories without filterTo: no Filters.
+	b.worker("at-plain", v1alpha1.WorkerSpec{ModelRefs: refs("stub-a"), EndpointRefs: refs("ep-hook"), GitRepositoryRefs: refs("app")})
+	p := plan(t, b)
+
+	want := []inbound.RepoFilter{
+		{GitRepository: "app", URL: "https://bitbucket.org/acme/app.git", Path: "services/billing",
+			Auth: &inbound.RepoAuth{Credential: inbound.SecretKey{Secret: "adc-cred-git-token", Key: "value"}, Scheme: "basic", Username: "x-token-auth"}},
+		{GitRepository: "docs", URL: "https://github.com/acme/docs"},
+	}
+	seen := 0
+	for _, r := range p.Routes.Routes {
+		switch {
+		case r.Endpoint == "ep-hook" && r.Worker == "at-filter":
+			seen++
+			if !reflect.DeepEqual(r.Filters, want) {
+				t.Errorf("filters:\n got %+v\nwant %+v", r.Filters, want)
+			}
+		case len(r.Filters) != 0:
+			t.Errorf("route %s/%s has filters %+v", r.Endpoint, r.RuntimeAgent, r.Filters)
+		}
+	}
+	if seen != 1 {
+		t.Errorf("%d filtered routes, want 1", seen)
+	}
+	// The proxy accepts the table and waits for the filter credential.
+	data, err := json.Marshal(p.Routes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab, err := inbound.ParseTable(data, []string{"internal"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := tab.Secrets(); s[len(s)-1] != (inbound.SecretKey{Secret: "adc-cred-git-token", Key: "value"}) {
+		t.Errorf("secrets %v", s)
 	}
 }
