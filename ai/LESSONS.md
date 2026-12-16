@@ -45,28 +45,28 @@ script; and it names the repo files it reads and writes. Otherwise record the le
 
 ## 4. Lessons (classes a and b)
 
-Source: retrospective file and remedy number. Status as of 2026-12-15: nothing below has been
+Source: retrospective file and remedy number. Status as of 2026-12-16: nothing below has been
 adopted yet unless the status says so.
 
 | ID | Lesson | Class | Source | Status | Recurred |
 |----|--------|-------|--------|--------|----------|
-| L-001 | Every requirement traces to an owner input; flag, don't build, derived ones | a | 2026-12-11-5 R1 | partly in `AGENTS.md` (scope discipline) | |
+| L-001 | Every requirement traces to an owner input; flag, don't build, derived ones | a | 2026-12-11-5 R1 | partly in `AGENTS.md` (scope discipline) | 1 (2026-12-14: FR-106 per-agent gateway keys built, then removed by owner A6) |
 | L-002 | Never infer acceptance from silence | b | 2026-12-11-5 R2 | proposed | |
-| L-003 | Ask the owner only blockers, always with full context | b | 2026-12-11-5 R3 | proposed (also owner memory) | |
+| L-003 | Ask the owner only blockers, always with full context | b | 2026-12-11-5 R3 | proposed (also owner memory) | 1 (2026-12-14: 22 review chunks, id-only items, dev-env questions A-72/A-74) |
 | L-004 | Uncertain runtime behaviour becomes a spike, not a guess | b | 2026-12-11-5 R4 | in `AGENTS.md` (spike-dependent work) | |
 | L-005 | Authorization design is out of bounds unless asked | b | 2026-12-11-5 R5 | proposed | |
 | L-006 | Staged code runs the framework's own checks from the first file | a | 2026-12-11-9 R1 | proposed | |
 | L-007 | Inventory the owner's existing cloud setup before choosing infrastructure | b | 2026-12-11-9 R2 | proposed | |
 | L-008 | A step blocked on owner approval goes last in the turn | b | 2026-12-11-9 R3 | proposed | |
 | L-009 | Batch and pace Cloudflare API calls; error 971 means wait | b | 2026-12-11-9 R5 | partly enforced (`cf()` retries 971 in `platform/tunnel/settings.sh`) | |
-| L-010 | Ask before adding restrictions the owner did not ask for | b | 2026-12-12-11 R1 | proposed | |
+| L-010 | Ask before adding restrictions the owner did not ask for | b | 2026-12-12-11 R1 | proposed | 1 (2026-12-14: gateway deny-all layer proposed on top of FR-106) |
 | L-011 | Look in the repo (and ask what the owner means) before designing around an external service or framework | b | 2026-12-12-14 R2 | proposed | 1 (2026-12-15: prototype framework and tunnel designs read, both rejected) |
 | L-012 | Never search the whole filesystem (`find /`) | b | 2026-12-12-14 R3 | proposed | 1 (2026-12-15: `find /` for playwright, >2 min, abandoned) |
 | L-013 | Get facts from APIs and credentials you hold before asking the owner | b | 2026-12-12-14 R4 | proposed | |
 | L-014 | A "partial" claim names exactly what is missing | b | 2026-12-12-14 R5 | proposed | |
 | L-015 | A `next-id` script for the docs' ID schemes (FR, UI, inputs §) | a | 2026-12-12-14 R1 | proposed | 1 (2026-12-15: PRs #200/#202 both took inputs §28, FR-241, UI-55) |
 | L-016 | Generate-then-upload steps are joined with `&&` | a | 2026-12-12-14 R6 | proposed | |
-| L-017 | A PR helper that cannot fail silently | a | 2026-12-14-33 R1 | proposed | |
+| L-017 | A PR helper that cannot fail silently | a | 2026-12-14-33 R1 | proposed | 1 (2026-12-14/15: #54, #94 merged before the gate ran; red #176 merged; #116 merged by the wrong agent) |
 | L-018 | Shared fixtures are read from a baseline, never cleared | b | 2026-12-14-33 R2 | proposed | |
 | L-019 | Retry loops break only on the command's exit status | b | 2026-12-14-33 R3 | proposed | |
 | L-020 | Helper scripts take absolute paths | b | 2026-12-14-33 R4 | proposed | |
@@ -76,12 +76,17 @@ adopted yet unless the status says so.
 | L-024 | List every bead that needs the owner before the owner leaves | b | 2026-12-14-50 R3 | proposed | |
 | L-025 | Say which machine a step runs on | b | 2026-12-14-50 R4 | proposed | |
 | L-026 | An owner quote is restated word for word | b | 2026-12-14-50 R5 | proposed | |
-| L-027 | The hand-over note is a P0 bead | b | 2026-12-14-50 R6 | proposed | |
+| L-027 | The hand-over note is a P0 bead | b | 2026-12-14-50 R6 | owner-endorsed 2026-12-15 (orchestrator memory `handover-bead`) | |
 | L-028 | A visibly truncated request gets one question before public names are chosen | b | 2026-12-15-198 R1 | proposed | |
 | L-029 | A debug or test facility starts at the smallest shape, stated in one sentence | b | 2026-12-15-198 R2 | proposed | |
 | L-030 | Sign in with Cloudflare requests `openid` plus the client's registered scopes; `openid` alone fails at consent | b | 2026-12-15-198 R3 | proposed | |
 | L-031 | Headless screenshots on this host: run the Chromium under `~/.cache/ms-playwright` directly; Playwright is not importable outside a project | b | 2026-12-15-198 R4 | proposed | |
 | L-032 | A bulk find-and-replace over merged files is limited to the files the branch itself changed | b | 2026-12-15 merge of #200/#201 | proposed | |
+| L-033 | Cluster steps run through one wrapper that takes the lock and refuses a worktree behind `origin/main` | a | 2026-12-16-203 R2 | proposed | |
+| L-034 | Verify a tool's claimed limitation before building a workaround around it | b | 2026-12-16-203 R4 | proposed | |
+| L-035 | Lint test and platform scripts for `\| grep -q` / `\| head` under `pipefail` | a | 2026-12-16-203 R7 | proposed | |
+| L-036 | Container tool runs are CPU-capped (`DOCKER_CPUS`) | a | 2026-12-16-203 R8 | enforced by the Makefile (PR #102) | |
+| L-037 | Subagents work in their own new worktree, never the launch directory | b | 2026-12-16-203 R9 | proposed (orchestrator brief) | |
 
 Not listed: the remedies that apply only to the prototype under `prototype/` and its framework
 (2026-12-11-9 R4; 2026-12-12-11 R2-R7). Add them here if that prototype is worked on again.
@@ -102,3 +107,4 @@ Not listed: the remedies that apply only to the prototype under `prototype/` and
 | S-010 | external-dns owner ids per cluster instance, not per role | 2026-12-14-50 R7 | proposed |
 | S-011 | A credential that can push workflow files, or CI set up by the owner first | 2026-12-14-50 R8 | proposed |
 | S-012 | Closing a bead on a run in a lesser environment needs its own state | 2026-12-14-50 R9 | proposed |
+| S-013 | Slice smokes run against a separate console release or a test issuer, never by switching the live install's login | 2026-12-16-203 R3 | proposed |
