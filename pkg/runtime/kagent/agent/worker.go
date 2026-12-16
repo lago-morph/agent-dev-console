@@ -8,9 +8,9 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/lago-morph/agent-dev-console/pkg/core"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest"
 	"github.com/lago-morph/agent-dev-console/pkg/prompt"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kobj"
 )
 
 // WorkerConfigMapName is the ConfigMap with a Worker's inline text and
@@ -35,7 +35,7 @@ func (g *Generator) Worker(w runtime.WorkerDesired) ([]core.Manifest, error) {
 	data := map[string]any{}
 	objs := []*unstructured.Unstructured{nil} // the ConfigMap goes first
 	for _, a := range w.RuntimeAgents {
-		owner := kobj.Owner{Kind: core.KindWorker, Name: w.Worker, RuntimeAgent: a.Name}
+		owner := manifest.Owner{Kind: core.KindWorker, Name: w.Worker, RuntimeAgent: a.Name}
 		var (
 			includes    strings.Builder
 			dataSources []any
@@ -81,10 +81,10 @@ func (g *Generator) Worker(w runtime.WorkerDesired) ([]core.Manifest, error) {
 		if err != nil {
 			return nil, fmt.Errorf("agent: Worker %q: %w", w.Worker, err)
 		}
-		t := kobj.New(KagentAPIVersion, "AgentTemplate", g.cfg.RuntimeNamespace, a.Name, owner)
+		t := manifest.New(KagentAPIVersion, "AgentTemplate", g.cfg.RuntimeNamespace, a.Name, owner)
 		t.Object["spec"] = tmpl
 
-		ag := kobj.New(KagentAPIVersion, "Agent", g.cfg.RuntimeNamespace, a.Name, owner)
+		ag := manifest.New(KagentAPIVersion, "Agent", g.cfg.RuntimeNamespace, a.Name, owner)
 		spec := map[string]any{
 			"template":   map[string]any{"ref": map[string]any{"name": a.Name}},
 			"harnessRef": map[string]any{"name": g.cfg.HarnessName},
@@ -95,13 +95,13 @@ func (g *Generator) Worker(w runtime.WorkerDesired) ([]core.Manifest, error) {
 		ag.Object["spec"] = spec
 		objs = append(objs, t, ag)
 	}
-	cm := kobj.New("v1", "ConfigMap", g.cfg.RuntimeNamespace, cmName, kobj.Owner{Kind: core.KindWorker, Name: w.Worker})
+	cm := manifest.New("v1", "ConfigMap", g.cfg.RuntimeNamespace, cmName, manifest.Owner{Kind: core.KindWorker, Name: w.Worker})
 	labels := cm.GetLabels()
 	labels[PromptLibraryLabel] = "true" // listed in kagent's PromptTemplate API (UI)
 	cm.SetLabels(labels)
 	cm.Object["data"] = data
 	objs[0] = cm
-	return kobj.Manifests(objs...)
+	return manifest.Manifests(objs...)
 }
 
 // template merges the default AgentTemplate spec with the console-owned

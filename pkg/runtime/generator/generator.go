@@ -60,8 +60,15 @@ type SideConfig struct {
 	DNS     *runtime.DNSConfig
 }
 
+// Backends are the backend points the generator core writes manifests
+// through (docs/04 §4.4), wired in cmd/adc-console/compose.go. Runtime is
+// the kagent Runtime Adapter (or a fake in tests).
+type Backends struct {
+	Runtime runtime.RuntimeAdapter
+}
+
 // Generator is the generator core. It is safe for concurrent use if its
-// renderer, resolver and adapter are.
+// renderer, resolver and backends are.
 type Generator struct {
 	cfg      Config
 	renderer prompt.PromptRenderer
@@ -70,9 +77,9 @@ type Generator struct {
 }
 
 // New returns a generator core.
-func New(cfg Config, renderer prompt.PromptRenderer, resolver endpoints.EndpointResolver, adapter runtime.RuntimeAdapter) *Generator {
+func New(cfg Config, renderer prompt.PromptRenderer, resolver endpoints.EndpointResolver, b Backends) *Generator {
 	cfg.CloneRoot = strings.TrimRight(cfg.CloneRoot, "/")
-	return &Generator{cfg: cfg, renderer: renderer, resolver: resolver, adapter: adapter}
+	return &Generator{cfg: cfg, renderer: renderer, resolver: resolver, adapter: b.Runtime}
 }
 
 // Plan is the desired state of one tree in console terms.

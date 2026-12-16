@@ -177,7 +177,7 @@ func Compose(ctx context.Context, cfg *Config, o Options) (*Console, error) {
 		return nil, err
 	}
 
-	gen := generator.New(generatorConfig(cfg, o.Namespace), renderer, resolver, adapter)
+	gen := generator.New(generatorConfig(cfg, o.Namespace), renderer, resolver, generator.Backends{Runtime: adapter})
 	srv, err := api.New(api.Deps{
 		Authenticator: authn, Policy: policy, Store: st, Credentials: creds,
 		Generator: gen, KindDefaults: kd, Models: catalog, Codec: backend.Codec(),

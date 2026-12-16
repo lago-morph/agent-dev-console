@@ -1,4 +1,4 @@
-package kagenttest
+package manifesttest
 
 import (
 	"bufio"

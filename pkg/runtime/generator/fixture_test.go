@@ -178,7 +178,7 @@ func newGenerator(t *testing.T, a runtime.RuntimeAdapter) *Generator {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(testConfig(), r, res, a)
+	return New(testConfig(), r, res, Backends{Runtime: a})
 }
 
 func load(t *testing.T, s objectstore.Snapshot) *Tree {

@@ -3,8 +3,8 @@ package agent
 import (
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest"
 	"github.com/lago-morph/agent-dev-console/pkg/prompt"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kobj"
 )
 
 // Prompt library labels, keys and annotations (docs/06 §3.3).
@@ -23,8 +23,8 @@ func PromptConfigMapName(p string) string { return "adc-prompt-" + p }
 // kagent.dev/prompt-library "true", key prompt = the text with trailing
 // newlines trimmed (prompt.TrimValue), the description as annotation.
 func (g *Generator) Prompt(p *v1alpha1.Prompt) ([]core.Manifest, error) {
-	u := kobj.New("v1", "ConfigMap", g.cfg.RuntimeNamespace, PromptConfigMapName(p.Name),
-		kobj.Owner{Kind: core.KindPrompt, Name: p.Name})
+	u := manifest.New("v1", "ConfigMap", g.cfg.RuntimeNamespace, PromptConfigMapName(p.Name),
+		manifest.Owner{Kind: core.KindPrompt, Name: p.Name})
 	labels := u.GetLabels()
 	labels[PromptLibraryLabel] = "true"
 	u.SetLabels(labels)
@@ -32,5 +32,5 @@ func (g *Generator) Prompt(p *v1alpha1.Prompt) ([]core.Manifest, error) {
 		u.SetAnnotations(map[string]string{DescriptionAnnotation: p.Spec.Description})
 	}
 	u.Object["data"] = map[string]any{PromptKey: prompt.TrimValue(p.Spec.Text)}
-	return kobj.Manifests(u)
+	return manifest.Manifests(u)
 }

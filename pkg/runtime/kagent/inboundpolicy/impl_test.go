@@ -14,8 +14,8 @@ import (
 
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kagenttest"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kobj"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest/manifesttest"
 )
 
 const rewritePath = "/agents/adc-runtime/review-alpha"
@@ -39,7 +39,7 @@ func manifests(t *testing.T, g Generated) []core.Manifest {
 			us = append(us, u)
 		}
 	}
-	ms, err := kobj.Manifests(us...)
+	ms, err := manifest.Manifests(us...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestGenerateGolden(t *testing.T) {
 		{"policies-webhook-bare", []RuleInput{bare}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			kagenttest.Golden(t, c.name, manifests(t, generate(t, c.rules...)))
+			manifesttest.Golden(t, c.name, manifests(t, generate(t, c.rules...)))
 		})
 	}
 }

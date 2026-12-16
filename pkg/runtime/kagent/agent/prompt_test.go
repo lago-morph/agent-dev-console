@@ -6,7 +6,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kagenttest"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest/manifesttest"
 )
 
 func TestGeneratePrompt(t *testing.T) {
@@ -35,7 +35,7 @@ func TestGeneratePrompt(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			kagenttest.Golden(t, c.golden, out)
+			manifesttest.Golden(t, c.golden, out)
 		})
 	}
 }

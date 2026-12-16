@@ -7,7 +7,7 @@ import (
 
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/inbound"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kobj"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest"
 )
 
 // routeTable returns the ConfigMap adc-inbound-routes in the console
@@ -26,11 +26,11 @@ func (g *Generator) routeTable(t inbound.RouteTable) (core.Manifest, error) {
 	if err != nil {
 		return core.Manifest{}, fmt.Errorf("ingress: routing table: %w", err)
 	}
-	u := kobj.New("v1", "ConfigMap", g.cfg.ConsoleNamespace, inbound.RouteTableConfigMap, kobj.Owner{})
+	u := manifest.New("v1", "ConfigMap", g.cfg.ConsoleNamespace, inbound.RouteTableConfigMap, manifest.Owner{})
 	u.SetLabels(map[string]string{
-		kobj.LabelManagedBy:      kobj.ManagedBy,
-		kobj.LabelAdapterVersion: kobj.AdapterVersion,
+		manifest.LabelManagedBy:      manifest.ManagedBy,
+		manifest.LabelAdapterVersion: manifest.AdapterVersion,
 	})
 	u.Object["data"] = map[string]any{inbound.RouteTableKey: string(data)}
-	return kobj.Manifest(u)
+	return manifest.Manifest(u)
 }

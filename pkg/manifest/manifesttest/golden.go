@@ -1,7 +1,7 @@
-// Package kagenttest holds the test helpers of the kagent Runtime Adapter's
-// golden suites (docs/10 §3): golden files of generated manifests, shared by
-// the sub-packages agent, egress and ingress.
-package kagenttest
+// Package manifesttest holds the test helpers of the golden suites of
+// generated manifests (docs/10 §3): golden files, and the server-side
+// dry-run of every golden under pkg/ against the pinned CRDs (crds/).
+package manifesttest
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 )
 
-var update = flag.Bool("update", false, "rewrite the golden files of the kagent adapter")
+var update = flag.Bool("update", false, "rewrite the golden files of generated manifests")
 
 // Join returns the manifests as one multi-document YAML stream, in order,
 // each document preceded by "---".

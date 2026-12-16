@@ -9,8 +9,8 @@ import (
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest/manifesttest"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kagenttest"
 )
 
 const (
@@ -43,7 +43,7 @@ func generate(t *testing.T, cfg Config, d runtime.ConnectionDesired, golden stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	kagenttest.Golden(t, golden, out)
+	manifesttest.Golden(t, golden, out)
 }
 
 // IT-RAG-09: one origin with rules: one route rule <r-id>-<method> per

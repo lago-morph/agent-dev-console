@@ -10,8 +10,8 @@ import (
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kobj"
 )
 
 // API versions of the generated egress objects (docs/06 §2.2, §3.4;
@@ -64,7 +64,7 @@ func (g *Generator) Connection(d runtime.ConnectionDesired) ([]core.Manifest, er
 		if err := connectionCredentials(c, d, origins); err != nil {
 			return nil, err
 		}
-		return g.egressObjects(kobj.Owner{Kind: core.KindConnection, Name: c.Name}, c.Name, origins)
+		return g.egressObjects(manifest.Owner{Kind: core.KindConnection, Name: c.Name}, c.Name, origins)
 	case d.GitRepository != nil && d.Connection == nil:
 		gr := d.GitRepository
 		cr, err := gitCredential(gr, d.Credential)
@@ -76,7 +76,7 @@ func (g *Generator) Connection(d runtime.ConnectionDesired) ([]core.Manifest, er
 			return nil, err
 		}
 		o.cred = cr
-		return g.egressObjects(kobj.Owner{Kind: core.KindGitRepository, Name: gr.Name}, gr.Name, []origin{o})
+		return g.egressObjects(manifest.Owner{Kind: core.KindGitRepository, Name: gr.Name}, gr.Name, []origin{o})
 	}
 	return nil, fmt.Errorf("egress: ConnectionDesired needs exactly one of Connection and GitRepository")
 }
@@ -84,7 +84,7 @@ func (g *Generator) Connection(d runtime.ConnectionDesired) ([]core.Manifest, er
 // egressObjects returns the Service <gw>-<c>, then the objects of every
 // origin, with the credential policy <c>-<o>-cred for an origin with a
 // credential.
-func (g *Generator) egressObjects(owner kobj.Owner, c string, origins []origin) ([]core.Manifest, error) {
+func (g *Generator) egressObjects(owner manifest.Owner, c string, origins []origin) ([]core.Manifest, error) {
 	objs := []*unstructured.Unstructured{g.service(owner, c)}
 	for _, o := range origins {
 		name := c + "-" + o.name
@@ -95,14 +95,14 @@ func (g *Generator) egressObjects(owner kobj.Owner, c string, origins []origin) 
 			objs = append(objs, g.credentialPolicy(owner, name, o.cred))
 		}
 	}
-	return kobj.Manifests(objs...)
+	return manifest.Manifests(objs...)
 }
 
 // service is Service <gw>-<c>: the per-Connection name of the egress
 // Gateway's pods (docs/06 §2.3; G1 SP-A6). The agent's EgressPolicy lists
 // its host; the routes of <c> match it in hostnames.
-func (g *Generator) service(owner kobj.Owner, c string) *unstructured.Unstructured {
-	u := kobj.New("v1", "Service", g.cfg.ConsoleNamespace, g.cfg.ServiceName(c), owner)
+func (g *Generator) service(owner manifest.Owner, c string) *unstructured.Unstructured {
+	u := manifest.New("v1", "Service", g.cfg.ConsoleNamespace, g.cfg.ServiceName(c), owner)
 	port := int64(g.cfg.ListenerPort)
 	u.Object["spec"] = map[string]any{
 		"type":     "ClusterIP",
@@ -187,8 +187,8 @@ func parseOrigin(s string) (string, int64, error) {
 
 // backend is AgentgatewayBackend <c>-<o>: the origin with TLS origination
 // (SNI = host; the container's trusted CA roots, docs/06 §3.4).
-func (g *Generator) backend(owner kobj.Owner, name string, o origin) *unstructured.Unstructured {
-	u := kobj.New(AgentgatewayAPIVersion, "AgentgatewayBackend", g.cfg.ConsoleNamespace, name, owner)
+func (g *Generator) backend(owner manifest.Owner, name string, o origin) *unstructured.Unstructured {
+	u := manifest.New(AgentgatewayAPIVersion, "AgentgatewayBackend", g.cfg.ConsoleNamespace, name, owner)
 	u.Object["spec"] = map[string]any{
 		"static":   map[string]any{"host": o.host, "port": o.port},
 		"policies": map[string]any{"tls": map[string]any{"sni": o.host}},
@@ -198,7 +198,7 @@ func (g *Generator) backend(owner kobj.Owner, name string, o origin) *unstructur
 
 // route is HTTPRoute <c>-<o> on the egress Gateway's listener http for the
 // hostname of <c>; paths below /<o> (docs/06 §2.3, §3.4).
-func (g *Generator) route(owner kobj.Owner, name, c string, o origin) *unstructured.Unstructured {
+func (g *Generator) route(owner manifest.Owner, name, c string, o origin) *unstructured.Unstructured {
 	prefix := "/" + o.name
 	rules := o.rules
 	if len(rules) == 0 {
@@ -222,7 +222,7 @@ func (g *Generator) route(owner kobj.Owner, name, c string, o origin) *unstructu
 			"backendRefs": []any{map[string]any{"group": agentgatewayGroup, "kind": "AgentgatewayBackend", "name": name}},
 		})
 	}
-	u := kobj.New(HTTPRouteAPIVersion, "HTTPRoute", g.cfg.ConsoleNamespace, name, owner)
+	u := manifest.New(HTTPRouteAPIVersion, "HTTPRoute", g.cfg.ConsoleNamespace, name, owner)
 	u.Object["spec"] = map[string]any{
 		"parentRefs": []any{map[string]any{"name": g.cfg.GatewayName, "sectionName": GatewayListener}},
 		"hostnames":  []any{g.cfg.Host(c)},

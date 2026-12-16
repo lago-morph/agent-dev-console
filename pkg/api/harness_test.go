@@ -137,7 +137,7 @@ func testGenerator(t *testing.T, e endpoints.EndpointResolver, a runtime.Runtime
 		ConsoleNamespace: "adc-system", RuntimeNamespace: "adc-runtime",
 		EgressURL: func(c string) string { return "http://adc-egress-" + c + ".adc-system.svc.cluster.local:8080" },
 		CloneRoot: "/data/adc/repos", InboundUpstream: "http://adc-ingress.adc-system.svc.cluster.local:8080",
-	}, r, e, a)
+	}, r, e, generator.Backends{Runtime: a})
 }
 
 // testCatalog is the Anthropic-only model catalogue of the fixtures.

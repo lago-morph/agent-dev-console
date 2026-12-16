@@ -8,8 +8,8 @@ import (
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kobj"
 )
 
 // valuePlaceholder ends every credential format (docs/05 §3.3, §3.4).
@@ -149,7 +149,7 @@ func formatPrefix(format string) (string, error) {
 // <c>-<o> (no sectionName): backend.auth with secretRef {name, key} - the
 // key always written (G1 SP-01) - and the header or query-parameter
 // location.
-func (g *Generator) credentialPolicy(owner kobj.Owner, name string, cr *credential) *unstructured.Unstructured {
+func (g *Generator) credentialPolicy(owner manifest.Owner, name string, cr *credential) *unstructured.Unstructured {
 	location := map[string]any{"queryParameter": map[string]any{"name": cr.query}}
 	if cr.query == "" {
 		header := map[string]any{"name": cr.header}
@@ -158,7 +158,7 @@ func (g *Generator) credentialPolicy(owner kobj.Owner, name string, cr *credenti
 		}
 		location = map[string]any{"header": header}
 	}
-	u := kobj.New(AgentgatewayAPIVersion, "AgentgatewayPolicy", g.cfg.ConsoleNamespace, name+"-cred", owner)
+	u := manifest.New(AgentgatewayAPIVersion, "AgentgatewayPolicy", g.cfg.ConsoleNamespace, name+"-cred", owner)
 	backend := map[string]any{"auth": map[string]any{
 		"secretRef": map[string]any{"name": cr.secret.Name, "key": cr.secret.Key},
 		"location":  location,

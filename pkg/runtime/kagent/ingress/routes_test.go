@@ -8,7 +8,7 @@ import (
 
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/inbound"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kagenttest"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest/manifesttest"
 )
 
 // workedTable is the routing table of the worked example (docs/06 §9.3):
@@ -88,7 +88,7 @@ func TestInboundGolden(t *testing.T) {
 		{"inbound-no-endpoints", emptyTable()},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			kagenttest.Golden(t, c.name, []core.Manifest{inboundOne(t, c.tab)})
+			manifesttest.Golden(t, c.name, []core.Manifest{inboundOne(t, c.tab)})
 		})
 	}
 }

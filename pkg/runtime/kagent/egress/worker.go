@@ -6,8 +6,8 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/lago-morph/agent-dev-console/pkg/core"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kobj"
 )
 
 // KagentAPIVersion is the kagent API of EgressPolicy (docs/06 §4; kagent
@@ -28,10 +28,10 @@ func (g *Generator) Worker(_ context.Context, w runtime.WorkerDesired) ([]core.M
 		if len(a.Connections) == 0 {
 			continue
 		}
-		owner := kobj.Owner{Kind: core.KindWorker, Name: w.Worker, RuntimeAgent: a.Name}
+		owner := manifest.Owner{Kind: core.KindWorker, Name: w.Worker, RuntimeAgent: a.Name}
 		objs = append(objs, g.egressPolicy(owner, a))
 	}
-	return kobj.Manifests(objs...)
+	return manifest.Manifests(objs...)
 }
 
 // egressPolicy is EgressPolicy <a>-egress: one destination per Connection
@@ -39,12 +39,12 @@ func (g *Generator) Worker(_ context.Context, w runtime.WorkerDesired) ([]core.M
 // authentication (docs/06 §4; G1 SP-A6: kagent EgressPolicy is default deny,
 // a host not listed does not resolve). kagent accepts at most 64
 // destinations; more are rejected at apply (not checked, docs/06 §4).
-func (g *Generator) egressPolicy(owner kobj.Owner, a runtime.RuntimeAgentDesired) *unstructured.Unstructured {
+func (g *Generator) egressPolicy(owner manifest.Owner, a runtime.RuntimeAgentDesired) *unstructured.Unstructured {
 	dest := make([]any, 0, len(a.Connections))
 	for _, c := range a.Connections {
 		dest = append(dest, map[string]any{"origin": g.cfg.ConnectionURL(c)})
 	}
-	u := kobj.New(KagentAPIVersion, "EgressPolicy", g.cfg.RuntimeNamespace, EgressPolicyName(a.Name), owner)
+	u := manifest.New(KagentAPIVersion, "EgressPolicy", g.cfg.RuntimeNamespace, EgressPolicyName(a.Name), owner)
 	u.Object["spec"] = map[string]any{"destinations": dest}
 	return u
 }

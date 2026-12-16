@@ -7,9 +7,9 @@ import (
 
 	"sigs.k8s.io/yaml"
 
+	"github.com/lago-morph/agent-dev-console/pkg/manifest/manifesttest"
 	"github.com/lago-morph/agent-dev-console/pkg/prompt"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kagenttest"
 )
 
 // workerConfig returns a Config with the harness and a default template;
@@ -110,7 +110,7 @@ func TestGenerateWorker(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			kagenttest.Golden(t, c.golden, out)
+			manifesttest.Golden(t, c.golden, out)
 		})
 	}
 }
