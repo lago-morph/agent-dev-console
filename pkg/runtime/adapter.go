@@ -6,7 +6,6 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
-	"github.com/lago-morph/agent-dev-console/pkg/inbound"
 	"github.com/lago-morph/agent-dev-console/pkg/prompt"
 )
 
@@ -193,10 +192,6 @@ type RuntimeAdapter interface {
 	// disabled Endpoint. The side routes are ingress.Generator's (docs/04
 	// §4.4).
 	GenerateEndpoint(e EndpointDesired) ([]Manifest, error)
-	// GenerateInbound returns the ConfigMap adc-inbound-routes (key
-	// routes.yaml, docs/06 §6.5) for the table the generator core built from
-	// the tree: nothing but the subscription pairs (DM-INV-38).
-	GenerateInbound(table inbound.RouteTable) ([]Manifest, error)
 	// PlatformTemplate returns the summary of the platform harness from the
 	// Helm values.
 	PlatformTemplate() TemplateSummary

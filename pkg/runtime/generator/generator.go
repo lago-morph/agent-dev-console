@@ -1,7 +1,8 @@
 // Package generator is the generator core (C6 in docs/04
 // §3.6; epic C4): it turns the console objects of one git tree and the Helm
 // configuration into the desired state of the runtime objects, which the
-// RuntimeAdapter translates into kagent manifests. It holds the console's own
+// RuntimeAdapter translates into kagent manifests, and generates the routing
+// table ConfigMap of the Inbound Auth Proxy itself. It holds the console's own
 // logic and is tested against fakes.RuntimeAdapter. It reads no cluster
 // state.
 package generator

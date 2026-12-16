@@ -10,8 +10,8 @@
 //     implementation. It holds the Helm configuration, Capabilities and
 //     PlatformTemplate and composes the generators of the sub-packages:
 //     GenerateModel and GeneratePrompt call package agent;
-//     GenerateConnection calls package egress; GenerateEndpoint and
-//     GenerateInbound call package ingress; GenerateWorker returns the
+//     GenerateConnection calls package egress; GenerateEndpoint calls
+//     package ingress; GenerateWorker returns the
 //     manifests of agent, then egress, then ingress for the same
 //     WorkerDesired.
 //   - agent (C13): ModelConfig, prompt-library ConfigMaps, and per Worker
@@ -23,11 +23,12 @@
 //     egress, the EgressPolicy <a>-egress (docs/06 §4). Interim until kagent
 //     EgressPolicy filters paths itself (owner decision A6).
 //   - ingress (C15): the per Runtime Agent inbound route <a>-inbound with
-//     its policies, the webhook policies of an Endpoint, and the routing
-//     table ConfigMap (docs/06 §6.3-§6.5). The agentgateway inbound policies
-//     are rendered by package inboundpolicy (C15), used only by ingress. The
-//     side routes adc-ep-<e>-<side> (docs/06 §6.2) are the ingress backend
-//     point's (pkg/ingress/gatewayapi, adc-eye.19).
+//     its policies and the webhook policies of an Endpoint (docs/06
+//     §6.3-§6.4). The agentgateway inbound policies are rendered by package
+//     inboundpolicy (C15), used only by ingress. The side routes
+//     adc-ep-<e>-<side> (docs/06 §6.2) are the ingress backend point's
+//     (pkg/ingress/gatewayapi, adc-eye.19); the routing table ConfigMap
+//     (§6.5) is the generator core's.
 //
 // The ownership labels (docs/06 §1.3) and the canonical serialisation of a
 // generated object into a core.Manifest are in pkg/manifest; the Credential

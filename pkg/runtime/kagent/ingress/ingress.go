@@ -32,8 +32,7 @@ const (
 )
 
 // Generator generates the inbound objects. Package kagent calls Endpoint
-// from GenerateEndpoint, Inbound from GenerateInbound and Worker from
-// GenerateWorker.
+// from GenerateEndpoint and Worker from GenerateWorker.
 type Generator struct {
 	cfg      Config
 	policies *inboundpolicy.Generator
@@ -156,14 +155,4 @@ func (g *Generator) inboundRule(runtimeAgent string, s runtime.EndpointSubscript
 			"group": "agentgateway.dev", "kind": "AgentgatewayBackend", "name": g.cfg.KagentBackend,
 		}},
 	}
-}
-
-// Inbound returns the routing table ConfigMap adc-inbound-routes
-// (runtime.RuntimeAdapter.GenerateInbound; docs/06 §6.5).
-func (g *Generator) Inbound(t inbound.RouteTable) ([]core.Manifest, error) {
-	m, err := g.routeTable(t)
-	if err != nil {
-		return nil, err
-	}
-	return []core.Manifest{m}, nil
 }

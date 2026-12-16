@@ -1,10 +1,15 @@
 package generator
 
 import (
+	"fmt"
 	"sort"
 
+	"sigs.k8s.io/yaml"
+
+	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
 	"github.com/lago-morph/agent-dev-console/pkg/inbound"
+	"github.com/lago-morph/agent-dev-console/pkg/manifest"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 )
 
@@ -66,4 +71,31 @@ func (g *Generator) routeTable(eps []runtime.EndpointDesired, filters map[string
 		return inbound.RouteTable{}, err
 	}
 	return t, nil
+}
+
+// RouteTableConfigMap returns the ConfigMap adc-inbound-routes in namespace
+// (the console namespace) with the routing table t under the key routes.yaml
+// (docs/06 §6.5). It has no runtime dependency, so the generator core
+// generates it itself (bead adc-eye.19). The ConfigMap aggregates many
+// owners, so it carries only the labels managed-by and adapter-version. The
+// hashes are recomputed with inbound.SetHashes on a copy of t, so the table
+// always passes the proxy's hash check (inbound.ParseTable); t is not
+// modified.
+func RouteTableConfigMap(namespace string, t inbound.RouteTable) (core.Manifest, error) {
+	c := t
+	c.Endpoints = append([]inbound.EndpointEntry(nil), t.Endpoints...)
+	if err := inbound.SetHashes(&c); err != nil {
+		return core.Manifest{}, fmt.Errorf("generator: routing table: %w", err)
+	}
+	data, err := yaml.Marshal(c)
+	if err != nil {
+		return core.Manifest{}, fmt.Errorf("generator: routing table: %w", err)
+	}
+	u := manifest.New("v1", "ConfigMap", namespace, inbound.RouteTableConfigMap, manifest.Owner{})
+	u.SetLabels(map[string]string{
+		manifest.LabelManagedBy:      manifest.ManagedBy,
+		manifest.LabelAdapterVersion: manifest.AdapterVersion,
+	})
+	u.Object["data"] = map[string]any{inbound.RouteTableKey: string(data)}
+	return manifest.Manifest(u)
 }

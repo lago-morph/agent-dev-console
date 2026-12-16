@@ -5,7 +5,6 @@ import (
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
-	"github.com/lago-morph/agent-dev-console/pkg/inbound"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/agent"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/egress"
@@ -47,7 +46,6 @@ type egressGenerator interface {
 
 type ingressGenerator interface {
 	Endpoint(e runtime.EndpointDesired) ([]core.Manifest, error)
-	Inbound(t inbound.RouteTable) ([]core.Manifest, error)
 	Worker(w runtime.WorkerDesired) ([]core.Manifest, error)
 }
 
@@ -139,9 +137,4 @@ func (a *Adapter) GenerateWorker(ctx context.Context, w runtime.WorkerDesired) (
 // GenerateEndpoint: package ingress (docs/06 §6.2).
 func (a *Adapter) GenerateEndpoint(e runtime.EndpointDesired) ([]runtime.Manifest, error) {
 	return a.ingress.Endpoint(e)
-}
-
-// GenerateInbound: package ingress (docs/06 §6.5).
-func (a *Adapter) GenerateInbound(t inbound.RouteTable) ([]runtime.Manifest, error) {
-	return a.ingress.Inbound(t)
 }

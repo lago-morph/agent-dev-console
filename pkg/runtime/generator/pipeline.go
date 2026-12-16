@@ -39,7 +39,8 @@ func (g *Generator) Generate(ctx context.Context, s objectstore.Snapshot) ([]cor
 // consumers), the Models and Prompts used by at least one Runtime Agent, the
 // attached Connections and GitRepositories, every Worker with at least one
 // Runtime Agent, every Endpoint (its runtime objects, then its side routes
-// from the ingress backend), then the routing table.
+// from the ingress backend); then it adds the routing table ConfigMap
+// (RouteTableConfigMap), which has no runtime dependency.
 func (g *Generator) Manifests(ctx context.Context, p *Plan) ([]core.Manifest, error) {
 	t := p.Tree
 	var out []core.Manifest
@@ -153,10 +154,11 @@ func (g *Generator) Manifests(ctx context.Context, p *Plan) ([]core.Manifest, er
 			return nil, err
 		}
 	}
-	if err := add(g.adapter.GenerateInbound(p.Routes)); err != nil {
+	rt, err := RouteTableConfigMap(g.cfg.ConsoleNamespace, p.Routes)
+	if err != nil {
 		return nil, err
 	}
-	return sortManifests(out)
+	return sortManifests(append(out, rt))
 }
 
 // sortManifests orders manifests by their file path in the GitOps repo

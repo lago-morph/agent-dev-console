@@ -120,19 +120,6 @@ func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeA
 		}
 		return e
 	}
-	table := inbound.RouteTable{
-		Version:  inbound.RouteTableVersion,
-		Sides:    map[string]inbound.SideConf{"internal": {BasePath: "", Port: 8080, Instance: "adc-inbound"}},
-		Upstream: "http://adc-ingress.adc.svc.cluster.local:8080",
-		Identity: inbound.IdentityConf{SubjectPrefix: "endpoint:"},
-		Endpoints: []inbound.EndpointEntry{{
-			Name: "api", Type: "open", Sides: []string{"internal"},
-		}},
-		Routes: []inbound.Route{
-			{Endpoint: "api", RuntimeAgent: "review-alpha", Worker: "review", UpstreamPath: "/api/review-alpha"},
-			{Endpoint: "api", RuntimeAgent: "review-beta", Worker: "review", UpstreamPath: "/api/review-beta"},
-		},
-	}
 
 	// generators lists every Generate method with the fixed input above.
 	generators := []struct {
@@ -156,9 +143,6 @@ func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeA
 		}},
 		{"GenerateEndpoint", func(a runtime.RuntimeAdapter) ([]runtime.Manifest, error) {
 			return a.GenerateEndpoint(endpoint(inbound.TypeWebhook, side("internal", true), side("external", true)))
-		}},
-		{"GenerateInbound", func(a runtime.RuntimeAdapter) ([]runtime.Manifest, error) {
-			return a.GenerateInbound(table)
 		}},
 	}
 	generate := func(t *testing.T, call func() ([]runtime.Manifest, error)) []runtime.Manifest {
@@ -271,24 +255,6 @@ func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeA
 					t.Errorf("%s: got the side route %s/%s from the adapter", c.name, m.Kind, m.Name)
 				}
 			}
-		}
-	})
-
-	t.Run("GenerateInbound", func(t *testing.T) {
-		// The routing table is the ConfigMap adc-inbound-routes with the one
-		// key routes.yaml (docs/06 §6.5).
-		out := generate(t, func() ([]runtime.Manifest, error) { return newAdapter(t).GenerateInbound(table) })
-		if len(out) != 1 || out[0].Kind != "ConfigMap" || out[0].APIVersion != "v1" || out[0].Name != inbound.RouteTableConfigMap {
-			t.Fatalf("got %d manifest(s) %+v, want the ConfigMap %s", len(out), manifestIDs(out), inbound.RouteTableConfigMap)
-		}
-		var cm struct {
-			Data map[string]string `json:"data"`
-		}
-		if err := yaml.Unmarshal(out[0].Body, &cm); err != nil {
-			t.Fatalf("Body is not YAML: %v", err)
-		}
-		if len(cm.Data) != 1 || cm.Data[inbound.RouteTableKey] == "" {
-			t.Errorf("data keys = %v, want only %s", keys(cm.Data), inbound.RouteTableKey)
 		}
 	})
 }
