@@ -2,7 +2,8 @@
 # Generates docs/roadmap.md from the beads (owner request 2026-12-16).
 # Release epics carry the label 'release' and a label v<version>; a bead is in a release
 # by being a child of its release epic. The backlog epic (label 'backlog') holds
-# unscheduled ideas. Usage: docs/tools/roadmap.sh > docs/roadmap.md
+# unscheduled ideas. Only epics count as releases: children created under an epic inherit
+# its labels, so the labels alone are not enough. Usage: docs/tools/roadmap.sh > docs/roadmap.md
 set -euo pipefail
 
 children() { # epic id -> table rows of its children (open first, then closed)
@@ -46,8 +47,8 @@ How it is organised:
 HDR
 
 bd list --label release --all --json 2>/dev/null |
-  jq -c 'map(. + {ver: ((.labels // []) | map(select(test("^v[0-9]"))) | first // "v999")}) |
+  jq -c 'map(select(.issue_type == "epic")) | map(. + {ver: ((.labels // []) | map(select(test("^v[0-9]"))) | first // "v999")}) |
          sort_by(.ver | ltrimstr("v") | split(".") | map(tonumber))[]' |
   while read -r e; do section "$e"; done
 
-bd list --label backlog --json 2>/dev/null | jq -c '.[]' | while read -r e; do section "$e"; done
+bd list --label backlog --json 2>/dev/null | jq -c '.[] | select(.issue_type == "epic")' | while read -r e; do section "$e"; done
