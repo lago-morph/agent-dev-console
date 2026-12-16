@@ -21,7 +21,7 @@ How it is organised:
 
 ## Release 0.1: MVP plus per-origin Connection credentials
 
-Epic `adc-0ob` (open).
+Epic `adc-0ob` (closed).
 
 | Bead | Title | Stage | Tentative | Status |
 | --- | --- | --- | --- | --- |
@@ -31,23 +31,50 @@ Epic `adc-0ob` (open).
 | `adc-0ob.5` | 0.1 check: outstanding beads up to date with 0.1 | - |  | closed |
 | `adc-0ob.7` | Cluster checks for the session viewer: sessions API in smoke S3 and the console rule of platform/netpol | - |  | closed |
 | `adc-0ob.8` | Smoke S2 egress: two origins of one Connection with different credentials (AC-EGRESS-09) | - |  | closed |
-| `adc-0ob.2` | Tag and release 0.1 (owner go-ahead) | - |  | open |
 | `adc-0ob.1` | Release 0.1 consistency and completeness check | - |  | closed |
+| `adc-0ob.2` | Tag and release 0.1 (owner go-ahead) | - |  | closed |
 
 ## Release 0.2 (roadmap)
+
+Epic `adc-eye` (open).
+
+| Bead | Title | Stage | Tentative | Status |
+| --- | --- | --- | --- | --- |
+| `adc-dqr.6` | Idea: kagent is the runtime - drop the multi-runtime pretence and polish the component contracts | researched |  | open |
+| `adc-eye.18` | Docs: record the owner's 2026-12-16 answers (kagent hidden, no published images, platform scripts as worked example, credential destinations, proxy credential) and rework NFR-010 / AC-NEUT-02/03 | - |  | open |
+| `adc-eye.19` | Move secret store, ingress and DNS generation out of the kagent adapter; confine kagent-specific code to the reconciler | - |  | open |
+| `adc-dqr.14` | Idea: integration guide for AI agents wiring the console into another environment | researched |  | open |
+| `adc-eye.1` | Webhook path filter on a Worker's GitRepository (narrow version for a demo) | pending-feature |  | closed |
+| `adc-eye.2` | AI integration guide: clean up the secret store interface point (no new stores) | researched |  | closed |
+| `adc-eye.3` | AI integration guide: clean up the ingress interface point (no new ingresses) | researched |  | closed |
+| `adc-eye.4` | AI integration guide: clean up the DNS interface point, internal and internet zones (no new providers) | researched |  | closed |
+| `adc-eye.6` | Docs say kagent is the only runtime: owner decision recorded, multi-runtime claims retired | - |  | closed |
+| `adc-0ob.6` | Only admins may set or change a secretRef credential slot (after owner decision) | - |  | closed |
+| `adc-eye.7` | Runtime seam slimmed: unused Capabilities fields, runtime.adapter and the InboundPolicyGenerator contract removed, goldens unchanged | - |  | closed |
+| `adc-eye.8` | AC-NEUT cleanup: GitOps-history, restore and storage criteria renamed to AC-GITOPS-15..17, AC-NEUT-05 withdrawn, acceptance check renamed | - |  | closed |
+| `adc-eye.9` | docs/04 section Backend contract points: one shape for every mix-and-match point, map of points, LLM-routing point documented | - |  | closed |
+| `adc-eye.10` | Secret store interface: remote key prefix holds the whole key path; a chart-created store must be a ClusterSecretStore | - |  | closed |
+| `adc-eye.11` | Ingress interface: neutral edge profile, gatewayClassName keys, console route on a bring-your-own Gateway, no side route by default | - |  | closed |
+| `adc-eye.12` | DNS interface: inbound.<side>.dns documented as informational and the per-side hostname contract stated in values and docs | - |  | closed |
+| `adc-eye.13` | Integration guide for AI agents: skeleton, interface-point map and the owner platform as worked example | - |  | closed |
+| `adc-eye.14` | Integration guide: secret store chapter (ESO object contract, values, provider checklist, verification) | - |  | closed |
+| `adc-eye.15` | Integration guide: ingress and DNS chapters (upstream contract, generated routes, fixed hostnames) | - |  | closed |
+| `adc-eye.16` | Integration guide: recipes for other environments (AWS, ASM/Vault, Route 53, API Gateway/Lambda URLs/Cloudflare Workers, external observability), untested guidance | - |  | closed |
+| `adc-eye.17` | Console exports telemetry (FR-150): wire pkg/telemetry Setup in cmd/adc-console like the proxy | - |  | closed |
+| `adc-eye.5` | Release 0.2 consistency and completeness check | - |  | open |
+
+## Release 0.3 (roadmap)
 
 Epic `adc-dqr` (open).
 
 | Bead | Title | Stage | Tentative | Status |
 | --- | --- | --- | --- | --- |
-| `adc-dqr.6` | Idea: kagent is the runtime - drop the multi-runtime pretence and polish the component contracts | idea |  | open |
 | `adc-dqr.1` | Idea: consider limiting each Worker to one Model and one Endpoint | idea |  | open |
 | `adc-dqr.2` | Idea: folders or paths to organise Workers, Connections, Prompts and Credentials | idea |  | open |
 | `adc-2l2.2` | Idea: outgoing webhooks from agents (signed/service-specific delivery) | idea |  | open |
 | `adc-dqr.3` | Idea: explicit tests for Connections, Endpoints and Credentials on the real path | idea |  | open |
 | `adc-dqr.4` | Idea: sync status - show when a console edit is live on the cluster | idea |  | open |
-| `adc-dqr.5` | Idea: graphical read-only view of a Worker (tentative 0.2) | idea | yes | open |
-| `adc-0ob.6` | Only admins may set or change a secretRef credential slot (after owner decision) | - |  | open |
+| `adc-dqr.5` | Idea: graphical read-only view of a Worker (tentative) | idea | yes | open |
 | `adc-dqr.7` | Idea: alternative secret store backends (Vault, AWS Secrets Manager, in-cluster Secrets) | idea | yes | open |
 | `adc-dqr.8` | Idea: alternative ingress backends for Endpoints (Cloudflare Workers, AWS API Gateway, Lambda function URLs) | idea | yes | open |
 | `adc-dqr.9` | Idea: route model traffic through an LLM proxy such as LiteLLM for logging | idea | yes | open |
@@ -55,7 +82,6 @@ Epic `adc-dqr` (open).
 | `adc-dqr.11` | Idea: deterministic non-AI filters on Endpoint inputs (pre-start hook) | idea | yes | open |
 | `adc-dqr.12` | Idea: scheduled runs of Workers | idea |  | open |
 | `adc-dqr.13` | Idea: import an existing secret from the secret store as a console Credential | idea |  | open |
-| `adc-dqr.14` | Idea: integration guide for AI agents wiring the console into another environment | idea |  | open |
 | `adc-dqr.16` | Idea: alternative DNS backends for internal and internet zones | idea | yes | open |
 | `adc-dqr.17` | Idea: inference provider built into the console (AI help for setup) | idea |  | open |
 | `adc-dqr.18` | Idea: separate agent-instructions field on Connections | idea |  | open |
@@ -68,10 +94,11 @@ Epic `adc-dqr` (open).
 | `adc-dqr.25` | Idea: failure notifications to the owner of a Worker | idea |  | open |
 | `adc-dqr.26` | Idea: 'created by' and 'last edited by' on every console object | idea |  | open |
 | `adc-dqr.27` | Idea: Credential expiry tracking and rotation reminders | idea |  | open |
-| `adc-0ob.9` | Debug log Worker: redact credential headers and query, replay window, README, a test | - |  | open |
-| `adc-dqr.15` | Release 0.2 consistency and completeness check | - |  | open |
+| `adc-dqr.28` | Idea: GitRepository built on a Connection (git origin required, platform API origin optional) | idea |  | open |
+| `adc-dqr.29` | Idea: configurable platform scripts for contributors' development environments | idea |  | open |
+| `adc-dqr.15` | Release 0.3 consistency and completeness check | - |  | open |
 
-## Release 0.3 (roadmap)
+## Release 0.4 (roadmap)
 
 Epic `adc-4gq` (open).
 
@@ -79,7 +106,7 @@ Epic `adc-4gq` (open).
 | --- | --- | --- | --- | --- |
 | `adc-6fg` | [epic] Reassess after kagent 1.2 | - |  | open |
 | `adc-4gq.1` | Idea: end-to-end testing with mock services and debug Connections | idea |  | open |
-| `adc-4gq.2` | Idea: edit a Worker by drag and drop in the graphical view (tentative 0.3) | idea | yes | open |
+| `adc-4gq.2` | Idea: edit a Worker by drag and drop in the graphical view (tentative) | idea | yes | open |
 | `adc-4gq.3` | Idea: credential broker as a separate pluggable component | idea |  | open |
 | `adc-4gq.4` | Idea: high-level Endpoint setup from intent (provider webhooks created automatically) | idea |  | open |
 | `adc-4gq.5` | Idea: high-level Connection setup from intent (usage instructions injected into the prompt) | idea |  | open |
@@ -90,9 +117,9 @@ Epic `adc-4gq` (open).
 | `adc-4gq.11` | Idea: skill for safe direct manipulation of the GitOps repo | idea |  | open |
 | `adc-4gq.12` | Idea: console objects as Kubernetes CRDs with operators generating runtime objects | idea |  | open |
 | `adc-4gq.13` | Idea: Endpoints emit events; Workers subscribe to them | idea |  | open |
-| `adc-4gq.9` | Release 0.3 consistency and completeness check | - |  | open |
+| `adc-4gq.9` | Release 0.4 consistency and completeness check | - |  | open |
 
-## Release 0.4 (roadmap): changes once kagent 1.2 is released
+## Release 0.5 (roadmap): changes once kagent 1.2 is released
 
 Epic `adc-tpe` (open).
 
@@ -100,7 +127,7 @@ Epic `adc-tpe` (open).
 | --- | --- | --- | --- | --- |
 | `adc-tpe.1` | Idea: simplify egress by using kagent's native agentgateway integration (kagent 1.2) | idea |  | open |
 | `adc-tpe.2` | Idea: CSI volumes on Workers (kagent 1.2) | idea |  | open |
-| `adc-tpe.3` | Release 0.4 consistency and completeness check | - |  | open |
+| `adc-tpe.3` | Release 0.5 consistency and completeness check | - |  | open |
 
 ## Backlog: features the owner wants, expected after 0.3
 
