@@ -7,7 +7,8 @@ How it is organised:
 
 * A release is an epic with the labels `release` and `v<version>`. A bead belongs to a release
   by being a child of that epic; move it with `bd update <id> --parent <release epic>`.
-* Unscheduled ideas are children of the backlog epic (label `backlog`).
+* **Backlog** (epic label `backlog`): features the owner wants but expects after 0.3.
+* **Possible future development** (epic label `future`): ideas the owner is not yet sure about.
 * Every release ends with a "consistency and completeness check" bead, run after all
   implementation and before tagging.
 * Stages of a feature idea (label `stage:<name>`): **idea** (as first stated) → **pending-feature**
@@ -24,9 +25,12 @@ Epic `adc-0ob` (open).
 
 | Bead | Title | Stage | Tentative | Status |
 | --- | --- | --- | --- | --- |
-| `adc-0ob.3` | 0.1 check: documentation, marketing README, test-infrastructure docs, roadmap | - |  | in_progress |
-| `adc-0ob.4` | 0.1 check: test coverage review and security sweep | - |  | in_progress |
+| `adc-0ob.7` | Cluster checks for the session viewer: sessions API in smoke S3 and the console rule of platform/netpol | - |  | open |
+| `adc-0ob.8` | Smoke S2 egress: two origins of one Connection with different credentials (AC-EGRESS-09) | - |  | open |
+| `adc-0ob.9` | Debug log Worker: redact credential headers and query, replay window, README, a test | - |  | open |
 | `adc-2l2` | Per-origin Connection credentials (release 0.1) | - |  | closed |
+| `adc-0ob.3` | 0.1 check: documentation, marketing README, test-infrastructure docs, roadmap | - |  | closed |
+| `adc-0ob.4` | 0.1 check: test coverage review and security sweep | - |  | closed |
 | `adc-0ob.5` | 0.1 check: outstanding beads up to date with 0.1 | - |  | closed |
 | `adc-0ob.1` | Release 0.1 consistency and completeness check | - |  | open |
 | `adc-0ob.2` | Tag and release 0.1 (owner go-ahead) | - |  | open |
@@ -44,6 +48,7 @@ Epic `adc-dqr` (open).
 | `adc-dqr.3` | Idea: explicit tests for Connections, Endpoints and Credentials on the real path | idea |  | open |
 | `adc-dqr.4` | Idea: sync status - show when a console edit is live on the cluster | idea |  | open |
 | `adc-dqr.5` | Idea: graphical read-only view of a Worker (tentative 0.2) | idea | yes | open |
+| `adc-0ob.6` | Only admins may set or change a secretRef credential slot (after owner decision) | - |  | open |
 | `adc-dqr.7` | Idea: alternative secret store backends (Vault, AWS Secrets Manager, in-cluster Secrets) | idea | yes | open |
 | `adc-dqr.8` | Idea: alternative ingress backends for Endpoints (Cloudflare Workers, AWS API Gateway, Lambda function URLs) | idea | yes | open |
 | `adc-dqr.9` | Idea: route model traffic through an LLM proxy such as LiteLLM for logging | idea | yes | open |
@@ -55,6 +60,15 @@ Epic `adc-dqr` (open).
 | `adc-dqr.16` | Idea: alternative DNS backends for internal and internet zones | idea | yes | open |
 | `adc-dqr.17` | Idea: inference provider built into the console (AI help for setup) | idea |  | open |
 | `adc-dqr.18` | Idea: separate agent-instructions field on Connections | idea |  | open |
+| `adc-dqr.19` | Idea: Worker templates (blueprints) published by admins | idea |  | open |
+| `adc-dqr.20` | Idea: draft and publish for Workers | idea |  | open |
+| `adc-dqr.21` | Idea: change history with diff and rollback for prompts | idea |  | open |
+| `adc-dqr.22` | Idea: pause / kill switch for Workers and Endpoints | idea |  | open |
+| `adc-dqr.23` | Idea: run overview as a Grafana dashboard | idea |  | open |
+| `adc-dqr.24` | Idea: links from console objects to Grafana logs, traces and metrics | idea |  | open |
+| `adc-dqr.25` | Idea: failure notifications to the owner of a Worker | idea |  | open |
+| `adc-dqr.26` | Idea: 'created by' and 'last edited by' on every console object | idea |  | open |
+| `adc-dqr.27` | Idea: Credential expiry tracking and rotation reminders | idea |  | open |
 | `adc-dqr.15` | Release 0.2 consistency and completeness check | - |  | open |
 
 ## Release 0.3 (roadmap)
@@ -73,6 +87,9 @@ Epic `adc-4gq` (open).
 | `adc-4gq.7` | Idea: general RBAC beyond admin/user, including folder permissions | idea |  | open |
 | `adc-4gq.8` | Idea: map identity-token claims to RBAC permission sets, with an admin UI | idea |  | open |
 | `adc-4gq.10` | Idea: interactive sessions with a Worker from the console (new and continue previous) | idea |  | open |
+| `adc-4gq.11` | Idea: skill for safe direct manipulation of the GitOps repo | idea |  | open |
+| `adc-4gq.12` | Idea: console objects as Kubernetes CRDs with operators generating runtime objects | idea |  | open |
+| `adc-4gq.13` | Idea: Endpoints emit events; Workers subscribe to them | idea |  | open |
 | `adc-4gq.9` | Release 0.3 consistency and completeness check | - |  | open |
 
 ## Release 0.4 (roadmap): changes once kagent 1.2 is released
@@ -85,10 +102,26 @@ Epic `adc-tpe` (open).
 | `adc-tpe.2` | Idea: CSI volumes on Workers (kagent 1.2) | idea |  | open |
 | `adc-tpe.3` | Release 0.4 consistency and completeness check | - |  | open |
 
-## Roadmap backlog: ideas not yet assigned to a release
+## Backlog: features the owner wants, expected after 0.3
+
+Epic `adc-nnk` (open).
+
+| Bead | Title | Stage | Tentative | Status |
+| --- | --- | --- | --- | --- |
+| `adc-bqu.1` | Idea: replay a real past input against a changed Worker | idea |  | open |
+| `adc-bqu.2` | Idea: export and import Worker bundles | idea |  | open |
+| `adc-bqu.4` | Idea: budgets and limits (tokens/cost per Worker, team, user; rate and concurrency limits) | idea |  | open |
+| `adc-bqu.6` | Idea: human approval for tool calls inside a run | idea |  | open |
+| `adc-bqu.8` | Idea: ownership metadata and clean-up reports | idea |  | open |
+
+## Possible future development (unscheduled ideas)
 
 Epic `adc-bqu` (open).
 
 | Bead | Title | Stage | Tentative | Status |
 | --- | --- | --- | --- | --- |
+| `adc-bqu.3` | Idea: API tokens and a CLI or Terraform provider | idea |  | open |
+| `adc-bqu.5` | Idea: approval workflow for sensitive changes | idea |  | open |
+| `adc-bqu.7` | Idea: configuration warnings (broad egress, write APIs without rules, secrets in prompts) | idea |  | open |
+| `adc-bqu.9` | Idea: usage and cost reporting by team or folder | idea |  | open |
 | `adc-6qj.30` | Spike suites SP-15, SP-16, SP-24, SP-29, SP-30 can be pointed at another cluster (context, Vault keys file, store name, hostnames, tunnel) | - |  | open |

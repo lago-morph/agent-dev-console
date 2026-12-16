@@ -1,8 +1,9 @@
 # Agent Dev Console
 
-**A web console where a small dev team sets up AI agents on Kubernetes: what each agent may
-call, with which credentials, on which model, and how the outside world can reach it. Without
-writing YAML and without putting a secret in git.**
+**A usability layer over [kagent](https://kagent.dev) that makes developing triggered AI agents
+on Kubernetes simpler: a web console where a small dev team sets up what each agent may call,
+with which credentials, on which model, and how the outside world can reach it. Without writing
+YAML and without putting a secret in git.**
 
 > **Status: release 0.1, in active early development.** 0.1 is the MVP the owner accepted on
 > 2026-12-16, plus per-origin Connection credentials. It runs on one test platform (a kind
@@ -33,7 +34,10 @@ that and gives the team:
   (Standard Webhooks and GitHub signatures) give each Worker internal and external URLs. An
   Inbound Auth Proxy authenticates every call before it reaches the agent.
 
-The console is a *setup* tool. It does not run agents or chat with them. The runtime does that.
+The console is a *setup* tool. It does not run agents or chat with them; kagent does that.
+kagent (and agentgateway, ArgoCD, the External Secrets Operator) are supplied by the platform the
+console is installed on; the console does not bundle or control them. One goal is to make
+kagent's own UI unnecessary for developers.
 
 ## What 0.1 includes
 

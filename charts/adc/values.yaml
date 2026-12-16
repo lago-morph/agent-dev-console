@@ -191,6 +191,17 @@ models:
 # ---- Per-kind defaults (docs/00 §18.6; ADR-011; FR-011, FR-012, FR-145; docs/05 §2.2.1) ----
 # Every console kind with both permission flags; Endpoint also the side flags
 # preselected on create.
+#
+# WARNING (security, 0.1): setting adminEdit to false for model, connection,
+# gitrepository or endpoint lets users edit those objects' credential slots,
+# including a `secretRef`, which can name ANY Secret in the console namespace
+# (for a Model: the runtime namespace) - the console's own GitOps token, OIDC
+# client secret and signing keys, and the Secret of any Credential. The egress
+# then sends that value to a host the user chooses. Keep adminEdit true for
+# these kinds unless every user may read every secret the console uses. Release
+# 0.2 restricts setting or changing a secretRef to admins. Letting users create
+# console-managed Credentials (credential.adminEdit false) only exposes the
+# value the creator typed in.
 defaults:
   worker:
     permissions: {adminEdit: false, adminConnect: false}
