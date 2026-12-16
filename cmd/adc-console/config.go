@@ -124,6 +124,18 @@ type Config struct {
 		CloneRoot                 string `json:"cloneRoot"`
 		CloneInstructionsTemplate string `json:"cloneInstructionsTemplate"`
 	} `json:"gitRepositories"`
+
+	// Telemetry is the telemetry block (FR-150; docs/04 §3.15, §9.1).
+	Telemetry struct {
+		OTLP struct {
+			// Endpoint is telemetry.otlp.endpoint, the collector.
+			Endpoint string `json:"endpoint"`
+			// Protocol is telemetry.otlp.protocol: grpc or http.
+			Protocol string `json:"protocol"`
+		} `json:"otlp"`
+		// ResourceAttributes is telemetry.resourceAttributes.
+		ResourceAttributes map[string]string `json:"resourceAttributes"`
+	} `json:"telemetry"`
 }
 
 // Mounts are the paths of the mounted files and the writable work

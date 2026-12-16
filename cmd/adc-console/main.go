@@ -13,17 +13,21 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/lago-morph/agent-dev-console/pkg/telemetry"
 )
 
 func main() {
-	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
-	if err := run(log, os.Args[1:]); err != nil {
-		log.Error("adc-console stopped", slog.String("error", err.Error()))
+	// Until the configuration is read, JSON lines on stderr; then the
+	// telemetry logger on stdout (setupTelemetry), which becomes the default.
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	if err := run(os.Args[1:]); err != nil {
+		slog.Default().Error("adc-console stopped", slog.String("error", err.Error()))
 		os.Exit(1)
 	}
 }
 
-func run(log *slog.Logger, args []string) error {
+func run(args []string) error {
 	fs := flag.NewFlagSet("adc-console", flag.ContinueOnError)
 	var (
 		configPath = fs.String("config", "/etc/adc/config/values.yaml", "configuration file (the Helm values the console reads)")
@@ -51,14 +55,23 @@ func run(log *slog.Logger, args []string) error {
 	if err != nil {
 		return err
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	log, shutdown, err := setupTelemetry(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = shutdown(sctx)
+	}()
 	o := Options{Namespace: *namespace, CloneDir: *cloneDir, GitTokenFile: *tokenFile, Logger: log,
 		OIDCClientSecretFile: *secretFile, AdminSubjectsFile: *adminsFile, SessionKeyFile: *sessionKey}
 	o.fromConfig(cfg, os.Getenv("POD_NAMESPACE"))
 	if *uiDir != "" {
 		o.UI = os.DirFS(*uiDir)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	c, err := Compose(ctx, cfg, o)
 	if err != nil {
 		return err
@@ -74,7 +87,7 @@ func run(log *slog.Logger, args []string) error {
 	if err := c.Start(ctx); err != nil {
 		return err
 	}
-	srv := &http.Server{Addr: *addr, Handler: c.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: *addr, Handler: telemetry.Handler(c.Handler()), ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	ready.Store(true)

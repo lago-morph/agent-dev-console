@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"time"
 
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -59,7 +60,8 @@ type Options struct {
 	// SessionKeyFile holds the key that signs the session cookies (at least
 	// 32 bytes); "" is a random key per process.
 	SessionKeyFile string
-	// OIDCClient reaches the IdP; nil is http.DefaultClient.
+	// OIDCClient reaches the IdP; nil is a client that propagates the trace
+	// context (tracedClient).
 	OIDCClient *http.Client
 	// Kube is the Kubernetes client of the CredentialStore; nil is the
 	// in-cluster client (the console's service account).
@@ -169,7 +171,8 @@ func Compose(ctx context.Context, cfg *Config, o Options) (*Console, error) {
 	adapter := kagent.New(kagentConfig(cfg, o.Namespace))
 
 	// The SessionReader of the Worker session viewer (FR-242, FR-243).
-	reader, err := sessions.New(sessions.Config{ControllerURL: cfg.kagentControllerURL(), RuntimeNamespace: cfg.Namespaces.Runtime})
+	reader, err := sessions.New(sessions.Config{ControllerURL: cfg.kagentControllerURL(), RuntimeNamespace: cfg.Namespaces.Runtime,
+		HTTPClient: tracedClient(30 * time.Second)})
 	if err != nil {
 		return nil, err
 	}
@@ -218,6 +221,9 @@ func authenticator(ctx context.Context, cfg *Config, o Options) (authz.Authentic
 		RedirectURL: strings.TrimSuffix(cfg.Endpoints.External.URL, "/") + "/auth/callback",
 		Scopes:      cfg.Auth.OIDC.Scopes,
 		GroupsClaim: cfg.Auth.OIDC.GroupsClaim, AdminGroup: cfg.Auth.AdminGroup, HTTPClient: o.OIDCClient,
+	}
+	if oc.HTTPClient == nil {
+		oc.HTTPClient = tracedClient(0)
 	}
 	if o.OIDCClientSecretFile != "" {
 		b, err := os.ReadFile(o.OIDCClientSecretFile)
