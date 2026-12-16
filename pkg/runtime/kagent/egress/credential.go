@@ -15,9 +15,10 @@ import (
 // valuePlaceholder ends every credential format (docs/05 §3.3, §3.4).
 const valuePlaceholder = "{{value}}"
 
-// credential is how the one credential of a Connection or GitRepository is
-// injected on every request (docs/06 §3.4 row "credential", §3.5): the
-// Secret and key it is read from and the header it is sent in.
+// credential is how the credential of a Connection origin or of a
+// GitRepository is injected on every request to it (docs/06 §3.4 row
+// "credential", §3.5): the Secret and key it is read from and the header it
+// is sent in.
 type credential struct {
 	secret runtime.SecretKeyRef
 	header string // header name
@@ -35,17 +36,56 @@ type credential struct {
 // GitTokenHeader is the temporary header of the Basic scheme (docs/06 §3.5).
 const GitTokenHeader = "X-ADC-Git-Token"
 
-// connectionCredential translates a Connection's credential binding with its
-// resolved Secret; nil when the Connection has none. The binding and the
-// resolved Secret come together (a route without its credential policy
-// would send no credential, IT-RA-08).
-func connectionCredential(c *v1alpha1.Connection, ref *runtime.SecretKeyRef) (*credential, error) {
-	b := c.Spec.Credential
+// connectionCredentials sets the credential of every origin of Connection c
+// (docs/06 §3.4 row "credential"; docs/00 §31): each origin's own binding
+// spec.egress.origins[o].credential with its resolved Secret
+// d.OriginCredentials[o]; an origin without binding gets none. Until the
+// cleanup bead adc-2l2.10 the legacy Connection-level spec.credential with
+// d.Credential still applies, identically to every origin; a Connection
+// may not use both shapes (decision log adc-2l2.1 item 6).
+func connectionCredentials(c *v1alpha1.Connection, d runtime.ConnectionDesired, origins []origin) error {
+	if c.Spec.Credential != nil || d.Credential != nil {
+		for _, eo := range c.Spec.Egress.Origins {
+			if eo.Credential != nil || d.OriginCredentials[eo.Name] != nil {
+				return fmt.Errorf("egress: Connection %q: origin %q has a credential next to the Connection-level credential", c.Name, eo.Name)
+			}
+		}
+		cr, err := bindingCredential(fmt.Sprintf("Connection %q", c.Name), c.Spec.Credential, d.Credential)
+		if err != nil {
+			return err
+		}
+		for i := range origins {
+			origins[i].cred = cr
+		}
+		return nil
+	}
+	known := make(map[string]bool, len(origins))
+	for i, eo := range c.Spec.Egress.Origins {
+		known[eo.Name] = true
+		cr, err := bindingCredential(fmt.Sprintf("Connection %q origin %q", c.Name, eo.Name), eo.Credential, d.OriginCredentials[eo.Name])
+		if err != nil {
+			return err
+		}
+		origins[i].cred = cr
+	}
+	for o := range d.OriginCredentials {
+		if !known[o] {
+			return fmt.Errorf("egress: Connection %q: resolved credential for unknown origin %q", c.Name, o)
+		}
+	}
+	return nil
+}
+
+// bindingCredential translates one credential binding with its resolved
+// Secret; nil when neither is set. The binding and the resolved Secret come
+// together (a route without its credential policy would send no
+// credential, IT-RA-08). subject names the owner in errors.
+func bindingCredential(subject string, b *v1alpha1.CredentialBinding, ref *runtime.SecretKeyRef) (*credential, error) {
 	switch {
 	case b == nil && ref == nil:
 		return nil, nil
 	case b == nil || ref == nil:
-		return nil, fmt.Errorf("egress: Connection %q: credential binding and resolved Secret must be set together", c.Name)
+		return nil, fmt.Errorf("egress: %s: credential binding and resolved Secret must be set together", subject)
 	}
 	switch b.In {
 	case "header":
@@ -61,7 +101,7 @@ func connectionCredential(c *v1alpha1.Connection, ref *runtime.SecretKeyRef) (*c
 	}
 	prefix, err := formatPrefix(b.Format)
 	if err != nil {
-		return nil, fmt.Errorf("egress: Connection %q credential: %w", c.Name, err)
+		return nil, fmt.Errorf("egress: %s credential: %w", subject, err)
 	}
 	return &credential{secret: *ref, header: b.Name, prefix: prefix}, nil
 }
