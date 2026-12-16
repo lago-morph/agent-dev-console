@@ -156,8 +156,10 @@ and wrote runtime state into a StatusStore) is withdrawn.
   object removes its generated manifests in the same commit.
 * The console does **not** monitor ArgoCD sync, the cluster or runtime status: no status, no
   readers or watchers of runtime objects, no sync timeout.
-* The adapter is selected per installation (Helm `runtime.adapter: kagent`). Only the adapter
-  knows runtime kinds; the console API/UI and the console object model do not. **The console
+* The adapter renders the kagent manifests (with the agentgateway, Gateway API and ESO objects
+  above); kagent is the only runtime (*revised 2026-12-16, `00` §32*), so there is no selection
+  of runtimes (*Helm `runtime.adapter`: Withdrawn 2026-12-16*). Only the adapter knows runtime
+  kinds; it is the seam the console core is tested through. **The console
   does not invoke agents** (ADR-006), so there is no runtime invocation client in the console.
 * With the `kro` or `crossplane` storage backends (ADR-001) part of this adapter is
   implemented as compositions instead; the adapter interface stays the boundary.

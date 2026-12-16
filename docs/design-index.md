@@ -2,13 +2,13 @@
 
 Index of the design documents (moved from `docs/README.md` on 2026-12-16; the documentation
 overview is now [README.md](README.md)). Status: the build baseline of release 0.1. The MVP built
-from them was accepted by the owner on 2026-12-16; the decisions since (`00` §23–§31) are written
+from them was accepted by the owner on 2026-12-16; the decisions since (`00` §23–§32) are written
 into each document with dated change markers. The ADRs of `03` are still marked Proposed (bead
 adc-75r, 2026-12-12).
 
-Design documents for the Agent Developer Console: a runtime-neutral, **setup-only** web UI + API
+Design documents for the Agent Developer Console: a **setup-only** web UI + API
 for configuring AI agents (Workers, Models, Connections, Endpoints, GitRepositories, Prompts,
-Credentials). The MVP runtime is kagent on Kubernetes. Every call to a Worker goes through the
+Credentials). The runtime is kagent on Kubernetes, the only runtime (`00` §32). Every call to a Worker goes through the
 Inbound Auth Proxy (authentication only, built by this project) and agentgateway (path and query
 processing, rewrite into a kagent A2A 1.0 request) to the kagent controller; agentgateway also
 carries the Runtime Agents' egress through Connections. Inference goes directly from kagent to the
@@ -37,7 +37,7 @@ model provider.
 
 ## Reading order
 
-1. `00-inputs.md` (start with the newest section, §31, and read back to §19, then §13–§18), then `01-glossary.md`
+1. `00-inputs.md` (start with the newest section, §32, and read back to §19, then §13–§18), then `01-glossary.md`
 2. `02-spec.md`
 3. `03-architecture-decisions.md`
 4. `05-data-model.md`, then `06-runtime-mapping.md` (with `research/`)
@@ -45,11 +45,11 @@ model provider.
 6. `07-integration-tests.md`, then `08-acceptance-criteria.md`
 7. `09-open-questions.md` — what still needs a decision or a spike
 
-Product owners can read `00` §31 back to §19, `02` §1 and §3, and `09` group A only.
+Product owners can read `00` §32 back to §19, `02` §1 and §3, and `09` group A only.
 
 ## Precedence rules (when documents disagree)
 
-1. `00-inputs.md` beats everything; within it, later sections supersede earlier ones (§31 > … > §22 > §21 > §20 > §19, incl.
+1. `00-inputs.md` beats everything; within it, later sections supersede earlier ones (§32 > §31 > … > §22 > §21 > §20 > §19, incl.
    §19.5 and §19.6, > §18 > … > §13 > §1–§12). `research/` beats any other document on kagent /
    agentgateway runtime behaviour.
 2. `02-spec.md` and `01-glossary.md`.
@@ -77,6 +77,13 @@ Where documents disagree and `00` does not settle it, the disagreement is an ope
   `spec.egress.origins[].credential`).
 * The MVP was accepted on 2026-12-16 (`install/acceptance-report.md`); release 0.1 is the MVP
   plus §31 (epic adc-0ob).
+
+## Release 0.2 (from 2026-12-16, `00` §32–)
+
+* **§32 (2026-12-16):** kagent is the only runtime; the multi-runtime claims are withdrawn
+  (`01` "Runtime neutrality", `02` G-7, the §1.4 non-goal, NFR-012, `06` §11) and NFR-011 and
+  ADR-002 are reworded. NFR-010 (no kagent names in the API, UI and object model) waits for the
+  owner's answer (bead adc-dqr.6).
 
 ## G1 spike results (2026-12-12)
 

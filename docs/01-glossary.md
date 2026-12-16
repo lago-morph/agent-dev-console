@@ -71,7 +71,7 @@ third-party products and are described only as far as the console needs them.
 | **Runtime Adapter** | The console component that translates console objects into the manifests of runtime objects, which the console commits to the GitOps repo. |
 | **Runtime Agent** | The deployed agent for one (Worker, Model) pair, identified by `<worker-name>-<model-name>`. |
 | **Runtime namespace** | The Kubernetes namespace of the Runtime Agents and their runtime objects, chosen by the installer in the Helm values (`00` §19.5). |
-| **Runtime neutrality** | The principle that console objects and UI contain nothing specific to one agent runtime. |
+| **Runtime neutrality** | *Withdrawn 2026-12-16 (`00` §32: kagent is the only runtime).* |
 | **secret/ESO** | Generic term for where secret values live: a secret provider whose connection is managed by ESO. |
 | **Shared secret (webhook)** | The secret a webhook sender and a `webhook` Endpoint share to sign and verify requests; held in a Credential or a Kubernetes Secret reference. |
 | **Spike** | A short technical investigation that establishes an unknown runtime behaviour before decisions that depend on it are made. |
