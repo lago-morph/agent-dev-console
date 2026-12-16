@@ -36,6 +36,9 @@ type origin struct {
 	port int64
 	// rules are the route rules; empty = one rule "all" (default allow).
 	rules []routeRule
+	// cred is the credential injected on every request to this origin
+	// (policy <c>-<o>-cred); nil = none.
+	cred *credential
 }
 
 // routeRule is one HTTPRoute rule: one PathPrefix match below the origin
@@ -54,15 +57,14 @@ func (g *Generator) Connection(d runtime.ConnectionDesired) ([]core.Manifest, er
 	switch {
 	case d.Connection != nil && d.GitRepository == nil:
 		c := d.Connection
-		cr, err := connectionCredential(c, d.Credential)
-		if err != nil {
-			return nil, err
-		}
 		origins, err := connectionOrigins(c.Name, c.Spec.Egress.Origins)
 		if err != nil {
 			return nil, err
 		}
-		return g.egressObjects(kobj.Owner{Kind: core.KindConnection, Name: c.Name}, c.Name, origins, cr)
+		if err := connectionCredentials(c, d, origins); err != nil {
+			return nil, err
+		}
+		return g.egressObjects(kobj.Owner{Kind: core.KindConnection, Name: c.Name}, c.Name, origins)
 	case d.GitRepository != nil && d.Connection == nil:
 		gr := d.GitRepository
 		cr, err := gitCredential(gr, d.Credential)
@@ -73,23 +75,24 @@ func (g *Generator) Connection(d runtime.ConnectionDesired) ([]core.Manifest, er
 		if err != nil {
 			return nil, err
 		}
-		return g.egressObjects(kobj.Owner{Kind: core.KindGitRepository, Name: gr.Name}, gr.Name, []origin{o}, cr)
+		o.cred = cr
+		return g.egressObjects(kobj.Owner{Kind: core.KindGitRepository, Name: gr.Name}, gr.Name, []origin{o})
 	}
 	return nil, fmt.Errorf("egress: ConnectionDesired needs exactly one of Connection and GitRepository")
 }
 
 // egressObjects returns the Service <gw>-<c>, then the objects of every
-// origin, with the credential policy <c>-<o>-cred, identical on every
-// origin, when cr is set.
-func (g *Generator) egressObjects(owner kobj.Owner, c string, origins []origin, cr *credential) ([]core.Manifest, error) {
+// origin, with the credential policy <c>-<o>-cred for an origin with a
+// credential.
+func (g *Generator) egressObjects(owner kobj.Owner, c string, origins []origin) ([]core.Manifest, error) {
 	objs := []*unstructured.Unstructured{g.service(owner, c)}
 	for _, o := range origins {
 		name := c + "-" + o.name
 		objs = append(objs,
 			g.backend(owner, name, o),
 			g.route(owner, name, c, o))
-		if cr != nil {
-			objs = append(objs, g.credentialPolicy(owner, name, cr))
+		if o.cred != nil {
+			objs = append(objs, g.credentialPolicy(owner, name, o.cred))
 		}
 	}
 	return kobj.Manifests(objs...)
