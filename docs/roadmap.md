@@ -25,15 +25,14 @@ Epic `adc-0ob` (open).
 
 | Bead | Title | Stage | Tentative | Status |
 | --- | --- | --- | --- | --- |
-| `adc-0ob.7` | Cluster checks for the session viewer: sessions API in smoke S3 and the console rule of platform/netpol | - |  | open |
-| `adc-0ob.8` | Smoke S2 egress: two origins of one Connection with different credentials (AC-EGRESS-09) | - |  | open |
-| `adc-0ob.9` | Debug log Worker: redact credential headers and query, replay window, README, a test | - |  | open |
 | `adc-2l2` | Per-origin Connection credentials (release 0.1) | - |  | closed |
 | `adc-0ob.3` | 0.1 check: documentation, marketing README, test-infrastructure docs, roadmap | - |  | closed |
 | `adc-0ob.4` | 0.1 check: test coverage review and security sweep | - |  | closed |
 | `adc-0ob.5` | 0.1 check: outstanding beads up to date with 0.1 | - |  | closed |
-| `adc-0ob.1` | Release 0.1 consistency and completeness check | - |  | open |
+| `adc-0ob.7` | Cluster checks for the session viewer: sessions API in smoke S3 and the console rule of platform/netpol | - |  | closed |
+| `adc-0ob.8` | Smoke S2 egress: two origins of one Connection with different credentials (AC-EGRESS-09) | - |  | closed |
 | `adc-0ob.2` | Tag and release 0.1 (owner go-ahead) | - |  | open |
+| `adc-0ob.1` | Release 0.1 consistency and completeness check | - |  | closed |
 
 ## Release 0.2 (roadmap)
 
@@ -69,6 +68,7 @@ Epic `adc-dqr` (open).
 | `adc-dqr.25` | Idea: failure notifications to the owner of a Worker | idea |  | open |
 | `adc-dqr.26` | Idea: 'created by' and 'last edited by' on every console object | idea |  | open |
 | `adc-dqr.27` | Idea: Credential expiry tracking and rotation reminders | idea |  | open |
+| `adc-0ob.9` | Debug log Worker: redact credential headers and query, replay window, README, a test | - |  | open |
 | `adc-dqr.15` | Release 0.2 consistency and completeness check | - |  | open |
 
 ## Release 0.3 (roadmap)
@@ -124,4 +124,4 @@ Epic `adc-bqu` (open).
 | `adc-bqu.5` | Idea: approval workflow for sensitive changes | idea |  | open |
 | `adc-bqu.7` | Idea: configuration warnings (broad egress, write APIs without rules, secrets in prompts) | idea |  | open |
 | `adc-bqu.9` | Idea: usage and cost reporting by team or folder | idea |  | open |
-| `adc-6qj.30` | Spike suites SP-15, SP-16, SP-24, SP-29, SP-30 can be pointed at another cluster (context, Vault keys file, store name, hostnames, tunnel) | - |  | open |
+| `adc-6qj.30` | Spike suites SP-15, SP-16, SP-24, SP-29, SP-30 can be pointed at another cluster (context, Vault keys file, store name, hostnames, tunnel) | - |  | closed |
