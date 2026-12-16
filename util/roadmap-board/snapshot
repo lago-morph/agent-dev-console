@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Writes the board's input JSON from the beads (bd) to stdout.
+
+Usage: util/roadmap-board/snapshot > ~/.local/state/roadmap-board/snapshot.json
+Rectangles: the open release epics (in version order), then Backlog, Possible future
+development and todo. Cards: the open children of those epics, except the release
+consistency-check and tag beads.
+"""
+import datetime
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common  # noqa: E402
+
+
+def card(c, parent):
+    labels = c.get("labels") or []
+    return {
+        "id": c["id"], "title": c["title"], "parent": parent,
+        "tentative": "tentative" in labels,
+        "stages": [lab[len("stage:"):] for lab in labels if lab.startswith("stage:")],
+        "description": c.get("description") or "",
+    }
+
+
+def main():
+    rects, cards = [], []
+    for minor, e in common.open_releases():
+        kids = common.children(e["id"])
+        rects.append({"epic": e["id"], "kind": "release", "version": f"0.{minor}",
+                      "name": common.name_of(e["title"]), "title": e["title"]})
+        cards += [card(c, e["id"]) for c in kids if not common.HIDDEN_RE.search(c["title"])]
+    for label, display, e in common.fixed_epics():
+        rects.append({"epic": e["id"], "kind": "fixed", "label": label, "name": display, "title": e["title"]})
+        cards += [card(c, e["id"]) for c in common.children(e["id"])]
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    json.dump({"taken_at": now, "rectangles": rects, "cards": cards}, sys.stdout, indent=1)
+    sys.stdout.write("\n")
+
+
+if __name__ == "__main__":
+    main()

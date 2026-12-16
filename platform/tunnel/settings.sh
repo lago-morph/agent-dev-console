@@ -6,6 +6,11 @@ CONSOLE_HOST="adc.shareplay.com"         # 04 §9.3 endpoints.external.url
 ENDPOINT_HOST="adc-api.shareplay.com"    # 04 §9.3 inbound.external.baseUrl
 CONSOLE_NS="adc-system"                  # <console-ns>: the chart's Gateway adc-edge lives there
 EDGE_ORIGIN="http://adc-edge.${CONSOLE_NS}.svc.cluster.local:80"
+# The owner's roadmap board (util/roadmap-board, bead adc-2w4.1): a server on the host, run only on
+# request, listening on the kind network's gateway address (the host as the cluster's pods see it).
+# Behind its own "Sign in with Cloudflare"; cloudflared answers 502 while it is down.
+ROADMAP_HOST="roadmap.shareplay.com"
+ROADMAP_ORIGIN="http://172.18.0.1:8790"
 TUNNEL_NS="cloudflared"
 CF_SECRETS_FILE="${HOME}/.secrets/cloudflare"
 # Read by smoke.sh only, to check they are unchanged.
@@ -58,8 +63,8 @@ cf_ok() {
 
 # The ingress rules the tunnel must have, as [{hostname, service}] (hostname null: catch-all).
 want_ingress() {
-  jq -nc --arg c "$CONSOLE_HOST" --arg e "$ENDPOINT_HOST" --arg s "$EDGE_ORIGIN" \
-    '[{hostname: $c, service: $s}, {hostname: $e, service: $s}, {hostname: null, service: "http_status:404"}]'
+  jq -nc --arg c "$CONSOLE_HOST" --arg e "$ENDPOINT_HOST" --arg s "$EDGE_ORIGIN" --arg r "$ROADMAP_HOST" --arg ro "$ROADMAP_ORIGIN" \
+    '[{hostname: $c, service: $s}, {hostname: $e, service: $s}, {hostname: $r, service: $ro}, {hostname: null, service: "http_status:404"}]'
 }
 # Filters a "configurations" answer on stdin to the same shape.
 have_ingress() { jq -c '[.result.config.ingress[]? | {hostname: (.hostname // null), service}]'; }

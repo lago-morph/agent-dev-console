@@ -3,7 +3,8 @@
 # converges; can run alone. Ported from deploy/dev-cluster/tunnel.sh (branch claude/spikes).
 #   1. the remotely-managed tunnel agent-dev-console-mvp (found by name, created if missing);
 #   2. its ingress rules in Cloudflare: adc.shareplay.com and adc-api.shareplay.com ->
-#      http://adc-edge.adc-system.svc.cluster.local:80 (the console chart's Gateway), else 404;
+#      http://adc-edge.adc-system.svc.cluster.local:80 (the console chart's Gateway),
+#      roadmap.shareplay.com -> the owner's roadmap board on the host (util/roadmap-board), else 404;
 #      written only when they differ;
 #   3. ConfigMap cloudflared/tunnel-info (key id: the tunnel id, not a secret) for the
 #      external-dns target annotation <id>.cfargotunnel.com on adc-edge (SP-29, ASM-19);

@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Roadmap board</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.35 system-ui, sans-serif; background: #f3f4f6; color: #111827; }
+  header { position: sticky; top: 0; z-index: 5; display: flex; gap: 12px; align-items: center;
+    padding: 10px 16px; background: #1f2937; color: #fff; }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  header .status { opacity: .85; }
+  header .spacer { flex: 1; }
+  button { font: inherit; cursor: pointer; border: 1px solid #9ca3af; border-radius: 6px; background: #fff; padding: 4px 10px; }
+  button.primary { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; }
+  button.primary:disabled { background: #93c5fd; border-color: #93c5fd; cursor: default; }
+  main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; padding: 16px; align-items: start; }
+  @media (max-width: 1100px) { main { grid-template-columns: minmax(0, 1fr); } }
+  .col { display: flex; flex-direction: column; gap: 6px; }
+  /* The fixed rectangles stay in view while the releases scroll, so any card can be dropped on them. */
+  #fixed { position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow-y: auto; gap: 12px; }
+  @media (max-width: 1100px) { #fixed { position: static; max-height: none; } }
+  .rect { flex-shrink: 0; background: #fff; border: 2px solid #d1d5db; border-radius: 10px; padding: 10px; min-height: 90px; }
+  .rect.release { border-color: #93c5fd; }
+  .rect.fixed { border-color: #d6d3d1; background: #fafaf9; }
+  .rect.over { border-color: #2563eb; background: #eff6ff; }
+  .rect h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 15px; }
+  .rect h2 .ver { white-space: nowrap; }
+  .rect h2 .was { font-weight: normal; color: #6b7280; font-size: 12px; white-space: nowrap; }
+  .rect h2 .new { font-weight: normal; color: #047857; font-size: 12px; }
+  .rect h2 input { flex: 1; min-width: 0; font: inherit; font-weight: normal; border: 1px dashed transparent; border-radius: 4px; padding: 2px 4px; }
+  .rect h2 input:hover, .rect h2 input:focus { border-color: #9ca3af; }
+  .rect h2 .count { font-weight: normal; color: #6b7280; font-size: 12px; margin-left: auto; white-space: nowrap; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+  .empty { color: #9ca3af; font-style: italic; padding: 8px; }
+  .card { background: #fff; border: 1px solid #d1d5db; border-left: 4px solid #60a5fa; border-radius: 6px;
+    padding: 6px 8px; cursor: grab; user-select: none; }
+  .card.tent { border-left-color: #f59e0b; background: #fffbeb; }
+  .card.moved { outline: 2px solid #10b981; }
+  .card.dragging { opacity: .4; }
+  .card .id { font: 11px ui-monospace, monospace; color: #6b7280; }
+  .card .t { margin: 2px 0 4px; }
+  .card .meta { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .badge { font-size: 11px; border-radius: 9px; padding: 0 6px; background: #e5e7eb; color: #374151; }
+  .tbtn { font-size: 11px; padding: 0 6px; border-radius: 9px; margin-left: auto; }
+  .card.tent .tbtn { background: #f59e0b; border-color: #d97706; color: #fff; }
+  .insert { align-self: center; font-size: 12px; padding: 1px 10px; color: #2563eb; border-style: dashed; background: transparent; }
+  dialog { max-width: 800px; width: 90vw; border: 0; border-radius: 10px; padding: 0; }
+  dialog .head { display: flex; gap: 8px; padding: 12px 16px; background: #f3f4f6; align-items: start; }
+  dialog .head h3 { margin: 0; flex: 1; font-size: 15px; }
+  dialog pre { margin: 0; padding: 16px; white-space: pre-wrap; font: 13px/1.45 ui-monospace, monospace; max-height: 70vh; overflow: auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Roadmap board</h1>
+  <span class="status" id="status">Loading...</span>
+  <span class="spacer"></span>
+  <span class="status" id="snap"></span>
+  <button class="primary" id="save" disabled>Save</button>
+</header>
+<main>
+  <div class="col" id="releases"></div>
+  <div class="col" id="fixed"></div>
+</main>
+<dialog id="dlg"><div class="head"><h3 id="dlg-title"></h3><button id="dlg-close">Close</button></div><pre id="dlg-body"></pre></dialog>
+<script>
+"use strict";
+// State: releases (ordered; version = base + position), fixed rectangles, cards.
+// Keys: an existing epic's key is its bead id; a new release's key is "new-<n>".
+const S = { snap: null, base: 0, releases: [], fixed: [], cards: new Map(), newSeq: 0, dirty: false };
+
+function natural(a, b) {
+  const pa = a.split(/[.-]/), pb = b.split(/[.-]/);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] ?? "", y = pb[i] ?? "";
+    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
+    const c = nx && ny ? Number(x) - Number(y) : x.localeCompare(y);
+    if (c) return c;
+  }
+  return 0;
+}
+const minor = (v) => Number(String(v).split(".")[1]);
+const version = (i) => `0.${S.base + i}`;
+
+function load(snap) {
+  S.snap = snap;
+  const rel = snap.rectangles.filter((r) => r.kind === "release");
+  S.base = rel.length ? minor(rel[0].version) : 1;
+  S.releases = rel.map((r) => ({ key: r.epic, epic: r.epic, name: r.name, wasVersion: r.version, wasName: r.name }));
+  S.fixed = snap.rectangles.filter((r) => r.kind === "fixed").map((r) => ({ key: r.epic, epic: r.epic, name: r.name }));
+  S.cards = new Map(snap.cards.map((c) => [c.id, { ...c, from: c.parent, wasTentative: c.tentative }]));
+}
+
+function insertRelease(pos) {
+  S.newSeq++;
+  S.releases.splice(pos, 0, { key: `new-${S.newSeq}`, epic: null, name: "", wasVersion: null, wasName: null });
+  changed();
+}
+function move(id, to) {
+  const c = S.cards.get(id);
+  if (!c || c.parent === to) return;
+  c.parent = to;
+  changed();
+}
+function toggle(id) { const c = S.cards.get(id); c.tentative = !c.tentative; changed(); }
+function rename(key, name) { S.releases.find((r) => r.key === key).name = name.trim(); changed(false); }
+
+// The decisions: every release in order (positional versions), and only the cards the owner
+// moved or toggled.
+function decisions() {
+  const moves = [], tentative = [];
+  for (const c of [...S.cards.values()].sort((a, b) => natural(a.id, b.id))) {
+    if (c.parent !== c.from) moves.push({ id: c.id, title: c.title, from: c.from, to: c.parent });
+    if (c.tentative !== c.wasTentative) tentative.push({ id: c.id, tentative: c.tentative });
+  }
+  return {
+    snapshot_taken_at: S.snap.taken_at,
+    releases: S.releases.map((r, i) => ({ key: r.key, epic: r.epic, version: version(i), name: r.name,
+      was_version: r.wasVersion, was_name: r.wasName })),
+    moves, tentative,
+  };
+}
+function hasChanges() {
+  const d = decisions();
+  return d.moves.length > 0 || d.tentative.length > 0 ||
+    d.releases.some((r) => r.epic === null || r.version !== r.was_version || r.name !== r.was_name);
+}
+
+function changed(rerender = true) {
+  S.dirty = true;
+  $("#save").disabled = false;
+  $("#status").textContent = "Unsaved changes";
+  if (rerender) render();
+}
+
+const $ = (s) => document.querySelector(s);
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (k === "class") e.className = v; else e.setAttribute(k, v);
+  }
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+}
+
+function cardEl(c) {
+  const e = el("div", { class: "card" + (c.tentative ? " tent" : "") + (c.parent !== c.from ? " moved" : ""),
+    draggable: "true", "data-id": c.id, title: "Drag to another rectangle; click to read" },
+    el("div", { class: "id" }, c.id),
+    el("div", { class: "t" }, c.title),
+    el("div", { class: "meta" }, ...c.stages.map((s) => el("span", { class: "badge" }, s)),
+      el("button", { class: "tbtn", title: "Toggle tentative", onclick: (ev) => { ev.stopPropagation(); toggle(c.id); } },
+        c.tentative ? "tentative" : "firm")));
+  e.addEventListener("dragstart", (ev) => { ev.dataTransfer.setData("text/plain", c.id); ev.dataTransfer.effectAllowed = "move"; e.classList.add("dragging"); });
+  e.addEventListener("dragend", () => e.classList.remove("dragging"));
+  e.addEventListener("click", () => show(c));
+  return e;
+}
+
+function rectEl(r, kind, i) {
+  const cards = [...S.cards.values()].filter((c) => c.parent === r.key).sort((a, b) => natural(a.id, b.id));
+  let head;
+  if (kind === "release") {
+    const v = version(i);
+    head = el("h2", {}, el("span", { class: "ver" }, `Release ${v}`),
+      r.epic === null ? el("span", { class: "new" }, "new") : (r.wasVersion !== v ? el("span", { class: "was" }, `was ${r.wasVersion}`) : null),
+      el("input", { value: r.name, placeholder: "descriptive name", "aria-label": `Name of release ${v}`,
+        oninput: (ev) => rename(r.key, ev.target.value) }),
+      el("span", { class: "count" }, `${r.epic ? r.epic + " · " : ""}${cards.length}`));
+  } else {
+    head = el("h2", {}, r.name, el("span", { class: "count" }, `${r.epic} · ${cards.length}`));
+  }
+  const box = el("section", { class: `rect ${kind}`, "data-key": r.key }, head,
+    cards.length ? el("div", { class: "cards" }, ...cards.map(cardEl)) : el("div", { class: "empty" }, "No cards"));
+  box.addEventListener("dragover", (ev) => { ev.preventDefault(); ev.dataTransfer.dropEffect = "move"; box.classList.add("over"); });
+  box.addEventListener("dragleave", (ev) => { if (!box.contains(ev.relatedTarget)) box.classList.remove("over"); });
+  box.addEventListener("drop", (ev) => { ev.preventDefault(); box.classList.remove("over"); move(ev.dataTransfer.getData("text/plain"), r.key); });
+  return box;
+}
+
+function render() {
+  const ins = (pos, label) => el("button", { class: "insert", onclick: () => insertRelease(pos) }, label);
+  const rel = [ins(0, "+ insert release here")];
+  S.releases.forEach((r, i) => rel.push(rectEl(r, "release", i), ins(i + 1, i + 1 === S.releases.length ? "+ add release at the end" : "+ insert release here")));
+  $("#releases").replaceChildren(...rel);
+  $("#fixed").replaceChildren(...S.fixed.map((r) => rectEl(r, "fixed")));
+}
+
+function show(c) {
+  $("#dlg-title").textContent = `${c.id}: ${c.title}`;
+  $("#dlg-body").textContent = c.description || "(no description)";
+  $("#dlg").showModal();
+}
+$("#dlg-close").addEventListener("click", () => $("#dlg").close());
+
+async function save() {
+  $("#save").disabled = true;
+  $("#status").textContent = "Saving...";
+  try {
+    const res = await fetch("save", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(decisions()) });
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    S.dirty = false;
+    $("#status").textContent = `Saved ${new Date().toLocaleTimeString()}` + (hasChanges() ? "" : " (no changes)");
+  } catch (e) {
+    $("#save").disabled = false;
+    $("#status").textContent = `Save failed: ${e.message}`;
+  }
+}
+$("#save").addEventListener("click", save);
+window.addEventListener("beforeunload", (ev) => { if (S.dirty) { ev.preventDefault(); ev.returnValue = ""; } });
+
+fetch("data").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((snap) => {
+  load(snap);
+  render();
+  $("#status").textContent = "No changes";
+  $("#snap").textContent = `Beads as of ${snap.taken_at}`;
+}).catch((e) => { $("#status").textContent = `Could not load the board: ${e.message}`; });
+</script>
+</body>
+</html>
