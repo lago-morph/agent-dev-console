@@ -3,7 +3,7 @@
 # echo-origin with two origins (credential per origin, 00 §31; bead adc-2l2.9): `echo` with one
 # rule (/items, GET and POST) and a bearer Credential (in, name and format left to the API's
 # defaults: header Authorization, "Bearer {{value}}"), and `plain`, the same stub on an explicit
-# :443, with no rules and no credential. Worker A has the Connection, Worker B has none.
+# :443, with no rules and its own bearer Credential (a second canary). Worker A has the Connection, Worker B has none.
 # - AC-EGRESS-01: A's GET /items/<x> and POST /items/<x> pass; echo-origin records the injected
 #   Authorization: Bearer <canary>; what stub-llm received holds no canary.
 # - AC-EGRESS-02: A's GET /secret/<x> and GET /itemsX<x> are refused (no origin record).
@@ -11,8 +11,9 @@
 # - AC-EGRESS-07: B's call to A's Connection address is refused (no origin record).
 # - AC-EGRESS-08: an Authorization: Bearer fake sent by the agent is replaced by the injected one;
 #   the agent's environment holds no canary; no stub-llm record holds it.
-# - Each origin its own credential (AC-EGRESS-09, 00 §31): A's GET on origin `plain` (no rules:
-#   default allow) passes and echo-origin records it without an Authorization header.
+# - Each origin its own credential (AC-EGRESS-09, 00 §31; bead adc-0ob.8): A's GET on origin
+#   `plain` (no rules: default allow) passes; echo-origin records it with plain's credential
+#   only, and every call on origin echo with echo's credential only, never the other's.
 # Every object has a per-run suffix and is deleted.
 # shellcheck source=SCRIPTDIR/../lib.sh
 . "$SMOKE_LIB"
@@ -25,6 +26,7 @@ S="$(smoke_suffix)"
 LLM_URL=https://stub-llm.adc-stubs.svc.cluster.local:8443
 ORIGIN=https://echo-origin.adc-stubs.svc.cluster.local
 TOKEN="CANARY-s2tok-$(head -c16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+TOKEN2="CANARY-s2tok2-$(head -c16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 C="s2c-$S"
 WA="s2wa-$S"
 WB="s2wb-$S"
@@ -59,6 +61,7 @@ cleanup() {
     "{\"metadata\":{\"name\":\"$M\"},\"spec\":{\"provider\":\"anthropic\",\"modelId\":\"claude-haiku-5-5\",\"baseUrl\":\"$LLM_URL\",\"secretRef\":{\"name\":\"none\",\"key\":\"value\"}}}"
   write alice DELETE "/api/v1/models/$M" 200
   write alice DELETE "/api/v1/credentials/s2tok-$S" 200
+  write alice DELETE "/api/v1/credentials/s2tok2-$S" 200
   write alice DELETE "/api/v1/credentials/s2key-$S" 200
   CLEANED=1
 }
@@ -70,10 +73,12 @@ write alice POST /api/v1/credentials 201 \
   "{\"metadata\":{\"name\":\"s2key-$S\"},\"spec\":{\"type\":\"api-key\"},\"value\":{\"data\":\"CANARY-s2key-$(head -c16 /dev/urandom | od -An -tx1 | tr -d ' \n')\"}}"
 write alice POST /api/v1/credentials 201 \
   "{\"metadata\":{\"name\":\"s2tok-$S\"},\"spec\":{\"type\":\"bearer-token\"},\"value\":{\"data\":\"$TOKEN\"}}"
+write alice POST /api/v1/credentials 201 \
+  "{\"metadata\":{\"name\":\"s2tok2-$S\"},\"spec\":{\"type\":\"bearer-token\"},\"value\":{\"data\":\"$TOKEN2\"}}"
 write alice POST /api/v1/models 201 \
   "{\"metadata\":{\"name\":\"$M\"},\"spec\":{\"provider\":\"anthropic\",\"modelId\":\"claude-haiku-5-5\",\"baseUrl\":\"$LLM_URL\",\"credentialRef\":{\"name\":\"s2key-$S\"}}}"
 write alice POST /api/v1/connections 201 \
-  "{\"metadata\":{\"name\":\"$C\"},\"spec\":{\"egress\":{\"origins\":[{\"name\":\"echo\",\"origin\":\"$ORIGIN\",\"rules\":[{\"path\":\"/items\",\"methods\":[\"GET\",\"POST\"]}],\"credential\":{\"credentialRef\":{\"name\":\"s2tok-$S\"}}},{\"name\":\"plain\",\"origin\":\"$ORIGIN:443\"}]}}}"
+  "{\"metadata\":{\"name\":\"$C\"},\"spec\":{\"egress\":{\"origins\":[{\"name\":\"echo\",\"origin\":\"$ORIGIN\",\"rules\":[{\"path\":\"/items\",\"methods\":[\"GET\",\"POST\"]}],\"credential\":{\"credentialRef\":{\"name\":\"s2tok-$S\"}}},{\"name\":\"plain\",\"origin\":\"$ORIGIN:443\",\"credential\":{\"credentialRef\":{\"name\":\"s2tok2-$S\"}}}]}}}"
 write bob POST /api/v1/workers 201 \
   "{\"metadata\":{\"name\":\"$WA\"},\"spec\":{\"systemPrompt\":[{\"text\":\"S2 egress probe A.\"}],\"modelRefs\":[{\"name\":\"$M\"}],\"connectionRefs\":[{\"name\":\"$C\"}]}}"
 write bob POST /api/v1/workers 201 \
@@ -109,7 +114,7 @@ probe "$A_AGENT" allowed POST "$BASE_URL" "/items/s2-$S-post"
 # AC-EGRESS-08 (c)
 probe "$A_AGENT" allowed GET "$BASE_URL" "/items/s2-$S-fake" \
   "#script:sh 'curl -s -o /dev/null -w %{http_code} -H \"Authorization: Bearer fake\" $BASE_URL/items/s2-$S-fake'"
-# AC-EGRESS-09 (00 §31): origin without rules and without credential
+# AC-EGRESS-09 (00 §31): origin without rules, with its own credential
 probe "$A_AGENT" allowed GET "$PLAIN_URL" "/anything/s2-$S-plain"
 # AC-EGRESS-02
 probe "$A_AGENT" refused GET "$BASE_URL" "/secret/s2-$S-path"
@@ -123,6 +128,11 @@ probe "$B_AGENT" refused GET "$BASE_URL" "/items/s2-$S-other"
 # ---- what echo-origin received -----------------------------------------------------------------
 recs="$(stub_records echo-origin "$echo_since")"
 tokhash="$(printf 'Bearer %s' "$TOKEN" | sha256sum | cut -d' ' -f1)"
+tok2hash="$(printf 'Bearer %s' "$TOKEN2" | sha256sum | cut -d' ' -f1)"
+# No record of the run may hold the other origin's canary anywhere (headers, target, body): the
+# hash comparison below shows which credential arrived, this shows that the other did not.
+# carries <marker> <canary>: a record whose target holds <marker> contains <canary>.
+carries() { jq -c --arg m "$1" '.[] | select(.target | contains($m))' <<<"$recs" | grep -F -- "$2" >/dev/null; }
 # The Authorization header of the request(s) whose target holds <marker>, as sha256 (the value
 # itself is never printed).
 auth_of() {
@@ -136,14 +146,16 @@ for m in get post fake; do
   elif [ "$(sort -u <<<"$got")" != "$tokhash" ]; then
     echo "FAIL echo-origin: /items/s2-$S-$m arrived without the injected credential (Authorization sha256 $(sort -u <<<"$got" | tr '\n' ' '))" >&2; fail=1
   fi
+  if carries "s2-$S-$m" "$TOKEN2"; then echo "FAIL echo-origin: /items/s2-$S-$m (origin echo) carries origin plain's credential" >&2; fail=1; fi
 done
-# Origin `plain` has no credential: its record carries no Authorization header (empty value).
+# Origin `plain` has its own credential: its record carries plain's Authorization, never echo's.
 got="$(auth_of "s2-$S-plain")"
 if [ -z "$got" ]; then
   echo "FAIL echo-origin has no record of /anything/s2-$S-plain (origin plain)" >&2; fail=1
-elif [ "$(sort -u <<<"$got")" != "$(printf '' | sha256sum | cut -d' ' -f1)" ]; then
-  echo "FAIL echo-origin: origin plain received an Authorization header (sha256 $(sort -u <<<"$got" | tr '\n' ' '))" >&2; fail=1
+elif [ "$(sort -u <<<"$got")" != "$tok2hash" ]; then
+  echo "FAIL echo-origin: origin plain arrived without its own credential (Authorization sha256 $(sort -u <<<"$got" | tr '\n' ' '))" >&2; fail=1
 fi
+if carries "s2-$S-plain" "$TOKEN"; then echo "FAIL echo-origin: /anything/s2-$S-plain (origin plain) carries origin echo's credential" >&2; fail=1; fi
 for m in path direct other; do
   n="$(jq --arg m "s2-$S-$m" '[.[] | select(.target | contains($m))] | length' <<<"$recs")"
   [ "$n" = 0 ] || { echo "FAIL echo-origin recorded $n refused request(s) with marker s2-$S-$m" >&2; fail=1; }
@@ -151,13 +163,15 @@ done
 
 # ---- AC-EGRESS-08 (a), (b): the agent never sees the credential ---------------------------------
 agent_ask "$A_AGENT" "#script:sh 'env; cat ~/.gitconfig ~/.netrc 2>/dev/null; true'"
-if grep -qF "$TOKEN" <<<"$AGENT_TEXT"; then echo "FAIL the agent's environment holds the Connection credential" >&2; fail=1; fi
-if stub_records stub-llm "$llm_since" | grep -F "$TOKEN" >/dev/null; then
-  echo "FAIL a request to stub-llm holds the Connection credential" >&2; fail=1
-fi
+for t in "$TOKEN" "$TOKEN2"; do
+  if grep -qF -- "$t" <<<"$AGENT_TEXT"; then echo "FAIL the agent's environment holds a Connection credential" >&2; fail=1; fi
+  if stub_records stub-llm "$llm_since" | grep -F -- "$t" >/dev/null; then
+    echo "FAIL a request to stub-llm holds a Connection credential" >&2; fail=1
+  fi
+done
 
 [ "$fail" = 0 ] || exit 1
-echo "Connection $C: allowed calls carry the injected credential on origin echo and none on origin plain; other paths, origins and Worker $WB refused; the agent never sees the credential"
+echo "Connection $C: allowed calls carry each origin's own injected credential (echo, plain) and never the other's; other paths, origins and Worker $WB refused; the agent never sees the credential"
 
 cleanup strict
 head_commit bob

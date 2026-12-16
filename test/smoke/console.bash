@@ -54,7 +54,8 @@ login() {
 }
 
 # api <name|-> <METHOD> <path> [<json body>]: one API request as <name> ("-": no login).
-# With BASE set, sends it as X-ADC-Base-Commit (every write needs it, docs/04 §4.3.1).
+# With BASE set, sends it as X-ADC-Base-Commit (every write needs it, docs/04 §4.3.1); with
+# API_HEADER set (one "Name: value"), sends that header too (e.g. X-ADC-Act-As: user).
 # Sets API_STATUS (the HTTP status), API_BODY (the response body) and API_COMMIT (the
 # X-ADC-Commit response header, or empty); prints nothing and does not fail on any status.
 # Call it directly, not in $(...), or the variables are lost.
@@ -62,6 +63,7 @@ api() {
   local name="$1" method="$2" path="$3" body="${4:-}" args=()
   [ "$name" = - ] || args+=(-b "$SMOKE_JARS/$name")
   [ -z "${BASE:-}" ] || args+=(-H "X-ADC-Base-Commit: $BASE")
+  [ -z "${API_HEADER:-}" ] || args+=(-H "$API_HEADER")
   [ -z "$body" ] || args+=(-H 'Content-Type: application/json' --data-binary "$body")
   API_STATUS="$(curl -sS -o "$SMOKE_JARS/.body" -D "$SMOKE_JARS/.headers" -w '%{http_code}' \
     -X "$method" "${args[@]}" "$CONSOLE_URL$path")"
