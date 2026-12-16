@@ -45,6 +45,9 @@ type Deps struct {
 	// Runtime is the RuntimeAdapter: its Capabilities (E2, E37) and
 	// PlatformTemplate (E2, E38).
 	Runtime runtime.RuntimeAdapter
+	// Sessions reads the runtime's session records for the Worker session
+	// viewer (FR-242, FR-243).
+	Sessions runtime.SessionReader
 	// Settings are the other Helm values E2 reports.
 	Settings Settings
 	// Codec, if set, runs the kind's own rules on every saved object (docs/04
@@ -84,8 +87,8 @@ var _ ServerInterface = (*Server)(nil)
 // New returns a Server.
 func New(d Deps) (*Server, error) {
 	if d.Authenticator == nil || d.Policy == nil || d.Store == nil || d.Credentials == nil || d.Generator == nil || d.Models == nil ||
-		d.Endpoints == nil || d.Runtime == nil {
-		return nil, errors.New("api: Authenticator, Policy, Store, Credentials, Generator, Models, Endpoints and Runtime are required")
+		d.Endpoints == nil || d.Runtime == nil || d.Sessions == nil {
+		return nil, errors.New("api: Authenticator, Policy, Store, Credentials, Generator, Models, Endpoints, Runtime and Sessions are required")
 	}
 	log := d.Logger
 	if log == nil {

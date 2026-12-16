@@ -52,6 +52,12 @@ type Config struct {
 	Runtime struct {
 		Adapter string `json:"adapter"`
 		Kagent  struct {
+			// A2AHost and A2APort are the kagent controller's A2A
+			// Service; the session viewer reads sessions there
+			// (runtime.kagent.a2aHost, a2aPort; defaults in
+			// kagentControllerURL).
+			A2AHost string `json:"a2aHost"`
+			A2APort int    `json:"a2aPort"`
 			Harness struct {
 				Name  string `json:"name"`
 				Image string `json:"image"`
@@ -196,4 +202,25 @@ func ParseConfig(data []byte) (*Config, error) {
 func (c *Config) fetchInterval() time.Duration {
 	d, _ := time.ParseDuration(c.GitOps.FetchInterval)
 	return d
+}
+
+// The kagent controller's A2A Service when runtime.kagent.a2aHost / a2aPort
+// are not set (docs/06 §6.1, SP-16).
+const (
+	defaultKagentA2AHost = "kagent-controller.kagent.svc.cluster.local"
+	defaultKagentA2APort = 8083
+)
+
+// kagentControllerURL is the base URL of the kagent controller's API, from
+// runtime.kagent.a2aHost and a2aPort: the session viewer's SessionReader
+// reads there (docs/00-inputs.md §29).
+func (c *Config) kagentControllerURL() string {
+	host, port := c.Runtime.Kagent.A2AHost, c.Runtime.Kagent.A2APort
+	if host == "" {
+		host = defaultKagentA2AHost
+	}
+	if port == 0 {
+		port = defaultKagentA2APort
+	}
+	return fmt.Sprintf("http://%s:%d", host, port)
 }
