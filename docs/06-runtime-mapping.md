@@ -579,6 +579,9 @@ Field facts: research `kagent-modelconfig.md` (kagent @ f5926c88, abbreviated [K
 *Revised 2026-12-12 r9 (`00` §21.7, §21.8):* the MVP maps the `anthropic` provider only; the
 `bedrock` and `openAI` rows and cells below are **post-MVP** and kept for then (Bedrock not tested
 for the MVP; SP-37, SP-38 deferred).
+*LLM routing (2026-12-16, `04` §4.4.3):* this mapping is the LLM-routing contract point. An LLM
+proxy (e.g. LiteLLM, adc-dqr.9) is wired by pointing a Model's `baseUrl` at the proxy and its
+credential slot at the proxy's key; no other mapping changes.
 
 | Console field | Runtime object / field | Transform | Notes |
 |---|---|---|---|

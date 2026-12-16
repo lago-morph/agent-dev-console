@@ -3240,6 +3240,84 @@ required secrets present (UC-1) ∧ Helm configuration valid (`models.providers`
 readiness (§6.4). Each proxy instance's `/readyz` = P4. *(Informer sync of object / status
 ConfigMaps and the `adc-controller` readiness: Withdrawn r7, A-28.)*
 
+### 4.4 Backend contract points (new 2026-12-16, `00` §32; bead adc-eye.9)
+
+*Basis:* `00` §32 (kagent is the only runtime; interfaces stay where they make components
+cleaner), the owner's request on adc-dqr.6 to polish the contracts so that backend services
+(secret store, ingress, LLM routing) can be mixed and matched, and the research on adc-dqr.6,
+adc-eye.2, adc-eye.3, adc-eye.4 and adc-dqr.14. *Provisional* (decision log
+`docs/owner-review/2026-12-14-orch/adc-eye.9.md`): this section fixes the pattern; the beads
+named in the map fill it in. Alternative backends themselves are later beads (adc-dqr.7, -8,
+-9, -16).
+
+A **backend contract point** is a place where an installation may use a different backend
+service (a different secret store, ingress, DNS provider, LLM proxy, ...) without changing the
+console's object model, API or UI. kagent itself is **not** such a point: it is the only
+runtime (`00` §32).
+
+#### 4.4.1 The shape every point follows
+
+1. **A console-side input type** built by the generator core (`pkg/runtime/generator`, §3.6)
+   from the tree and the Helm values: what the console decided, in console terms, nothing of the
+   backend (e.g. `EndpointDesired`, `ConnectionDesired`, §4.2.8).
+2. **One small Go interface** that turns that input into `[]core.Manifest` for the GitOps commit
+   (§4.1, `05` §8.1). It reads no cluster and calls no network; the same input and Helm values
+   give byte-identical manifests. The console never applies anything itself: ArgoCD syncs the
+   commit and the backend's own operator (ESO, a Gateway API implementation, external-dns, ...)
+   acts on it. A point whose contract is only an upstream address or a hostname (it produces no
+   object of its own) has **no** Go interface: items 2, 3 and 5 do not apply and the contract
+   is the values (4) and the guide (6).
+3. **One implementation package per backend**, constructed only in the composition root
+   `cmd/adc-console/compose.go` and imported by nobody else (a `depguard` rule in
+   `.golangci.yml`, as for `pkg/runtime/kagent` and `pkg/storage/configmap`).
+4. **Its Helm values block**: the backend's settings in one block of `charts/adc/values.yaml`
+   with its `values.schema.json` part (§9.1). **No backend-selector key until a second
+   implementation exists** (`00` §19.1 scope discipline). The one existing selector,
+   `storage.backend`, stays (ADR-001, FR-137 ask for selection by configuration).
+5. **Tests:** a contract suite in `pkg/contracttest` (what holds for every implementation; also
+   run against the fake in `pkg/contracttest/fakes` that the generator and API tests use) and a
+   golden suite per implementation (`testdata/*.golden.yaml` next to the package).
+6. **A chapter in the integration guide** (`docs/install/integration/`, adc-eye.13 and its
+   chapter beads): what the console expects from the platform, what it produces (object names,
+   keys, annotations, namespaces), the values, how to verify, what is not supported.
+
+Moving a point out of `RuntimeAdapter` (§4.2.8) into its own interface is done by that point's
+bead, in one PR: the new interface file (an F0 contract file, AGENTS.md), the implementation
+moved, `RuntimeAdapter`, its contract suite and its fake shrunk together, and **every golden
+unchanged** (generated manifests stay byte-identical for existing GitOps repos).
+
+#### 4.4.2 Map of the points
+
+| Point | What varies | Today: Go contract and implementation | Helm values | Tests today | Owning beads (0.2) |
+|---|---|---|---|---|---|
+| **Runtime** (fixed: kagent, `00` §32) | nothing: kagent, with the interim agentgateway egress | `RuntimeAdapter` (`pkg/runtime/adapter.go`, §4.2.8): `GenerateModel`, `GeneratePrompt`, `GenerateWorker`, `GenerateConnection` (incl. the agentgateway egress, which stays inside `pkg/runtime/kagent/egress` until kagent 1.2 `EgressPolicy`), and `SessionReader` (`pkg/runtime/sessions.go`); implementation `pkg/runtime/kagent` (`agent`, `egress`, `ingress`, `inboundpolicy`, `kobj`, `sessions`) | `runtime.kagent.*`, `runtime.egressGateway.*`, `models.*`, `namespaces.runtime` | `pkg/contracttest/runtimeadapter.go`, `sessionreader.go` + fakes; goldens `pkg/runtime/kagent/*/testdata` | adc-eye.7 (seam slimmed, merged); no further move |
+| **Secret store** | the store behind ESO (Vault, AWS Secrets Manager, ...): an ESO provider and one store; no console code per store | `RuntimeAdapter.GenerateCredential` → `ExternalSecret adc-cred-<cred>` per consumer namespace, `PushSecret adc-push-<cred-id>` when the store is outside Kubernetes (`pkg/runtime/kagent/agent/credential.go`, `kobj/eso.go`; §3.5, `06` §3.1, §3.1.1). The value Secret `adc-push-<cred-id>` is written by `CredentialStore` (§4.2.6, `pkg/credentials/kubesecret`), Kubernetes-only by design and not part of this point | `secrets.storeRef` {`kind`, `name`, `create`}, `secrets.remoteKeyPrefix`; the `externalSecret` blocks of the console's own secrets | `agent/testdata/credential-*.golden.yaml`; `pkg/contracttest/credentialstore.go` (value Secret) | adc-eye.2 (research), adc-eye.10 (key shape, store kind), adc-eye.14 (guide chapter). Target: `GenerateCredential` leaves `RuntimeAdapter` for a secret-store interface (shape items 1-3) |
+| **Ingress** (Endpoint sides and console host) | what carries traffic to the console and to the Inbound Auth Proxy: any Gateway API implementation, or any forwarder (API gateway, function URL, tunnel, LB) | `RuntimeAdapter.GenerateEndpoint` → `HTTPRoute adc-ep-<e>-<side>` on `inbound.<side>.ingress.gateway` (`pkg/runtime/kagent/ingress/ingress.go`; `06` §6.2), plain Gateway API; without `ingress` a side gets no generated route and the platform forwards to the proxy instance Service and port. Console route `adc-console`: chart (`templates/gateways.yaml`) | `endpoints.external.url`, `inbound.<side>.baseUrl`, `inbound.<side>.ingress`, `ingress.*` | `ingress/testdata`; chart render tests | adc-eye.3 (research), adc-eye.11 (chart cleanup), adc-eye.15 (guide chapter). Target: `GenerateEndpoint` leaves `RuntimeAdapter` for an ingress interface |
+| **DNS** (internal and internet zone) | who publishes the hostnames: static records or any controller that reads Gateway API route hostnames (external-dns with any provider) | none: the console creates no record; its only DNS output is the hostname on the routes above. `DNSConfig` (`EndpointSide.DNS`, §4.2.8) is informational and changes no manifest | `inbound.<side>.dns`, `inbound.<side>.ingress.hostname`, `endpoints.external.url` | — | adc-eye.4 (research), adc-eye.12 (values and docs wording), adc-eye.15 (guide chapter). No Go interface (shape items 4 and 6 only) |
+| **Inbound proxy routing table** (FR-185) | the component that authenticates calls before agentgateway: the Inbound Auth Proxy today, an API gateway later (FR-185) | `RuntimeAdapter.GenerateInbound` → ConfigMap `adc-inbound-routes` (key `routes.yaml`, `06` §6.5; `pkg/runtime/kagent/ingress/routes.go`); the table format is the F0 contract `pkg/inbound/routetable.go`, read by `cmd/adc-inbound-proxy` | `inbound.*`; chart `charts/adc-inbound-proxy` | `pkg/inbound/routetable_test.go`, `ingress/testdata` | none in 0.2 (existing, C7 adc-vg1). A replacement reads the same table |
+| **Storage backend** (ADR-001) | where console objects are stored: ConfigMaps in git today; CRDs or kro/Crossplane later | `StorageBackend`, `ObjectCodec` (`pkg/storage`, §4.2.5); implementation `pkg/storage/configmap`. A read/codec seam that predates this shape; unchanged | `storage.backend: configmap` | `pkg/contracttest/storage.go`; IT-SWAP (`07`) | none (unchanged) |
+| **LLM routing** | what model calls go to: the provider directly, or an LLM proxy (e.g. LiteLLM) | none of its own: the Model's provider, `modelId`, `baseUrl` and credential slot go to kagent `ModelConfig` (`RuntimeAdapter.GenerateModel`, `06` §3.2); §4.4.3 | `models.providers.*` | `agent/testdata/model-*.golden.yaml` | none in 0.2 (documented here only); proxy integration adc-dqr.9 (0.3) |
+
+Points that are configuration only and need no contract shape (they are covered by the
+integration guide, adc-dqr.14): the IdP (any OIDC issuer, `auth.*`), the GitOps repository and
+ArgoCD (`gitops.*`), observability (an OTLP endpoint, `telemetry.*`) and the images.
+
+#### 4.4.3 LLM routing
+
+Today (`00` §18 item 2, `06` §3.2): inference calls are not routed through agentgateway; the
+runtime calls the model provider itself. A Model's `provider`, `modelId`, `baseUrl` and its
+credential slot (`credentialRef` → `ExternalSecret adc-cred-<cred>` in the runtime namespace, or
+`secretRef`) are written to the kagent `ModelConfig adc-model-<m>`; kagent adds the `baseUrl`
+origin to the agent's egress destinations itself (`06` §3.2).
+
+An LLM proxy (e.g. LiteLLM, for logging; adc-dqr.9, release 0.3) is wired without console code:
+the platform runs the proxy; an admin creates a Model whose `baseUrl` is the proxy's URL and
+whose credential slot holds the proxy's key (not the provider's), with a `provider` whose API
+the proxy serves at that URL and a `modelId` the proxy accepts and that is listed in
+`models.providers.<provider>.models`. The proxy holds the provider keys. Nothing in 0.2 builds,
+tests or ships such a proxy; whether a proxy needs more than this (e.g. extra headers through
+`defaultHeaders`, a provider of its own in the catalog) is adc-dqr.9's research.
+
 ---
 
 ## 5. Key sequences
