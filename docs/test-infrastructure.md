@@ -67,6 +67,12 @@ README, "Recreate from nothing", step 3). Otherwise the timer keeps trying the o
 
 ## Demo-only tweaks: the kagent UI next to the console
 
+> **Known vulnerability, testing and development only.** The kagent UI has no sign-in here and
+> a static identity (the nginx injects Endpoint JWTs), so anyone who reaches it can read every
+> session and call every agent as any Endpoint. It is not part of a console install, and
+> `platform/up.sh` does not enable it. kagent is supplied to the console by the platform, not
+> bundled with it; one goal of the console is to remove the need for the kagent UI.
+
 During the owner's MVP demo (2026-12-15/16) the kagent UI was opened on the MVP cluster so the
 owner could watch the agents' sessions. These changes are **not** made by any script in this
 repository. A `platform/up.sh` run (which re-installs kagent) reverts the first and third, and a
