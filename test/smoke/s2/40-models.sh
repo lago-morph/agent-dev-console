@@ -80,7 +80,7 @@ write alice POST /api/v1/models 201 "$(model_body "$HAIKU" claude-haiku-5-5 http
 write alice POST /api/v1/models 201 "$(model_body "$SONNET" claude-sonnet-5-5 https://api.anthropic.com "\"credentialRef\":{\"name\":\"s2real-$S\"},\"fields\":{\"maxTokens\":64}")"
 write alice POST /api/v1/models 201 "$(model_body "$M" claude-haiku-5-5 "$LLM_URL" "\"credentialRef\":{\"name\":\"s2key-$S\"}")"
 write alice POST /api/v1/connections 201 \
-  "{\"metadata\":{\"name\":\"$C\"},\"spec\":{\"egress\":{\"origins\":[{\"name\":\"echo\",\"origin\":\"$ORIGIN\",\"rules\":[{\"path\":\"/items\",\"methods\":[\"GET\"]}]}]},\"credential\":{\"credentialRef\":{\"name\":\"s2tok-$S\"},\"in\":\"header\",\"name\":\"Authorization\",\"format\":\"Bearer {{value}}\"}}}"
+  "{\"metadata\":{\"name\":\"$C\"},\"spec\":{\"egress\":{\"origins\":[{\"name\":\"echo\",\"origin\":\"$ORIGIN\",\"rules\":[{\"path\":\"/items\",\"methods\":[\"GET\"]}],\"credential\":{\"credentialRef\":{\"name\":\"s2tok-$S\"},\"in\":\"header\",\"name\":\"Authorization\",\"format\":\"Bearer {{value}}\"}}]}}}"
 write bob POST /api/v1/workers 201 \
   "{\"metadata\":{\"name\":\"$WR\"},\"spec\":{\"systemPrompt\":[{\"text\":\"You are a test agent. Follow the user's instruction exactly.\"}],\"modelRefs\":[{\"name\":\"$HAIKU\"},{\"name\":\"$SONNET\"}]}}"
 write bob POST /api/v1/workers 201 \
