@@ -295,3 +295,31 @@ func TestSortManifests_Duplicate(t *testing.T) {
 		t.Fatal("duplicate path accepted")
 	}
 }
+
+// Every origin credential of a used Connection is a consumer in the console
+// namespace (docs/00 §31, docs/06 §3.1): both Credentials get their
+// ExternalSecret there, a Credential picked on several origins once.
+func TestGenerate_OriginCredentialConsumers(t *testing.T) {
+	bind := func(cred string) *v1alpha1.CredentialBinding {
+		return &v1alpha1.CredentialBinding{CredentialRef: lref(cred), In: "header", Name: "Authorization", Format: "Bearer {{value}}"}
+	}
+	b := pipelineFixture()
+	b.cred("tok-a").cred("tok-b")
+	b.add(core.KindConnection, "multi", v1alpha1.ConnectionSpec{Egress: v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{
+		{Name: "a", Origin: "https://a.test", Credential: bind("tok-a")},
+		{Name: "a2", Origin: "https://a2.test", Credential: bind("tok-a")},
+		{Name: "open", Origin: "https://open.test"},
+		{Name: "b", Origin: "https://b.test", Credential: bind("tok-b")},
+	}}})
+	b.worker("w4", v1alpha1.WorkerSpec{ModelRefs: refs("stub-b"), ConnectionRefs: refs("multi")})
+	_, calls := generate(t, b)
+	m := callMap(calls)
+	if got := m["GenerateConnection/multi"].(runtime.ConnectionDesired).OriginCredentials; len(got) != 3 || got["open"] != nil {
+		t.Errorf("origin credentials: %v", got)
+	}
+	for _, cred := range []string{"tok-a", "tok-b"} {
+		if got := m["GenerateCredential/"+cred].(fakes.CredentialInput).ConsumerNamespaces; !reflect.DeepEqual(got, []string{consoleNS}) {
+			t.Errorf("%s: consumer namespaces %v", cred, got)
+		}
+	}
+}

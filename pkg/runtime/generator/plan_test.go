@@ -200,6 +200,63 @@ func TestConnectionDesired(t *testing.T) {
 		!reflect.DeepEqual(g.Credential, &runtime.SecretKeyRef{Name: "git-pat", Key: "token"}) {
 		t.Errorf("git repository: %+v", g)
 	}
+	// A Connection with only the legacy Connection-level credential has no
+	// origin credentials (docs/00 §31, until adc-2l2.10).
+	if c.OriginCredentials != nil || g.OriginCredentials != nil {
+		t.Errorf("origin credentials: %v / %v", c.OriginCredentials, g.OriginCredentials)
+	}
+}
+
+// Each origin's credential is resolved like the Connection-level one
+// (docs/00 §31, docs/06 §3.1); origins without one are left out of the map.
+func TestConnectionDesired_OriginCredentials(t *testing.T) {
+	bind := func(cref *v1alpha1.LocalObjectRef, sref *v1alpha1.SecretKeyRef) *v1alpha1.CredentialBinding {
+		return &v1alpha1.CredentialBinding{CredentialRef: cref, SecretRef: sref, In: "header", Name: "Authorization", Format: "Bearer {{value}}"}
+	}
+	b := &builder{}
+	b.cred("k").cred("tok-a").cred("tok-b").model("m", "k")
+	b.add(core.KindConnection, "multi", v1alpha1.ConnectionSpec{Egress: v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{
+		{Name: "a", Origin: "https://a.test", Credential: bind(lref("tok-a"), nil)},
+		{Name: "open", Origin: "https://open.test"},
+		{Name: "b", Origin: "https://b.test", Credential: bind(lref("tok-b"), nil)},
+	}}})
+	b.add(core.KindConnection, "two", v1alpha1.ConnectionSpec{Egress: v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{
+		{Name: "with", Origin: "https://with.test", Credential: bind(lref("tok-a"), nil)},
+		{Name: "without", Origin: "https://without.test"},
+	}}})
+	b.add(core.KindConnection, "sec", v1alpha1.ConnectionSpec{Egress: v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{
+		{Name: "s", Origin: "https://s.test", Credential: bind(nil, &v1alpha1.SecretKeyRef{Name: "ext", Key: "token"})},
+	}}})
+	b.worker("w", v1alpha1.WorkerSpec{ModelRefs: refs("m"), ConnectionRefs: refs("multi", "two", "sec")})
+	got := map[string]map[string]*runtime.SecretKeyRef{}
+	for _, c := range plan(t, b).Connections {
+		if c.Credential != nil {
+			t.Errorf("%s: legacy credential %+v", c.Connection.Name, c.Credential)
+		}
+		got[c.Connection.Name] = c.OriginCredentials
+	}
+	ref := func(cred string) *runtime.SecretKeyRef {
+		return &runtime.SecretKeyRef{Name: "adc-cred-" + cred, Key: "value", FromCredential: cred}
+	}
+	want := map[string]map[string]*runtime.SecretKeyRef{
+		"multi": {"a": ref("tok-a"), "b": ref("tok-b")},
+		"two":   {"with": ref("tok-a")},
+		"sec":   {"s": {Name: "ext", Key: "token"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("origin credentials:\n got %v\nwant %v", got, want)
+	}
+
+	// An unresolved origin credentialRef is reported at its path.
+	b.add(core.KindConnection, "dangling", v1alpha1.ConnectionSpec{Egress: v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{
+		{Name: "x", Origin: "https://x.test"},
+		{Name: "y", Origin: "https://y.test", Credential: bind(lref("missing"), nil)},
+	}}})
+	b.worker("w2", v1alpha1.WorkerSpec{ModelRefs: refs("m"), ConnectionRefs: refs("dangling")})
+	_, err := newGenerator(t, fakes.NewRuntimeAdapter()).Plan(context.Background(), load(t, b.snapshot()))
+	if got := codes(t, err); len(got) != 1 || !strings.HasPrefix(got[0], "Connection/dangling.spec.egress.origins[1].credential.credentialRef ") {
+		t.Errorf("errors: %v", got)
+	}
 }
 
 func TestEndpointDesired(t *testing.T) {
