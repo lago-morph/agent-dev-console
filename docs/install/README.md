@@ -1,7 +1,8 @@
 # Installing the Agent Dev Console
 
-For someone who wants to run the console for a small dev team (`docs/00` §22 item 1). The
-console is a static configuration console: people define Workers, Prompts, Models, Connections,
+Release 0.1 (the MVP accepted on 2026-12-16 plus per-origin Connection credentials). For
+someone who wants to run the console for a small dev team (`docs/00` §22 item 1). The console is a
+static configuration console: people define Workers, Prompts, Models, Connections,
 GitRepositories, Credentials and Endpoints in a browser; the console writes them as ConfigMaps
 plus the generated runtime manifests into a GitOps repository, and ArgoCD applies them to a
 cluster that runs kagent and agentgateway. The console does not run agents itself.
@@ -24,7 +25,7 @@ kind cluster behind a Cloudflare tunnel) is the worked example: its platform scr
   Google (section 4).
 * A DNS zone where the console and the external Endpoint host can live, and a way for the
   internet to reach the cluster (the MVP uses a Cloudflare tunnel, so the host opens no port).
-* An API key of a model provider. The MVP ships the Anthropic provider only.
+* An API key of a model provider. Release 0.1 ships the Anthropic provider only.
 
 **Platform on the cluster** (the versions the console is tested with are pinned in
 [`platform/versions.yaml`](../../platform/versions.yaml); use those):
@@ -32,7 +33,7 @@ kind cluster behind a Cloudflare tunnel) is the worked example: its platform scr
 | Piece | What the console needs from it | MVP script |
 | --- | --- | --- |
 | Gateway API CRDs and agentgateway | the Gateways `adc-edge`, `adc-ingress`, `adc-egress` (and `adc-internal`) the chart renders | `platform/gateway` |
-| kagent with Substrate | runs the agents; watches the runtime namespace; `trusted-proxy` auth mode; a WorkerPool `kagent-default` in the runtime namespace; Substrate's credential-provider grant for the runtime namespace (`docs/04` §9.5 step 1) | `platform/gateway` |
+| kagent with Substrate | runs the agents; watches the runtime namespace; `trusted-proxy` auth mode; a WorkerPool `kagent-default` in the runtime namespace; Substrate's credential-provider grant for the runtime namespace (`docs/04` §9.5 step 1). The session viewer reads sessions from the kagent controller's A2A port 8083: if NetworkPolicies guard that port, admit the console pods (`app.kubernetes.io/name=adc-console`) | `platform/gateway`, `platform/netpol` |
 | A registry the agent nodes pull from | the harness image (below) | `platform/registry` |
 | ArgoCD | applies the GitOps repository (the chart creates the AppProject and Application) | `platform/argocd` |
 | External Secrets Operator and a secret store | a `ClusterSecretStore` the chart reads the git token and the OIDC client secret from, and writes Credential values to (the MVP: Vault KV v2 as `platform-store`) | `platform/vault`, `platform/eso` |
@@ -80,10 +81,12 @@ is yours. `charts/adc/values.yaml` documents every key; the schema rejects unkno
 | `defaults.<kind>` | who may create each kind and the permission flags new objects start with (below) |
 
 **Per-kind defaults.** With the shipped defaults users create Workers and Prompts, and admins
-create Models, Connections, GitRepositories, Credentials and Endpoints (`adminEdit: true`). To
-let users create Endpoints and their Credentials, for example, set
-`defaults.endpoint.permissions.adminEdit` and `defaults.credential.permissions.adminEdit` to
-`false`. `defaults.endpoint.internal` / `.external` are the sides a new Endpoint starts with.
+create Models, Connections, GitRepositories, Credentials and Endpoints (`adminEdit: true`).
+Credentials also start with `adminConnect: true` (`docs/00` §30): only an admin attaches a new
+Credential, unless the admin unticks "Admin connect" on it. To let users create Endpoints and
+their Credentials, for example, set `defaults.endpoint.permissions.adminEdit` and
+`defaults.credential.permissions.adminEdit` (and `.adminConnect`) to `false`.
+`defaults.endpoint.internal` / `.external` are the sides a new Endpoint starts with.
 
 ## 3. Secrets in the store
 
@@ -151,9 +154,31 @@ secrets, the git token (clone and push) and the IdP; on an empty repository path
 **First objects.** As admin: a Credential with the model API key, a Model (provider, model,
 API endpoint `https://api.anthropic.com`, that Credential), then a Worker with the Model. Its
 Runtime Agent `<worker>-<model>` appears in the runtime namespace once ArgoCD synced. An Endpoint
-subscribed by the Worker gives the URLs to call it; the Worker page shows them.
+subscribed by the Worker gives the URLs to call it; the Worker page shows them. A Connection
+lets the Worker call an outside API: one or more `https://` origins, optional path-prefix and
+method rules per origin, and per origin an optional credential (a console Credential or a
+Kubernetes Secret name + key, and how it is sent: header or query parameter). The credential is
+injected only on requests to its own origin; the agent never sees it. The Connection's
+description is put into the agent's system prompt, so write there how to use the API.
 
-## 6. Upgrades
+## 6. Using the console
+
+* **Roles.** Admins (`auth.adminSubjects`, or `auth.adminGroup`) can do everything; everyone
+  else who signs in is a user. The "Admin edit", "Admin connect" and "Admin relate" checkboxes
+  next to Save say what users may change or attach. An admin can switch **Act as user** in the
+  header to see and use the console with user rights (the API enforces it; commits still name
+  the admin).
+* **Sessions.** The Worker page has a **Sessions** button: a list of the Worker's agent sessions
+  (times, Runtime Agent, Endpoint) for everyone who can view the Worker; people who can edit the
+  Worker can open a read-only transcript and download it as JSONL. The console only reads the
+  sessions kagent keeps.
+* **Credential values.** Anyone who may see a Credential's value can use Display and Copy on its page,
+  and Copy next to an Endpoint's credential. Generate makes a random value and asks before it
+  replaces one.
+* **Phone.** The console works at phone width: below 700 px the navigation becomes a bar above
+  the content, form fields stack under their labels and tables scroll.
+
+## 7. Upgrades
 
 ```sh
 helm upgrade adc charts/adc -n adc-system -f my-values.yaml
@@ -167,11 +192,19 @@ values remove`). Change or delete those Models first. After an upgrade the conso
 difference. To uninstall: `helm uninstall adc -n adc-system`; the runtime namespace and the
 GitOps repository are kept.
 
-## 7. Where things are
+**From the MVP to 0.1.** 0.1 no longer reads the Connection-level credential
+(`spec.credential`) of the MVP: a stored Connection that still has it is invalid. Before the
+upgrade, move each such credential into every origin of its Connection
+(`spec.egress.origins[].credential`) with one commit to the GitOps repository, then upgrade
+(`docs/00` §31; this is how the owner's MVP install was migrated, bead adc-2l2.12).
+
+## 8. Where things are
 
 | What | Where |
 | --- | --- |
 | every Helm value | `charts/adc/values.yaml` (and `docs/04` §9.1) |
 | the owner's MVP platform and its checks | `platform/README.md` |
 | the API | `api/openapi.yaml` |
-| acceptance of the MVP | `docs/10-mvp-test-plan.md` §7, [acceptance-owner-checklist.md](acceptance-owner-checklist.md) |
+| acceptance of the MVP | `docs/10-mvp-test-plan.md` §7, [acceptance-owner-checklist.md](acceptance-owner-checklist.md), [acceptance-report.md](acceptance-report.md) |
+| the test environments (clusters, Vault, tunnel, test IdP, demo) | [`docs/test-infrastructure.md`](../test-infrastructure.md) |
+| what comes next | [`docs/roadmap.md`](../roadmap.md) |

@@ -105,8 +105,10 @@ above from `origin/main` at `fe3f607` (`kind delete cluster`, keys file moved to
 Only one cluster at a time may run external-dns with owner ids `adc-mvp-external` /
 `adc-mvp-internal` (see DNS): with policy `sync` two clusters delete each other's records.
 
-**After a restart** of the host, Docker or the node: `platform/vault/unseal.sh` (vault-0 comes back
-sealed); everything else comes back by itself (the BIND zone is written again by
+**After a restart** of the host, Docker or the node: vault-0 comes back sealed; on the owner's
+host the systemd user timer `adc-vault-unseal` runs `platform/vault/unseal.sh` every 2 minutes
+(unit files in `deploy/dev-cluster/systemd/`; see [`docs/test-infrastructure.md`](../docs/test-infrastructure.md)), elsewhere run it
+by hand. Everything else comes back by itself (the BIND zone is written again by
 external-dns-internal within a minute). Then `platform/smoke.sh`.
 
 **Values of the MVP Helm install that come from the platform** (C9, 04 §9.1):
@@ -498,7 +500,7 @@ stops a workload that goes around the Inbound Auth Proxy.
 
 | NetworkPolicy | Selects | Admits |
 | --- | --- | --- |
-| `kagent/adc-kagent-a2a` | the kagent controller pods (`app.kubernetes.io/name=kagent`, `app.kubernetes.io/component=controller`) | TCP 8083 (the A2A listener, the controller's only port) from the pods of Gateway `adc-ingress` in `<console-ns>`; from the controller itself, which calls its own Service for RemoteMCPServer `kagent/kagent-api` (`http://kagent-controller.kagent.svc.cluster.local:8083/mcp`, created by `kagent install`; the controller is the only workload in namespace `kagent` that calls the port: no UI, tools or kmcp are installed, and the worker pods may only reach `atenet-egress`); and from Substrate's egress gateway (`app=atenet-egress` in `ate-system`): kagent's own agent runtimes reach the controller only through it (every actor's base egress policy holds `http://kagent-controller.kagent.svc.cluster.local:8083`, SP-03) |
+| `kagent/adc-kagent-a2a` | the kagent controller pods (`app.kubernetes.io/name=kagent`, `app.kubernetes.io/component=controller`) | TCP 8083 (the A2A listener, the controller's only port) from the pods of Gateway `adc-ingress` in `<console-ns>`; from the controller itself, which calls its own Service for RemoteMCPServer `kagent/kagent-api` (`http://kagent-controller.kagent.svc.cluster.local:8083/mcp`, created by `kagent install`; the controller is the only workload in namespace `kagent` that calls the port: no UI, tools or kmcp are installed by `up.sh`, and the worker pods may only reach `atenet-egress`); from Substrate's egress gateway (`app=atenet-egress` in `ate-system`): kagent's own agent runtimes reach the controller only through it (every actor's base egress policy holds `http://kagent-controller.kagent.svc.cluster.local:8083`, SP-03); and from the console pods (`app.kubernetes.io/name=adc-console` in `<console-ns>`): the Worker session viewer reads kagent's sessions with A2A ListTasks (00 §29, bead adc-f2v.4.2) |
 | `<console-ns>/adc-ingress-from-proxy` | the pods of Gateway `adc-ingress` | every port from the Inbound Auth Proxy pods; TCP 15020 from the OpenTelemetry Collector pods in `observability` (telemetry/collector scrapes every agentgateway proxy) |
 | `<console-ns>/adc-inbound-proxy-external-port` | the Inbound Auth Proxy pods | the external port (TCP 8081) only from the pods of Gateway `adc-edge` in `<edge-ns>`; every other TCP port from anywhere (internal 8080: in-cluster callers authenticate per Endpoint type, 06 I-06-13; ops 9090) |
 

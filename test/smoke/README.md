@@ -164,9 +164,10 @@ On a host without `go` on `PATH`, build the scanner in the pinned Go image and p
 The checks are in `s2/` (`docs/10` §6.2 row S2; each file names the AC rows it covers):
 `s2/10-worker` (a Worker with two Models on stub-llm: one Ready agent per Model, the prompt
 chain, each Model's `maxTokens`, inference not through agentgateway, `curl`/`jq`/`git` in the
-harness), `s2/20-egress` (a Connection on echo-origin with one rule and a bearer Credential:
-allowed calls carry the injected credential, other paths, origins and a second Worker are
-refused, the agent never sees the credential), `s2/30-gitrepo` (a GitRepository on the GitOps
+harness), `s2/20-egress` (a Connection on echo-origin with two origins, each with its own credential
+(`docs/00` §31): one origin with one rule and a bearer Credential, one with no rules and no
+credential; allowed calls carry the injected credential only on its own origin, other paths,
+origins and a second Worker are refused, the agent never sees the credential), `s2/30-gitrepo` (a GitRepository on the GitOps
 repo with the install's token Secret: clone with GitHub's HEAD and the Worker's git identity,
 push to a throwaway branch `s2-<run>`, deleted again; other paths refused) and `s2/40-models` (two real Anthropic Models answer PONG, the key a
 console Credential read from `$S2_ANTHROPIC_KEY_FILE`, default `~/.secrets/claude-api-key`,

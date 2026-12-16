@@ -13,6 +13,10 @@ How it is organised:
 * Stages of a feature idea (label `stage:<name>`): **idea** (as first stated) → **pending-feature**
   (discussed, scope agreed) → **researched** (an agent did discovery and suggestions) →
   **refined** (high-level questions settled, ready for detailed planning and execution).
+* Refining an idea may split it across releases (owner, 2026-12-16): one release can deliver it
+  as an inference-driven implementation (a prompt the console runs, see `adc-dqr.17`), and a
+  follow-up bead in a later release implements it in code once it proves to be used often.
+  The interim version ships sooner; its inference cost also shows whether the feature is used.
 
 ## Release 0.1: MVP plus per-origin Connection credentials
 
@@ -20,7 +24,10 @@ Epic `adc-0ob` (open).
 
 | Bead | Title | Stage | Tentative | Status |
 | --- | --- | --- | --- | --- |
-| `adc-2l2` | Per-origin Connection credentials (release 0.1) | - |  | open |
+| `adc-0ob.3` | 0.1 check: documentation, marketing README, test-infrastructure docs, roadmap | - |  | in_progress |
+| `adc-0ob.4` | 0.1 check: test coverage review and security sweep | - |  | in_progress |
+| `adc-2l2` | Per-origin Connection credentials (release 0.1) | - |  | closed |
+| `adc-0ob.5` | 0.1 check: outstanding beads up to date with 0.1 | - |  | closed |
 | `adc-0ob.1` | Release 0.1 consistency and completeness check | - |  | open |
 | `adc-0ob.2` | Tag and release 0.1 (owner go-ahead) | - |  | open |
 
@@ -82,4 +89,6 @@ Epic `adc-tpe` (open).
 
 Epic `adc-bqu` (open).
 
-_None._
+| Bead | Title | Stage | Tentative | Status |
+| --- | --- | --- | --- | --- |
+| `adc-6qj.30` | Spike suites SP-15, SP-16, SP-24, SP-29, SP-30 can be pointed at another cluster (context, Vault keys file, store name, hostnames, tunnel) | - |  | open |
