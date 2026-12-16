@@ -64,8 +64,13 @@ button.icon { line-height: 1.2; }
 .url-field { display: inline-flex; align-items: stretch; max-width: 100%; }
 .url-field > .url-prefix { padding: 4px 6px; border: 1px solid var(--border); border-right: 0; border-radius: 5px 0 0 5px; background: var(--surface-3); color: var(--text-2); }
 .url-field > input { border-top-left-radius: 0; border-bottom-left-radius: 0; min-width: 0; }
-.table-scroll { overflow-x: auto; }
-table.urls td.muted { min-width: 120px; }
+ul.urls { list-style: none; margin: 0; padding: 0; }
+.url-item { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.url-item:last-child { border-bottom: 0; }
+.url-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; overflow-wrap: anywhere; }
+.url-value { margin-top: 4px; }
+.url-value .copyable { display: flex; white-space: normal; align-items: flex-start; }
+.url-value .copyable code { overflow-wrap: anywhere; word-break: break-all; }
 .unavailable { opacity: 0.55; }
 .subsection { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 4px; }
 .subsection h4, .provider-fields h4 { margin: 8px 0 4px; }

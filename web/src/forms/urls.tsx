@@ -67,39 +67,34 @@ export function UrlTable({
   requestForms: Schemas['RequestForms']
 }) {
   if (rows.length === 0) return <p className="hint">No Endpoint URLs.</p>
+  // A list, not a wide table: each URL gets its own full-width line, so it
+  // stays visible on narrow screens instead of a column scrolled off-screen.
   return (
     <div>
-      <div className="table-scroll">
-        <table className="urls">
-          <thead>
-            <tr>
-              <th>{byWorker ? 'Worker' : 'Endpoint'}</th>
-              <th>Runtime Agent</th>
-              <th>Type</th>
-              <th>Modes</th>
-              <th>Side</th>
-              <th>URL</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={`${r.endpoint}/${r.runtimeAgent}/${r.side ?? '-'}`}>
-                <td className="mono nowrap">{byWorker ? r.worker : r.endpoint}</td>
-                <td className="mono nowrap">{r.runtimeAgent}</td>
-                <td className="nowrap">
-                  <span className="badge">{r.type}</span>
-                </td>
-                <td className="muted small-text">
-                  {r.modes.join(', ')}
-                  {r.type === 'webhook' && ' (input only)'}
-                </td>
-                <td className="nowrap">{r.side ?? '—'}</td>
-                <td>{r.url === null ? <span className="muted">disabled — no URL</span> : <Copyable value={r.url} />}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ul className="urls" aria-label="URLs">
+        {rows.map((r) => (
+          <li key={`${r.endpoint}/${r.runtimeAgent}/${r.side ?? '-'}`} className="url-item">
+            <div className="url-head">
+              <span className="mono">{byWorker ? r.worker : r.endpoint}</span>
+              <span className="muted" aria-hidden="true">
+                →
+              </span>
+              <span className="mono" title="Runtime Agent">
+                {r.runtimeAgent}
+              </span>
+              <span className="badge">{r.type}</span>
+              <span className="muted small-text">
+                {r.modes.join(', ')}
+                {r.type === 'webhook' && ' (input only)'}
+              </span>
+              {r.side !== null && <span className="badge">{r.side}</span>}
+            </div>
+            <div className="url-value">
+              {r.url === null ? <span className="muted">disabled — no URL</span> : <Copyable value={r.url} />}
+            </div>
+          </li>
+        ))}
+      </ul>
       <CallerHints rows={rows} requestForms={requestForms} />
     </div>
   )

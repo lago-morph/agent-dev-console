@@ -26,6 +26,19 @@ const urls: Schemas['EndpointUrls'] = {
   ],
 }
 
+
+/** One URL entry as [name, Runtime Agent, type, modes, side, URL] (urls.tsx list layout). */
+function urlEntries(card: HTMLElement): string[][] {
+  const list = within(card).getByRole('list', { name: 'URLs' })
+  return within(list)
+    .getAllByRole('listitem')
+    .map((li) => {
+      const head = [...li.querySelectorAll('.url-head > span:not([aria-hidden])')].map((s) => s.textContent ?? '')
+      if (head.length === 4) head.push('—')
+      return [...head, li.querySelector('.url-value')?.textContent ?? '']
+    })
+}
+
 describe('Endpoint detail (UI-22)', () => {
   it('shows type, modes, sides, subscribing Workers and URLs with copy buttons', async () => {
     const obj = endpoint({ type: 'bearer-token', secretRef: { name: 's', key: 'k' }, external: true })
@@ -41,8 +54,7 @@ describe('Endpoint detail (UI-22)', () => {
     expect(within(card).getByText(/async, sync, sync-streaming/, { selector: 'p' })).toBeDefined()
     const workers = within(card).getByRole('list', { name: 'Subscribing Workers' })
     expect(within(workers).getByRole('link', { name: 'review' }).getAttribute('href')).toBe('#/Worker/review')
-    const rows = within(card).getAllByRole('row').slice(1)
-    expect(rows.map((r) => within(r).getAllByRole('cell').map((c) => c.textContent))).toEqual([
+    expect(urlEntries(card)).toEqual([
       ['review', 'review-alpha', 'bearer-token', 'async, sync, sync-streaming', 'internal', 'https://agents.internal.test/ci-hooks/review-alpha Copy'],
       ['review', 'review-alpha', 'bearer-token', 'async, sync, sync-streaming', 'external', 'https://agents.example.com/ci-hooks/review-alpha Copy'],
       ['review', 'review-beta', 'bearer-token', 'async, sync, sync-streaming', 'internal', 'https://agents.internal.test/ci-hooks/review-beta Copy'],

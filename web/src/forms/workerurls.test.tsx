@@ -31,14 +31,28 @@ const urls: Schemas['WorkerEndpoints'] = {
   ],
 }
 
+
+/** One URL entry as [name, Runtime Agent, type, modes, side, URL] (urls.tsx list layout). */
+function urlEntries(card: HTMLElement): string[][] {
+  const list = within(card).getByRole('list', { name: 'URLs' })
+  return within(list)
+    .getAllByRole('listitem')
+    .map((li) => {
+      const head = [...li.querySelectorAll('.url-head > span:not([aria-hidden])')].map((s) => s.textContent ?? '')
+      if (head.length === 4) head.push('—')
+      return [...head, li.querySelector('.url-value')?.textContent ?? '']
+    })
+}
+
 describe('Worker Endpoint URLs (UI-17)', () => {
   it('lists per Runtime Agent and Endpoint the URL of each side with copy buttons; disabled without URL', async () => {
     serveWorker(alice, worker({ modelRefs: [{ name: 'alpha' }], endpointRefs: [{ name: 'hooks' }, { name: 'off' }] }), urls)
     const user = userEvent.setup()
     renderAt('#/Worker/review')
     const card = await screen.findByRole('region', { name: 'Endpoint URLs' })
-    const rows = await within(card).findAllByRole('row')
-    expect(rows.slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent))).toEqual([
+    await within(card).findByRole('list', { name: 'URLs' })
+    const rows = within(card).getAllByRole('listitem')
+    expect(urlEntries(card)).toEqual([
       ['hooks', 'review-alpha', 'webhook', 'async (input only)', 'internal', 'https://agents.internal.test/hooks/review-alpha Copy'],
       ['hooks', 'review-alpha', 'webhook', 'async (input only)', 'external', 'https://agents.example.com/hooks/review-alpha Copy'],
       ['off', 'review-alpha', 'open', 'async, sync, sync-streaming', '—', 'disabled — no URL'],
@@ -47,7 +61,7 @@ describe('Worker Endpoint URLs (UI-17)', () => {
     expect(within(card).getByText(/input only, no result retrieval/)).toBeDefined()
     await user.click(within(card).getByRole('button', { name: 'Copy https://agents.example.com/hooks/review-alpha' }))
     expect(await navigator.clipboard.readText()).toBe('https://agents.example.com/hooks/review-alpha')
-    expect(within(rows[2]!).getByRole('status').textContent).toBe('copied')
+    expect(within(rows[1]!).getByRole('status').textContent).toBe('copied')
   })
 
   it('a Worker without Models has no URLs and says why', async () => {
@@ -55,6 +69,6 @@ describe('Worker Endpoint URLs (UI-17)', () => {
     renderAt('#/Worker/review')
     const card = await screen.findByRole('region', { name: 'Endpoint URLs' })
     expect(await within(card).findByText(/has no Models, so it has no Runtime Agents/)).toBeDefined()
-    expect(within(card).queryByRole('table')).toBeNull()
+    expect(within(card).queryByRole('list', { name: 'URLs' })).toBeNull()
   })
 })
