@@ -238,11 +238,21 @@ ingress:
 
 # ---- secret/ESO for Credentials (ADR-005; docs/05 §3.1) ---------------------------
 secrets:
+  # The ESO store of Credential values. create: true = the chart renders a
+  # Kubernetes-backed ClusterSecretStore <name> (values stay in Secrets of the
+  # console namespace); only kind ClusterSecretStore is accepted then. With
+  # create: false the store is the platform's: a ClusterSecretStore, or a
+  # SecretStore that exists under the same name in BOTH the console namespace
+  # and namespaces.runtime (Model credentials are read in the runtime namespace).
   storeRef:
     kind: ClusterSecretStore
     name: adc-store
     create: true
-  remoteKeyPrefix: "adc/"
+  # Remote key of a new Credential's value = <remoteKeyPrefix><Credential id>.
+  # The prefix holds the whole key path; pick one your store's key charset
+  # accepts (e.g. "adc-credentials-" where "/" is not allowed). Existing
+  # Credentials keep the key they were created with.
+  remoteKeyPrefix: "adc/credentials/"
 
 gitRepositories:
   # Agents clone into <cloneRoot>/<GitRepository name>. All of /data persists

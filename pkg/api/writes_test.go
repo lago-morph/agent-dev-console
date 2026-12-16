@@ -180,6 +180,18 @@ func TestCreateReplacePatchDelete(t *testing.T) {
 	expect(t, h.write("PUT", "/api/v1/prompts/base", `{"metadata":{"name":"base"},"spec":{"text":"x"}}`, "", asBob), 404, codeNotFound)
 }
 
+// The remote key of a new Credential is secrets.remoteKeyPrefix + id: the
+// prefix holds the whole key path (adc-eye.10), e.g. a store without "/" in
+// its key names.
+func TestCredentialRemoteKeyIsPrefixPlusID(t *testing.T) {
+	h := newHarness(t, func(d *Deps) { d.Secrets.RemoteKeyPrefix = "adc-credentials-" })
+	createAll(t, h)
+	c := h.stored(core.ObjectRef{Kind: core.KindCredential, Name: "anthropic-key"})
+	if got := c.Spec.(*v1alpha1.CredentialSpec).Source.RemoteRef.Key; got != "adc-credentials-"+c.ID {
+		t.Errorf("remote key %q, want %q", got, "adc-credentials-"+c.ID)
+	}
+}
+
 func TestCreateDefaultsAndKeptFields(t *testing.T) {
 	h := newHarness(t)
 	createAll(t, h)

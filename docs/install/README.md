@@ -73,7 +73,8 @@ is yours. `charts/adc/values.yaml` documents every key; the schema rejects unkno
 | `inbound.external.baseUrl` and `.ingress` | the base URL of external Endpoint URLs (`<baseUrl>/<endpoint>/<worker>-<model>`) and the route on `adc-edge`; leave `baseUrl` empty for no external side |
 | `inbound.internal.baseUrl` and `.ingress` | the same for callers inside your network; empty for no internal side |
 | `ingress.*` | the edge Gateway `adc-edge`: listener port, TLS Secret (empty behind a tunnel), annotations (e.g. the external-dns target) |
-| `secrets.storeRef` | the `ClusterSecretStore` for Credential values; `create: true` keeps the values in Secrets of the release namespace instead |
+| `secrets.storeRef` | the store for Credential values: a `ClusterSecretStore`, or a `SecretStore` that exists under the same name in the release namespace and in `namespaces.runtime`; `create: true` makes the chart create a `ClusterSecretStore` that keeps the values in Secrets of the release namespace instead (only `kind: ClusterSecretStore` is accepted with it) |
+| `secrets.remoteKeyPrefix` | the remote key of a new Credential's value is `<remoteKeyPrefix><Credential id>` (default `adc/credentials/`); use a prefix without `/` (e.g. `adc-credentials-`) if your store forbids `/` in key names. Existing Credentials keep their key |
 | `console.image`, `adc-inbound-proxy.image`, `runtime.kagent.harness.image` | your images (section 1) |
 | `runtime.kagent.namespace`, `.a2aHost` | where kagent runs |
 | `telemetry.otlp.endpoint` and `adc-inbound-proxy.telemetry.otlpEndpoint` | your collector (both the same) |

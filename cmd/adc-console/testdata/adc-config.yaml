@@ -151,7 +151,7 @@ runtime:
       workerPool: kagent-default
     namespace: kagent
 secrets:
-  remoteKeyPrefix: adc/
+  remoteKeyPrefix: adc/credentials/
   storeRef:
     create: false
     kind: ClusterSecretStore

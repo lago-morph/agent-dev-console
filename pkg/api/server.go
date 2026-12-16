@@ -69,8 +69,8 @@ type Generator interface {
 }
 
 // SecretsConfig is Helm secrets.storeRef and secrets.remoteKeyPrefix: a new
-// Credential's value is the store entry <prefix>credentials/<id> (docs/05
-// §3.1).
+// Credential's value is the store entry <prefix><id>; the prefix holds the
+// whole key path (default "adc/credentials/", docs/05 §3.1).
 type SecretsConfig struct {
 	StoreRef        v1alpha1.SecretStoreRef
 	RemoteKeyPrefix string

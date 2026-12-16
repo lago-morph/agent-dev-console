@@ -872,6 +872,14 @@ policies and the rotation overlap `previous`: Withdrawn 2026-12-11 r7: not reque
     only interface to it. One PushSecret and one store entry (`remoteRef.key`) per Credential,
     the whole value under the single property `value`, `spec.deletionPolicy: Delete` (`06`
     §3.1.1).
+    *(2026-12-16, adc-eye.10:)* the remote key of a new Credential is
+    `<secrets.remoteKeyPrefix><cred-id>`: the prefix holds the whole key path (default
+    `adc/credentials/`, the same keys as before; a store whose key names forbid `/` uses e.g.
+    `adc-credentials-`). An existing Credential keeps the key stored in its `spec.source`. The
+    store named by `secrets.storeRef` is a `ClusterSecretStore`, or a namespaced `SecretStore`
+    that exists under the same name in `<console-ns>` and `<runtime-ns>` (Model ExternalSecrets
+    are in `<runtime-ns>`); a chart-created store (`create: true`) is always a
+    `ClusterSecretStore` (the chart rejects `kind: SecretStore` with it).
   * **Generate** (FR-043, A-44): the UI's **Generate** button fills the value text field with a
     random webhook-compatible secret; the result is saved like a typed value. Format: Standard
     Webhooks — `whsec_` + base64 of 32 random bytes (`05` §3.1). Produced in the browser only;
@@ -4259,8 +4267,10 @@ secrets:
   storeRef:                        # source.remoteRef.storeRef for new Credentials; the chart's Kubernetes-backed
     kind: ClusterSecretStore       # store = values stay in Kubernetes; any other store = "outside Kubernetes"
     name: adc-store                # (one PushSecret per Credential, deletionPolicy Delete — r9 00 §21.2; verified SP-15 / SP-24, G1)
-    create: true
-  remoteKeyPrefix: "adc/"          # remoteRef.key = <prefix>credentials/<name>; (gateway-tokens/: withdrawn 2026-12-14, A6)
+    create: true                   # 2026-12-16 (adc-eye.10): create: true requires kind ClusterSecretStore; a platform
+                                   # SecretStore must exist in both the console and the runtime namespace
+  remoteKeyPrefix: "adc/credentials/"  # remoteRef.key = <prefix><id>; the prefix holds the whole key path (2026-12-16, adc-eye.10;
+                                       # formerly "adc/" + a fixed "credentials/"); (gateway-tokens/: withdrawn 2026-12-14, A6)
 
 gitRepositories:
   cloneRoot: /data/adc/repos       # r8, 00 §20.9: clone into <cloneRoot>/<GitRepository name>; absolute path; default 00 §24.2

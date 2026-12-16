@@ -81,7 +81,7 @@ defaults:
   endpoint: {permissions: {adminEdit: true, adminConnect: false}, internal: true, external: false}
 secrets:
   storeRef: {kind: ClusterSecretStore, name: adc-store}
-  remoteKeyPrefix: "adc/"
+  remoteKeyPrefix: "adc/credentials/"
 gitRepositories: {cloneRoot: /data/adc/repos}
 `
 }
