@@ -38,11 +38,28 @@ adc.validate: the checks values.schema.json cannot express (docs/04 §3.16
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- /* a side on the edge Gateway names the edge listener (adc.edgeListener) */ -}}
+{{- /* a side on the chart's edge Gateway names the edge listener (adc.edgeListener) */ -}}
 {{- range $side := list "internal" "external" -}}
 {{- $i := (index $.Values.inbound $side).ingress -}}
-{{- if and $i $i.create (eq $i.gateway.name $.Values.ingress.gateway.name) (ne ($i.gateway.sectionName | default "") (include "adc.edgeListener" $)) -}}
+{{- if and $i $i.create $.Values.ingress.gateway.create (eq $i.gateway.name $.Values.ingress.gateway.name) (ne ($i.gateway.sectionName | default "") (include "adc.edgeListener" $)) -}}
 {{- $errs = append $errs (printf "inbound.%s.ingress.gateway.sectionName: must be %q, the listener of the edge Gateway %s" $side (include "adc.edgeListener" $) $.Values.ingress.gateway.name) -}}
+{{- end -}}
+{{- end -}}
+{{- /* namespace (and for the edge sectionName) name a platform Gateway: only with create false; a chart-rendered Gateway is in the release namespace */ -}}
+{{- range $side := list "internal" "external" -}}
+{{- $i := (index $.Values.inbound $side).ingress -}}
+{{- if and $i $i.create $i.gateway $i.gateway.namespace (ne $i.gateway.namespace $.Release.Namespace) -}}
+{{- $errs = append $errs (printf "inbound.%s.ingress.gateway.namespace: only with inbound.%s.ingress.create false (the chart renders the Gateway in the release namespace %q)" $side $side $.Release.Namespace) -}}
+{{- end -}}
+{{- end -}}
+{{- with .Values.ingress.gateway -}}
+{{- if .create -}}
+{{- if and .namespace (ne .namespace $.Release.Namespace) -}}
+{{- $errs = append $errs (printf "ingress.gateway.namespace: only with ingress.gateway.create false (the chart renders the edge Gateway in the release namespace %q)" $.Release.Namespace) -}}
+{{- end -}}
+{{- if .sectionName -}}
+{{- $errs = append $errs "ingress.gateway.sectionName: only with ingress.gateway.create false (the chart names the listener http, or https with a TLS Secret)" -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- /* proxy instances (docs/06 §6.1, FR-188): unique names; every side with a baseUrl served by an instance; a served side has a baseUrl. The sub-chart itself rejects a side served twice and a missing side port. */ -}}

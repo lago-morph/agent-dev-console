@@ -114,29 +114,33 @@ endpoints:
 
 # ---- Endpoint sides (ADR-004; docs/06 §6.1, §6.2) --------------------------------
 # Endpoint URL = <baseUrl>/<endpoint>/<worker>-<model>. "" baseUrl = the side
-# has no URLs. A side's ingress: optional; absent or create: false = no side
-# Gateway rendered by the chart.
+# has no URLs.
+#
+# inbound.<side>.ingress is optional and absent by default. Absent = the
+# console generates no route for the side: baseUrl points at the proxy
+# instance Service directly (A-13) or at an ingress outside Gateway API that
+# forwards to that Service and the side's port. Present = per enabled Endpoint
+# side the console generates HTTPRoute adc-ep-<e>-<side> onto the named
+# Gateway (any Gateway API implementation; its listener must admit routes from
+# the release namespace). Example:
+#
+#   ingress:
+#     create: false                # true: the chart renders the side Gateway in the release namespace
+#     gateway:
+#       name: adc-internal         # the name of ingress.gateway = the edge Gateway (no second one rendered)
+#       namespace: ""              # create: false only: the platform Gateway's namespace; "" = release namespace
+#       sectionName: https         # the listener the routes attach to
+#       gatewayClassName: agentgateway   # create: true only; default agentgateway
+#       listenerPort: 443          # create: true only
+#       tls: {secretName: adc-internal-tls}   # create: true only; "" = plain http listener
+#       annotations: {}            # create: true only (e.g. the external-dns target)
+#     hostname: adc-api.example.internal      # must equal the host of baseUrl
 inbound:
   internal:
     baseUrl: ""
-    ingress:
-      create: false
-      # The side Gateway rendered in the release namespace; a gateway with the
-      # name of ingress.gateway is the edge Gateway (no second one rendered).
-      gateway:
-        name: adc-internal
-        sectionName: https
-        listenerPort: 443
-        tls: {secretName: adc-internal-tls}
-        annotations: {}
-      hostname: ""
     # dns: {provider: external-dns, zone: internal.example.com}
   external:
     baseUrl: ""
-    ingress:
-      create: false
-      gateway: {name: adc-edge, sectionName: https}
-      hostname: ""
     # dns: {provider: external-dns, zone: example.com}
   # agentgateway Gateway behind the proxy (docs/06 §6.1).
   ingressGateway:
@@ -223,18 +227,25 @@ defaults:
 
 # ---- Ingress edge (FR-143; docs/04 §9.3) ------------------------------------------
 ingress:
-  # cloudflare-tunnel (MVP) | none
-  profile: cloudflare-tunnel
+  # gateway: the console host (endpoints.external.url) is routed by HTTPRoute
+  # adc-console on the edge Gateway ingress.gateway; none: no edge Gateway and
+  # no console route (the platform routes the console host to Service
+  # adc-console port 8080). cloudflare-tunnel: deprecated alias of gateway.
+  profile: gateway
   gateway:
+    # true: the chart renders the edge Gateway in the release namespace.
+    # false: the platform owns it; adc-console attaches to the Gateway name in
+    # namespace (default the release namespace), on listener sectionName (default
+    # every listener); its listener must admit routes from the release namespace.
     create: true
     name: adc-edge
+    # namespace: ""     # create: false only
+    # sectionName: ""   # create: false only (with create: true: http, or https with a TLS Secret)
+    gatewayClassName: agentgateway   # create: true only
     listenerPort: 80    # owner B7 (docs/00 §26.2 item 7; docs/04 §9.1): the tunnel forwards to port 80
     # TLS Secret of the listener; "" = plain http listener.
     tls: {secretName: adc-edge-tls}
     annotations: {}
-  cloudflareTunnel:
-    # cloudflared is the platform's (adc-w0t.md C-5): only false is accepted.
-    enabled: false
 
 # ---- secret/ESO for Credentials (ADR-005; docs/05 §3.1) ---------------------------
 secrets:

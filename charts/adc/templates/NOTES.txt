@@ -1,2 +1,5 @@
 Agent Dev Console {{ .Chart.AppVersion }} in namespace {{ .Release.Namespace }} (runtime namespace {{ .Values.namespaces.runtime }}).
 {{ include "adc.harnessDigestWarning" . }}
+{{- if eq .Values.ingress.profile "cloudflare-tunnel" }}
+WARNING: ingress.profile cloudflare-tunnel is a deprecated alias of gateway; set ingress.profile: gateway.
+{{- end }}

@@ -71,6 +71,7 @@ inbound:
         sectionName: https
         listenerPort: 443
         tls: {secretName: adc-internal-tls}
+        annotations: {}
       hostname: adc-api.mvp.int.shareplay.com
   external:
     baseUrl: https://adc-api.shareplay.com
@@ -80,7 +81,8 @@ inbound:
       hostname: adc-api.shareplay.com
 
 ingress:
-  profile: cloudflare-tunnel
+  # The Cloudflare tunnel (platform/tunnel) forwards to the chart's edge Gateway.
+  profile: gateway
   gateway:
     name: adc-edge
     # The tunnel forwards to http://adc-edge.adc-system.svc.cluster.local:80
@@ -90,8 +92,6 @@ ingress:
     annotations:
       # Tunnel id from ConfigMap cloudflared/tunnel-info, key id.
       external-dns.kubernetes.io/target: e0ca3b1c-b233-46ec-98af-bc551995c1f6.cfargotunnel.com
-  cloudflareTunnel:
-    enabled: false
 
 # Credential values go to the platform's Vault store (docs/07 §1.x: Vault is
 # the MVP's provider); the chart's Kubernetes-backed store is not created.

@@ -227,3 +227,100 @@ func TestNamespaces(t *testing.T) {
 	}
 	wantErr(t, "namespaces.runtime: must differ from the console namespace", nest("namespaces.runtime", "adc-system"))
 }
+
+// adc-eye.11 (docs/04 §9.1, §9.3): ingress.profile gateway | none, with
+// cloudflare-tunnel a deprecated alias of gateway that renders the same.
+func TestEdgeProfile(t *testing.T) {
+	gw := wantOK(t, nest("ingress.profile", "gateway"))
+	alias := wantOK(t, nest("ingress.profile", "cloudflare-tunnel"))
+	if len(gw) != len(alias) {
+		t.Fatalf("alias renders %d objects, gateway %d", len(alias), len(gw))
+	}
+	for _, objs := range [][]object{gw, alias} {
+		mustFind(t, objs, "Gateway", "adc-edge")
+		mustFind(t, objs, "HTTPRoute", "adc-console")
+	}
+	none := wantOK(t, nest("ingress.profile", "none"))
+	if find(none, "Gateway", "adc-edge") != nil || find(none, "HTTPRoute", "adc-console") != nil {
+		t.Error("edge rendered with ingress.profile none")
+	}
+	wantErr(t, "ingress.profile", nest("ingress.profile", "aws-apigw-agentgateway"))
+}
+
+// adc-eye.11: gatewayClassName of the chart-rendered edge and side Gateways,
+// default agentgateway.
+func TestGatewayClassName(t *testing.T) {
+	objs := wantOK(t)
+	for _, n := range []string{"adc-edge", "adc-internal"} {
+		if c := str(mustFind(t, objs, "Gateway", n), "spec", "gatewayClassName"); c != "agentgateway" {
+			t.Errorf("%s class %q", n, c)
+		}
+	}
+	objs = wantOK(t, nest("ingress.gateway.gatewayClassName", "edge-class"),
+		nest("inbound.internal.ingress.gateway.gatewayClassName", "internal-class"))
+	if c := str(mustFind(t, objs, "Gateway", "adc-edge"), "spec", "gatewayClassName"); c != "edge-class" {
+		t.Errorf("adc-edge class %q", c)
+	}
+	if c := str(mustFind(t, objs, "Gateway", "adc-internal"), "spec", "gatewayClassName"); c != "internal-class" {
+		t.Errorf("adc-internal class %q", c)
+	}
+	for _, n := range []string{"adc-egress", "adc-ingress"} {
+		if c := str(mustFind(t, objs, "Gateway", n), "spec", "gatewayClassName"); c != "agentgateway" {
+			t.Errorf("%s class %q", n, c)
+		}
+	}
+}
+
+// adc-eye.11 (docs/04 §3.16): with ingress.gateway.create false the chart
+// renders no edge Gateway, and the console route attaches to the platform's
+// Gateway (name, namespace, sectionName).
+func TestConsoleRouteOnPlatformGateway(t *testing.T) {
+	byo := map[string]any{"create": false, "name": "public", "namespace": "edge", "sectionName": "https"}
+	objs := wantOK(t, nest("ingress.gateway", byo), nest("inbound.external.ingress", map[string]any{"create": false, "gateway": map[string]any{"name": "public", "namespace": "edge"}}))
+	if find(objs, "Gateway", "adc-edge") != nil || find(objs, "Gateway", "public") != nil {
+		t.Error("edge Gateway rendered with create false")
+	}
+	r := mustFind(t, objs, "HTTPRoute", "adc-console")
+	p := list(get(r, "spec", "parentRefs"))[0].(map[string]any)
+	if len(p) != 3 || str(p, "name") != "public" || str(p, "namespace") != "edge" || str(p, "sectionName") != "https" {
+		t.Errorf("console route parent %v", p)
+	}
+	if h := list(get(r, "spec", "hostnames")); !slices.Equal(h, []any{"adc.shareplay.com"}) {
+		t.Errorf("console route hostnames %v", h)
+	}
+	if str(consoleConfig(t, objs), "inbound", "external", "ingress", "gateway", "namespace") != "edge" {
+		t.Error("side Gateway namespace missing from adc-config")
+	}
+	// Without namespace and sectionName: the release namespace, every listener.
+	objs = wantOK(t, nest("ingress.gateway", map[string]any{"create": false, "name": "public"}))
+	p = list(get(mustFind(t, objs, "HTTPRoute", "adc-console"), "spec", "parentRefs"))[0].(map[string]any)
+	if len(p) != 1 || str(p, "name") != "public" {
+		t.Errorf("console route parent %v", p)
+	}
+	// namespace and sectionName name a platform Gateway only.
+	wantErr(t, "ingress.gateway.namespace: only with ingress.gateway.create false", nest("ingress.gateway.namespace", "edge"))
+	wantErr(t, "ingress.gateway.sectionName: only with ingress.gateway.create false", nest("ingress.gateway.sectionName", "http"))
+	wantErr(t, "inbound.internal.ingress.gateway.namespace: only with inbound.internal.ingress.create false",
+		nest("inbound.internal.ingress.gateway.namespace", "edge"))
+	wantOK(t, nest("inbound.internal.ingress.gateway.namespace", "adc-system"))
+}
+
+// adc-eye.11 (docs/06 §6.2, A-13): the shipped values carry no
+// inbound.<side>.ingress, so a side without one gets no generated route.
+func TestNoSideIngressByDefault(t *testing.T) {
+	b, err := os.ReadFile("values.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Inbound map[string]map[string]any `json:"inbound"`
+	}
+	if err := yaml.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	for _, side := range []string{"internal", "external"} {
+		if _, ok := v.Inbound[side]["ingress"]; ok {
+			t.Errorf("values.yaml sets inbound.%s.ingress", side)
+		}
+	}
+}
