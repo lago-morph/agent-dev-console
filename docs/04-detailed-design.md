@@ -558,8 +558,9 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
     selected Model, the informational message of FR-058 (*new r7*, A-30): the Model's `baseUrl`
     (URL and path, read from the Model in git) and a general note that
     these APIs are permitted for the Worker's agents. No
-    invocation-mode selector (withdrawn r4) and no harness selector: the platform harness is
-    shown read-only (E38, FR-077). *(Read-only presets panel for the default AgentTemplate's MCP
+    invocation-mode selector (withdrawn r4) and no harness selector or display (FR-077; *2026-12-16,
+    `00` §34 item 1: was "the platform harness is shown read-only (E38)"; E38 withdrawn,
+    adc-dqr.6.2*). *(Read-only presets panel for the default AgentTemplate's MCP
     tools and Skills: Withdrawn (2026-12-11 r7: not requested, A-16; FR-079).)*
   * **Endpoint URLs (UI-17, UC-18):** the Worker page lists, per Runtime Agent and subscribed
     Endpoint, the Endpoint type and served modes (*readiness: withdrawn r7, A-28*), and the URL
@@ -684,8 +685,8 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
 ### 3.2 C2 Console API server
 
 * **Responsibilities:** serve the REST API (§4.3) and the SPA; run the **mutation pipeline**
-  (below) for every write; serve Endpoint-URL, platform-harness and available-model reads (E37,
-  E38, E44, E45); expose
+  (below) for every write; serve Endpoint-URL and available-model reads (E37,
+  E44, E45; *platform-harness read E38: withdrawn 2026-12-16, `00` §34 item 1, adc-dqr.6.2*); expose
   `/healthz`, `/readyz`, `/metrics`. *(GitOps-repo push hook `/hooks/gitops`, E33: Withdrawn 2026-12-11 r7: not requested.)* *(Audit
   events: Withdrawn 2026-12-11 r7: not requested, A-29.)* *Withdrawn (2026-12-10):* the A2A push-notification callback `/internal/a2a/push/{token}`
   and all invocation handling.
@@ -2295,11 +2296,8 @@ type DNSConfig struct { // informational (2026-12-16, adc-eye.12): reported by t
 
 type Subscriber struct{ Worker, RuntimeAgent string }
 
-// TemplateSummary is the read-only view of the platform harness (E38, FR-077), from the Helm
-// values. (MCPTools / Skills / Plugins presets fields: Withdrawn 2026-12-11 r7, A-16.)
-type TemplateSummary struct {
-    Harness, HarnessImage, Template string
-}
+// TemplateSummary: Withdrawn (2026-12-16, `00` §34 item 1, adc-dqr.6.2) with PlatformTemplate and
+// E38: the console does not expose the harness; it stays a Helm value used by GenerateWorker.
 
 type RuntimeAdapter interface {
     Capabilities() Capabilities
@@ -2308,7 +2306,7 @@ type RuntimeAdapter interface {
     GenerateConnection(c ConnectionDesired) ([]Manifest, error) // Connection or GitRepository (egress only)
     GenerateWorker(ctx context.Context, w WorkerDesired) ([]Manifest, error) // (gateway tokens via C5: withdrawn 2026-12-14, A6)
     GenerateEndpoint(e EndpointDesired) ([]Manifest, error) // runtime webhook policies only (2026-12-16, adc-eye.19)
-    PlatformTemplate() TemplateSummary
+    // Withdrawn (2026-12-16, `00` §34 item 1, adc-dqr.6.2): PlatformTemplate (served only E2, E38).
     // Moved out (2026-12-16, adc-eye.19): GenerateCredential (secretstore.Generator),
     // the side routes of GenerateEndpoint (ingress.Generator), GenerateInbound (generator core).
     // Withdrawn (2026-12-11 r7, A-28): RuntimeStatus, RefreshCredential, Delete, SetupWatches.
@@ -2326,7 +2324,7 @@ type RuntimeAdapter interface {
 | GenerateWorker | names valid | per Runtime Agent: merged AgentTemplate (`description` = `WorkerDesired.Description`, *2026-12-14*) + Agent (`harnessRef` = the single Harness) + worker CM; EgressPolicy (one destination per Connection/GitRepository hostname, *2026-12-14 A6: no gateway token*) if it has Connections/GitRepositories; `HTTPRoute <a>-inbound` with one rule per subscribed **enabled** Endpoint and the policies of §4.2.16 | `*UnsupportedError` (*`*UnavailableError{secretStore}` for the gateway token: withdrawn 2026-12-14, A6*) |
 | GenerateEndpoint | Endpoint valid (DM-INV-33…39) | *(revised 2026-12-16, adc-eye.19)* the runtime webhook policies only: for a webhook Endpoint, `AgentgatewayPolicy <a>-ep-<e>-webhook` of every subscribed Runtime Agent (`06` §6.4); nothing for a disabled Endpoint. *(Was: also `HTTPRoute adc-ep-<e>-<side>` per enabled side with `Ingress`; now `ingress.Generator.GenerateEndpointRoutes`, §4.4.2)* | — |
 | GenerateInbound | — | *Withdrawn 2026-12-16 (adc-eye.19):* the generator core writes ConfigMap `adc-inbound-routes` (key `routes.yaml`, `06` §6.5) with content and per-Endpoint hashes itself (`generator.RouteTableConfigMap`); nothing but the subscription pairs (DM-INV-38) | — |
-| PlatformTemplate | — | summary from the Helm values | — |
+| PlatformTemplate | — | *Withdrawn 2026-12-16 (`00` §34 item 1, adc-dqr.6.2): with E38 and the harness name of E2* | — |
 
 Generation is deterministic: the same tree and Helm values produce byte-identical manifests
 (golden tests), except gateway-token values, which live only in secret/ESO *(withdrawn
@@ -2976,7 +2974,7 @@ E3–E11 apply to every kind including `endpoints`.
 | # | Method & path | Purpose | AuthZ rule | Success | Main errors |
 |---|---|---|---|---|---|
 | E1 | `GET /api/v1/me` | principal and role | auth | 200 | 401 |
-| E2 | `GET /api/v1/config` | UI config: limits (Prompt 64 KiB; *inbound payload limit withdrawn r7*), console external URL, **Endpoint base URLs per side** (or absent) and whether each side manages ingress/DNS, the platform harness name, capabilities (`providers`, `requestForms`), reserved Endpoint names, `kindDefaults` (`KindDefaultsDTO`, FR-145), *(2026-12-14, adc-mee R-e:)* `gitCloneRoot` (Helm `gitRepositories.cloneRoot`; the GitRepository page shows `<gitCloneRoot>/<name>` read-only, `00` §20.9, §20.21). *(Rendered-prompt limit, telemetry link templates, `effortValues`, `agentCardRouted`: Withdrawn r7.)* | auth | 200 | 401 |
+| E2 | `GET /api/v1/config` | UI config: limits (Prompt 64 KiB; *inbound payload limit withdrawn r7*), console external URL, **Endpoint base URLs per side** (or absent) and whether each side manages ingress/DNS, capabilities (`providers`, `requestForms`), reserved Endpoint names, `kindDefaults` (`KindDefaultsDTO`, FR-145), *(2026-12-14, adc-mee R-e:)* `gitCloneRoot` (Helm `gitRepositories.cloneRoot`; the GitRepository page shows `<gitCloneRoot>/<name>` read-only, `00` §20.9, §20.21). *(Platform harness name: Withdrawn 2026-12-16, `00` §34 item 1, adc-dqr.6.2.)* *(Rendered-prompt limit, telemetry link templates, `effortValues`, `agentCardRouted`: Withdrawn r7.)* | auth | 200 | 401 |
 | E3 | `GET /api/v1/{kindPlural}` | list (from git) | auth (FR-013) | 200 + `X-ADC-Commit` | 401, 503 git |
 | E4 | `POST /api/v1/{kindPlural}` | create | `AuthorizeChange(nil, after)`: users only for kinds whose **configured** `defaults.<kind>.permissions.adminEdit` is false and only with the configured default flags (FR-011/012); adminConnect on each contained object (FR-015, FR-177) | 201 + `Location`, `X-ADC-Commit` | 403, 409 alreadyExists / mergeConflict, 422 (incl. `CredentialSlotInvalid`, `ModelNotAvailable`, `FieldNotAvailable`; *2026-12-14:* `UnknownCommit`, `mergeValidationFailed` with both commits, §4.2.3), 428, 503 |
 | E5 | `GET /api/v1/{kindPlural}/{name}` | read (from git) | auth | 200 + `X-ADC-Commit` | 404 |
@@ -3012,7 +3010,7 @@ E3–E11 apply to every kind including `endpoints`.
 | E35 | `GET /metrics` | metrics of the console process (FR-150) | none, internal port only | 200 | — |
 | E36 | `GET /auth/login`, `GET /auth/callback`, `POST /auth/logout` | OIDC login (A-23) | none / logged in | 302 / 204 | 401 |
 | E37 | `GET /api/v1/workers/{name}/endpoints` | per Runtime Agent and subscribed Endpoint: the URL per enabled side, type, served modes with the A2A 1.0 request form per mode, disabled marker (UC-18, UI-17, FR-175); per Model its `baseUrl` with the general permission note (FR-058, A-30). *(Readiness, `routed`, card URL: Withdrawn r7, A-28 / A-39.)* | auth | 200 | 404 |
-| E38 | `GET /api/v1/runtime/platform` | read-only display of the platform harness (name, image) and the default AgentTemplate's MCP tools and Skills, from the Helm values (FR-077, FR-079, UI-7) | auth | 200 | — |
+| E38 | — | **Withdrawn (2026-12-16, `00` §34 item 1, adc-dqr.6.2):** was `GET /api/v1/runtime/platform`, the read-only platform harness; the console does not expose the harness (FR-077) | — | — | — |
 | E39 | `POST /api/v1/endpoints` | create an Endpoint (UC-19) — E4 on `endpoints`; credential slot = an existing Credential (`credentialRef`) or a `secretRef` | as E4; referencing a Credential: its adminConnect (FR-184) | 201 | 403, 409, 422 (DM-INV-33/34/39/42), 428, 503 |
 | E40 | `GET /api/v1/endpoints` | list Endpoints with type, modes, sides, enabled flag, subscriber count (UI-2) — E3 | auth | 200 | 401 |
 | E41 | `GET /api/v1/endpoints/{name}` | read an Endpoint (UI-22) — E5. *(`status.sides[]`, `subscribers[]`, `proxyConfigHash`: Withdrawn r7, A-28.)* | auth | 200 | 404 |
@@ -3213,10 +3211,9 @@ interface WorkerEndpoints {
 {side, baseUrl}[], subscribers: {worker, runtimeAgent, internal?, external?}[]}`, computed by C18
 from git + Helm. *(Ingress / DNS / routed state: Withdrawn r7, A-28.)*
 
-**E38 Platform harness.** Response `TemplateSummary` (§4.2.8):
-`{harness: "adc-kagent", harnessImage, template: "adc-default-kagent"}` from the Helm values;
-read-only (`00` §14.5, FR-077). *(`mcpTools`, `skills`, `plugins` presets: Withdrawn (2026-12-11
-r7: not requested, A-16).)*
+**E38 Platform harness.** *Withdrawn (2026-12-16, `00` §34 item 1, adc-dqr.6.2): the console
+hides kagent's objects; the harness stays an operator setting in the Helm values (FR-077). Was:
+response `TemplateSummary` `{harness, harnessImage, template}`, read-only.*
 
 **E45 Providers, models and fields** (*rewritten r7*; `00` §19.4, FR-056, UI-19). Response
 `ProviderDTO[]` (§4.3.2) from `ModelCatalog.Providers` (§4.2.17), e.g. `[{name: "openai",

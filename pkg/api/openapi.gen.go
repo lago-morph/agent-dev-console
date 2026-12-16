@@ -519,9 +519,6 @@ type Config struct {
 	// GitCloneRoot Helm `gitRepositories.cloneRoot` (00 §20.9, §20.21). The GitRepository page shows the read-only clone directory `<gitCloneRoot>/<name>`.
 	GitCloneRoot string `json:"gitCloneRoot"`
 
-	// Harness Name of the platform harness.
-	Harness string `json:"harness"`
-
 	// Inbound Endpoint base URL per side. A side is absent when no base URL is configured for it; the Endpoint form greys out its checkbox.
 	Inbound struct {
 		External *InboundSide `json:"external,omitempty"`
@@ -1291,13 +1288,6 @@ type NameRef struct {
 type ObjRef struct {
 	Kind Kind   `json:"kind"`
 	Name string `json:"name"`
-}
-
-// Platform Read-only view of the platform harness, from the Helm values (FR-077).
-type Platform struct {
-	Harness      string `json:"harness"`
-	HarnessImage string `json:"harnessImage"`
-	Template     string `json:"template"`
 }
 
 // Problem RFC 7807 problem. `detail` never contains secret values or stack traces.
@@ -2244,9 +2234,6 @@ type ServerInterface interface {
 	// ListPromptReferrers Objects that reference a Prompt (E9)
 	// (GET /api/v1/prompts/{name}/referrers)
 	ListPromptReferrers(w http.ResponseWriter, r *http.Request, name ObjectName)
-	// GetPlatform Platform harness, read-only (E38)
-	// (GET /api/v1/runtime/platform)
-	GetPlatform(w http.ResponseWriter, r *http.Request)
 	// ListWorkers List Workers (E3)
 	// (GET /api/v1/workers)
 	ListWorkers(w http.ResponseWriter, r *http.Request, params ListWorkersParams)
@@ -4706,20 +4693,6 @@ func (siw *ServerInterfaceWrapper) ListPromptReferrers(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
-// GetPlatform operation middleware
-func (siw *ServerInterfaceWrapper) GetPlatform(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetPlatform(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // ListWorkers operation middleware
 func (siw *ServerInterfaceWrapper) ListWorkers(w http.ResponseWriter, r *http.Request) {
 
@@ -5381,7 +5354,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/logout", wrapper.AuthLogout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/config", wrapper.GetConfig)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/runtime/platform", wrapper.GetPlatform)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/models/providers", wrapper.ListModelProviders)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workers", wrapper.ListWorkers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workers", wrapper.CreateWorker)

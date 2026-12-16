@@ -89,23 +89,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/runtime/platform": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Platform harness, read-only (E38) */
-        get: operations["getPlatform"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/models/providers": {
         parameters: {
             query?: never;
@@ -1070,8 +1053,6 @@ export interface components {
                 internal?: components["schemas"]["InboundSide"];
                 external?: components["schemas"]["InboundSide"];
             };
-            /** @description Name of the platform harness. */
-            harness: string;
             capabilities: {
                 providers: components["schemas"]["ProviderName"][];
                 requestForms: components["schemas"]["RequestForms"];
@@ -1124,12 +1105,6 @@ export interface components {
             prompt: components["schemas"]["KindDefault"];
             credential: components["schemas"]["KindDefault"];
             endpoint: components["schemas"]["EndpointKindDefault"];
-        };
-        /** @description Read-only view of the platform harness, from the Helm values (FR-077). */
-        Platform: {
-            harness: string;
-            harnessImage: string;
-            template: string;
         };
         /**
          * @description Model provider. The MVP supports Anthropic only (00 §21.7, §21.8).
@@ -1761,28 +1736,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Config"];
-                };
-            };
-            401: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    getPlatform: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The platform harness from the Helm values. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Platform"];
                 };
             };
             401: components["responses"]["Problem"];

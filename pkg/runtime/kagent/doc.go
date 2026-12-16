@@ -19,8 +19,8 @@
 // revised by adc-eye.19):
 //
 //   - package kagent (this package, epic C13): the runtime.RuntimeAdapter
-//     implementation. It holds the Helm configuration, Capabilities and
-//     PlatformTemplate and composes the generators of the sub-packages:
+//     implementation. It holds the Helm configuration and Capabilities
+//     and composes the generators of the sub-packages:
 //     GenerateModel and GeneratePrompt call package agent;
 //     GenerateConnection calls package egress; GenerateEndpoint calls
 //     package inbound (the webhook policies); GenerateWorker returns the

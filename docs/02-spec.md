@@ -1087,7 +1087,10 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   image**, layered on the kagent Go ADK image (`golang-adk`) and adding `curl`, `jq` and other
   tools agents need (FR-103). There is no per-Worker harness override in the MVP. The Worker form
   does not show the harness (*revised 2026-12-16, `00` §34 item 1: the console hides kagent
-  objects; was "shows the platform harness read-only"*).
+  objects; was "shows the platform harness read-only"*), and the console API does not expose it
+  (*revised 2026-12-16, `00` §34 item 1, adc-dqr.6.2: the read-only platform harness endpoint E38
+  and the harness name in the configuration E2 are withdrawn*). The harness is an operator
+  setting in the Helm values, used only by the generator.
 * **FR-078 Endpoint URLs.** For each Runtime Agent the console displays one Endpoint URL per
   subscribed Endpoint and per side (`internal` / `external`) enabled on it (FR-175).
 * **FR-079 Default AgentTemplate (inputs §13.2).** MCP tools and Skills MAY be preset in the

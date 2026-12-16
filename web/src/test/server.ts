@@ -35,7 +35,6 @@ export function config(overrides: Partial<Schemas['Config']> = {}): Schemas['Con
     limits: { promptBytes: 65536 },
     consoleUrl: 'https://console.test',
     inbound: { internal: { baseUrl: 'https://agents.internal.test', ingress: true, dns: true } },
-    harness: 'kagent',
     capabilities: { providers: ['anthropic'], requestForms: { async: 'SendMessage', sync: 'SendMessage', 'sync-streaming': 'SendStreamingMessage' } },
     reservedEndpointNames: [],
     kindDefaults: {

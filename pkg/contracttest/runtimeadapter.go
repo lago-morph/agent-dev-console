@@ -173,9 +173,6 @@ func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeA
 				t.Errorf("Capabilities().RequestForms has no entry for mode %q", mode)
 			}
 		}
-		if !reflect.DeepEqual(a.PlatformTemplate(), a.PlatformTemplate()) {
-			t.Error("PlatformTemplate() differs between two calls")
-		}
 	})
 
 	t.Run("GenerationIsDeterministic", func(t *testing.T) {

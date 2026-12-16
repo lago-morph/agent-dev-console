@@ -72,11 +72,6 @@ func (a *RuntimeAdapter) Capabilities() runtime.Capabilities {
 	}
 }
 
-// PlatformTemplate implements runtime.RuntimeAdapter.
-func (a *RuntimeAdapter) PlatformTemplate() runtime.TemplateSummary {
-	return runtime.TemplateSummary{Harness: "fake-harness", HarnessImage: "fake.invalid/harness:0", Template: "fake-template"}
-}
-
 // GenerateModel implements runtime.RuntimeAdapter.
 func (a *RuntimeAdapter) GenerateModel(m *v1alpha1.Model, cred runtime.SecretKeyRef) ([]runtime.Manifest, error) {
 	a.record("GenerateModel", ModelInput{Model: m, Credential: cred})

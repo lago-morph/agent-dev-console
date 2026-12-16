@@ -183,8 +183,6 @@ func workedExampleGenerator(t *testing.T) *generator.Generator {
 	eg := egress.Config{GatewayName: "adc-egress", ListenerPort: 8080}
 	a := kagent.New(kagent.Config{
 		ConsoleNamespace: weConsoleNS, RuntimeNamespace: weRuntimeNS,
-		HarnessImage:        "registry.example.com/adc/kagent-harness@sha256:0123",
-		DefaultTemplateName: "adc-default-kagent",
 		Agent: agent.Config{
 			CommonFields:        []string{"stream", "defaultHeaders"},
 			HarnessName:         "adc-kagent",
