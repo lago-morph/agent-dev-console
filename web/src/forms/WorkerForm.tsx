@@ -1,14 +1,14 @@
 // Worker form (UI-5, UI-6, UI-7, UI-8, UI-36, FR-018, FR-058, FR-062,
 // FR-077, FR-195): the system-prompt chain (Prompts and inline text, in
 // order), Models with their Runtime Agents and the FR-058 note, Connections,
-// GitRepositories, Endpoint subscriptions and the read-only platform harness.
+// GitRepositories and Endpoint subscriptions. The platform harness is not
+// shown: the console hides kagent's objects (docs/00 §34 item 1).
 // Each relationship has its own Admin relate; a locked chain entry keeps its
 // move controls. Ported from prototype/devconsole/src/client/forms/worker.ts.
 import { useId, useState, type ReactNode } from 'react'
 import type { Schemas } from '../api/client.ts'
 import type { Kind } from '../api/kinds.ts'
 import { mayConnect } from '../components/flags.ts'
-import { Row } from '../components/inputs.tsx'
 import { AdminRelate, LOCK } from '../components/permissions.tsx'
 import { FILTER_TO_HINT, Picker, type PickerItem } from '../components/Picker.tsx'
 import type { FormContext, KindFormProps } from '../pages/kindModule.ts'
@@ -241,7 +241,6 @@ function RuntimeAgents({ state, ctx }: { state: State; ctx: Ctx }) {
 
 export function WorkerForm(props: KindFormProps<'Worker', State>) {
   const { state, ctx } = props
-  const platform = ctx.extra as Schemas['Platform'] | undefined
   return (
     <>
       <p className="hint">
@@ -265,14 +264,6 @@ export function WorkerForm(props: KindFormProps<'Worker', State>) {
         field="endpointRefs"
         extra={endpointDetails}
       />
-      <Row label="Harness">
-        {platform !== undefined && (
-          <span aria-label="Harness">
-            <code>{platform.harness}</code> <code>{platform.harnessImage}</code>
-          </span>
-        )}
-        <p className="hint">The single platform harness (read-only).</p>
-      </Row>
     </>
   )
 }

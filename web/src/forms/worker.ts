@@ -1,4 +1,3 @@
-import { getPlatform } from '../api/endpoints.ts'
 import type { KindModule } from '../pages/kindModule.ts'
 import { WorkerForm } from './WorkerForm.tsx'
 import { newKey, NO_MODELS_CONFIRM, normalFilterTo, type State } from './workerModel.ts'
@@ -17,7 +16,6 @@ const gitRefs = (r: readonly { name: string; adminRelate?: boolean; filterTo?: s
 export const workerModule: KindModule<'Worker', State> = {
   kind: 'Worker',
   needs: ['Prompt', 'Model', 'Connection', 'GitRepository', 'Endpoint'],
-  loadExtra: getPlatform,
   init: (r) => ({
     chain: (r?.spec.systemPrompt ?? []).map((c) => ({
       key: newKey(),

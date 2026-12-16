@@ -135,7 +135,7 @@ describe('Worker form', () => {
     expect(opt.disabled).toBe(false)
   })
 
-  it('Endpoint picker shows type, modes and sides, disabled marked; harness read-only (UI-7, FR-077)', async () => {
+  it('Endpoint picker shows type, modes and sides, disabled marked; no harness shown (UI-7, 00 §34 item 1)', async () => {
     serveWorker(alice, worker({ endpointRefs: [{ name: 'hooks' }, { name: 'off' }] }))
     renderAt('#/Worker/review')
     const eps = await screen.findByRole('group', { name: 'Endpoint picker' })
@@ -146,8 +146,8 @@ describe('Worker form', () => {
     const off = within(eps).getByRole('listitem', { name: 'off' })
     expect(off.textContent).toContain('async, sync, sync-streaming')
     expect(within(off).getByText('Disabled')).toBeDefined()
-    expect(screen.getByLabelText('Harness').textContent).toContain('ghcr.io/kagent-dev/kagent/app:0.7.0')
-    expect(screen.queryByRole('combobox', { name: /Harness/ })).toBeNull()
+    expect(screen.queryByText(/harness/i)).toBeNull()
+    expect(screen.queryByText(/kagent/)).toBeNull()
   })
 
   it('no Admin connect on a Worker; the stored adminConnect is sent back unchanged (00 §27)', async () => {
