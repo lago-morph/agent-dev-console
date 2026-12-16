@@ -60,6 +60,9 @@ r9); ESO is the console's only interface to the secret provider, one PushSecret 
 entry per Credential with `deletionPolicy: Delete` (§21.2; ADR-005 amended, `02` FR-240);
 Anthropic is the only MVP Model provider (§21.7, §21.8). §21.9 (AWS SigV4-signed Connections
 post-MVP) changes no ADR.
+ADR-016 and ADR-017 (new 2026-12-16) are **Accepted** by the product owner, unlike the
+Proposed ADRs above: ADR-016 records that the console hides kagent and confines kagent-specific
+code to the reconciler (`00` §32); ADR-017 records how releases and the roadmap are kept in beads.
 
 ## ADR-001 Console objects are ConfigMaps in the GitOps repo, behind a modular StorageBackend
 
@@ -732,3 +735,76 @@ field — superseded by §20.9.
 
 *Alternative considered:* AWS API Gateway in front of an EC2-hosted kind cluster for the MVP
 (`00` §7, r2–r8 design) — moved to post-MVP by §21.1.
+
+## ADR-016 The console hides kagent; kagent-specific code is confined to the reconciler
+
+*New 2026-12-16 (`00` §32 and the owner's answer to Q1 on bead adc-dqr.6; promoted from the
+retrospective draft ADR-475283c46e, `retrospective/2026-12-16-247.md`). **Status: Accepted by
+the product owner 2026-12-16.** Supersedes the runtime-neutrality aim of ADR-002 and `02`
+NFR-010 where they conflict.*
+
+* **Why:** the prime goal of the console is to expose only the absolutely necessary abstractions
+  to developers and to **hide kagent's complexity**. Developers do not care about Agents,
+  Harnesses, AgentTemplates, ModelConfigs or EgressPolicies; those suit kagent experts. kagent
+  also changes very fast, so code that depends on its exact objects must stay small. (kagent
+  does the same with agent-substrate: a kagent session maps to a substrate Actor, and kagent
+  users rarely need to know.)
+* **Console objects, the API and the UI expose only console abstractions** (Worker, Prompt,
+  Model, Connection, GitRepository, Endpoint, Credential, Runtime Agent). Where the console
+  connects to a kagent Agent, the UI calls it a **Worker**. kagent's terms **session** and
+  **task** are adopted, because the console has no abstraction of its own for them.
+* **kagent is the only runtime** (`00` §32); it, agentgateway, ArgoCD and ESO are supplied by
+  the platform, never bundled or built by the console.
+* **Code that depends on kagent's exact objects and interfaces lives only in the component that
+  reconciles console objects with the runtime objects.** Everything else processes console
+  objects as console objects.
+* **Secret store, ingress and DNS are not part of the kagent adapter.** They follow the
+  "Backend contract points" shape of `04` §4.4 (one package per point, wired in
+  `cmd/adc-console/compose.go`); moving them out of `pkg/runtime/kagent` is bead adc-eye.19
+  (package layout to be agreed with the owner). Generated manifests stay byte-identical.
+
+*Alternatives considered:* (a) keep full runtime neutrality — rejected: it forces made-up neutral
+equivalents for a second runtime nobody plans; (c) rename console objects and fields to kagent
+terms — rejected: a breaking change of the API and the GitOps repo that exposes exactly the
+complexity the console exists to hide; leaving secret store, ingress and DNS in the kagent
+adapter — rejected by the owner: a component called an adapter must not own other backends.
+
+*Consequences:* kagent upgrades touch one small area; backend points can be documented and
+swapped alone; every new kagent capability needs a deliberate console-side abstraction or a
+decision that none is needed. `02` NFR-010, `08` AC-NEUT-02/03, `07` IT-API-08/IT-UI-15 and `05`
+I-6 are restated accordingly (bead adc-eye.18).
+
+## ADR-017 Releases are beads epics; the roadmap document is generated from them
+
+*New 2026-12-16 (owner roadmap instructions of 2026-12-16; promoted from the retrospective draft
+ADR-31b2800c2e, `retrospective/2026-12-16-247.md`). **Status: Accepted by the product owner
+2026-12-16.** A project-process decision, recorded here because it binds every later
+release.*
+
+* **A release is a beads epic** labelled `release` and `v<version>`. A bead belongs to a release
+  **only by being its child**; moving it is `bd update <id> --parent <epic>`.
+* **Versions are positional:** inserting a release renumbers the later epics (title and `v0.N`
+  label) and their check beads; each keeps its children. `util/roadmap-board/apply` does this
+  from the owner's saved board.
+* **Unscheduled work:** the Backlog epic (label `backlog`: decided, expected after 0.3),
+  Possible future development (label `future`: undecided) and todo (label `todo`: utility and
+  cleanup work, not tied to a release).
+* **Idea stages are labels:** `stage:idea` → `stage:pending-feature` → `stage:researched` →
+  `stage:refined`; `tentative` marks a tentative placement. Refining an idea may end in an
+  inference-driven implementation in one release and a follow-up bead to implement it in code
+  later.
+* **Every release ends with a consistency-and-completeness check bead** (checklist in bead
+  adc-0ob.1), run after all implementation and before tagging; tagging needs the owner's
+  go-ahead.
+* **`docs/roadmap.md` is generated** from the epics by `docs/tools/roadmap.sh` and never edited
+  by hand. Only epics count as releases: bd copies an epic's labels to children created under
+  it, so new children get `release`, `v0.N`, `backlog`, `future` and `todo` stripped.
+
+*Alternatives considered:* a release label on every bead — rejected: two sources of truth that
+can disagree, made worse by label inheritance; a hand-written roadmap document — rejected: it
+drifts from the beads within hours; fixed version numbers per epic — rejected: the owner splits
+releases and wants later content to keep its order.
+
+*Consequences:* re-planning is one re-parent per bead and the board and generated document always
+match the beads; text written before a renumbering may cite old version numbers (each
+renumbered epic carries a dated note).

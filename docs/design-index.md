@@ -21,7 +21,7 @@ model provider.
 | [00-inputs.md](00-inputs.md) | Product-owner requirements and decisions, incl. §13–§22 (rounds 1–10); the authoritative source, never edited by design work. |
 | [01-glossary.md](01-glossary.md) | Definitions only (`00` §18.11): canonical console terms and external terms. |
 | [02-spec.md](02-spec.md) | Functional specification: use cases (UC), functional / non-functional / UI requirements (FR, NFR, UI), permission matrix, spec questions (Q). |
-| [03-architecture-decisions.md](03-architecture-decisions.md) | ADR-001…ADR-012, ADR-014, ADR-015 (all Proposed, with "Revised" notes per decision round). |
+| [03-architecture-decisions.md](03-architecture-decisions.md) | ADR-001…ADR-012, ADR-014, ADR-015 (Proposed, with "Revised" notes per decision round); ADR-016 (console hides kagent) and ADR-017 (releases are beads epics), Accepted 2026-12-16. |
 | [04-detailed-design.md](04-detailed-design.md) | Components, Go interfaces, REST API and error models (console API and proxy), consistency model, security, observability, Helm values schema, design questions (D-Q), risks (R), decisions waiting for spikes, assumptions (ASM). |
 | [05-data-model.md](05-data-model.md) | Console object model stored as ConfigMaps: kinds, fields, credential slots, per-kind defaults and provider fields from Helm, invariants (DM-INV), GitOps layout and commit format, storage interfaces, DM-Q questions. |
 | [06-runtime-mapping.md](06-runtime-mapping.md) | Generated kagent, agentgateway and ESO manifests: namespaces, names, egress routes, Model provider-field mapping, Endpoint ingress routes, proxy routing table, inbound rewrite and webhook policies; canonical GAP-01…GAP-40 and V-1…V-37, V-40…V-42 lists (V-38, V-39 unassigned). |
