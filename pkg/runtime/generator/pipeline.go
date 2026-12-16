@@ -65,8 +65,8 @@ func (g *Generator) Manifests(ctx context.Context, p *Plan) ([]core.Manifest, er
 
 	// Consumers of each Credential through credentialRef (docs/06 §3.1):
 	// used Models in the runtime namespace; attached Connections /
-	// GitRepositories and Endpoints (also disabled ones, A-07) in the console
-	// namespace.
+	// GitRepositories (incl. each origin credential of a Connection, docs/00
+	// §31) and Endpoints (also disabled ones, A-07) in the console namespace.
 	r := &refResolver{t: t}
 	consumers := map[string]map[string]bool{}
 	consume := func(cred, ns string) {
@@ -85,6 +85,11 @@ func (g *Generator) Manifests(ctx context.Context, p *Plan) ([]core.Manifest, er
 	for _, c := range p.Connections {
 		if c.Credential != nil && c.Credential.FromCredential != "" {
 			consume(c.Credential.FromCredential, g.cfg.ConsoleNamespace)
+		}
+		for _, oc := range c.OriginCredentials {
+			if oc.FromCredential != "" {
+				consume(oc.FromCredential, g.cfg.ConsoleNamespace)
+			}
 		}
 	}
 	for _, e := range p.Endpoints {

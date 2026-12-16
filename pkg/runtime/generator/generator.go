@@ -187,7 +187,7 @@ func (g *Generator) Plan(ctx context.Context, t *Tree) (*Plan, error) {
 			if b := c.Spec.Credential; b != nil {
 				cred = slot(r, b.CredentialRef, b.SecretRef, "Connection/"+c.Name+".spec.credential")
 			}
-			p.Connections = append(p.Connections, runtime.ConnectionDesired{Connection: c, Credential: cred, RuntimeAgents: sortedUnique(as)})
+			p.Connections = append(p.Connections, runtime.ConnectionDesired{Connection: c, Credential: cred, OriginCredentials: originCredentials(r, c), RuntimeAgents: sortedUnique(as)})
 		}
 	}
 	for _, gr := range t.GitRepositories {
@@ -208,6 +208,29 @@ func (g *Generator) Plan(ctx context.Context, t *Tree) (*Plan, error) {
 	}
 	p.Routes = rt
 	return p, nil
+}
+
+// originCredentials resolves the credential slot of every origin of a
+// Connection that has one (spec.egress.origins[].credential, docs/00 §31,
+// docs/06 §3.1), keyed by origin name. Origins without a credential are left
+// out; nil when no origin has one.
+func originCredentials(r *refResolver, c *v1alpha1.Connection) map[string]*runtime.SecretKeyRef {
+	var out map[string]*runtime.SecretKeyRef
+	for i, o := range c.Spec.Egress.Origins {
+		b := o.Credential
+		if b == nil {
+			continue
+		}
+		s := slot(r, b.CredentialRef, b.SecretRef, fmt.Sprintf("Connection/%s.spec.egress.origins[%d].credential", c.Name, i))
+		if s == nil {
+			continue
+		}
+		if out == nil {
+			out = map[string]*runtime.SecretKeyRef{}
+		}
+		out[o.Name] = s
+	}
+	return out
 }
 
 // connectionRefs returns the Connections, then the GitRepositories, of a
