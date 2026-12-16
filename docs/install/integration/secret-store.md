@@ -157,7 +157,9 @@ characters of `[0-9a-f-]`, so only the prefix decides whether `/` appears.
 
 The chart renders a ServiceAccount, Role and RoleBinding `adc-store` (all verbs on `secrets` in
 `<console-ns>`) and a **`ClusterSecretStore <secrets.storeRef.name>`** with ESO's `kubernetes`
-provider and `remoteNamespace: <console-ns>`. Values never leave the cluster: the value Secret
+provider and `remoteNamespace: <console-ns>`, whose `spec.conditions` admit only `<console-ns>` and
+`<runtime-ns>` (the ServiceAccount reads every Secret of `<console-ns>`, so an ExternalSecret in any
+other namespace must not use the store; 2026-12-16, release 0.2 security check). Values never leave the cluster: the value Secret
 `adc-push-<id>` *is* the stored value. For a Credential on this store the console:
 
 * produces **no PushSecret**;

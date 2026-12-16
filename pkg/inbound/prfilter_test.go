@@ -224,6 +224,37 @@ func TestPRFilterErrors(t *testing.T) {
 	}
 }
 
+// A redirect off the API host is not followed: the repository credential
+// (here a custom header, which Go would carry to another host) stays on the
+// provider API; a redirect on the API host is followed (Bitbucket diffstat).
+func TestPRFilterRedirectOffAPIHost(t *testing.T) {
+	var leaked []string
+	var mu sync.Mutex
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		leaked = append(leaked, r.Header.Get("X-Token"))
+		mu.Unlock()
+		_ = json.NewEncoder(w).Encode([]map[string]string{{"filename": "services/billing/a.go"}})
+	}))
+	t.Cleanup(other.Close)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusFound)
+	}))
+	t.Cleanup(api.Close)
+	f := PRFilter{APIBase: func(string, string) (string, error) { return api.URL, nil }}
+	filters := []RepoFilter{{GitRepository: "app", URL: "https://github.com/acme/app", Path: "services/billing",
+		Auth: &RepoAuth{Credential: gitToken, Scheme: "header", HeaderName: "X-Token"}}}
+	d, err := f.Decide(context.Background(), filters, ghHeaders("pull_request"), ghPR("opened", "https://github.com/acme/app", 7), secrets)
+	if err == nil || d.Forward {
+		t.Errorf("redirect off the API host: %+v, %v; want an error", d, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(leaked) != 0 {
+		t.Errorf("credential sent to another host: %q", leaked)
+	}
+}
+
 func TestAuthHeader(t *testing.T) {
 	cases := []struct {
 		a      RepoAuth
