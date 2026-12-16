@@ -82,6 +82,7 @@ helm install adc charts/adc -n adc-system --create-namespace -f my-values.yaml
 | `images/harness/` | The agent harness image |
 | `platform/` | Scripts that build the test platform on kind |
 | `test/` | Stubs, cluster smoke tests and acceptance checks |
+| [`util/`](util/README.md) | Owner utilities outside the product (debug log Worker, roadmap board) |
 
 Developers and coding agents: build, lint and test with `make` (see [AGENTS.md](AGENTS.md)).
 
