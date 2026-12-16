@@ -45,7 +45,7 @@ script; and it names the repo files it reads and writes. Otherwise record the le
 
 ## 4. Lessons (classes a and b)
 
-Source: retrospective file and remedy number. Status as of 2026-12-16: nothing below has been
+Source: retrospective file and remedy number. Status as of 2026-12-16 (updated by 2026-12-16-247): nothing below has been
 adopted yet unless the status says so.
 
 | ID | Lesson | Class | Source | Status | Recurred |
@@ -56,7 +56,7 @@ adopted yet unless the status says so.
 | L-004 | Uncertain runtime behaviour becomes a spike, not a guess | b | 2026-12-11-5 R4 | in `AGENTS.md` (spike-dependent work) | |
 | L-005 | Authorization design is out of bounds unless asked | b | 2026-12-11-5 R5 | proposed | |
 | L-006 | Staged code runs the framework's own checks from the first file | a | 2026-12-11-9 R1 | proposed | |
-| L-007 | Inventory the owner's existing cloud setup before choosing infrastructure | b | 2026-12-11-9 R2 | proposed | |
+| L-007 | Inventory the owner's existing cloud setup before choosing infrastructure | b | 2026-12-11-9 R2 | proposed | 2026-12-16: Cloudflare Access specified instead of the repo's existing OAuth sign-in pattern (2026-12-16-247 R3) |
 | L-008 | A step blocked on owner approval goes last in the turn | b | 2026-12-11-9 R3 | proposed | |
 | L-009 | Batch and pace Cloudflare API calls; error 971 means wait | b | 2026-12-11-9 R5 | partly enforced (`cf()` retries 971 in `platform/tunnel/settings.sh`) | |
 | L-010 | Ask before adding restrictions the owner did not ask for | b | 2026-12-12-11 R1 | proposed | 1 (2026-12-14: gateway deny-all layer proposed on top of FR-106) |
@@ -83,10 +83,18 @@ adopted yet unless the status says so.
 | L-031 | Headless screenshots on this host: run the Chromium under `~/.cache/ms-playwright` directly; Playwright is not importable outside a project | b | 2026-12-15-198 R4 | proposed | |
 | L-032 | A bulk find-and-replace over merged files is limited to the files the branch itself changed | b | 2026-12-15 merge of #200/#201 | proposed | |
 | L-033 | Cluster steps run through one wrapper that takes the lock and refuses a worktree behind `origin/main` | a | 2026-12-16-203 R2 | proposed | |
-| L-034 | Verify a tool's claimed limitation before building a workaround around it | b | 2026-12-16-203 R4 | proposed | |
+| L-034 | Verify a tool's claimed limitation before building a workaround around it | b | 2026-12-16-203 R4 | proposed | 2026-12-16: "no browser installed" claimed; Chromium was in ~/.cache/ms-playwright (2026-12-16-247 R4) |
 | L-035 | Lint test and platform scripts for `\| grep -q` / `\| head` under `pipefail` | a | 2026-12-16-203 R7 | proposed | |
 | L-036 | Container tool runs are CPU-capped (`DOCKER_CPUS`) | a | 2026-12-16-203 R8 | enforced by the Makefile (PR #102) | |
 | L-037 | Subagents work in their own new worktree, never the launch directory | b | 2026-12-16-203 R9 | proposed (orchestrator brief) | |
+| L-038 | Research means research: findings, questions, proposed beads; no implementation | b | 2026-12-16-247 R1 | proposed (owner memory) | |
+| L-039 | Estimate in size (lines, PRs, subagents), never in wall-clock time or sessions | b | 2026-12-16-247 R2 | proposed (owner memory) | |
+| L-040 | A "Cloudflare login" reuses the console-style OAuth sign-in; never Cloudflare Access | b | 2026-12-16-247 R3 | proposed (owner memory) | |
+| L-041 | UI PRs carry screenshots from a vischeck script (real app, stubbed fetch, 390/1280) | a | 2026-12-16-247 R5 | proposed | |
+| L-042 | Owner-approved disruptive actions are executed by the session the owner told | b | 2026-12-16-247 R6 | proposed | |
+| L-043 | Strip labels a new bead inherits from its epic; only epics are releases | a | 2026-12-16-247 R7 | partly enforced (roadmap.sh epics only, PR #224) | |
+| L-044 | Owner-facing text gives every bead id a short description | b | 2026-12-16-247 R8 | proposed (owner memory) | |
+| L-045 | Insider misuse by authorised users is documented for admins, not blocked by features | b | 2026-12-16-247 R9 | proposed (owner memory) | |
 
 Not listed: the remedies that apply only to the prototype under `prototype/` and its framework
 (2026-12-11-9 R4; 2026-12-12-11 R2-R7). Add them here if that prototype is worked on again.
@@ -108,3 +116,4 @@ Not listed: the remedies that apply only to the prototype under `prototype/` and
 | S-011 | A credential that can push workflow files, or CI set up by the owner first | 2026-12-14-50 R8 | proposed |
 | S-012 | Closing a bead on a run in a lesser environment needs its own state | 2026-12-14-50 R9 | proposed |
 | S-013 | Slice smokes run against a separate console release or a test issuer, never by switching the live install's login | 2026-12-16-203 R3 | proposed |
+| S-014 | CI gate pulls tool images from Docker Hub anonymously; mirror to GHCR or add a read-only token | 2026-12-16-247 R10 | proposed (todo bead adc-2w4.2) |
