@@ -63,7 +63,7 @@ Folded into the slice checks with the results of their G1/G2 beads (R3 gap 3); a
 | AC-PERM-26 | PASS (owner accepted) | C6 `web/src/components/permissions.test.tsx` (IT-UI-02) green; the owner accepted the MVP on 2026-12-16 without the manual admin-list round trip (manual check 5) |
 | AC-PERM-32 | PASS | `30-kind-defaults`: under variant K bob creates a Credential and an Endpoint (flags unset, both sides), Model / Connection / GitRepository get 403 `adminOnlyKind`; after the restore his Endpoint create gets 403 `adminOnlyKind`, the earlier objects keep their flags and he can still edit them |
 | Permission matrix unit test | PASS | `pkg/authz/matrix_test.go` with `pkg/authz/testdata/policy/matrix.yaml`, in the PR gate's "Lint and unit tests" on PR #189 (`3e54aae`) |
-| AC-NEUT-01 | PASS | `50-neutrality`: 205 commits since the fresh install, 326 manifests, no problem |
+| AC-GITOPS-15 (formerly AC-NEUT-01) | PASS | `50-gitops-history` (then named `50-neutrality`): 205 commits since the fresh install, 326 manifests, no problem |
 | AC-ENDPOINT-31 | PASS (standard install) | `60-calls`: bearer, open and webhook calls on both sides (external through Cloudflare and the tunnel), each trace has proxy, then `adc-ingress`, then the Runtime Agent's span; exactly one proxy line and one `adc-ingress` line per call. Install variant R: not run (R2 note) |
 | AC-ENDPOINT-35 | PASS | the four 1.0 methods in S3 `40-calls`; `60-calls`: a push-notification config accepted, the pre-1.0 method name gets `-32601` and starts no run, no pre-1.0 name in `web/src`, `api/openapi.yaml`, `docs/install` |
 
@@ -71,7 +71,7 @@ Folded into the slice checks with the results of their G1/G2 beads (R3 gap 3); a
 
 The canary check is clean on the final state (after `cleanup-s3.sh` and the install on
 `values-mvp.yaml` alone) and at the end of each slice. AC-CRED-13: canary scans plus
-`50-neutrality` (no Secret manifest in any commit). AC-ENDPOINT-32: S3 `50-webhook`.
+`50-gitops-history` (no Secret manifest in any commit). AC-ENDPOINT-32: S3 `50-webhook`.
 
 ### 6. Manual checklist: PASS (owner sign-off 2026-12-16)
 

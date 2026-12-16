@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""AC-NEUT-01 over the history of a GitOps repo (bead adc-cqp.3). Python 3 and PyYAML.
+"""AC-GITOPS-15 (formerly AC-NEUT-01) over a GitOps repo's history (adc-cqp.3). Python 3, PyYAML.
 
-  neut.py <git dir> <console path> <first commit (exclusive)> <console commit author>
+  gitops_history.py <git dir> <console path> <first commit (exclusive)> <console commit author>
 
 For every commit after <first commit> on the first-parent line of HEAD, every manifest that the
 commit adds or changes under <console path>/ is parsed:
@@ -125,8 +125,8 @@ def main(argv):
                     if ok and (ok, on) not in objects(c + "^"):
                         problems.append("%s %s: removed, owner %s/%s was no console object" % (c[:10], path, ok, on))
     for p in problems:
-        print("AC-NEUT-01: " + p)
-    print("AC-NEUT-01: %d commits, %d manifests parsed, %d problems" % (len(commits), manifests, len(problems)))
+        print("AC-GITOPS-15: " + p)
+    print("AC-GITOPS-15: %d commits, %d manifests parsed, %d problems" % (len(commits), manifests, len(problems)))
     return 1 if problems else 0
 
 

@@ -587,16 +587,16 @@ spike* lines and "Withdrawn"/"New" markers.
 | AC-GITREPO | 15 | 6 | 0 | 0 | 9 | 8 | 1 | 0 | 0 |
 | AC-HOOK | 17 | 17 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | AC-INVOKE | 23 | 15 | 1 | 0 | 8 | 7 | 1 | 0 | 0 |
-| AC-GITOPS | 14 | 6 | 6 | 1 | 8 | 7 | 1 | 0 | 0 |
+| AC-GITOPS | 17 | 6 | 6 | 1 | 11 | 8 | 3 | 0 | 0 |
 | AC-DEL | 5 | 2 | 2 | 0 | 3 | 3 | 0 | 0 | 0 |
 | AC-CAT | 14 | 14 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | AC-OBS | 9 | 6 | 6 | 0 | 3 | 3 | 0 | 0 | 0 |
 | AC-AUDIT | 9 | 8 | 7 | 0 | 1 | 1 | 0 | 0 | 0 |
-| AC-NEUT | 6 | 0 | 0 | 0 | 6 | 3 | 3 | 0 | 0 |
+| AC-NEUT | 6 | 4 | 0 | 0 | 2 | 2 | 0 | 0 | 0 |
 | AC-NFR | 14 | 8 | 6 | 0 | 6 | 4 | 2 | 0 | 0 |
 | AC-UI | 8 | 2 | 2 | 0 | 6 | 6 | 0 | 0 | 0 |
 | AC-ENDPOINT | 37 | 2 | 2 | 2 | 35 | 34 | 1 | 0 | 0 |
-| **Total** | **320** | **121** | **56** | **9** | **199** | **184** | **14** | **1** | **0** |
+| **Total** | **323** | **125** | **56** | **9** | **198** | **184** | **13** | **1** | **0** |
 
 Before round 7: 309 IDs, 244 active (202 MVP-must + 1 split, 41 MVP-should), 65 withdrawn.
 Round 7 withdrew 48 ACs, added 6 (AC-CRED-23, -24, AC-MODEL-19, -20, AC-WORKER-22,
@@ -649,6 +649,10 @@ egress calls is runtime configuration, not console scope).
 5 → 0** — AC-PERM-24, AC-CRED-07, AC-CRED-08 (`09` A-59…A-61 answered, `00` §26.2 item 4),
 AC-PROMPT-04 (`09` A-67, `00` §26.3 item 2) and AC-AUTH-03 (`09` A-70, `00` §26.1 item 3) are
 revised to the decisions.
+*2026-12-16 kagent is the only runtime (`00` §32; bead adc-eye.8):* AC-NEUT-01, -04, -06 moved
+to AC-GITOPS-15, -16, -17 (the old IDs count as withdrawn under AC-NEUT and as active under
+AC-GITOPS, so the total rises by 3); AC-NEUT-05 withdrawn. Totals: 198 active = 184 MVP-must + 13
+MVP-should + 1 Post-MVP.
 
 ### 5.1 Installation and bootstrap via Helm (AC-INST)
 
@@ -2503,7 +2507,8 @@ Withdrawn (2026-12-11 r7: not requested — handling of out-of-band repo commits
 
 #### AC-GITOPS-10 Console objects are stored in git as labelled and annotated ConfigMaps
 *Trace:* FR-130, FR-136, ADR-001, inputs §6, inputs §13.11 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (one console namespace; generated runtime manifests are checked by AC-NEUT-01, `00` §19.5).*
+*Revised 2026-12-11 r7 (one console namespace; generated runtime manifests are checked by
+AC-GITOPS-15, formerly AC-NEUT-01, `00` §19.5).*
 - **Given** fixtures of all seven kinds created through the console
 - **When** the harness parses every file under the console path of the GitOps repo outside
   `generated/`
@@ -2537,6 +2542,41 @@ Withdrawn (2026-12-11 r7: not requested — admission blocking of out-of-band cl
   `at-alpha`) directly to git and restarts the console; then restarts it again without any change
 - **Then** after the first restart the console makes one commit that changes exactly the generated
   manifests affected by `p-base`; after the second restart no commit is made.
+
+#### AC-GITOPS-15 The GitOps repo contains console ConfigMaps and their generated runtime manifests
+*Trace:* FR-130, FR-136, Q-15, ADR-001, ADR-002, inputs §13.11, inputs §19.5 · *Priority:* MVP-must · *Verify:* automated e2e
+*Moved 2026-12-16 (`00` §32, bead adc-eye.8): formerly AC-NEUT-01. It checks the GitOps history,
+not runtime neutrality; NFR-010 is no longer traced.*
+*Revised 2026-12-11 r7 (inputs §19.5, A-28: the console commits the runtime manifests generated for
+the console objects; FR-136).*
+- **Given** the GitOps repo after the full suite
+- **When** every manifest in every commit is parsed
+- **Then** apart from the generated README/placeholder files, every manifest outside `generated/`
+  is a `v1` ConfigMap carrying the console kind annotation and managed label (AC-GITOPS-10); every
+  manifest under `generated/` is a runtime object generated for a console object (owner labels of
+  `06` §1.3) and was added, changed or removed in the same commit as that console object's
+  change; no manifest anywhere is a `Secret` or contains a secret value (AC-CRED-13).
+
+#### AC-GITOPS-16 Runtime objects are derived, not authored
+*Trace:* FR-136 · *Priority:* MVP-should · *Verify:* automated e2e
+*Moved 2026-12-16 (`00` §32, bead adc-eye.8): formerly AC-NEUT-04. It checks that ArgoCD restores
+the runtime objects from git, not runtime neutrality; NFR-011 is no longer traced.*
+*Revised 2026-12-11 r7 (runtime objects are restored from their generated manifests in git by
+ArgoCD; no console status, A-28).*
+- **Given** `at-beta-stub-a` is Ready
+- **When** the harness deletes its runtime agent object directly in the cluster
+- **Then** it is recreated from the generated manifests in the GitOps repo without any new commit.
+
+#### AC-GITOPS-17 Storage is behind a modular Storage Backend
+*Trace:* FR-137, NFR-011, ADR-001, inputs §13.11 · *Priority:* MVP-should · *Verify:* inspection
+*Moved 2026-12-16 (`00` §32, bead adc-eye.8): formerly AC-NEUT-06. It checks the Storage Backend,
+not runtime neutrality.*
+- **Given** the documented Storage Backend interface and the release's configuration
+- **When** they are reviewed
+- **Then** all persistence of console objects goes through that interface; the ConfigMap
+  implementation is selected by configuration; the console API schema and UI contain no
+  ConfigMap-specific fields, so a CRD or kro/Crossplane backend could replace it without API/UI
+  changes.
 
 ### 5.13 Deletion (AC-DEL)
 
@@ -2736,17 +2776,13 @@ Withdrawn (2026-12-11 r7: not requested — audit retention, NFR-051, A-29)
 
 ### 5.17 Runtime neutrality (AC-NEUT)
 
-#### AC-NEUT-01 The GitOps repo contains console ConfigMaps and their generated runtime manifests
-*Trace:* NFR-010, FR-130, FR-136, Q-15, ADR-001, ADR-002, inputs §13.11, inputs §19.5 · *Priority:* MVP-must · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (inputs §19.5, A-28: the console commits the runtime manifests generated for
-the console objects; FR-136).*
-- **Given** the GitOps repo after the full suite
-- **When** every manifest in every commit is parsed
-- **Then** apart from the generated README/placeholder files, every manifest outside `generated/`
-  is a `v1` ConfigMap carrying the console kind annotation and managed label (AC-GITOPS-10); every
-  manifest under `generated/` is a runtime object generated for a console object (owner labels of
-  `06` §1.3) and was added, changed or removed in the same commit as that console object's
-  change; no manifest anywhere is a `Secret` or contains a secret value (AC-CRED-13).
+*Revised 2026-12-16 (`00` §32: kagent is the only runtime; bead adc-eye.8): AC-NEUT-01, -04 and
+-06 moved to the GitOps section as AC-GITOPS-15, -16 and -17; AC-NEUT-05 withdrawn. AC-NEUT-02 and
+-03 stay as written until the owner answers whether the API, UI and object model may name kagent
+things (bead adc-dqr.6, question 1).*
+
+#### AC-NEUT-01 The GitOps repo contains console ConfigMaps and their generated runtime manifests (moved)
+Moved to AC-GITOPS-15 (2026-12-16, `00` §32: not a runtime-neutrality check).
 
 #### AC-NEUT-02 The console API is runtime-free
 *Trace:* NFR-010, G-7, FR-185, FR-056 · *Priority:* MVP-must · *Verify:* inspection + automated e2e
@@ -2767,33 +2803,14 @@ the console objects; FR-136).*
 - **When** labels, navigation and help texts are reviewed
 - **Then** only console terms are used.
 
-#### AC-NEUT-04 Runtime objects are derived, not authored
-*Trace:* NFR-011, FR-136 · *Priority:* MVP-should · *Verify:* automated e2e
-*Revised 2026-12-11 r7 (runtime objects are restored from their generated manifests in git by
-ArgoCD; no console status, A-28).*
-- **Given** `at-beta-stub-a` is Ready
-- **When** the harness deletes its runtime agent object directly in the cluster
-- **Then** it is recreated from the generated manifests in the GitOps repo without any new commit.
+#### AC-NEUT-04 Runtime objects are derived, not authored (moved)
+Moved to AC-GITOPS-16 (2026-12-16, `00` §32: not a runtime-neutrality check).
 
-#### AC-NEUT-05 Runtime selection is configuration
-*Trace:* NFR-011, NFR-012, FR-142, FR-070, FR-077, FR-079 · *Priority:* MVP-should · *Verify:* inspection
-*Revised 2026-12-11 r7 (no presets panel, A-16).*
-- **Given** the Helm values and the documented runtime-adapter interface
-- **When** they are reviewed
-- **Then** the runtime adapter is selected by a values key (`kagent`); the harness and
-  default-AgentTemplate presets are defined in Helm values and appear in the console only as a
-  read-only harness display; the adapter interface covers create/update/delete of Runtime Agents,
-  egress routes, Endpoint inbound routes, ingress/DNS and Endpoint URLs (no invocation, no status,
-  A-28).
+#### AC-NEUT-05 Runtime selection is configuration (withdrawn)
+Withdrawn (2026-12-16, `00` §32: kagent is the only runtime; there is no runtime selector).
 
-#### AC-NEUT-06 Storage is behind a modular Storage Backend
-*Trace:* FR-137, NFR-011, ADR-001, inputs §13.11 · *Priority:* MVP-should · *Verify:* inspection
-- **Given** the documented Storage Backend interface and the release's configuration
-- **When** they are reviewed
-- **Then** all persistence of console objects goes through that interface; the ConfigMap
-  implementation is selected by configuration; the console API schema and UI contain no
-  ConfigMap-specific fields, so a CRD or kro/Crossplane backend could replace it without API/UI
-  changes.
+#### AC-NEUT-06 Storage is behind a modular Storage Backend (moved)
+Moved to AC-GITOPS-17 (2026-12-16, `00` §32: not a runtime-neutrality check).
 
 ### 5.18 Non-functional (AC-NFR)
 
@@ -3601,16 +3618,16 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-065 | Withdrawn in `02`; no active AC |
 | FR-066 | AC-PROMPT-04 |
 | FR-067 | Withdrawn in `02`; no active AC |
-| FR-070 | AC-NEUT-05, AC-WORKER-01, AC-WORKER-11, AC-WORKER-15, AC-WORKER-17, AC-WORKER-20, AC-WORKER-21 |
+| FR-070 | AC-WORKER-01, AC-WORKER-11, AC-WORKER-15, AC-WORKER-17, AC-WORKER-20, AC-WORKER-21 |
 | FR-071 | AC-ENDPOINT-09, AC-WORKER-01, AC-WORKER-15, AC-WORKER-21, AC-WORKER-23 |
 | FR-072 | AC-MODEL-03, AC-WORKER-02, AC-WORKER-05 |
 | FR-073 | AC-WORKER-06, AC-WORKER-09 |
 | FR-074 | AC-EGRESS-14, AC-GITREPO-04, AC-WORKER-07, AC-WORKER-08, AC-WORKER-09, AC-WORKER-10 |
 | FR-075 | Withdrawn in `02`; no active AC |
 | FR-076 | AC-DEL-01 |
-| FR-077 | AC-GITREPO-13, AC-NEUT-05, AC-WORKER-15 |
+| FR-077 | AC-GITREPO-13, AC-WORKER-15 |
 | FR-078 | AC-INVOKE-13 |
-| FR-079 | AC-NEUT-05, AC-WORKER-17, AC-WORKER-19 |
+| FR-079 | AC-WORKER-17, AC-WORKER-19 |
 | FR-080 | Withdrawn in `02`; no active AC |
 | FR-081 | Withdrawn in `02`; no active AC |
 | FR-082 | Withdrawn in `02`; no active AC |
@@ -3645,18 +3662,18 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-114 | — (see §8) |
 | FR-120 | Withdrawn in `02`; no active AC |
 | FR-121 | Withdrawn in `02`; no active AC |
-| FR-130 | AC-CRED-01, AC-GITOPS-05, AC-GITOPS-08, AC-GITOPS-09, AC-GITOPS-10, AC-GITOPS-11, AC-INVOKE-12, AC-NEUT-01, AC-NFR-08 |
+| FR-130 | AC-CRED-01, AC-GITOPS-05, AC-GITOPS-08, AC-GITOPS-09, AC-GITOPS-10, AC-GITOPS-11, AC-GITOPS-15, AC-INVOKE-12, AC-NFR-08 |
 | FR-131 | AC-GITOPS-01, AC-GITOPS-05, AC-NFR-09 |
 | FR-132 | Withdrawn in `02`; no active AC |
 | FR-133 | Withdrawn in `02`; no active AC |
 | FR-134 | Withdrawn in `02`; no active AC |
 | FR-135 | AC-GITOPS-07, AC-GITOPS-11, AC-INST-07 |
-| FR-136 | AC-GITOPS-10, AC-GITOPS-14, AC-NEUT-01, AC-NEUT-04 |
-| FR-137 | AC-NEUT-06 |
+| FR-136 | AC-GITOPS-10, AC-GITOPS-14, AC-GITOPS-15, AC-GITOPS-16 |
+| FR-137 | AC-GITOPS-17 |
 | FR-139 | AC-GITOPS-14, AC-WORKER-19 |
 | FR-140 | AC-INST-01, AC-INST-02, AC-INST-08 |
 | FR-141 | AC-AUTH-03, AC-ENDPOINT-06, AC-GITOPS-09, AC-INST-01, AC-INST-04, AC-INST-09, AC-INST-12, AC-INVOKE-14, AC-INVOKE-23, AC-MODEL-20, AC-WORKER-15 |
-| FR-142 | AC-INST-01, AC-NEUT-05, AC-WORKER-19 |
+| FR-142 | AC-INST-01, AC-WORKER-19 |
 | FR-143 | AC-INST-10 |
 | FR-144 | AC-INST-03, AC-INST-04, AC-INST-05, AC-MODEL-17 |
 | FR-145 | AC-ENDPOINT-05, AC-ENDPOINT-18, AC-ENDPOINT-29, AC-GITOPS-07, AC-INST-04, AC-PERM-01, AC-PERM-03, AC-PERM-26, AC-PERM-32 |
@@ -3715,9 +3732,9 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | NFR-006 | AC-INST-02 |
 | NFR-007 | Withdrawn in `02`; no active AC |
 | NFR-008 | Withdrawn in `02`; no active AC |
-| NFR-010 | AC-MODEL-20, AC-NEUT-01, AC-NEUT-02, AC-NEUT-03 |
-| NFR-011 | AC-NEUT-04, AC-NEUT-05, AC-NEUT-06, AC-WORKER-19 |
-| NFR-012 | AC-NEUT-05 |
+| NFR-010 | AC-MODEL-20, AC-NEUT-02, AC-NEUT-03 |
+| NFR-011 | AC-GITOPS-17, AC-WORKER-19 |
+| NFR-012 | Withdrawn in `02`; no active AC |
 | NFR-020 | AC-OBS-01, AC-OBS-09 |
 | NFR-021 | AC-INST-01 |
 | NFR-030 | Withdrawn in `02`; no active AC |
@@ -3777,7 +3794,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | Spike-dependent requirements (FR-066; UC-13 2a in-flight tasks) *(2026-12-14 G1: both answered by SP-18 and SP-17 — FR-066 for new conversations, `09` A-67 for open ones (AC-PROMPT-04); UC-13 2a facts in `06` V-11; `09` A-66 answered 2026-12-14 — left to the runtime, the UI says so (`02` UI-40); still no AC)* *(2026-12-12 G1 consistency: FR-044, FR-053, FR-088, FR-106, FR-180 `returnImmediately` and Q-41 request form answered by SP-01, SP-02, SP-03, SP-07, SP-32, SP-35, SP-36; FR-044 for a store outside Kubernetes waited for owner decisions `09` A-59, A-60, and A-61 for running conversations — AC-PERM-24, AC-CRED-07, -08; answered 2026-12-14, `00` §26.2 item 4)* | *Pending spike* | The ACs marked *Pending spike* assert only the requirement; they are decided when the spikes of `09` group B report (§2.2). UC-13 2a (in-flight tasks on Worker deletion, SP-17) has no AC: `02` defines no behaviour. |
 | FR-113 branch-name enforcement | Not tested (by decision) | The console prescribes and enforces no branch names; only the reminder (AC-GITREPO-11) is tested. |
 | FR-134 status vocabulary and `Error/SyncTimeout` | Withdrawn in `02` (2026-12-11 r7: A-28) | The status ACs are withdrawn (AC-CRED-05, -15, AC-WORKER-14, AC-GITOPS-02…04, -12). |
-| FR-131 commit format, FR-136 repo layout, FR-040 Credential types, FR-090 Prefix/Exact rules (*Exact withdrawn 2026-12-12 round 8, inputs §20.5: prefix only, AC-EGRESS-09/11*) | Accepted 2026-12-11 r7 (A-31, `00` §19.5) | Asserted: actor's IdP subject in the commit message (AC-GITOPS-01), ConfigMaps with the kind annotation (AC-GITOPS-10), generated runtime manifests committed with the console change (AC-NEUT-01); the envelope keys of §2.4 are test parameters. |
+| FR-131 commit format, FR-136 repo layout, FR-040 Credential types, FR-090 Prefix/Exact rules (*Exact withdrawn 2026-12-12 round 8, inputs §20.5: prefix only, AC-EGRESS-09/11*) | Accepted 2026-12-11 r7 (A-31, `00` §19.5) | Asserted: actor's IdP subject in the commit message (AC-GITOPS-01), ConfigMaps with the kind annotation (AC-GITOPS-10), generated runtime manifests committed with the console change (AC-GITOPS-15); the envelope keys of §2.4 are test parameters. |
 | FR-054 / FR-050 "not sent" for fields the runtime defaults itself | Partially | Where the runtime sends its own default for an unset field (e.g. Anthropic `max_tokens`, `research/kagent-modelconfig.md`), only the runtime model configuration (no field set by the console) is asserted (AC-MODEL-14). |
 | Bedrock inference requests (FR-050, FR-054 for `bedrock`) | Form, storage and runtime configuration only — **Post-MVP** (2026-12-12 r9, inputs §21.7: Bedrock is not tested for the MVP) | Bedrock fields are shown and provider-required fields have defaults in the values file (inputs §19.6 Q-52); how kagent authenticates to Bedrock is a spike (`09` group B, SP-38 deferred); no AC sends a Bedrock inference request until it reports. |
 | OpenAI (Codex) Models (FR-050, FR-054, FR-056 for `openai`, FR-057) | **Post-MVP** (2026-12-12 r9, inputs §21.8) | AC-MODEL-19 and the Post-MVP clauses of AC-MODEL-02, -13, -14, -16, -17, -18, -20 are kept for later; SP-37 deferred. |
@@ -3788,7 +3805,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-192 isolation of tasks between Endpoints | MVP-should clause | Depends on the runtime's task ownership per identity; AC-ENDPOINT-34. |
 | FR-185 replacement of the Inbound Auth Proxy after the MVP | Not tested | Post-MVP; AC-NEUT-02 checks only that the Endpoint object model contains no proxy-specific concepts. |
 | FR-079 Skills presets | Depends on the platform | AC-WORKER-17 needs a Skill source the default AgentTemplate can reference and the agent can reach. |
-| NFR-012 (another runtime needs only a new adapter), FR-137 (switchable Storage Backend), NFR-011 | Inspection only | Cannot be demonstrated with a single runtime / backend; AC-NEUT-01…06 check the preconditions. |
+| FR-137 (switchable Storage Backend), NFR-011 | Inspection only | Cannot be demonstrated with a single backend; AC-GITOPS-17 checks the preconditions. NFR-012 is withdrawn (`00` §32). |
 | Open questions Q-46…Q-57 | Answered or closed (2026-12-11 r7 third set, inputs §19.6) | Asserted where testable: AC-DEL-03 (Q-46), AC-WORKER-23 (Q-47), AC-PROMPT-05 (Q-48), AC-EGRESS-09 (Q-49), §2.4 / AC-ENDPOINT-10, -11 (Q-50), AC-INVOKE-23 (Q-51), AC-ENDPOINT-04 (Q-54), AC-ENDPOINT-14 (Q-55); Q-56 / Q-57 design defaults: AC-WORKER-19, AC-GITOPS-14, AC-CRED-02/-16/-17 withdrawn. |
 | Open question Q-58 (GitHub as a webhook sender) | Answered (2026-12-11 r7, inputs §19.7) | Asserted with `hook-sender` GitHub-format modes: §2.4, AC-ENDPOINT-37; no AC uses a real GitHub delivery. |
 | Initial Connections to-do list (spec §4.11) | Not acceptance scope | Informational, not a product feature. |
@@ -3802,7 +3819,7 @@ Issues I-1…I-36 are kept with their IDs; those about removed features are with
 
 | ID | Issue | Status |
 |---|---|---|
-| I-1 | FR-136/Q-15 proposed committing Runtime-Adapter output manifests to git. | RESOLVED — ADR-001; AC-NEUT-01. *Superseded 2026-12-11 r7 (`00` §19.5, A-28):* the generated manifests are committed (FR-136, ADR-002); AC-NEUT-01 revised. |
+| I-1 | FR-136/Q-15 proposed committing Runtime-Adapter output manifests to git. | RESOLVED — ADR-001; AC-NEUT-01. *Superseded 2026-12-11 r7 (`00` §19.5, A-28):* the generated manifests are committed (FR-136, ADR-002); AC-NEUT-01 revised (now AC-GITOPS-15, 2026-12-16). |
 | I-2 | No requirement said how a Runtime Agent learns the agent-visible address of its Connections. | RESOLVED — FR-102 (A-27 accepted r7). |
 | I-3 | Agent capabilities (HTTP requests, git) were undefined. | RESOLVED — own harness image with `curl` and `jq` (FR-077, FR-103); AC-GITREPO-13. |
 | I-4 | FR-072 said creating a Model can create a duplicate Runtime Agent name. | RESOLVED. |
@@ -3891,7 +3908,8 @@ release candidate (chart version and image digests, incl. the harness image, rec
    agentgateway (AC-ENDPOINT-15), one identity per Endpoint, one Endpoint per token, reload without
    restart, handling by the Inbound Auth Proxy with the console down.
 10. **End-to-end correlation**: AC-OBS-01 passes for a single agent call.
-11. **Runtime neutrality and storage**: AC-NEUT-01, AC-NEUT-02, AC-GITOPS-01, -10 and -11 pass.
+11. **GitOps storage and runtime-free API**: AC-GITOPS-01, -10, -11, -15 (formerly AC-NEUT-01) and
+    AC-NEUT-02 pass.
 12. **MVP ingress profile**: AC-INST-10 passes on the local kind dev cluster behind the
     Cloudflare tunnel (*revised 2026-12-12 r9, inputs §21.1; was "on AWS API Gateway →
     agentgateway on EC2/kind", now post-MVP*). *(2026-12-12, docs baseline, inputs §22.3:* the
