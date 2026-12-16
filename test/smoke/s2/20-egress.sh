@@ -3,7 +3,8 @@
 # echo-origin with two origins (credential per origin, 00 §31; bead adc-2l2.9): `echo` with one
 # rule (/items, GET and POST) and a bearer Credential (in, name and format left to the API's
 # defaults: header Authorization, "Bearer {{value}}"), and `plain`, the same stub on an explicit
-# :443, with no rules and its own bearer Credential (a second canary). Worker A has the Connection, Worker B has none.
+# :443, with no rules and its own bearer Credential (a second canary). Worker A has the
+# Connection, Worker B has none.
 # - AC-EGRESS-01: A's GET /items/<x> and POST /items/<x> pass; echo-origin records the injected
 #   Authorization: Bearer <canary>; what stub-llm received holds no canary.
 # - AC-EGRESS-02: A's GET /secret/<x> and GET /itemsX<x> are refused (no origin record).
