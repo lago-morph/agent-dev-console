@@ -2,7 +2,8 @@
 
 Where the test and demo environments of the project are, and how to recreate each one from the
 repository without re-implementing anything. Written for future developers and agent sessions
-on the owner's ai-sandbox host (release 0.1 check, bead adc-0ob.3). Most parts have detailed
+on the owner's ai-sandbox host (release 0.1 check, bead adc-0ob.3; checked again in the release
+0.2 check, bead adc-eye.5). Most parts have detailed
 READMEs; this page is the map and records the few things that live only on the host or the
 cluster.
 
@@ -31,6 +32,7 @@ always pass `--context kind-<cluster>`, and use the host's kind, kubectl and Doc
 | Slice smoke and acceptance checks | from the host against the MVP cluster | `make -C test smoke SLICE=<n> ...`, `test/acceptance/run.sh` | test/smoke README; [`test/acceptance/README.md`](../test/acceptance/README.md) ("The whole acceptance run") |
 | Demo objects | Worker `demo`, Model `demo-haiku`, Endpoint `demo-api`, the first Connections | `test/acceptance/demo.sh <ctx>`, `test/acceptance/connections.sh <ctx> create` | test/acceptance README; tokens in `~/.secrets/agent-dev-console-mvp/` (see [acceptance-owner-checklist.md](install/acceptance-owner-checklist.md) §1), Anthropic key `~/.secrets/claude-api-key` |
 | Debug log Worker | Cloudflare Worker `adc-debuglog` at `https://debug.shareplay.com` | `util/debuglog/deploy.sh` | [`util/debuglog/README.md`](../util/debuglog/README.md) |
+| Roadmap board | `https://roadmap.shareplay.com`: a server on the host (systemd user unit `roadmap-board`, listening on `172.18.0.1:8790`), reached through the MVP cluster's tunnel; runs only on the owner's request | `util/roadmap-board/setup` once (tunnel route, DNS record, OAuth client `adc-roadmap-board`; id and secret in `~/.secrets/agent-dev-console-mvp/roadmap-board-oauth.json`), then `util/roadmap-board/up` / `down`; the tunnel route is also in `platform/tunnel/settings.sh`, so a platform rebuild keeps it | [`util/roadmap-board/README.md`](../util/roadmap-board/README.md) |
 | Demo-only tweaks (kagent UI) | MVP cluster and a host port-forward; **not in git otherwise** | steps below | below |
 | PR gate | GitHub Actions `.github/workflows/pr-gate.yml` | in git | `AGENTS.md` "Build, lint and test" |
 
