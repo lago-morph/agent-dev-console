@@ -25,7 +25,8 @@ var (
 
 var httpMethods = []v1alpha1.HTTPMethod{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE"}
 
-// connection checks DM-INV-17, DM-INV-19 and the CredentialBinding rules.
+// connection checks DM-INV-17, DM-INV-19 and the CredentialBinding rules
+// (per origin, docs/00 §31, and the legacy Connection-level binding).
 func connection(f *findings, s *v1alpha1.ConnectionSpec) {
 	origins := s.Egress.Origins
 	if len(origins) == 0 {
@@ -76,19 +77,39 @@ func connection(f *findings, s *v1alpha1.ConnectionSpec) {
 			}
 		}
 	}
+	perOrigin := false
+	for i, o := range origins {
+		if o.Credential != nil {
+			binding(f, pathIndex("spec.egress.origins", i)+".credential.", o.Credential)
+			perOrigin = true
+		}
+	}
 	if b := s.Credential; b != nil {
-		slot(f, "spec.credential.", errs.CodeCredentialSlotInvalid, b.CredentialRef, b.SecretRef)
-		enum(f, "spec.credential.in", b.In, "header", "query")
-		if !headerNameRE.MatchString(b.Name) {
-			f.add("spec.credential.name", errs.CodeInvalidSpec, "%q is not a header or parameter name", b.Name)
+		binding(f, "spec.credential.", b)
+		if perOrigin {
+			// Transition (expand/contract): legacy or per-origin, not both
+			// (docs/00 §31; decision log adc-2l2.1 item 6).
+			f.add("spec.credential", errs.CodeInvalidSpec,
+				"spec.credential and spec.egress.origins[].credential cannot both be set: set the credential on each origin")
 		}
-		switch {
-		case !formatRE.MatchString(b.Format):
-			f.add("spec.credential.format", errs.CodeInvalidSpec, "format must end with exactly one {{value}}")
-		case b.In == "query" && b.Format != "{{value}}":
-			// agentgateway queryParameter has no prefix (docs/09 A-56, SP-19).
-			f.add("spec.credential.format", errs.CodeInvalidSpec, "format must be exactly {{value}} for in: query")
-		}
+	}
+}
+
+// binding checks one CredentialBinding (the legacy Connection-level one or
+// an origin's, docs/00 §31) at prefix p ("spec.credential.",
+// "spec.egress.origins[i].credential.").
+func binding(f *findings, p string, b *v1alpha1.CredentialBinding) {
+	slot(f, p, errs.CodeCredentialSlotInvalid, b.CredentialRef, b.SecretRef)
+	enum(f, p+"in", b.In, "header", "query")
+	if !headerNameRE.MatchString(b.Name) {
+		f.add(p+"name", errs.CodeInvalidSpec, "%q is not a header or parameter name", b.Name)
+	}
+	switch {
+	case !formatRE.MatchString(b.Format):
+		f.add(p+"format", errs.CodeInvalidSpec, "format must end with exactly one {{value}}")
+	case b.In == "query" && b.Format != "{{value}}":
+		// agentgateway queryParameter has no prefix (docs/09 A-56, SP-19).
+		f.add(p+"format", errs.CodeInvalidSpec, "format must be exactly {{value}} for in: query")
 	}
 }
 

@@ -441,3 +441,20 @@ func TestDecodeBindingDefaults(t *testing.T) {
 		t.Errorf("binding %+v", b)
 	}
 }
+
+// The same defaults apply to each origin's credential binding (docs/00
+// §31); an origin without a credential stays without one.
+func TestDecodeOriginBindingDefaults(t *testing.T) {
+	o, err := newBackend().Codec().Decode([]byte(envelope("Connection", "connection", idConnection,
+		"egress: {origins: [{name: a, origin: 'https://a.example.com', credential: {secretRef: {name: s, key: k}}}, {name: b, origin: 'https://b.example.com'}]}\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	origins := o.SpecAny().(*v1alpha1.ConnectionSpec).Egress.Origins
+	if b := origins[0].Credential; b == nil || b.In != "header" || b.Name != "Authorization" || b.Format != "Bearer {{value}}" {
+		t.Errorf("binding %+v", b)
+	}
+	if origins[1].Credential != nil {
+		t.Errorf("origin b got a credential %+v", origins[1].Credential)
+	}
+}

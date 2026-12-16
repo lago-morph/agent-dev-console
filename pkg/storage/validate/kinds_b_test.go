@@ -70,6 +70,58 @@ func TestValidateConnection(t *testing.T) {
 	})
 }
 
+// originConn is conn with the credential on the origins instead of the
+// legacy Connection-level field: api with a credentialRef, uploads with a
+// secretRef in the query (docs/00 §31).
+func originConn(mut func(*v1alpha1.ConnectionSpec)) *v1alpha1.ConnectionSpec {
+	return conn(func(c *v1alpha1.ConnectionSpec) {
+		c.Credential = nil
+		c.Egress.Origins[0].Credential = &v1alpha1.CredentialBinding{CredentialRef: ref(), In: "header", Name: "Authorization", Format: "Bearer {{value}}"}
+		c.Egress.Origins[1].Credential = &v1alpha1.CredentialBinding{SecretRef: sref(), In: "query", Name: "api_key", Format: "{{value}}"}
+		if mut != nil {
+			mut(c)
+		}
+	})
+}
+
+func ocred(c *v1alpha1.ConnectionSpec, i int) *v1alpha1.CredentialBinding {
+	return c.Egress.Origins[i].Credential
+}
+
+// TestConnectionOriginCredential: the CredentialBinding rules per origin
+// (DM-INV-17 extended per docs/00 §31) at spec.egress.origins[i].credential.*.
+func TestConnectionOriginCredential(t *testing.T) {
+	const o0, o1 = "spec.egress.origins[0].credential.", "spec.egress.origins[1].credential."
+	run(t, core.KindConnection, []tcase{
+		{name: "two origins, two credentials", spec: originConn(nil)},
+		{name: "one origin without credential", spec: originConn(func(c *v1alpha1.ConnectionSpec) { c.Egress.Origins[1].Credential = nil })},
+		{name: "same Credential on two origins", spec: originConn(func(c *v1alpha1.ConnectionSpec) {
+			ocred(c, 1).SecretRef, ocred(c, 1).CredentialRef = nil, ref()
+		})},
+		{name: "both slots", spec: originConn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 0).SecretRef = sref() }), path: o0 + "secretRef", code: errs.CodeCredentialSlotInvalid},
+		{name: "neither slot", spec: originConn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 1).SecretRef = nil }), path: o1 + "credentialRef", code: errs.CodeCredentialSlotInvalid},
+		{name: "bad credentialRef id", spec: originConn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 0).CredentialRef.ID = "x" }), path: o0 + "credentialRef.id", code: errs.CodeInvalidSpec},
+		{name: "bad secretRef name", spec: originConn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 1).SecretRef.Name = "Bad_Name" }), path: o1 + "secretRef.name", code: errs.CodeInvalidSpec},
+		{name: "in", spec: originConn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 0).In = "body" }), path: o0 + "in", code: errs.CodeInvalidSpec},
+		{name: "name", spec: originConn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 0).Name = "X Key" }), path: o0 + "name", code: errs.CodeInvalidSpec},
+		{name: "format without value", spec: originConn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 0).Format = "Bearer" }), path: o0 + "format", code: errs.CodeInvalidSpec},
+		{name: "format text after value", spec: originConn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 0).Format = "{{value}}x" }), path: o0 + "format", code: errs.CodeInvalidSpec},
+		{name: "query, prefixed format", spec: originConn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 1).Format = "Bearer {{value}}" }), path: o1 + "format", code: errs.CodeInvalidSpec},
+	})
+}
+
+// TestConnectionOriginCredentialNotBoth: during the transition a Connection
+// sets the legacy spec.credential or origin credentials, not both (decision
+// log adc-2l2.1 item 6).
+func TestConnectionOriginCredentialNotBoth(t *testing.T) {
+	run(t, core.KindConnection, []tcase{
+		{name: "legacy only", spec: conn(nil)},
+		{name: "legacy and one origin credential", spec: conn(func(c *v1alpha1.ConnectionSpec) {
+			c.Egress.Origins[1].Credential = &v1alpha1.CredentialBinding{CredentialRef: ref(), In: "header", Name: "Authorization", Format: "{{value}}"}
+		}), path: "spec.credential", code: errs.CodeInvalidSpec},
+	})
+}
+
 func repo(url string, auth *v1alpha1.GitAuth) *v1alpha1.GitRepositorySpec {
 	return &v1alpha1.GitRepositorySpec{URL: url, Auth: auth}
 }
