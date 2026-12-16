@@ -2274,7 +2274,7 @@ type IngressConfig struct {
 
 type GatewayRef struct{ Name, Namespace, SectionName string }
 
-type DNSConfig struct {
+type DNSConfig struct { // informational (2026-12-16, adc-eye.12): reported by the settings API, changes no manifest
     Provider string // e.g. external-dns
     Zone     string
 }
@@ -4150,7 +4150,11 @@ inbound:
       create: false                # true: the chart renders the side Gateway in <console-ns> (gatewayClassName, default agentgateway; listenerPort, tls, annotations)
       gateway: {name: adc-internal, namespace: <console-ns>, sectionName: https}   # namespace only with create: false
       hostname: agents.internal.example.com
-    dns: {provider: external-dns, zone: internal.example.com}   # optional
+    dns: {provider: external-dns, zone: internal.example.com}   # optional, informational (2026-12-16, adc-eye.12): who publishes the side hostname
+                                   # (external-dns | none) and in which zone; reported by the settings API (InboundSide.dns); changes no manifest.
+                                   # The console publishes no DNS record: its DNS output is one hostname per side (ingress.hostname, on the
+                                   # generated routes) plus the console host (endpoints.external.url, on adc-console); each needs one record,
+                                   # static or from any controller that reads Gateway API route hostnames
   external:                        # "" baseUrl = no external URLs; the side's Endpoint checkbox is greyed out (00 §19.6 Q-51)
     baseUrl: https://api.example.com
     ingress:

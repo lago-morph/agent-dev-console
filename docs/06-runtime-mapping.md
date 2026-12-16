@@ -1145,7 +1145,16 @@ spec:
   still wins for `<e>`.
 
 * **DNS (A-12, accepted 2026-12-10 r6; mechanics verified 2026-12-12 G1, SP-29 — below):** the hostname is per side, not per Endpoint (all Endpoints share
-  `<base-url>`), so one DNS record per side hostname serves every Endpoint. With
+  `<base-url>`), so one DNS record per side hostname serves every Endpoint. *(Contract,
+  2026-12-16, adc-eye.12:)* the console publishes no DNS record and calls no DNS API; its DNS
+  output is the fixed list of names known at install time: the console host
+  (`endpoints.external.url`) and one hostname per side with `ingress` (`inbound.<side>.ingress.hostname`).
+  Either the platform creates those records once, statically (fine: the proxy answers `404` for
+  unknown and disabled Endpoints, so a record outliving the last route does no harm), or any
+  controller that reads Gateway API route hostnames publishes them; then only routes Accepted by
+  the Gateway are published and a record target set by annotation belongs on the Gateway.
+  `inbound.<side>.dns` is informational: it records who publishes the side hostname and in which
+  zone, is reported by the settings API (`InboundSide.dns`) and changes no manifest. With
   `dns.provider: external-dns`, external-dns (Gateway API HTTPRoute source) publishes
   `spec.hostnames` of the generated routes into `dns.zone`; the record exists while ≥ 1
   enabled Endpoint has the side and is removed with the last route (external-dns `sync`
