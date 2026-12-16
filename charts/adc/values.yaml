@@ -78,7 +78,6 @@ auth:
 
 # ---- Runtime (ADR-002; docs/06 §3.6, §5.2.1, §6.1) ------------------------------
 runtime:
-  adapter: kagent
   kagent:
     namespace: kagent
     a2aHost: kagent-controller.kagent.svc.cluster.local

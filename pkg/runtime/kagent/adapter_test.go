@@ -28,15 +28,12 @@ func testConfig() Config {
 func TestCapabilities(t *testing.T) {
 	c := New(testConfig()).Capabilities()
 	want := runtime.Capabilities{
-		Name: "kagent", MaxRuntimeAgentName: 63, Providers: []string{"anthropic"},
-		SupportedInjection: []string{"bearer", "header", "basic", "query"},
-		CallerProtocol:     "a2a",
+		MaxRuntimeAgentName: 63, Providers: []string{"anthropic"},
 		RequestForms: map[string]string{
 			"async":          "SendMessage with params.configuration.returnImmediately: true",
 			"sync":           "SendMessage",
 			"sync-streaming": "SendStreamingMessage",
 		},
-		InboundRewritePath: "/agents/adc-runtime/<runtime-agent>",
 	}
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("Capabilities() = %+v\nwant %+v", c, want)

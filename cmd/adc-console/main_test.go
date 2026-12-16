@@ -43,7 +43,6 @@ gitops:
   commitAuthor: {name: adc-console-bot, email: adc-console-bot@noreply.invalid}
   fetchInterval: 30s
 runtime:
-  adapter: kagent
   kagent:
     harness: {name: adc-kagent, image: registry.example.com/adc/kagent-harness:1}
     defaultTemplate: {name: adc-default-kagent, spec: {tools: []}}
@@ -166,20 +165,6 @@ func TestServeAgainstGitHTTP(t *testing.T) {
 	}
 	if resp, body := do("GET", "/api/v1/workers/review/endpoints", "", ""); resp.StatusCode != 200 || !strings.Contains(body, "https://agents.internal.example.com/ep-open/review-alpha") {
 		t.Errorf("E37: %d %s", resp.StatusCode, body)
-	}
-}
-
-// TestComposeRejectsUnknownAdapter: runtime.adapter other than kagent is a
-// start-up error naming the key.
-func TestComposeRejectsUnknownAdapter(t *testing.T) {
-	idp := mockoidc.New(t)
-	cfg, err := ParseConfig([]byte(strings.Replace(testConfigFor("https://git.example.com/repo.git", idp.Issuer(), "https://console.example.com"),
-		"adapter: kagent", "adapter: other", 1)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Compose(context.Background(), cfg, Options{Namespace: "adc-system", CloneDir: t.TempDir(), OIDCClient: idp.Client(), Kube: fake.NewClientset()}); err == nil || !strings.Contains(err.Error(), "runtime.adapter") {
-		t.Errorf("Compose with runtime.adapter other: %v", err)
 	}
 }
 

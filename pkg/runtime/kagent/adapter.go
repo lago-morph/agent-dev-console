@@ -32,19 +32,10 @@ type Config struct {
 
 // The adapter's constants (docs/04 §4.2.8; docs/06 §1.2, §6.3, §7).
 const (
-	// Name is Capabilities.Name.
-	Name = "kagent"
 	// MaxRuntimeAgentName: a Runtime Agent id is a DNS label (docs/05
 	// DM-INV-02).
 	MaxRuntimeAgentName = 63
 )
-
-// supportedInjection are the credential injection methods of egress
-// (docs/06 §3.4, §3.5): Connection binding in: header (any format, which
-// covers bearer) and in: query, GitRepository schemes bearer, basic,
-// header. "query" stays while docs/09 A-56 is open (proposal D-3 of
-// docs/owner-review/2026-12-14-orch/adc-w0t.md would drop it).
-var supportedInjection = []string{"bearer", "header", "basic", "query"}
 
 // egressGenerator and ingressGenerator are the parts of package egress and
 // package ingress the adapter composes (layout: docs/owner-review/
@@ -79,26 +70,22 @@ func New(cfg Config) *Adapter {
 	cfg.Ingress.ConsoleNamespace, cfg.Ingress.RuntimeNamespace = cfg.ConsoleNamespace, cfg.RuntimeNamespace
 	return &Adapter{
 		cfg:     cfg,
-		caps:    capabilities(cfg),
+		caps:    capabilities(),
 		agent:   agent.New(cfg.Agent),
 		egress:  egress.New(cfg.Egress),
 		ingress: ingress.New(cfg.Ingress),
 	}
 }
 
-func capabilities(cfg Config) runtime.Capabilities {
+func capabilities() runtime.Capabilities {
 	return runtime.Capabilities{
-		Name:                Name,
 		MaxRuntimeAgentName: MaxRuntimeAgentName,
 		Providers:           []string{string(v1alpha1.ModelProviderAnthropic)}, // MVP (docs/00 §21.7, §21.8)
-		SupportedInjection:  append([]string(nil), supportedInjection...),
-		CallerProtocol:      "a2a",
 		RequestForms: map[string]string{
 			"async":          "SendMessage with params.configuration.returnImmediately: true",
 			"sync":           "SendMessage",
 			"sync-streaming": "SendStreamingMessage",
 		},
-		InboundRewritePath: "/agents/" + cfg.RuntimeNamespace + "/<runtime-agent>",
 	}
 }
 

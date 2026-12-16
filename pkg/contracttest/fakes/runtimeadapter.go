@@ -36,10 +36,10 @@ type ModelInput struct {
 	Credential runtime.SecretKeyRef
 }
 
-// RuntimeAdapter is a fake runtime.RuntimeAdapter for a runtime that does not
-// exist. It records every Generate call (the neutral plan the generator core
-// built) and returns small deterministic manifests: the runtime-neutral
-// objects under their real names (ExternalSecret adc-cred-<name>, the side
+// RuntimeAdapter is a fake runtime.RuntimeAdapter, the stand-in for the kagent
+// adapter in the generator and API tests. It records every Generate call (the
+// plan the generator core built) and returns small deterministic manifests:
+// the objects that are not kagent kinds under their real names (ExternalSecret adc-cred-<name>, the side
 // route adc-ep-<e>-<side>, ConfigMap adc-inbound-routes) and placeholder
 // objects of FakeAPIVersion for the runtime's own kinds. It behaves as if the
 // configured store were outside Kubernetes: GenerateCredential also returns
@@ -70,17 +70,13 @@ func (a *RuntimeAdapter) record(method string, input any) {
 // Capabilities implements runtime.RuntimeAdapter.
 func (a *RuntimeAdapter) Capabilities() runtime.Capabilities {
 	return runtime.Capabilities{
-		Name:                "fake",
 		MaxRuntimeAgentName: 63,
 		Providers:           []string{"anthropic"},
-		SupportedInjection:  []string{"bearer", "header", "basic"},
-		CallerProtocol:      "a2a",
 		RequestForms: map[string]string{
 			"async":          "SendMessage + configuration.returnImmediately: true",
 			"sync":           "SendMessage",
 			"sync-streaming": "SendStreamingMessage",
 		},
-		InboundRewritePath: "/agents/" + RuntimeNamespace + "/<runtime-agent>",
 	}
 }
 

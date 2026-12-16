@@ -2154,6 +2154,12 @@ fields; `GenerateCredential` is called for every Credential and also returns the
 `WorkerDesired` carries the Worker's description. `IngressConfig`, `GatewayRef` and `DNSConfig`
 get the fields of their Helm keys.
 
+*Revised 2026-12-16 (`00` §32, bead adc-eye.7):* kagent is the only runtime; the interface stays
+as the seam the console core (C6, the API) is tested through with a fake. `Capabilities` keeps
+only the fields the console core reads (`MaxRuntimeAgentName`, `Providers`, `RequestForms`);
+`Name`, `SupportedInjection`, `CallerProtocol` and `InboundRewritePath` are withdrawn (read by
+nobody outside the adapter). The Helm selector `runtime.adapter` is withdrawn (§9.1).
+
 ```go
 package runtime
 
@@ -2161,21 +2167,18 @@ package runtime
 // 2026-12-14: an alias of core.Manifest (§4.1).
 type Manifest = core.Manifest
 
+// Capabilities holds the adapter's constants the console core reads (revised 2026-12-16, 00 §32:
+// Name, SupportedInjection, CallerProtocol, InboundRewritePath withdrawn).
 type Capabilities struct {
-    Name               string   // "kagent"
-    MaxRuntimeAgentName int     // 63
+    MaxRuntimeAgentName int     // 63 (C6)
     Providers          []string // anthropic (MVP, 00 §21.7, §21.8); post-MVP: bedrock, openai (r7; bedrock mapping incomplete, 06 GAP-39)
-    SupportedInjection []string // "bearer", "header", "basic", "query" (09 A-56 offered, 00 §25.4, §26.2 item 3)
-    CallerProtocol     string   // "a2a" — documented next to Endpoint URLs (06 §7)
     // RequestForms maps each invocation mode to the A2A 1.0 request form callers use (06 §7):
     // async -> SendMessage + configuration.returnImmediately: true; sync -> SendMessage;
     // sync-streaming -> SendStreamingMessage (header A2A-Version: 1.0). Shown in UI-17 / E37.
     RequestForms       map[string]string
-    // InboundRewritePath: "/agents/<runtime-ns>/<runtime-agent>" (06 §6.3).
-    InboundRewritePath string
 }
 
-// WorkerDesired is the fully-resolved, runtime-neutral desired state of one Worker.
+// WorkerDesired is the fully-resolved desired state of one Worker in console terms.
 type WorkerDesired struct {
     Worker        string
     // Description (new 2026-12-14, owner B6, adc-xq7.4) is the Worker's description: written to
@@ -2523,6 +2526,10 @@ type EndpointResolver interface {
 
 #### 4.2.16 InboundPolicyGenerator (C7; new 2026-12-10 r6; revised r7)
 
+*Revised 2026-12-16 (`00` §32, bead adc-eye.7):* no longer an F0 contract: the
+`InboundPolicyGenerator` interface is withdrawn; the concrete `inboundpolicy.Generator` stays as
+a helper used only by the kagent adapter's ingress package, with the same behaviour (table below).
+
 *Basis:* `00` §18.3, §18.4, §18.9, **§19.3 A-40, A-41**; `06` §6.3–§6.4, GAP-38, V-30, V-32,
 I-06-26, I-06-29 (*V-30 and V-32 verified 2026-12-12 G1, SP-36 and SP-35*). The webhook handling is **agentgateway configuration** that C7 generates per
 (Runtime Agent, subscribed Endpoint) rule `ep-<e>` of `HTTPRoute <a>-inbound`. The generator is a
@@ -2553,9 +2560,11 @@ type Generated struct {
     Webhook *unstructured.Unstructured // webhook only: AgentgatewayPolicy <a>-ep-<e>-webhook (below)
 }
 
-type InboundPolicyGenerator interface {
-    Generate(rules []RuleInput) (Generated, error)
-}
+// Generator renders the policies (InboundPolicyGenerator interface: withdrawn 2026-12-16, 00 §32).
+type Generator struct{ /* console namespace */ }
+
+func New(consoleNamespace string) *Generator
+func (g *Generator) Generate(rules []RuleInput) (Generated, error)
 ```
 
 **Webhook policy content** (`06` §6.4; *verified 2026-12-12 G1, SP-35, `06` V-32 — was
@@ -4014,9 +4023,8 @@ auth:
   adminGroup: adc-admins           # A-23: the group that grants the admin role (used when oidc.groupsClaim is set; kept, 00 §26.1 item 3)
   adminSubjects: []                # 2026-12-14, 00 §26.1 item 3 (09 A-70): OIDC subs that are admins; rendered into ConfigMap adc-admins (key subjects)
 
-# ---- Runtime selection (ADR-002) ------------------------------------------------
+# ---- Runtime (ADR-002; adapter selector runtime.adapter withdrawn 2026-12-16, 00 §32) ----
 runtime:
-  adapter: kagent                  # only "kagent" in MVP
   kagent:
     namespace: kagent              # kagent controller namespace
     a2aHost: kagent-controller.kagent.svc.cluster.local   # target of AgentgatewayBackend adc-kagent-a2a (06 §6.1, V-10)

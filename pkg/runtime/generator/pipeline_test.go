@@ -104,7 +104,7 @@ func callMap(calls []fakes.Call) map[string]any {
 	return m
 }
 
-// The neutral plan the pipeline hands to the adapter for the fixture tree.
+// The plan the pipeline hands to the adapter for the fixture tree.
 func TestGenerate_NeutralPlan(t *testing.T) {
 	ms, calls := generate(t, pipelineFixture())
 	var keys []string

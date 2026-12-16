@@ -50,8 +50,7 @@ type Config struct {
 	} `json:"gitops"`
 
 	Runtime struct {
-		Adapter string `json:"adapter"`
-		Kagent  struct {
+		Kagent struct {
 			// A2AHost and A2APort are the kagent controller's A2A
 			// Service; the session viewer reads sessions there
 			// (runtime.kagent.a2aHost, a2aPort; defaults in
