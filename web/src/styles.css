@@ -117,3 +117,22 @@ table.urls td.muted { min-width: 120px; }
 .flags-reason { margin: 0 0 0 8px; align-self: center; }
 .slot-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 fieldset.slot-part { border: 0; padding: 0; }
+
+/* Worker sessions (UI-56) */
+.modal-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 40%); display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px; z-index: 10; }
+.modal { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 18px; width: min(960px, 100%); max-height: calc(100vh - 80px); overflow: auto; outline: none; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.modal-head h3 { margin: 0; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover { background: var(--surface-2); }
+button.link { border: 0; padding: 0; background: none; color: var(--accent); text-decoration: underline; }
+.transcript-bar { justify-content: space-between; margin: 8px 0; }
+.transcript { display: flex; flex-direction: column; gap: 8px; }
+.bubble { max-width: 80%; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); }
+.bubble.user { align-self: flex-end; background: var(--nav-active); }
+.bubble.agent { align-self: flex-start; background: var(--surface-2); }
+.bubble-head { font-size: 12px; margin-bottom: 2px; }
+.stamp { color: var(--muted); font-size: 12px; font-weight: normal; }
+.event { font-size: 13px; }
+.event.tool pre, .markdown pre { background: var(--surface-3); padding: 6px 8px; border-radius: 5px; overflow: auto; }
+.markdown p { margin: 4px 0; }

@@ -2,7 +2,7 @@ import { getPlatform } from '../api/endpoints.ts'
 import type { KindModule } from '../pages/kindModule.ts'
 import { WorkerForm } from './WorkerForm.tsx'
 import { newKey, NO_MODELS_CONFIRM, type State } from './workerModel.ts'
-import { WorkerUrls } from './WorkerUrls.tsx'
+import { WorkerDerived } from './WorkerDerived.tsx'
 
 const refs = (r: readonly { name: string; adminRelate?: boolean }[] | undefined) =>
   (r ?? []).map((x) => ({ name: x.name, ...(x.adminRelate === true ? { adminRelate: true } : {}) }))
@@ -41,5 +41,5 @@ export const workerModule: KindModule<'Worker', State> = {
   ],
   confirmSave: (s) => (s.modelRefs.length === 0 ? NO_MODELS_CONFIRM : null),
   Form: WorkerForm,
-  Derived: WorkerUrls,
+  Derived: WorkerDerived,
 }
