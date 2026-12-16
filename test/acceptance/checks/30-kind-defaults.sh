@@ -85,7 +85,9 @@ admin_only gitrepositories "{\"metadata\":{\"name\":\"kg-$S\"},\"spec\":{\"url\"
 echo "helm upgrade: the install's values again"
 acc_helm && restored=1
 wait_until 120 relogin_bob
-wait_until 120 config_is bob '.kindDefaults.endpoint.adminOnlyCreate and .kindDefaults.credential.adminOnlyCreate' \
+# The shipped Credential default is adminEdit and adminConnect (docs/00 §30).
+wait_until 120 config_is bob '.kindDefaults.endpoint.adminOnlyCreate and .kindDefaults.credential.adminOnlyCreate
+  and .kindDefaults.credential.permissions == {"adminEdit": true, "adminConnect": true}' \
   || { echo "AC-PERM-32: /api/v1/config after the restore: $API_BODY" >&2; exit 1; }
 admin_only endpoints "{\"metadata\":{\"name\":\"$EP-2\"},\"spec\":{\"type\":\"open\"}}"
 BASE='' api bob GET "/api/v1/endpoints/$EP"

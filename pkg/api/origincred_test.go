@@ -210,7 +210,9 @@ func TestConnectionOriginCredentialAdminRelate(t *testing.T) {
 
 // TestConnectionOriginCredentialAdminConnect: a user who picks an
 // adminConnect Credential on a new origin gets 403 adminConnect; with an
-// unrestricted Credential the same change is allowed.
+// unrestricted Credential the same change is allowed. An attached adminConnect
+// Credential stays attached when its origin is renamed or moved, but a user
+// cannot add it to a second origin.
 func TestConnectionOriginCredentialAdminConnect(t *testing.T) {
 	h := newHarness(t, realPolicy)
 	createAll(t, h)
@@ -226,6 +228,18 @@ func TestConnectionOriginCredentialAdminConnect(t *testing.T) {
 		t.Errorf("violations %s", mustJSON(t, *p.Violations))
 	}
 	expect(t, h.write("PUT", "/api/v1/connections/open", connBody("open", openFlags, withCred("free-token")), "", asAlice), 200, "")
+
+	// Once an admin has attached the adminConnect Credential, a user may still
+	// rename its origin and change where it is sent (docs/00 §20.1), but may
+	// not attach it to a second origin: that is a new relationship.
+	expect(t, h.write("PUT", "/api/v1/connections/open", connBody("open", openFlags, withCred("ep-token")), "", asBob), 200, "")
+	renamed := `[{"name":"api","origin":"https://api.github.com"},{"name":"uploads","origin":"https://up.example.com","credential":{"credentialRef":{"name":"ep-token"}}}]`
+	expect(t, h.write("PUT", "/api/v1/connections/open", connBody("open", openFlags, renamed), "", asAlice), 200, "")
+	twice := `[{"name":"api","origin":"https://api.github.com","credential":{"credentialRef":{"name":"ep-token"}}},{"name":"uploads","origin":"https://up.example.com","credential":{"credentialRef":{"name":"ep-token"}}}]`
+	p = expect(t, h.write("PUT", "/api/v1/connections/open", connBody("open", openFlags, twice), "", asAlice), 403, codeForbidden)
+	if got := violations(t, p); !strings.HasPrefix(got, "adminConnect:credential.connection[") {
+		t.Errorf("second origin: violations %s", got)
+	}
 }
 
 // TestConnectionOriginCredentialDeleteInUse: a Credential used by an origin
