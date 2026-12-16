@@ -208,4 +208,22 @@ func TestSecretStore(t *testing.T) {
 	if str(r, "metadata", "namespace") != "adc-system" || len(rules) != 1 || !slices.Equal(list(get(rules[0], "resources")), []any{"secrets"}) {
 		t.Errorf("Role adc-store %v", r)
 	}
+	// A chart-created store must be cluster-wide: a namespaced one would be
+	// missing in the runtime namespace (Model ExternalSecrets).
+	wantErr(t, "secrets.storeRef.kind", nest("secrets.storeRef", map[string]any{"kind": "SecretStore", "name": "s", "create": true}))
+	// A platform SecretStore (create: false) stays allowed.
+	wantOK(t, nest("secrets.storeRef", map[string]any{"kind": "SecretStore", "name": "s", "create": false}))
+}
+
+// secrets.remoteKeyPrefix holds the whole key path; the default gives the
+// same keys as before the change, adc/credentials/<id> (adc-eye.10).
+func TestRemoteKeyPrefix(t *testing.T) {
+	for want, overrides := range map[string][]string{
+		"adc/credentials/": nil,
+		"adc-credentials-": {nest("secrets.remoteKeyPrefix", "adc-credentials-")},
+	} {
+		if got := str(consoleConfig(t, wantOK(t, overrides...)), "secrets", "remoteKeyPrefix"); got != want {
+			t.Errorf("remoteKeyPrefix = %q, want %q", got, want)
+		}
+	}
 }

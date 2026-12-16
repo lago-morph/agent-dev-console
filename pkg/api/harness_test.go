@@ -189,7 +189,7 @@ func newHarness(t *testing.T, mods ...func(*Deps)) *harness {
 		Authenticator: h.auth, Policy: fakes.PermissivePolicyEngine{}, Store: h.store, Credentials: h.creds,
 		Generator: testGenerator(t, res, adapter), Models: testCatalog(t), KindDefaults: shippedDefaults(),
 		Endpoints: res, Runtime: adapter, Sessions: h.sessions, Settings: testSettings(),
-		Secrets: SecretsConfig{StoreRef: v1alpha1.SecretStoreRef{Kind: "ClusterSecretStore", Name: "vault"}, RemoteKeyPrefix: "adc/"},
+		Secrets: SecretsConfig{StoreRef: v1alpha1.SecretStoreRef{Kind: "ClusterSecretStore", Name: "vault"}, RemoteKeyPrefix: "adc/credentials/"},
 	}
 	for _, m := range mods {
 		m(&d)

@@ -68,8 +68,8 @@ type CredentialRemoteRef struct {
 	// +required
 	StoreRef SecretStoreRef `json:"storeRef"`
 
-	// Key of the entry in the store:
-	// "<secrets.remoteKeyPrefix>credentials/<id>". The only property is
+	// Key of the entry in the store: "<secrets.remoteKeyPrefix><id>" (the
+	// prefix holds the whole key path). The only property is
 	// "value". The entry belongs to this Credential alone (DM-INV-24).
 	// +required
 	Key string `json:"key"`

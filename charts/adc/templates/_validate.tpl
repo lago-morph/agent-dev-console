@@ -8,6 +8,10 @@ adc.validate: the checks values.schema.json cannot express (docs/04 §3.16
 {{- if eq .Values.namespaces.runtime .Release.Namespace -}}
 {{- $errs = append $errs (printf "namespaces.runtime: must differ from the console namespace (the release namespace %q, docs/00 §19.5)" .Release.Namespace) -}}
 {{- end -}}
+{{- /* a chart-created store is cluster-wide: a namespaced one would exist only in the release namespace, but Model ExternalSecrets are in the runtime namespace */ -}}
+{{- if and .Values.secrets.storeRef.create (ne .Values.secrets.storeRef.kind "ClusterSecretStore") -}}
+{{- $errs = append $errs (printf "secrets.storeRef.kind: must be ClusterSecretStore when secrets.storeRef.create is true (got %q; a chart-created SecretStore would exist only in the console namespace, not in namespaces.runtime)" .Values.secrets.storeRef.kind) -}}
+{{- end -}}
 {{- /* withdrawn keys */ -}}
 {{- range $path, $why := include "adc.withdrawnKeys" . | fromYaml -}}
 {{- $cur := $.Values -}}

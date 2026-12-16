@@ -693,7 +693,8 @@ type CredentialRemoteRef struct {
     // +required
     StoreRef SecretStoreRef `json:"storeRef"`
 
-    // Key of the entry in the store: "<secrets.remoteKeyPrefix>credentials/<id>" (revised
+    // Key of the entry in the store: "<secrets.remoteKeyPrefix><id>" (2026-12-16, adc-eye.10:
+    // the prefix holds the whole key path, default "adc/credentials/"; revised
     // 2026-12-11 r7: the id, so a rename moves nothing, Q-47). The only property is "value"
     // (basic-auth "username"/"password" withdrawn r7, DM-Q-24). Revised 2026-12-12 r9
     // (00 §21.2): the entry belongs to this Credential alone — no other Credential or system

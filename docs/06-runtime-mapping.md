@@ -517,7 +517,7 @@ ESO `ExternalSecret adc-cred-<cred>` for a console Credential:
 |---|---|---|---|
 | `metadata.name` | `ExternalSecret.metadata.name`, `spec.target.name` [ESO] | `adc-cred-<cred>` | One per consumer namespace, created only where a consumer with `credentialRef` exists. |
 | `spec.source.remoteRef.storeRef` | `spec.secretStoreRef.{kind,name}` [ESO] | copy | |
-| `spec.source.remoteRef.key` | `spec.data[].remoteRef.key` [ESO] | copy | *(2026-12-12 G1, SP-15, I-06-8:)* a Kubernetes-backed store needs `adc-push-<cred-id>` here (a Secret name in the store's `remoteNamespace` = `<console-ns>`; `/` is rejected), not `<prefix>credentials/<id>`; a store outside Kubernetes (the MVP's) uses the key as is (ESO strips the store's path prefix). |
+| `spec.source.remoteRef.key` | `spec.data[].remoteRef.key` [ESO] | copy | *(2026-12-12 G1, SP-15, I-06-8:)* a Kubernetes-backed store needs `adc-push-<cred-id>` here (a Secret name in the store's `remoteNamespace` = `<console-ns>`; `/` is rejected), not `<prefix><id>`; a store outside Kubernetes (the MVP's) uses the key as is (ESO strips the store's path prefix). |
 | `spec.type` | `spec.data[].remoteRef.property` [ESO] | `value` (*basic-auth `username` / `password`: Withdrawn (2026-12-11 r7: Design default (r7, not a product-owner decision), DM-Q-24)*) | *(2026-12-12 G1, SP-15:)* required — without it the Secret gets the whole entry as JSON; an unknown property gives `Ready=False`, `SecretSyncedError` and no Secret. |
 | `spec.valueVersion` | annotation `force-sync` on the ExternalSecret [ESO] | `"<valueVersion>"` | Makes every consumer re-read a changed value. `refreshInterval` is left to the ESO default. *(2026-12-12 G1, SP-15, SP-07:)* verified: the re-read happens within 1 s of the annotation change (ESO re-reads on any label/annotation change; the name `force-sync` is a convention); without it the default 1 h refresh applies. Consumers then use the value without restart (GAP-20). ESO copies the ExternalSecret's labels and annotations onto the Secret; `creationPolicy: Owner` is the default. |
 | binding `encoding: basic` | — | **Withdrawn (2026-12-11 r7: Design default (r7, not a product-owner decision), DM-Q-24)** — no ESO template keys `basic` / `basic.<user>`; a value needing an encoding is stored already encoded. | — |
@@ -1663,7 +1663,7 @@ runtime:                                                    # runtime.adapter wi
     listenerPort: 8080             # baseUrl, tokenHeader: withdrawn 2026-12-14 (A6, §2.3)
 secrets:
   storeRef: {kind: ClusterSecretStore, name: adc-store}
-  remoteKeyPrefix: adc/
+  remoteKeyPrefix: adc/credentials/
 endpoints:
   external: {url: https://console.example.com}               # console UI/API (unchanged)
 inbound:                                                     # §6.1

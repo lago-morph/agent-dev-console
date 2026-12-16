@@ -155,7 +155,7 @@ func (s *Server) spec(f *fieldErrors, t *tree, kind core.Kind, id string, raw js
 		} else {
 			// Created with its value (E4 on credentials, docs/04 §4.3.5).
 			m["source"], m["valueVersion"] = v1alpha1.CredentialSource{RemoteRef: v1alpha1.CredentialRemoteRef{
-				StoreRef: s.d.Secrets.StoreRef, Key: s.d.Secrets.RemoteKeyPrefix + "credentials/" + id}}, 1
+				StoreRef: s.d.Secrets.StoreRef, Key: s.d.Secrets.RemoteKeyPrefix + id}}, 1
 		}
 	case core.KindModel:
 		dropEmptyFields(m)
