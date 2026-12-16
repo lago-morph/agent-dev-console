@@ -29,6 +29,11 @@ describe('error messages (UI-14)', () => {
               resource: W('review'),
               association: { container: W('review'), target: { kind: 'Prompt', name: 'safety' }, role: 'promptChain[0]', as: 'AS-1' },
             },
+            {
+              reason: 'secretRefAdminOnly',
+              resource: { kind: 'Connection', name: 'github' },
+              association: { container: { kind: 'Connection', name: 'github' }, role: 'credential.connection[api]', as: 'AS-7' },
+            },
           ],
         })}
       />,
@@ -38,6 +43,7 @@ describe('error messages (UI-14)', () => {
       "Worker 'review' has Admin edit set: only an admin can change or delete it.",
       "Model 'opus' has Admin connect set: only an admin can add it to another object.",
       "The relationship of Worker 'review' to Prompt 'safety' (promptChain[0]) has Admin relate set: only an admin can change or remove it.",
+      "Only an admin can set, change or remove a Kubernetes Secret as the credential of Connection 'github' (credential.connection[api]).",
     ])
     expect(screen.getByText('Trace ID: trace-9')).toBeDefined()
   })

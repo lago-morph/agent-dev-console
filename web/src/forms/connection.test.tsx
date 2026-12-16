@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest'
 import type { Schemas } from '../api/client.ts'
 import { fill, renderAt } from '../test/render.tsx'
 import { alice, allowAll, api, bob, metadata, ok, problem, server, signedIn } from '../test/server.ts'
-import { ORIGIN_CREDENTIAL_HINT, QUERY_HINT, REMOVE_LOCKED_REASON, RULES_NONE_HINT, RULES_SOME_HINT } from './ConnectionForm.tsx'
+import { SECRET_ADMIN_ONLY, SECRET_HELD_ADMIN_ONLY } from '../components/CredentialSlot.tsx'
+import { ORIGIN_CREDENTIAL_HINT, QUERY_HINT, REMOVE_LOCKED_REASON, REMOVE_SECRET_REASON, RULES_NONE_HINT, RULES_SOME_HINT } from './ConnectionForm.tsx'
 import { DESCRIPTION_HELP } from './connectionModel.ts'
 
 const credentials: Schemas['CredentialResource'][] = [
@@ -213,6 +214,33 @@ describe('Connection form (IT-UI-40)', () => {
     const spec = specOf(bodies[0]!)
     expect(spec.egress.origins[0]).toMatchObject({ name: 'rest', credential: { ...headerCred, adminRelate: true } })
     expect(spec.egress.origins[1]!.credential).toEqual({ credentialRef: { name: 'hooks-key' }, in: 'header', name: 'Authorization', format: 'Bearer {{value}}' })
+  })
+
+  it('user: an origin with a Kubernetes Secret keeps it; no new Secret can be chosen (00 §33)', async () => {
+    const bodies = serve(bob, stored(headerCred, secretCred))
+    renderAt('#/Connection/github')
+    const c2 = within(await screen.findByRole('group', { name: 'Origin 2 credential' }))
+    // The stored Secret: its reference, the choice and the origin's removal are admin only.
+    expect(disabled(c2.getByRole('radio', { name: 'No credential' }))).toBe(true)
+    expect(disabled(c2.getByRole('radio', { name: 'Console Credential' }))).toBe(true)
+    expect(disabled(c2.getByRole('textbox', { name: 'Secret name' }))).toBe(true)
+    expect(c2.getByText(SECRET_HELD_ADMIN_ONLY)).toBeDefined()
+    const remove2 = within(origin(2)).getByRole('button', { name: 'Remove origin' })
+    expect(disabled(remove2)).toBe(true)
+    expect(remove2.getAttribute('title')).toBe(REMOVE_SECRET_REASON)
+    // How it is sent and the origin's name, URL and rules stay editable.
+    expect(disabled(c2.getByRole('textbox', { name: 'Header name' }))).toBe(false)
+    expect(disabled(within(origin(2)).getByRole('textbox', { name: /^Name/ }))).toBe(false)
+    // Origin 1 (a console Credential): the Secret option is disabled with the reason.
+    const c1 = within(credBox(1))
+    expect(disabled(c1.getByRole('radio', { name: 'Kubernetes Secret' }))).toBe(true)
+    expect(c1.getByText(SECRET_ADMIN_ONLY)).toBeDefined()
+    expect(disabled(within(origin(1)).getByRole('button', { name: 'Remove origin' }))).toBe(false)
+    // A save around the unchanged Secret sends it as stored.
+    fill(within(origin(2)).getByRole('textbox', { name: /^Name/ }), 'events')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(specOf(bodies[0]!).egress.origins[1]).toMatchObject({ name: 'events', credential: secretCred })
   })
 
   it('protectedAssociations lock the origin they name (credential.connection[<origin>])', async () => {

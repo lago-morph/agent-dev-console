@@ -957,11 +957,14 @@ export interface components {
         };
         /** @description One reason of a 403 (FR-023). */
         Violation: {
-            /** @enum {string} */
-            reason: "adminEdit" | "adminConnect" | "adminRelate" | "adminOnlyKind" | "flagsAdminOnly" | "credentialValue";
-            /** @description The resource carrying the flag; for `adminRelate` the containing object. */
+            /**
+             * @description `secretRefAdminOnly` (docs/00 §33): a user set, changed or removed a Kubernetes Secret reference (`secretRef`) in a credential slot; only an admin may.
+             * @enum {string}
+             */
+            reason: "adminEdit" | "adminConnect" | "adminRelate" | "adminOnlyKind" | "flagsAdminOnly" | "credentialValue" | "secretRefAdminOnly";
+            /** @description The resource carrying the flag; for `adminRelate` and `secretRefAdminOnly` the containing object. */
             resource: components["schemas"]["ObjRef"];
-            /** @description For `adminRelate` the locked relationship. */
+            /** @description For `adminRelate` the locked relationship; for `secretRefAdminOnly` the credential slot (no target). */
             association?: components["schemas"]["AssociationRef"];
         };
         /** @description What the logged-in principal may do with the object; the UI greys out from it. */

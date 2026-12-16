@@ -35,6 +35,10 @@ const (
 	ReasonAdminOnlyKind   ReasonCode = "adminOnlyKind"
 	ReasonFlagsAdminOnly  ReasonCode = "flagsAdminOnly"
 	ReasonCredentialValue ReasonCode = "credentialValue"
+	// ReasonSecretRefAdminOnly: a user added, changed or removed a secretRef
+	// credential slot (docs/00 §33); the reason names the containing object
+	// and the slot.
+	ReasonSecretRefAdminOnly ReasonCode = "secretRefAdminOnly"
 )
 
 // DenialReason is one violation: Code, the Resource carrying the flag (for

@@ -1659,6 +1659,7 @@ const (
     ReasonAdminOnlyKind   ReasonCode = "adminOnlyKind"
     ReasonFlagsAdminOnly  ReasonCode = "flagsAdminOnly"
     ReasonCredentialValue ReasonCode = "credentialValue"
+    ReasonSecretRefAdminOnly ReasonCode = "secretRefAdminOnly" // 2026-12-16, 00 §33
     // Harness-selection reason — Withdrawn (2026-12-10 r2: one harness, 00 §14.5; 05 DM-INV-27)
 )
 
@@ -1792,6 +1793,11 @@ below are for `RoleUser`; every failed check appends a reason):
    `flags(Target).AdminConnect` → `adminConnect` with `Resource` = the contained object. Hence:
    **subscribing a Worker to an Endpoint with adminConnect set is admin-only**; unsubscribing is
    not affected by the Endpoint's flags. Re-saving an existing association is not an add.
+5a. *(New 2026-12-16, `00` §33; FR-048.)* **secretRef slots are admin-only:** the `secretRef`
+   slots (no Target, `Attrs["secretRef"]`) of `before` (none on create) and `after` are matched
+   as a multiset by (role class, `secretRef`), like step 4; each unmatched slot on either side
+   (added, changed or removed) → `secretRefAdminOnly` with `Resource` = the containing object and
+   `Association` = the slot. An unchanged `secretRef` gives no reason; delete is not affected.
 6. Withdrawn (2026-12-12 round 8, `00` §20.3: FR-021 and the policy part of DM-INV-23
    withdrawn; was "delete of a containing object with adminRelate that contains at least one
    object → `adminRelate`"). Delete is governed by the object's own adminEdit only (step 2);
@@ -2875,7 +2881,7 @@ components:
             type: object
             required: [reason, resource]
             properties:
-              reason:      {type: string, enum: [adminEdit, adminConnect, adminRelate, adminOnlyKind, flagsAdminOnly, credentialValue]}
+              reason:      {type: string, enum: [adminEdit, adminConnect, adminRelate, adminOnlyKind, flagsAdminOnly, credentialValue, secretRefAdminOnly]}
               resource:    {$ref: "#/components/schemas/ObjRef"}     # for adminRelate: the containing object (r8: association = the locked relationship)
               association: {$ref: "#/components/schemas/AssociationRef"}
         fieldErrors:           # 422

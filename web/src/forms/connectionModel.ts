@@ -38,6 +38,8 @@ export interface CredentialDraft {
   readonly format: string
   /** The console Credential attached when the form was loaded (stays selectable with adminConnect). */
   readonly original: string | undefined
+  /** The stored origin names a Kubernetes Secret: only an admin changes or removes it (00 §33). */
+  readonly storedSecret: boolean
 }
 
 export interface OriginDraft {
@@ -73,6 +75,7 @@ export function credentialDraft(b: Schemas['CredentialBinding'] | undefined): Cr
     headerName: b?.name ?? 'Authorization',
     format: b?.in === 'query' ? DEFAULT_FORMAT : (b?.format ?? DEFAULT_FORMAT),
     original: b?.credentialRef?.name,
+    storedSecret: b?.secretRef !== undefined,
   }
 }
 

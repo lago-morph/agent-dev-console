@@ -128,6 +128,20 @@ func relateEdit(kind core.Kind, locked bool) (before, after core.Association) {
 	return core.Association{}, core.Association{}
 }
 
+// slotRole is the role of each container kind's credential slot (docs/05
+// §1.3 AS-6, AS-7, AS-9, AS-12).
+var slotRole = map[core.Kind]string{
+	core.KindModel:         "credential.inference",
+	core.KindConnection:    "credential.connection[api]",
+	core.KindGitRepository: "credential.gitRepository",
+	core.KindEndpoint:      "credential.endpoint",
+}
+
+// secretRefSlot is a credential slot naming the Kubernetes Secret s.
+func secretRefSlot(k core.Kind, s string) core.Association {
+	return assoc(slotRole[k], core.ObjectRef{}, false, map[string]string{"secretRef": s})
+}
+
 // build makes the scenario of one row for "flag set" = set. d is the
 // configured defaults (create only).
 func build(t *testing.T, r matrixRow, set bool, d authz.KindDefaults) scenario {
@@ -171,6 +185,14 @@ func build(t *testing.T, r matrixRow, set bool, d authz.KindDefaults) scenario {
 		q1, q2 := p2, p1
 		q1.Role, q2.Role = "promptChain[0]", "promptChain[1]"
 		return scenario{before: obj(k, "x", gov, p1, p2), after: obj(k, "x", gov, q1, q2), flags: flagsOf()}
+	case "set-secret-ref": // replace a Credential reference by a Secret (docs/00 §33)
+		b := assoc(slotRole[k], ref(core.KindCredential, "c1"), false, nil)
+		return scenario{before: obj(k, "x", gov, b), after: obj(k, "x", gov, secretRefSlot(k, "adc-gitops-token/token")),
+			flags: flagsOf(obj(core.KindCredential, "c1", open))}
+	case "keep-secret-ref": // another field changes, the secretRef stays
+		a := obj(k, "x", gov, secretRefSlot(k, "s/v"))
+		a.Content = "changed"
+		return scenario{before: obj(k, "x", gov, secretRefSlot(k, "s/v")), after: a, flags: flagsOf()}
 	case "display-value":
 		return scenario{action: authz.ActionDisplayValue, obj: obj(k, "x", gov)}
 	case "set-value":
@@ -200,7 +222,7 @@ func allowedActionsAgree(t *testing.T, pe authz.PolicyEngine, p core.Principal, 
 	aa := pe.AllowedActions(p, subject, s.flags)
 	var got bool
 	switch r.Action {
-	case "update", "enable-disable":
+	case "update", "enable-disable", "keep-secret-ref":
 		got = aa.Update
 	case "delete":
 		got = aa.Delete

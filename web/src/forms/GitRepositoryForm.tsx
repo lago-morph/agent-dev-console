@@ -79,6 +79,7 @@ export function GitRepositoryForm({ state, setState, ctx }: KindFormProps<'GitRe
               credentials={ctx.lists.Credential ?? []}
               allowedTypes={null}
               originalName={original}
+              storedSecret={ctx.resource?.spec.auth?.secretRef !== undefined}
               disabled={!ctx.editable}
             >
               <Row label="Scheme" required htmlFor={schemeId}>

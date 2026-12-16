@@ -34,6 +34,11 @@ export const RULES_SOME_HINT =
 export const ORIGIN_CREDENTIAL_HINT = 'Sent only on requests to this origin.'
 export const REMOVE_LOCKED_REASON =
   "This origin's credential has Admin relate set: only an admin can remove the origin. You may still rename it and change its URL and rules."
+export const REMOVE_SECRET_REASON =
+  "This origin's credential is a Kubernetes Secret: only an admin can remove it or the origin. You may still rename the origin and change its URL and rules."
+
+/** The origin's stored Kubernetes Secret stays as it is for this principal (00 §33). */
+const secretHeld = (o: OriginDraft, ctx: Ctx): boolean => !ctx.isAdmin && o.credential.storedSecret
 
 function RuleRow({
   rule,
@@ -140,7 +145,7 @@ function OriginCredential({
   const inId = useId()
   const headerId = useId()
   const formatId = useId()
-  const off = locked || !ctx.editable
+  const off = locked || !ctx.editable || (!ctx.isAdmin && cred.storedSecret)
   const choice = (use: boolean, label: string) => (
     <label className={`check${off ? ' disabled' : ''}`}>
       <input type="radio" name={group} checked={cred.use === use} disabled={off} onChange={() => onChange({ ...cred, use })} />{' '}
@@ -166,6 +171,7 @@ function OriginCredential({
           credentials={ctx.lists.Credential ?? []}
           allowedTypes={null}
           originalName={cred.original}
+          storedSecret={cred.storedSecret}
           disabled={!ctx.editable}
         >
           <Row label="Sent in" htmlFor={inId}>
@@ -235,6 +241,7 @@ function OriginBox({
   const nameId = useId()
   const urlId = useId()
   const setRule = (i: number, r: RuleDraft) => onChange({ ...origin, rules: origin.rules.map((x, j) => (j === i ? r : x)) })
+  const removeReason = locked ? REMOVE_LOCKED_REASON : secretHeld(origin, ctx) ? REMOVE_SECRET_REASON : undefined
   return (
     <div className="origin" role="group" aria-label={`Origin ${index + 1}`}>
       <div className="origin-head">
@@ -242,14 +249,14 @@ function OriginBox({
         <button
           type="button"
           className="small danger"
-          disabled={!canRemove || locked}
-          title={locked ? REMOVE_LOCKED_REASON : undefined}
+          disabled={!canRemove || removeReason !== undefined}
+          title={removeReason}
           onClick={onRemove}
         >
           Remove origin
         </button>
       </div>
-      {locked && <p className="hint">{REMOVE_LOCKED_REASON}</p>}
+      {(locked || (removeReason !== undefined && ctx.editable)) && <p className="hint">{removeReason}</p>}
       <Row label="Name" required htmlFor={nameId}>
         <DnsLabelInput id={nameId} value={origin.name} placeholder="e.g. api" required onChange={(name) => onChange({ ...origin, name })} />
       </Row>

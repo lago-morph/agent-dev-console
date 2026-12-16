@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { describe, expect, it } from 'vitest'
 import type { Schemas } from '../api/client.ts'
 import { allowAll, metadata } from '../test/server.ts'
-import { CredentialSlot, type CredentialSlotValue } from './CredentialSlot.tsx'
+import { CredentialSlot, SECRET_ADMIN_ONLY, SECRET_HELD_ADMIN_ONLY, type CredentialSlotValue } from './CredentialSlot.tsx'
 
 function cred(name: string, type: Schemas['CredentialType'], adminConnect = false): Schemas['CredentialResource'] {
   return {
@@ -24,6 +24,7 @@ function Harness(props: {
   relate?: boolean
   seen: CredentialSlotValue[]
   withChildren?: boolean
+  storedSecret?: boolean
 }) {
   const [v, setV] = useState<CredentialSlotValue>(props.initial ?? {})
   const [relate, setRelate] = useState(props.relate ?? false)
@@ -40,6 +41,7 @@ function Harness(props: {
       isAdmin={props.isAdmin}
       credentials={credentials}
       allowedTypes={['bearer-token']}
+      storedSecret={props.storedSecret}
     >
       {props.withChildren === true && <input aria-label="Header name" defaultValue="Authorization" />}
     </CredentialSlot>
@@ -99,5 +101,32 @@ describe('credential slot (IT-UI-30, IT-UI-29)', () => {
     const relate = screen.getByRole('checkbox', { name: /Admin relate/ }) as HTMLInputElement
     await userEvent.click(relate)
     expect(relate.checked).toBe(false)
+  })
+  it('user: the Kubernetes Secret option is disabled with the reason (00 §33)', async () => {
+    const seen: CredentialSlotValue[] = []
+    render(<Harness isAdmin={false} seen={seen} />)
+    const secret = screen.getByRole('radio', { name: 'Kubernetes Secret' }) as HTMLInputElement
+    expect(secret.disabled).toBe(true)
+    expect(secret.closest('label')!.getAttribute('title')).toBe(SECRET_ADMIN_ONLY)
+    expect(screen.getByRole('note').textContent).toBe(SECRET_ADMIN_ONLY)
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Console Credential' }), 'gh-token')
+    expect(seen.at(-1)).toEqual({ credentialRef: { name: 'gh-token' } })
+  })
+
+  it('user: a stored Kubernetes Secret stays as it is; how it is sent stays editable (00 §33)', () => {
+    render(<Harness isAdmin={false} withChildren storedSecret seen={[]} initial={{ secretRef: { name: 's', key: 'k' } }} />)
+    for (const r of screen.getAllByRole('radio')) expect((r as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getByRole('textbox', { name: 'Secret name' }) as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getByRole('textbox', { name: 'Secret key' }) as HTMLInputElement).disabled).toBe(true)
+    expect(screen.getByRole('note').textContent).toBe(SECRET_HELD_ADMIN_ONLY)
+    expect(screen.getByRole('textbox', { name: 'Header name' }).matches(':disabled')).toBe(false)
+  })
+
+  it('admin: may set and change a Kubernetes Secret, no reason shown', () => {
+    render(<Harness isAdmin storedSecret seen={[]} initial={{ secretRef: { name: 's', key: 'k' } }} />)
+    expect((screen.getByRole('radio', { name: 'Kubernetes Secret' }) as HTMLInputElement).disabled).toBe(false)
+    expect((screen.getByRole('radio', { name: 'Console Credential' }) as HTMLInputElement).disabled).toBe(false)
+    expect((screen.getByRole('textbox', { name: 'Secret name' }) as HTMLInputElement).disabled).toBe(false)
+    expect(screen.queryByRole('note')).toBeNull()
   })
 })
