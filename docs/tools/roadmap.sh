@@ -44,6 +44,10 @@ How it is organised:
 * Stages of a feature idea (label `stage:<name>`): **idea** (as first stated) → **pending-feature**
   (discussed, scope agreed) → **researched** (an agent did discovery and suggestions) →
   **refined** (high-level questions settled, ready for detailed planning and execution).
+* Refining an idea may split it across releases (owner, 2026-12-16): one release can deliver it
+  as an inference-driven implementation (a prompt the console runs, see `adc-dqr.17`), and a
+  follow-up bead in a later release implements it in code once it proves to be used often.
+  The interim version ships sooner; its inference cost also shows whether the feature is used.
 HDR
 
 bd list --label release --all --json 2>/dev/null |
