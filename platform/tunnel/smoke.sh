@@ -4,8 +4,9 @@
 #   Tunnel agent-dev-console-mvp: exists once, remotely managed; ConfigMap cloudflared/tunnel-info
 #     holds its id; the Secret's token is this tunnel's; the Deployment runs the pinned image with
 #     2 of 2 pods Ready; the Cloudflare API reports the tunnel healthy with connections registered.
-#   Remote configuration: exactly adc.shareplay.com and adc-api.shareplay.com -> adc-edge, then
-#     the 404 catch-all.
+#   Remote configuration: exactly adc.shareplay.com and adc-api.shareplay.com -> adc-edge,
+#     roadmap.shareplay.com -> the roadmap board on the host (util/roadmap-board), then the 404
+#     catch-all.
 #   Dev cluster: tunnel agent-dev-console-dev still exists, is another tunnel, still forwards
 #     vault.shareplay.com and none of the MVP hosts; the record vault.shareplay.com is still the
 #     proxied CNAME to the dev tunnel.
@@ -43,7 +44,7 @@ conns="$(jq -r '.result.connections | length' <<<"$tun" 2>/dev/null)"
 check "Cloudflare API: connections registered (${conns:-0})" "$([ "${conns:-0}" -gt 0 ] 2>/dev/null && echo yes)" yes
 
 # ---------------------------------------------------------------- its remote configuration
-check "remote configuration: $CONSOLE_HOST, $ENDPOINT_HOST -> $EDGE_ORIGIN, then 404" \
+check "remote configuration: $CONSOLE_HOST, $ENDPOINT_HOST -> $EDGE_ORIGIN, $ROADMAP_HOST -> $ROADMAP_ORIGIN, then 404" \
   "$(cfq "/accounts/@ACCOUNT@/cfd_tunnel/${tid:-none}/configurations" | have_ingress)" "$(want_ingress)"
 
 # ---------------------------------------------------------------- the dev cluster's tunnel

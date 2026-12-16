@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# One-time (idempotent) Cloudflare setup of the roadmap board at https://roadmap.shareplay.com:
+#   1. the tunnel agent-dev-console-mvp's ingress rules, as platform/tunnel/install.sh writes them
+#      (they include roadmap.shareplay.com -> http://172.18.0.1:8790, platform/tunnel/settings.sh);
+#   2. DNS: roadmap.shareplay.com, a proxied CNAME to <tunnel-id>.cfargotunnel.com;
+#   3. the private OAuth client adc-roadmap-board ("Sign in with Cloudflare", like the console and
+#      util/debuglog), redirect URI https://roadmap.shareplay.com/auth/callback. Its id and secret go
+#      to ~/.secrets/agent-dev-console-mvp/roadmap-board-oauth.json (mode 600), straight from the
+#      create answer; kept while that file names a live client, else the client is recreated.
+# Needs curl, jq and ~/.secrets/cloudflare (Tunnel, DNS and OAuth client rights). Prints no secret.
+set -euo pipefail
+case "$-" in *x*) echo "refusing to run with set -x: it would print secrets" >&2; exit 1;; esac
+HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source-path=SCRIPTDIR source=../../platform/lib.sh
+. "$HERE/../../platform/lib.sh"
+# shellcheck source-path=SCRIPTDIR source=../../platform/tunnel/settings.sh
+. "$HERE/../../platform/tunnel/settings.sh"
+
+CLIENT_NAME="adc-roadmap-board"
+OAUTH_FILE="${SECRETS_DIR}/roadmap-board-oauth.json"
+
+# 1. tunnel ingress rules
+tid="$(tunnel_ids "$TUNNEL_NAME")"
+[ "$(grep -c . <<<"$tid")" = 1 ] || die "expected one tunnel named $TUNNEL_NAME (run platform/tunnel/install.sh)"
+want="$(want_ingress)"
+have="$(cf GET "/accounts/@ACCOUNT@/cfd_tunnel/${tid}/configurations" | cf_ok "reading the tunnel config" | have_ingress)"
+if [ "$have" = "$want" ]; then
+  log "tunnel ingress rules already set"
+else
+  log "setting the tunnel's ingress rules"
+  cfg="$(jq -c '{config: {ingress: map(if .hostname then . + {originRequest: {}} else {service} end)}}' <<<"$want")"
+  cf PUT "/accounts/@ACCOUNT@/cfd_tunnel/${tid}/configurations" "$cfg" | cf_ok "setting the tunnel config" >/dev/null
+fi
+
+# 2. DNS record
+zid="$(cf GET "/zones?name=${CF_ZONE}" | cf_ok "finding zone" | jq -r '.result[0].id')"
+target="${tid}.cfargotunnel.com"
+rec="$(cf GET "/zones/${zid}/dns_records?name=${ROADMAP_HOST}" | cf_ok "reading DNS records" | jq -c '.result')"
+case "$(jq length <<<"$rec")" in
+  0)
+    log "creating DNS record $ROADMAP_HOST -> $target"
+    cf POST "/zones/${zid}/dns_records" "$(jq -nc --arg n "$ROADMAP_HOST" --arg t "$target" \
+      '{type: "CNAME", name: $n, content: $t, proxied: true, ttl: 1, comment: "util/roadmap-board (agent-dev-console)"}')" \
+      | cf_ok "creating the DNS record" >/dev/null ;;
+  1)
+    [ "$(jq -r '.[0] | "\(.type) \(.content) \(.proxied)"' <<<"$rec")" = "CNAME $target true" ] \
+      || die "$ROADMAP_HOST has a DNS record that is not the proxied CNAME to the tunnel; fix it by hand"
+    log "DNS record $ROADMAP_HOST already set" ;;
+  *) die "$ROADMAP_HOST has more than one DNS record" ;;
+esac
+
+# 3. OAuth client
+ids="$(cf GET "/accounts/@ACCOUNT@/oauth_clients" | cf_ok "listing OAuth clients" \
+  | jq -r --arg n "$CLIENT_NAME" '.result[] | select(.client_name == $n) | .client_id')"
+have_id="$( [ -s "$OAUTH_FILE" ] && jq -r '.client_id // empty' "$OAUTH_FILE" || true)"
+if [ -n "$have_id" ] && [ "$ids" = "$have_id" ]; then
+  log "OAuth client $CLIENT_NAME ($have_id) kept"
+else
+  for old in $ids; do
+    cf DELETE "/accounts/@ACCOUNT@/oauth_clients/${old}" | cf_ok "deleting OAuth client $old" >/dev/null
+  done
+  log "creating OAuth client $CLIENT_NAME"
+  mkdir -p "$SECRETS_DIR"
+  (umask 077
+   cf POST "/accounts/@ACCOUNT@/oauth_clients" "$(jq -nc --arg n "$CLIENT_NAME" --arg r "https://${ROADMAP_HOST}/auth/callback" '{
+     client_name: $n, redirect_uris: [$r], response_types: ["code", "id_token"],
+     grant_types: ["authorization_code"], token_endpoint_auth_method: "client_secret_basic",
+     scopes: ["user-details.read"], optional_scopes: []}')" | cf_ok "creating the OAuth client" \
+     | jq '{client_id: .result.client_id, client_secret: .result.client_secret}' >"$OAUTH_FILE.tmp"
+   mv "$OAUTH_FILE.tmp" "$OAUTH_FILE")
+  log "OAuth client $(jq -r .client_id "$OAUTH_FILE")"
+fi
+log "done: util/roadmap-board/up brings the board up at https://${ROADMAP_HOST}"
