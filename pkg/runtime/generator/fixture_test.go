@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
+	"github.com/lago-morph/agent-dev-console/pkg/contracttest/fakes"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
 	"github.com/lago-morph/agent-dev-console/pkg/objectstore"
@@ -165,6 +166,11 @@ func testConfig() Config {
 
 func newGenerator(t *testing.T, a runtime.RuntimeAdapter) *Generator {
 	t.Helper()
+	return newGeneratorWith(t, Backends{Runtime: a, Secrets: fakes.NewSecretStore()})
+}
+
+func newGeneratorWith(t *testing.T, b Backends) *Generator {
+	t.Helper()
 	r, err := prompt.New(prompt.Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +184,7 @@ func newGenerator(t *testing.T, a runtime.RuntimeAdapter) *Generator {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(testConfig(), r, res, Backends{Runtime: a})
+	return New(testConfig(), r, res, b)
 }
 
 func load(t *testing.T, s objectstore.Snapshot) *Tree {

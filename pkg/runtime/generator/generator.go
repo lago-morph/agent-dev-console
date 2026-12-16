@@ -22,6 +22,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/inbound"
 	"github.com/lago-morph/agent-dev-console/pkg/prompt"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
+	"github.com/lago-morph/agent-dev-console/pkg/secretstore"
 )
 
 // IdentitySubjectPrefix is the routing table's identity.subjectPrefix
@@ -65,6 +66,9 @@ type SideConfig struct {
 // the kagent Runtime Adapter (or a fake in tests).
 type Backends struct {
 	Runtime runtime.RuntimeAdapter
+	// Secrets generates the External Secrets objects of every Credential
+	// (pkg/secretstore/eso, or a fake in tests).
+	Secrets secretstore.Generator
 }
 
 // Generator is the generator core. It is safe for concurrent use if its
@@ -74,12 +78,13 @@ type Generator struct {
 	renderer prompt.PromptRenderer
 	resolver endpoints.EndpointResolver
 	adapter  runtime.RuntimeAdapter
+	secrets  secretstore.Generator
 }
 
 // New returns a generator core.
 func New(cfg Config, renderer prompt.PromptRenderer, resolver endpoints.EndpointResolver, b Backends) *Generator {
 	cfg.CloneRoot = strings.TrimRight(cfg.CloneRoot, "/")
-	return &Generator{cfg: cfg, renderer: renderer, resolver: resolver, adapter: b.Runtime}
+	return &Generator{cfg: cfg, renderer: renderer, resolver: resolver, adapter: b.Runtime, secrets: b.Secrets}
 }
 
 // Plan is the desired state of one tree in console terms.

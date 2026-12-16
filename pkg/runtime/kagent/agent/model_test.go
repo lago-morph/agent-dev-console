@@ -13,6 +13,10 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 )
 
+func testConfig() Config {
+	return Config{ConsoleNamespace: "adc-system", RuntimeNamespace: "adc-runtime"}
+}
+
 // commonFields are the shipped Helm models.commonFields (docs/05 §3.2.1).
 var commonFields = []string{"stream", "defaultHeaders", "tls.disableVerify"}
 

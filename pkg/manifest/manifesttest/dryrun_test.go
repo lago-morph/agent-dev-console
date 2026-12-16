@@ -15,8 +15,9 @@ import (
 )
 
 // TestGoldenDryRun applies every golden of generated manifests under pkg/
-// (any testdata/*.golden.yaml: today the kagent adapter's agent, egress,
-// ingress, inboundpolicy and the worked example) with a server-side dry-run
+// and cmd/ (any testdata/*.golden.yaml: today the kagent adapter's agent,
+// egress, ingress, inboundpolicy, the ESO secret store and the worked example
+// in cmd/adc-console) with a server-side dry-run
 // to an API server with the pinned kagent, agentgateway, Gateway API and
 // External Secrets CRDs (crds/, fetched by crds/fetch.sh). One API server
 // serves all goldens.
@@ -29,22 +30,24 @@ func TestGoldenDryRun(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("goldens", func(t *testing.T) {
-		const root = "../.." // pkg/
+		const root = "../../.." // the repository root
 		var files []string
-		err := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
+		for _, dir := range []string{"pkg", "cmd"} {
+			err := filepath.WalkDir(filepath.Join(root, dir), func(path string, e fs.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				if !e.IsDir() && filepath.Base(filepath.Dir(path)) == "testdata" && strings.HasSuffix(path, ".golden.yaml") {
+					files = append(files, path)
+				}
+				return nil
+			})
 			if err != nil {
-				return err
+				t.Fatal(err)
 			}
-			if !e.IsDir() && filepath.Base(filepath.Dir(path)) == "testdata" && strings.HasSuffix(path, ".golden.yaml") {
-				files = append(files, path)
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
 		}
 		if len(files) == 0 {
-			t.Fatal("no golden files under pkg/**/testdata")
+			t.Fatal("no golden files under {pkg,cmd}/**/testdata")
 		}
 		for _, f := range files {
 			name, _ := filepath.Rel(root, f)

@@ -21,13 +21,7 @@ const (
 // Call is one recorded call of a Generate method.
 type Call struct {
 	Method string // e.g. "GenerateWorker"
-	Input  any    // the method's argument(s); GenerateCredential: CredentialInput
-}
-
-// CredentialInput is the recorded input of GenerateCredential.
-type CredentialInput struct {
-	Credential         *v1alpha1.Credential
-	ConsumerNamespaces []string
+	Input  any    // the method's argument(s); GenerateModel: ModelInput
 }
 
 // ModelInput is the recorded input of GenerateModel.
@@ -39,11 +33,9 @@ type ModelInput struct {
 // RuntimeAdapter is a fake runtime.RuntimeAdapter, the stand-in for the kagent
 // adapter in the generator and API tests. It records every Generate call (the
 // plan the generator core built) and returns small deterministic manifests:
-// the objects that are not kagent kinds under their real names (ExternalSecret adc-cred-<name>, the side
+// the objects that are not kagent kinds under their real names (the side
 // route adc-ep-<e>-<side>, ConfigMap adc-inbound-routes) and placeholder
-// objects of FakeAPIVersion for the runtime's own kinds. It behaves as if the
-// configured store were outside Kubernetes: GenerateCredential also returns
-// the PushSecret adc-push-<id> (docs/06 §3.1.1).
+// objects of FakeAPIVersion for the runtime's own kinds.
 type RuntimeAdapter struct {
 	mu    sync.Mutex
 	calls []Call
@@ -83,16 +75,6 @@ func (a *RuntimeAdapter) Capabilities() runtime.Capabilities {
 // PlatformTemplate implements runtime.RuntimeAdapter.
 func (a *RuntimeAdapter) PlatformTemplate() runtime.TemplateSummary {
 	return runtime.TemplateSummary{Harness: "fake-harness", HarnessImage: "fake.invalid/harness:0", Template: "fake-template"}
-}
-
-// GenerateCredential implements runtime.RuntimeAdapter.
-func (a *RuntimeAdapter) GenerateCredential(c *v1alpha1.Credential, consumerNamespaces []string) ([]runtime.Manifest, error) {
-	a.record("GenerateCredential", CredentialInput{Credential: c, ConsumerNamespaces: consumerNamespaces})
-	out := []runtime.Manifest{manifest("external-secrets.io/v1alpha1", "PushSecret", ConsoleNamespace, "adc-push-"+c.Labels[v1alpha1.LabelID], nil)}
-	for _, ns := range consumerNamespaces {
-		out = append(out, manifest("external-secrets.io/v1", "ExternalSecret", ns, "adc-cred-"+c.Name, nil))
-	}
-	return out, nil
 }
 
 // GenerateModel implements runtime.RuntimeAdapter.

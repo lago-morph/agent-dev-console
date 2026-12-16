@@ -1,6 +1,6 @@
 // Package manifesttest holds the test helpers of the golden suites of
 // generated manifests (docs/10 §3): golden files, and the server-side
-// dry-run of every golden under pkg/ against the pinned CRDs (crds/).
+// dry-run of every golden under pkg/ and cmd/ against the pinned CRDs (crds/).
 package manifesttest
 
 import (

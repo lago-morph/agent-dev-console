@@ -126,7 +126,8 @@ func testResolver(t *testing.T) endpoints.EndpointResolver {
 	return e
 }
 
-// testGenerator is the generator core (C4) over the fake RuntimeAdapter.
+// testGenerator is the generator core (C4) over the fake RuntimeAdapter and
+// the fake secret store.
 func testGenerator(t *testing.T, e endpoints.EndpointResolver, a runtime.RuntimeAdapter) *generator.Generator {
 	t.Helper()
 	r, err := prompt.New(prompt.Config{})
@@ -137,7 +138,7 @@ func testGenerator(t *testing.T, e endpoints.EndpointResolver, a runtime.Runtime
 		ConsoleNamespace: "adc-system", RuntimeNamespace: "adc-runtime",
 		EgressURL: func(c string) string { return "http://adc-egress-" + c + ".adc-system.svc.cluster.local:8080" },
 		CloneRoot: "/data/adc/repos", InboundUpstream: "http://adc-ingress.adc-system.svc.cluster.local:8080",
-	}, r, e, generator.Backends{Runtime: a})
+	}, r, e, generator.Backends{Runtime: a, Secrets: fakes.NewSecretStore()})
 }
 
 // testCatalog is the Anthropic-only model catalogue of the fixtures.

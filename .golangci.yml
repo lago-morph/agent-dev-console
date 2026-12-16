@@ -36,6 +36,16 @@ linters:
           deny:
             - pkg: github.com/lago-morph/agent-dev-console/pkg/storage/configmap
               desc: ConfigMap specifics stay in pkg/storage/configmap; use the interfaces of pkg/storage
+        secret-store:
+          # One implementation package per backend point, wired only in the
+          # composition root (docs/04 §4.4.1 item 3).
+          files:
+            - "$all"
+            - "!**/pkg/secretstore/eso/**"
+            - "!**/cmd/**"
+          deny:
+            - pkg: github.com/lago-morph/agent-dev-console/pkg/secretstore/eso
+              desc: ESO specifics stay in pkg/secretstore/eso; use the secretstore.Generator interface of pkg/secretstore
         contract-tests:
           # Suites, fakes and test servers are for tests only (bead adc-4jv).
           files:

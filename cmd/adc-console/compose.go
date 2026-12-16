@@ -33,6 +33,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/egress"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/ingress"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/sessions"
+	"github.com/lago-morph/agent-dev-console/pkg/secretstore/eso"
 	"github.com/lago-morph/agent-dev-console/pkg/storage"
 	"github.com/lago-morph/agent-dev-console/pkg/storage/configmap"
 	"github.com/lago-morph/agent-dev-console/pkg/storage/defaults"
@@ -169,6 +170,9 @@ func Compose(ctx context.Context, cfg *Config, o Options) (*Console, error) {
 	// The Runtime Adapter (docs/04 §4.2.8): kagent is the only runtime
 	// (docs/00 §32; C13-C15, pkg/runtime/kagent).
 	adapter := kagent.New(kagentConfig(cfg, o.Namespace))
+	// The secret store (docs/04 §4.4): ESO ExternalSecrets / PushSecrets of
+	// the Credentials (pkg/secretstore/eso).
+	secrets := eso.New(esoConfig(cfg, o.Namespace))
 
 	// The SessionReader of the Worker session viewer (FR-242, FR-243).
 	reader, err := sessions.New(sessions.Config{ControllerURL: cfg.kagentControllerURL(), RuntimeNamespace: cfg.Namespaces.Runtime,
@@ -177,7 +181,7 @@ func Compose(ctx context.Context, cfg *Config, o Options) (*Console, error) {
 		return nil, err
 	}
 
-	gen := generator.New(generatorConfig(cfg, o.Namespace), renderer, resolver, generator.Backends{Runtime: adapter})
+	gen := generator.New(generatorConfig(cfg, o.Namespace), renderer, resolver, generator.Backends{Runtime: adapter, Secrets: secrets})
 	srv, err := api.New(api.Deps{
 		Authenticator: authn, Policy: policy, Store: st, Credentials: creds,
 		Generator: gen, KindDefaults: kd, Models: catalog, Codec: backend.Codec(),
@@ -287,10 +291,17 @@ func kagentConfig(cfg *Config, ns string) kagent.Config {
 	for _, f := range cfg.Models.CommonFields {
 		kc.Agent.CommonFields = append(kc.Agent.CommonFields, f.Name)
 	}
-	if s := cfg.Secrets.StoreRef; s.Create {
-		kc.Agent.KubernetesStore = &agent.StoreRef{Kind: s.Kind, Name: s.Name}
-	}
 	return kc
+}
+
+// esoConfig is the ESO secret store's configuration: a store the chart
+// creates (secrets.storeRef.create) is Kubernetes-backed.
+func esoConfig(cfg *Config, ns string) eso.Config {
+	ec := eso.Config{ConsoleNamespace: ns}
+	if s := cfg.Secrets.StoreRef; s.Create {
+		ec.KubernetesStore = &eso.StoreRef{Kind: s.Kind, Name: s.Name}
+	}
+	return ec
 }
 
 func resolverConfig(cfg *Config) endpoints.Config {

@@ -28,28 +28,12 @@ import (
 // "review" with the Models "alpha" and "beta" and no Connections, so
 // GenerateWorker needs no gateway token.
 //
-// GenerateCredential also returns the PushSecret adc-push-<id> when the store
-// is outside Kubernetes (provisional R0 decision, bead adc-mee); the suite
-// does not know the store, so it accepts a PushSecret but does not require
-// one, and requires that it carries the stable id.
-//
 // Not covered: *errs.UnsupportedError and *errs.UnavailableError; the
 // field-level content of routes.yaml (the kagent golden suite).
 func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeAdapter) {
 	ctx := context.Background()
 
 	const credID = "11111111-1111-4111-8111-111111111111"
-	credential := &v1alpha1.Credential{
-		ObjectMeta: metav1.ObjectMeta{Name: "api-bearer-token", Labels: map[string]string{v1alpha1.LabelID: credID}},
-		Spec: v1alpha1.CredentialSpec{
-			Type: v1alpha1.CredentialTypeBearerToken,
-			Source: v1alpha1.CredentialSource{RemoteRef: v1alpha1.CredentialRemoteRef{
-				StoreRef: v1alpha1.SecretStoreRef{Kind: "ClusterSecretStore", Name: "adc-store"},
-				Key:      "adc/credentials/11111111-1111-4111-8111-111111111111",
-			}},
-			ValueVersion: 1,
-		},
-	}
 	model := &v1alpha1.Model{
 		ObjectMeta: metav1.ObjectMeta{Name: "alpha"},
 		Spec: v1alpha1.ModelSpec{
@@ -144,9 +128,6 @@ func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeA
 		name string
 		call func(a runtime.RuntimeAdapter) ([]runtime.Manifest, error)
 	}{
-		{"GenerateCredential", func(a runtime.RuntimeAdapter) ([]runtime.Manifest, error) {
-			return a.GenerateCredential(credential, []string{"ns-one", "ns-two"})
-		}},
 		{"GenerateModel", func(a runtime.RuntimeAdapter) ([]runtime.Manifest, error) {
 			return a.GenerateModel(model, modelCred)
 		}},
@@ -256,42 +237,6 @@ func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeA
 						body.APIVersion, body.Kind, body.Metadata.Namespace, body.Metadata.Name)
 				}
 			}
-		}
-	})
-
-	t.Run("GenerateCredential", func(t *testing.T) {
-		// One ExternalSecret adc-cred-<name> per consuming namespace, none
-		// without consumers; a PushSecret, if any, is adc-push-<id> (see the
-		// suite's comment).
-		none := generate(t, func() ([]runtime.Manifest, error) {
-			return newAdapter(t).GenerateCredential(credential, nil)
-		})
-		for _, m := range none {
-			if m.Kind == "ExternalSecret" {
-				t.Errorf("without consumers: got ExternalSecret %s/%s", m.Namespace, m.Name)
-			}
-		}
-		out := generate(t, func() ([]runtime.Manifest, error) {
-			return newAdapter(t).GenerateCredential(credential, []string{"ns-one", "ns-two"})
-		})
-		var namespaces []string
-		for _, m := range append(out, none...) {
-			if m.Kind == "PushSecret" && m.Name != "adc-push-"+credID {
-				t.Errorf("got PushSecret %s/%s, want the name adc-push-%s", m.Namespace, m.Name, credID)
-			}
-		}
-		for _, m := range out {
-			if m.Kind != "ExternalSecret" {
-				continue
-			}
-			if m.Name != "adc-cred-api-bearer-token" {
-				t.Errorf("got ExternalSecret %s/%s, want the name adc-cred-api-bearer-token", m.Namespace, m.Name)
-			}
-			namespaces = append(namespaces, m.Namespace)
-		}
-		sort.Strings(namespaces)
-		if want := []string{"ns-one", "ns-two"}; !equalStrings(namespaces, want) {
-			t.Errorf("ExternalSecret namespaces = %v, want one in each of %v", namespaces, want)
 		}
 	})
 
