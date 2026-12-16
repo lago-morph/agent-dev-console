@@ -68,10 +68,11 @@ create() {
   ensure gitrepositories adc-gitops-ro "$(jq -c -n --arg u "$GITOPS" '{metadata:{name:"adc-gitops-ro"},spec:{
     description:"Git provider, read-only git (00 §9): the GitOps repository, token T1",url:$u,
     auth:{scheme:"basic",username:"x-access-token",credentialRef:{name:"github-ro-token"}}}}')"
-  conn() { # <name> <description> <origin> <rules JSON> <credential>
+  conn() { # <name> <description> <origin> <rules JSON> <credential> [<format>]: the credential
+    # on the one origin "api" (00 §31: a credential per origin)
     ensure connections "$1" "$(jq -c -n --arg n "$1" --arg d "$2" --arg o "$3" --argjson r "$4" --arg c "$5" --arg fmt "${6:-$BEARER}" \
-      '{metadata:{name:$n},spec:{description:$d,egress:{origins:[{name:"api",origin:$o,rules:$r}]},
-        credential:{credentialRef:{name:$c},in:"header",name:"Authorization",format:$fmt}}}')"
+      '{metadata:{name:$n},spec:{description:$d,egress:{origins:[{name:"api",origin:$o,rules:$r,
+        credential:{credentialRef:{name:$c},in:"header",name:"Authorization",format:$fmt}}]}}}')"
   }
   conn github-repo-ro "Git provider, read-only API (00 §9): repository metadata and contents" https://api.github.com \
     "[{\"path\":\"/repos/$OWNER/$REPO\",\"methods\":[\"GET\"]},{\"path\":\"/repos$GITOPS_PATH\",\"methods\":[\"GET\"]}]" github-ro-token
