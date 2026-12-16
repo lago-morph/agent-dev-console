@@ -27,3 +27,15 @@
 5. ACCEPTED: The JSONL download is one line per A2A Task exactly as kagent returned it
    (history, artifacts, status, metadata), in task order: the runtime's complete record, nothing
    re-shaped. Rework if a per-event format is wanted: the kagent reader's JSONL builder.
+6. ACCEPTED (adc-f2v.4.3): The console finds kagent's controller at the existing chart values
+   `runtime.kagent.a2aHost` / `a2aPort` (`http://<a2aHost>:<a2aPort>`, default
+   `http://kagent-controller.kagent.svc.cluster.local:8083`), not a new `controllerUrl` value:
+   it is the same Service, and `a2aBaseURL` was withdrawn on 2026-12-10 in favour of these two
+   keys. Rework if a separate value is wanted: one config field and one chart key.
+7. ACCEPTED (adc-f2v.4.3): API shape. `GET /api/v1/workers/{name}/sessions` (`WorkerSessionList`)
+   and `GET /api/v1/workers/{name}/sessions/{sessionId}` (`WorkerSession`; `?format=jsonl` returns
+   `application/jsonl` with `Content-Disposition: attachment; filename="<worker>-<id>.jsonl"`).
+   The edit decision is `AuthorizeChange(principal, worker, worker)` (an unchanged update: only
+   adminEdit can deny) and comes before the runtime is asked, so a 403 never says whether a
+   session exists. The runtime down is 503 `internal` (no new Problem code). The list carries no
+   "may open" field: the UI uses the Worker's `allowedActions.update` and `denialHints`.

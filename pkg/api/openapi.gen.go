@@ -172,16 +172,16 @@ func (e Kind) Valid() bool {
 
 // Defines values for MeRole.
 const (
-	Admin MeRole = "admin"
-	User  MeRole = "user"
+	MeRoleAdmin MeRole = "admin"
+	MeRoleUser  MeRole = "user"
 )
 
 // Valid indicates whether the value is a known member of the MeRole enum.
 func (e MeRole) Valid() bool {
 	switch e {
-	case Admin:
+	case MeRoleAdmin:
 		return true
-	case User:
+	case MeRoleUser:
 		return true
 	default:
 		return false
@@ -211,28 +211,28 @@ func (e Mode) Valid() bool {
 
 // Defines values for ModelFieldDefType.
 const (
-	Boolean ModelFieldDefType = "boolean"
-	Decimal ModelFieldDefType = "decimal"
-	Enum    ModelFieldDefType = "enum"
-	Integer ModelFieldDefType = "integer"
-	Json    ModelFieldDefType = "json"
-	String  ModelFieldDefType = "string"
+	ModelFieldDefTypeBoolean ModelFieldDefType = "boolean"
+	ModelFieldDefTypeDecimal ModelFieldDefType = "decimal"
+	ModelFieldDefTypeEnum    ModelFieldDefType = "enum"
+	ModelFieldDefTypeInteger ModelFieldDefType = "integer"
+	ModelFieldDefTypeJson    ModelFieldDefType = "json"
+	ModelFieldDefTypeString  ModelFieldDefType = "string"
 )
 
 // Valid indicates whether the value is a known member of the ModelFieldDefType enum.
 func (e ModelFieldDefType) Valid() bool {
 	switch e {
-	case Boolean:
+	case ModelFieldDefTypeBoolean:
 		return true
-	case Decimal:
+	case ModelFieldDefTypeDecimal:
 		return true
-	case Enum:
+	case ModelFieldDefTypeEnum:
 		return true
-	case Integer:
+	case ModelFieldDefTypeInteger:
 		return true
-	case Json:
+	case ModelFieldDefTypeJson:
 		return true
-	case String:
+	case ModelFieldDefTypeString:
 		return true
 	default:
 		return false
@@ -314,6 +314,51 @@ func (e ProviderName) Valid() bool {
 	}
 }
 
+// Defines values for SessionEventKind.
+const (
+	Message    SessionEventKind = "message"
+	Status     SessionEventKind = "status"
+	Thought    SessionEventKind = "thought"
+	ToolCall   SessionEventKind = "toolCall"
+	ToolResult SessionEventKind = "toolResult"
+)
+
+// Valid indicates whether the value is a known member of the SessionEventKind enum.
+func (e SessionEventKind) Valid() bool {
+	switch e {
+	case Message:
+		return true
+	case Status:
+		return true
+	case Thought:
+		return true
+	case ToolCall:
+		return true
+	case ToolResult:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SessionEventRole.
+const (
+	SessionEventRoleAgent SessionEventRole = "agent"
+	SessionEventRoleUser  SessionEventRole = "user"
+)
+
+// Valid indicates whether the value is a known member of the SessionEventRole enum.
+func (e SessionEventRole) Valid() bool {
+	switch e {
+	case SessionEventRoleAgent:
+		return true
+	case SessionEventRoleUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Side.
 const (
 	SideExternal Side = "external"
@@ -389,6 +434,24 @@ const (
 func (e WorkerEndpointsProtocol) Valid() bool {
 	switch e {
 	case A2a:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetWorkerSessionParamsFormat.
+const (
+	GetWorkerSessionParamsFormatJson  GetWorkerSessionParamsFormat = "json"
+	GetWorkerSessionParamsFormatJsonl GetWorkerSessionParamsFormat = "jsonl"
+)
+
+// Valid indicates whether the value is a known member of the GetWorkerSessionParamsFormat enum.
+func (e GetWorkerSessionParamsFormat) Valid() bool {
+	switch e {
+	case GetWorkerSessionParamsFormatJson:
+		return true
+	case GetWorkerSessionParamsFormatJsonl:
 		return true
 	default:
 		return false
@@ -1386,6 +1449,25 @@ type SecretKeyRef struct {
 	Name string `json:"name"`
 }
 
+// SessionEvent One transcript entry. `message`: role and markdown text; `thought`: the model's reasoning (role agent, text); `toolCall`: tool, callId and the arguments in data (JSON text); `toolResult`: tool, callId and the result in data (JSON text); `status`: the state in text, e.g. `failed: <message>`.
+type SessionEvent struct {
+	CallId *string           `json:"callId,omitempty"`
+	Data   *string           `json:"data,omitempty"`
+	Kind   SessionEventKind  `json:"kind"`
+	Role   *SessionEventRole `json:"role,omitempty"`
+	Text   *string           `json:"text,omitempty"`
+
+	// Time Absent when the runtime recorded none.
+	Time *time.Time `json:"time,omitempty"`
+	Tool *string    `json:"tool,omitempty"`
+}
+
+// SessionEventKind defines model for SessionEvent.Kind.
+type SessionEventKind string
+
+// SessionEventRole defines model for SessionEvent.Role.
+type SessionEventRole string
+
 // Side defines model for Side.
 type Side string
 
@@ -1494,6 +1576,49 @@ type WorkerResource struct {
 
 	// UsedBy From git. For an Endpoint, `count` is the number of subscribing Workers.
 	UsedBy *UsedBy `json:"usedBy,omitempty"`
+}
+
+// WorkerSession One session with its read-only transcript in time order (FR-243).
+type WorkerSession struct {
+	// Endpoint The Endpoint whose caller owns the session.
+	Endpoint Name           `json:"endpoint"`
+	Events   []SessionEvent `json:"events"`
+
+	// Id The runtime's session id.
+	Id           string    `json:"id"`
+	LastActivity time.Time `json:"lastActivity"`
+
+	// Model Console object name, a DNS label (FR-030, DM-INV-01).
+	Model Name `json:"model"`
+
+	// RuntimeAgent Runtime Agent `<worker>-<model>`.
+	RuntimeAgent string    `json:"runtimeAgent"`
+	Started      time.Time `json:"started"`
+}
+
+// WorkerSessionList The sessions of a Worker, newest first (FR-242).
+type WorkerSessionList struct {
+	Items []WorkerSessionSummary `json:"items"`
+
+	// Worker Console object name, a DNS label (FR-030, DM-INV-01).
+	Worker Name `json:"worker"`
+}
+
+// WorkerSessionSummary Metadata of one session; no conversation content.
+type WorkerSessionSummary struct {
+	// Endpoint The Endpoint whose caller owns the session.
+	Endpoint Name `json:"endpoint"`
+
+	// Id The runtime's session id.
+	Id           string    `json:"id"`
+	LastActivity time.Time `json:"lastActivity"`
+
+	// Model Console object name, a DNS label (FR-030, DM-INV-01).
+	Model Name `json:"model"`
+
+	// RuntimeAgent Runtime Agent `<worker>-<model>`.
+	RuntimeAgent string    `json:"runtimeAgent"`
+	Started      time.Time `json:"started"`
 }
 
 // WorkerSpec defines model for WorkerSpec.
@@ -1832,6 +1957,15 @@ type SetWorkerFlagsParams struct {
 	XADCBaseCommit BaseCommit `json:"X-ADC-Base-Commit"`
 }
 
+// GetWorkerSessionParams defines parameters for GetWorkerSession.
+type GetWorkerSessionParams struct {
+	// Format `json` (default): the transcript; `jsonl`: the download.
+	Format *GetWorkerSessionParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// GetWorkerSessionParamsFormat defines parameters for GetWorkerSession.
+type GetWorkerSessionParamsFormat string
+
 // AuthLoginParams defines parameters for AuthLogin.
 type AuthLoginParams struct {
 	// ReturnTo Path of the console to return to after the login, e.g. `/workers/review`. Only a local path is accepted (no scheme, no host, not `//`); anything else returns to `/` (provisional decision 2, docs/owner-review/2026-12-14-orch/adc-b1y.md).
@@ -2122,6 +2256,12 @@ type ServerInterface interface {
 	// ListWorkerReferrers Objects that reference a Worker (E9)
 	// (GET /api/v1/workers/{name}/referrers)
 	ListWorkerReferrers(w http.ResponseWriter, r *http.Request, name ObjectName)
+	// ListWorkerSessions Sessions the runtime recorded for a Worker, metadata only (FR-242)
+	// (GET /api/v1/workers/{name}/sessions)
+	ListWorkerSessions(w http.ResponseWriter, r *http.Request, name ObjectName)
+	// GetWorkerSession One session's read-only transcript, or its JSONL download (FR-243)
+	// (GET /api/v1/workers/{name}/sessions/{sessionId})
+	GetWorkerSession(w http.ResponseWriter, r *http.Request, name ObjectName, sessionId string, params GetWorkerSessionParams)
 	// AuthCallback OIDC redirect target (E36)
 	// (GET /auth/callback)
 	AuthCallback(w http.ResponseWriter, r *http.Request)
@@ -4960,6 +5100,83 @@ func (siw *ServerInterfaceWrapper) ListWorkerReferrers(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListWorkerSessions operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkerSessions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "name" -------------
+	var name ObjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkerSessions(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWorkerSession operation middleware
+func (siw *ServerInterfaceWrapper) GetWorkerSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "name" -------------
+	var name ObjectName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "sessionId" -------------
+	var sessionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sessionId", r.PathValue("sessionId"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sessionId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetWorkerSessionParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWorkerSession(w, r, name, sessionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AuthCallback operation middleware
 func (siw *ServerInterfaceWrapper) AuthCallback(w http.ResponseWriter, r *http.Request) {
 
@@ -5157,6 +5374,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workers/{name}/referrers", wrapper.ListWorkerReferrers)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/workers/{name}/flags", wrapper.SetWorkerFlags)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workers/{name}/endpoints", wrapper.GetWorkerEndpoints)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workers/{name}/sessions", wrapper.ListWorkerSessions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workers/{name}/sessions/{sessionId}", wrapper.GetWorkerSession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/models", wrapper.ListModels)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/models", wrapper.CreateModel)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/models/{name}", wrapper.DeleteModel)

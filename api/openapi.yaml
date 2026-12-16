@@ -373,6 +373,77 @@ paths:
               schema: {$ref: "#/components/schemas/WorkerEndpoints"}
         "401": {$ref: "#/components/responses/Problem"}
         "404": {$ref: "#/components/responses/Problem"}
+  /api/v1/workers/{name}/sessions:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+    get:
+      operationId: listWorkerSessions
+      tags: [workers]
+      summary: Sessions the runtime recorded for a Worker, metadata only (FR-242)
+      description: >-
+        The sessions of the Worker's Runtime Agents whose caller is one of the
+        Endpoints, newest first (last activity), read from the runtime. Metadata
+        only, no conversation content. Anyone who may view the Worker may list
+        them (docs/00-inputs.md §29). The console never changes a session.
+      responses:
+        default: {$ref: "#/components/responses/Problem"}
+        "200":
+          description: The Worker's sessions.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WorkerSessionList"}
+        "401": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /api/v1/workers/{name}/sessions/{sessionId}:
+    parameters:
+      - {$ref: "#/components/parameters/ObjectName"}
+      - in: path
+        name: sessionId
+        required: true
+        description: The session's id (`WorkerSessionSummary.id`).
+        schema: {type: string, minLength: 1, maxLength: 256}
+    get:
+      operationId: getWorkerSession
+      tags: [workers]
+      summary: One session's read-only transcript, or its JSONL download (FR-243)
+      description: >-
+        Only a caller who may edit the Worker (the PolicyEngine's update
+        decision, FR-014: admin, or user when adminEdit is not set; an admin
+        acting as user is decided as a user) may read a session; anyone else
+        gets 403 `forbidden` with the reasons (docs/00-inputs.md §29).
+        `format=jsonl` returns the complete session in the runtime's own record
+        format, one JSON object per line, as the attachment
+        `<worker>-<sessionId>.jsonl`.
+      parameters:
+        - in: query
+          name: format
+          required: false
+          description: "`json` (default): the transcript; `jsonl`: the download."
+          schema:
+            type: string
+            enum: [json, jsonl]
+      responses:
+        default: {$ref: "#/components/responses/Problem"}
+        "200":
+          description: The session.
+          headers:
+            X-ADC-Commit: {$ref: "#/components/headers/X-ADC-Commit"}
+            Content-Disposition:
+              description: "`format=jsonl` only: `attachment; filename=\"<worker>-<sessionId>.jsonl\"`."
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WorkerSession"}
+            application/jsonl:
+              schema: {type: string}
+        "401": {$ref: "#/components/responses/Problem"}
+        "403": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
   /api/v1/models:
     get:
       operationId: listModels
@@ -2514,6 +2585,58 @@ components:
           description: One per subscribed Endpoint.
           type: array
           items: {$ref: "#/components/schemas/EndpointUrl"}
+    WorkerSessionList:
+      description: The sessions of a Worker, newest first (FR-242).
+      type: object
+      required: [worker, items]
+      properties:
+        worker: {$ref: "#/components/schemas/Name"}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/WorkerSessionSummary"}
+    WorkerSessionSummary:
+      description: Metadata of one session; no conversation content.
+      type: object
+      required: [id, runtimeAgent, model, endpoint, started, lastActivity]
+      properties:
+        id: {type: string, description: The runtime's session id.}
+        runtimeAgent: {type: string, description: "Runtime Agent `<worker>-<model>`."}
+        model: {$ref: "#/components/schemas/Name"}
+        endpoint:
+          $ref: "#/components/schemas/Name"
+          description: The Endpoint whose caller owns the session.
+        started: {type: string, format: date-time}
+        lastActivity: {type: string, format: date-time}
+    WorkerSession:
+      description: One session with its read-only transcript in time order (FR-243).
+      allOf:
+        - {$ref: "#/components/schemas/WorkerSessionSummary"}
+        - type: object
+          required: [events]
+          properties:
+            events:
+              type: array
+              items: {$ref: "#/components/schemas/SessionEvent"}
+    SessionEvent:
+      description: >-
+        One transcript entry. `message`: role and markdown text; `thought`: the
+        model's reasoning (role agent, text); `toolCall`: tool, callId and the
+        arguments in data (JSON text); `toolResult`: tool, callId and the result
+        in data (JSON text); `status`: the state in text, e.g. `failed: <message>`.
+      type: object
+      required: [kind]
+      properties:
+        time: {type: string, format: date-time, description: Absent when the runtime recorded none.}
+        kind:
+          type: string
+          enum: [message, thought, toolCall, toolResult, status]
+        role:
+          type: string
+          enum: [user, agent]
+        text: {type: string}
+        tool: {type: string}
+        callId: {type: string}
+        data: {type: string}
     WorkerEndpoints:
       type: object
       required: [worker, protocol, requestForms, runtimeAgents, modelNote, hints]

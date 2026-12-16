@@ -169,7 +169,7 @@ func TestProvidersFields(t *testing.T) {
 	r.decode(t, &got)
 	f := got[0].Fields
 	if len(f) != 2 || f[0].Values == nil || !reflect.DeepEqual(*f[0].Values, []string{"5m", "1h"}) || f[0].Default != "5m" ||
-		f[0].Required == nil || !*f[0].Required || f[1].Required != nil || f[1].Values != nil || f[1].Type != Json {
+		f[0].Required == nil || !*f[0].Required || f[1].Required != nil || f[1].Values != nil || f[1].Type != ModelFieldDefTypeJson {
 		t.Errorf("fields %s", r.body)
 	}
 }

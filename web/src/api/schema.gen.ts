@@ -236,6 +236,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workers/{name}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Object name. */
+                name: components["parameters"]["ObjectName"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Sessions the runtime recorded for a Worker, metadata only (FR-242)
+         * @description The sessions of the Worker's Runtime Agents whose caller is one of the Endpoints, newest first (last activity), read from the runtime. Metadata only, no conversation content. Anyone who may view the Worker may list them (docs/00-inputs.md §29). The console never changes a session.
+         */
+        get: operations["listWorkerSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workers/{name}/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Object name. */
+                name: components["parameters"]["ObjectName"];
+                /** @description The session's id (`WorkerSessionSummary.id`). */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One session's read-only transcript, or its JSONL download (FR-243)
+         * @description Only a caller who may edit the Worker (the PolicyEngine's update decision, FR-014: admin, or user when adminEdit is not set; an admin acting as user is decided as a user) may read a session; anyone else gets 403 `forbidden` with the reasons (docs/00-inputs.md §29). `format=jsonl` returns the complete session in the runtime's own record format, one JSON object per line, as the attachment `<worker>-<sessionId>.jsonl`.
+         */
+        get: operations["getWorkerSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/models": {
         parameters: {
             query?: never;
@@ -1336,6 +1384,45 @@ export interface components {
             /** @description One per subscribed Endpoint. */
             endpointUrls: components["schemas"]["EndpointUrl"][];
         };
+        /** @description The sessions of a Worker, newest first (FR-242). */
+        WorkerSessionList: {
+            worker: components["schemas"]["Name"];
+            items: components["schemas"]["WorkerSessionSummary"][];
+        };
+        /** @description Metadata of one session; no conversation content. */
+        WorkerSessionSummary: {
+            /** @description The runtime's session id. */
+            id: string;
+            /** @description Runtime Agent `<worker>-<model>`. */
+            runtimeAgent: string;
+            model: components["schemas"]["Name"];
+            /** @description The Endpoint whose caller owns the session. */
+            endpoint: components["schemas"]["Name"];
+            /** Format: date-time */
+            started: string;
+            /** Format: date-time */
+            lastActivity: string;
+        };
+        /** @description One session with its read-only transcript in time order (FR-243). */
+        WorkerSession: components["schemas"]["WorkerSessionSummary"] & {
+            events: components["schemas"]["SessionEvent"][];
+        };
+        /** @description One transcript entry. `message`: role and markdown text; `thought`: the model's reasoning (role agent, text); `toolCall`: tool, callId and the arguments in data (JSON text); `toolResult`: tool, callId and the result in data (JSON text); `status`: the state in text, e.g. `failed: <message>`. */
+        SessionEvent: {
+            /**
+             * Format: date-time
+             * @description Absent when the runtime recorded none.
+             */
+            time?: string;
+            /** @enum {string} */
+            kind: "message" | "thought" | "toolCall" | "toolResult" | "status";
+            /** @enum {string} */
+            role?: "user" | "agent";
+            text?: string;
+            tool?: string;
+            callId?: string;
+            data?: string;
+        };
         WorkerEndpoints: {
             worker: string;
             /** @enum {string} */
@@ -2005,6 +2092,72 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listWorkerSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Object name. */
+                name: components["parameters"]["ObjectName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Worker's sessions. */
+            200: {
+                headers: {
+                    "X-ADC-Commit": components["headers"]["X-ADC-Commit"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerSessionList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getWorkerSession: {
+        parameters: {
+            query?: {
+                /** @description `json` (default): the transcript; `jsonl`: the download. */
+                format?: "json" | "jsonl";
+            };
+            header?: never;
+            path: {
+                /** @description Object name. */
+                name: components["parameters"]["ObjectName"];
+                /** @description The session's id (`WorkerSessionSummary.id`). */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session. */
+            200: {
+                headers: {
+                    "X-ADC-Commit": components["headers"]["X-ADC-Commit"];
+                    /** @description `format=jsonl` only: `attachment; filename="<worker>-<sessionId>.jsonl"`. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerSession"];
+                    "application/jsonl": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

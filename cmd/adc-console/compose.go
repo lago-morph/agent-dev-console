@@ -31,6 +31,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/agent"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/egress"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/ingress"
+	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/sessions"
 	"github.com/lago-morph/agent-dev-console/pkg/storage"
 	"github.com/lago-morph/agent-dev-console/pkg/storage/configmap"
 	"github.com/lago-morph/agent-dev-console/pkg/storage/defaults"
@@ -168,11 +169,17 @@ func Compose(ctx context.Context, cfg *Config, o Options) (*Console, error) {
 		return nil, err
 	}
 
+	// The SessionReader of the Worker session viewer (FR-242, FR-243).
+	reader, err := sessions.New(sessions.Config{ControllerURL: cfg.kagentControllerURL(), RuntimeNamespace: cfg.Namespaces.Runtime})
+	if err != nil {
+		return nil, err
+	}
+
 	gen := generator.New(generatorConfig(cfg, o.Namespace), renderer, resolver, adapter)
 	srv, err := api.New(api.Deps{
 		Authenticator: authn, Policy: policy, Store: st, Credentials: creds,
 		Generator: gen, KindDefaults: kd, Models: catalog, Codec: backend.Codec(),
-		Endpoints: resolver, Runtime: adapter,
+		Endpoints: resolver, Runtime: adapter, Sessions: reader,
 		Settings: api.Settings{
 			ConsoleURL: cfg.Endpoints.External.URL, GitCloneRoot: cfg.GitRepositories.CloneRoot,
 			Inbound: map[endpoints.Side]api.SideSettings{

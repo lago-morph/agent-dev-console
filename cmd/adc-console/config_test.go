@@ -93,3 +93,25 @@ func TestKagentConfig(t *testing.T) {
 		t.Errorf("created store: KubernetesStore = %+v", got)
 	}
 }
+
+// TestKagentControllerURL: the session viewer reads kagent at
+// runtime.kagent.a2aHost:a2aPort of the chart's adc-config; unset keys fall
+// back to kagent-controller.kagent.svc.cluster.local:8083.
+func TestKagentControllerURL(t *testing.T) {
+	cfg, err := LoadConfig("testdata/adc-config.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "http://kagent-controller.kagent.svc.cluster.local:8083"
+	if got := cfg.kagentControllerURL(); got != want {
+		t.Errorf("chart: %q, want %q", got, want)
+	}
+	cfg.Runtime.Kagent.A2AHost, cfg.Runtime.Kagent.A2APort = "", 0
+	if got := cfg.kagentControllerURL(); got != want {
+		t.Errorf("defaults: %q, want %q", got, want)
+	}
+	cfg.Runtime.Kagent.A2AHost, cfg.Runtime.Kagent.A2APort = "kagent.example", 9000
+	if got := cfg.kagentControllerURL(); got != "http://kagent.example:9000" {
+		t.Errorf("set: %q", got)
+	}
+}

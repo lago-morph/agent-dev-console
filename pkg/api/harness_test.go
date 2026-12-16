@@ -171,23 +171,24 @@ func shippedDefaults() authz.KindDefaults {
 }
 
 type harness struct {
-	t      *testing.T
-	auth   *testAuth
-	store  *fakes.ObjectStore
-	creds  *fakes.CredentialStore
-	server *Server
-	http   *httptest.Server
-	router routers.Router
+	t        *testing.T
+	auth     *testAuth
+	store    *fakes.ObjectStore
+	creds    *fakes.CredentialStore
+	sessions *fakes.SessionReader
+	server   *Server
+	http     *httptest.Server
+	router   routers.Router
 }
 
 func newHarness(t *testing.T, mods ...func(*Deps)) *harness {
 	t.Helper()
-	h := &harness{t: t, auth: &testAuth{}, store: fakes.NewObjectStore(), creds: fakes.NewCredentialStore(), router: openAPIRouter(t)}
+	h := &harness{t: t, auth: &testAuth{}, store: fakes.NewObjectStore(), creds: fakes.NewCredentialStore(), router: openAPIRouter(t), sessions: fakes.NewSessionReader()}
 	res, adapter := testResolver(t), fakes.NewRuntimeAdapter()
 	d := Deps{
 		Authenticator: h.auth, Policy: fakes.PermissivePolicyEngine{}, Store: h.store, Credentials: h.creds,
 		Generator: testGenerator(t, res, adapter), Models: testCatalog(t), KindDefaults: shippedDefaults(),
-		Endpoints: res, Runtime: adapter, Settings: testSettings(),
+		Endpoints: res, Runtime: adapter, Sessions: h.sessions, Settings: testSettings(),
 		Secrets: SecretsConfig{StoreRef: v1alpha1.SecretStoreRef{Kind: "ClusterSecretStore", Name: "vault"}, RemoteKeyPrefix: "adc/"},
 	}
 	for _, m := range mods {
