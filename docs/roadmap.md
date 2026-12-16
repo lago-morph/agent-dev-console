@@ -45,6 +45,9 @@ Epic `adc-dqr` (open).
 | `adc-dqr.12` | Idea: scheduled runs of Workers | idea |  | open |
 | `adc-dqr.13` | Idea: import an existing secret from the secret store as a console Credential | idea |  | open |
 | `adc-dqr.14` | Idea: integration guide for AI agents wiring the console into another environment | idea |  | open |
+| `adc-dqr.16` | Idea: alternative DNS backends for internal and internet zones | idea | yes | open |
+| `adc-dqr.17` | Idea: inference provider built into the console (AI help for setup) | idea |  | open |
+| `adc-dqr.18` | Idea: separate agent-instructions field on Connections | idea |  | open |
 | `adc-dqr.15` | Release 0.2 consistency and completeness check | - |  | open |
 
 ## Release 0.3 (roadmap)
@@ -62,6 +65,7 @@ Epic `adc-4gq` (open).
 | `adc-4gq.6` | Idea: a Connection feeds another Worker as input (Worker chaining) | idea |  | open |
 | `adc-4gq.7` | Idea: general RBAC beyond admin/user, including folder permissions | idea |  | open |
 | `adc-4gq.8` | Idea: map identity-token claims to RBAC permission sets, with an admin UI | idea |  | open |
+| `adc-4gq.10` | Idea: interactive sessions with a Worker from the console (new and continue previous) | idea |  | open |
 | `adc-4gq.9` | Release 0.3 consistency and completeness check | - |  | open |
 
 ## Release 0.4 (roadmap): changes once kagent 1.2 is released
