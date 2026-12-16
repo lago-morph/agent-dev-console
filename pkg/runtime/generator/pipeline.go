@@ -104,7 +104,7 @@ func (g *Generator) Manifests(ctx context.Context, p *Plan) ([]core.Manifest, er
 			nss = append(nss, ns)
 		}
 		sort.Strings(nss)
-		if err := add(g.adapter.GenerateCredential(c, nss)); err != nil {
+		if err := add(g.secrets.GenerateCredential(c, nss)); err != nil {
 			return nil, err
 		}
 	}

@@ -1,4 +1,4 @@
-package agent
+package eso
 
 import (
 	"strings"
@@ -16,7 +16,7 @@ const (
 )
 
 func testConfig() Config {
-	return Config{ConsoleNamespace: testConsoleNS, RuntimeNamespace: testRuntimeNS}
+	return Config{ConsoleNamespace: testConsoleNS}
 }
 
 func testCredential(store string) *v1alpha1.Credential {
@@ -35,7 +35,7 @@ func testCredential(store string) *v1alpha1.Credential {
 }
 
 func TestGenerateCredential(t *testing.T) {
-	k8sStore := Config{ConsoleNamespace: testConsoleNS, RuntimeNamespace: testRuntimeNS,
+	k8sStore := Config{ConsoleNamespace: testConsoleNS,
 		KubernetesStore: &StoreRef{Kind: "ClusterSecretStore", Name: "adc-k8s"}}
 	for _, c := range []struct {
 		golden     string
@@ -56,7 +56,7 @@ func TestGenerateCredential(t *testing.T) {
 		{"credential-other-store", k8sStore, "adc-store", []string{testConsoleNS}},
 	} {
 		t.Run(c.golden, func(t *testing.T) {
-			out, err := New(c.cfg).Credential(testCredential(c.store), c.namespaces)
+			out, err := New(c.cfg).GenerateCredential(testCredential(c.store), c.namespaces)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -73,7 +73,7 @@ func TestGenerateCredentialValueVersionBumpChangesPushSecret(t *testing.T) {
 		t.Helper()
 		cr := testCredential("adc-store")
 		cr.Spec.ValueVersion = version
-		out, err := g.Credential(cr, nil)
+		out, err := g.GenerateCredential(cr, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,7 +94,7 @@ func TestGenerateCredentialValueVersionBumpChangesPushSecret(t *testing.T) {
 func TestGenerateCredentialNeedsID(t *testing.T) {
 	cr := testCredential("adc-store")
 	cr.Labels = nil
-	if _, err := New(testConfig()).Credential(cr, nil); err == nil {
+	if _, err := New(testConfig()).GenerateCredential(cr, nil); err == nil {
 		t.Error("Credential without id: no error")
 	}
 }

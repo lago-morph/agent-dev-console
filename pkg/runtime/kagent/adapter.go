@@ -102,11 +102,6 @@ func (a *Adapter) PlatformTemplate() runtime.TemplateSummary {
 	}
 }
 
-// GenerateCredential: package agent (docs/06 §3.1, §3.1.1).
-func (a *Adapter) GenerateCredential(c *v1alpha1.Credential, consumerNamespaces []string) ([]runtime.Manifest, error) {
-	return a.agent.Credential(c, consumerNamespaces)
-}
-
 // GenerateModel: package agent (docs/06 §3.2).
 func (a *Adapter) GenerateModel(m *v1alpha1.Model, cred runtime.SecretKeyRef) ([]runtime.Manifest, error) {
 	return a.agent.Model(m, cred)

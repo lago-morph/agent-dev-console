@@ -166,21 +166,12 @@ type TemplateSummary struct {
 // kagent is the only runtime (docs/00 §32); its implementation is package
 // runtime/kagent. The interface is the seam the console core (generator core,
 // API) is tested through, with fakes.RuntimeAdapter; nothing outside
-// runtime/kagent (and cmd/**) uses kagent types.
+// runtime/kagent (and cmd/**) uses kagent types. The Credential objects are
+// the secret-store point (secretstore.Generator, docs/04 §4.4), not part of
+// this interface.
 type RuntimeAdapter interface {
 	// Capabilities is constant per process.
 	Capabilities() Capabilities
-	// GenerateCredential is called for every Credential of the tree. It
-	// returns one ExternalSecret adc-cred-<name> per consuming namespace
-	// (consumerNamespaces: the namespaces of the consumers that reference the
-	// Credential through credentialRef; may be empty; secretRef slots
-	// generate nothing) and, when the configured store is outside Kubernetes,
-	// the PushSecret adc-push-<id> in the console namespace (docs/04 §3.5,
-	// D-Q-48; docs/06 §3.1.1), whether or not the Credential has consumers.
-	// The stable id is c.Labels[v1alpha1.LabelID] (docs/05 §2.0). Provisional
-	// R0 decision (bead adc-mee): docs/04 §4.2.8 lists only the
-	// ExternalSecrets, but no other method can return the PushSecret.
-	GenerateCredential(c *v1alpha1.Credential, consumerNamespaces []string) ([]Manifest, error)
 	// GenerateModel returns the runtime's model object for a valid Model
 	// (DM-INV-41), with cred as its inference credential. Errors:
 	// *errs.UnsupportedError.

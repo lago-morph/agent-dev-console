@@ -1,7 +1,4 @@
-// Package kobj builds the External Secrets objects (ExternalSecret,
-// PushSecret) of the kagent Runtime Adapter's credential generator; the
-// ownership labels and canonical serialisation are in pkg/manifest.
-package kobj
+package eso
 
 import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -16,7 +13,7 @@ const (
 	PushSecretAPIVersion     = "external-secrets.io/v1alpha1"
 )
 
-// StoreRef names an ESO SecretStore or ClusterSecretStore.
+// StoreRef names an ESO store (kind SecretStore or ClusterSecretStore).
 type StoreRef struct{ Kind, Name string }
 
 func (s StoreRef) object() map[string]any {

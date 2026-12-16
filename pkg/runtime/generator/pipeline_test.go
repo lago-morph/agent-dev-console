@@ -66,12 +66,14 @@ func remove(b *builder, name string) *builder {
 
 func generate(t *testing.T, b *builder) ([]core.Manifest, []fakes.Call) {
 	t.Helper()
-	a := fakes.NewRuntimeAdapter()
-	ms, err := newGenerator(t, a).Generate(context.Background(), b.snapshot())
+	a, sec := fakes.NewRuntimeAdapter(), fakes.NewSecretStore()
+	ms, err := newGeneratorWith(t, Backends{Runtime: a, Secrets: sec}).Generate(context.Background(), b.snapshot())
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
-	return ms, a.Calls()
+	// The Credentials come first (pipeline order), so the secret store's
+	// calls precede the adapter's.
+	return ms, append(sec.Calls(), a.Calls()...)
 }
 
 // callKey names a recorded call: method and object name.
@@ -104,7 +106,8 @@ func callMap(calls []fakes.Call) map[string]any {
 	return m
 }
 
-// The plan the pipeline hands to the adapter for the fixture tree.
+// The plan the pipeline hands to the secret store and the adapter for the
+// fixture tree.
 func TestGenerate_NeutralPlan(t *testing.T) {
 	ms, calls := generate(t, pipelineFixture())
 	var keys []string
@@ -172,12 +175,12 @@ func mustPlan(t *testing.T, b *builder) *Plan {
 func TestGenerate_Deterministic(t *testing.T) {
 	b := pipelineFixture()
 	ms1, calls1 := generate(t, b)
-	a := fakes.NewRuntimeAdapter()
-	ms2, err := newGenerator(t, a).Generate(context.Background(), &snap{objs: b.objs}) // other input order
+	a, sec := fakes.NewRuntimeAdapter(), fakes.NewSecretStore()
+	ms2, err := newGeneratorWith(t, Backends{Runtime: a, Secrets: sec}).Generate(context.Background(), &snap{objs: b.objs}) // other input order
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(ms1, ms2) || !reflect.DeepEqual(calls1, a.Calls()) {
+	if !reflect.DeepEqual(ms1, ms2) || !reflect.DeepEqual(calls1, append(sec.Calls(), a.Calls()...)) {
 		t.Fatal("different output for the same tree")
 	}
 }

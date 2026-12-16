@@ -9,6 +9,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/agent"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/egress"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/ingress"
+	"github.com/lago-morph/agent-dev-console/pkg/secretstore/eso"
 )
 
 // TestChartConfig reads the configuration exactly as charts/adc renders it
@@ -65,7 +66,7 @@ func TestChartConfig(t *testing.T) {
 }
 
 // TestKagentConfig: the kagent adapter's configuration from the chart's
-// adc-config (docs/04 §9.1); a store the chart creates is Kubernetes-backed.
+// adc-config (docs/04 §9.1).
 func TestKagentConfig(t *testing.T) {
 	cfg, err := LoadConfig("testdata/adc-config.yaml")
 	if err != nil {
@@ -91,8 +92,20 @@ func TestKagentConfig(t *testing.T) {
 		t.Errorf("kagentConfig:\n%+v\nwant\n%+v", got, want)
 	}
 
+}
+
+// TestESOConfig: the ESO secret store's configuration from the chart's
+// adc-config; a store the chart creates is Kubernetes-backed.
+func TestESOConfig(t *testing.T) {
+	cfg, err := LoadConfig("testdata/adc-config.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := esoConfig(cfg, "adc-system"); !reflect.DeepEqual(got, eso.Config{ConsoleNamespace: "adc-system"}) {
+		t.Errorf("esoConfig = %+v", got)
+	}
 	cfg.Secrets.StoreRef.Create = true
-	if got := kagentConfig(cfg, "adc-system").Agent.KubernetesStore; got == nil || *got != (agent.StoreRef{Kind: "ClusterSecretStore", Name: "platform-store"}) {
+	if got := esoConfig(cfg, "adc-system").KubernetesStore; got == nil || *got != (eso.StoreRef{Kind: "ClusterSecretStore", Name: "platform-store"}) {
 		t.Errorf("created store: KubernetesStore = %+v", got)
 	}
 }

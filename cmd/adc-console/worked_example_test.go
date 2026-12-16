@@ -1,4 +1,4 @@
-package kagent_test
+package main
 
 import (
 	"context"
@@ -21,6 +21,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/agent"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/egress"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/ingress"
+	"github.com/lago-morph/agent-dev-console/pkg/secretstore/eso"
 )
 
 const (
@@ -170,9 +171,9 @@ endpointRefs: [{id: id-github}, {id: id-api}]`)
 	return s
 }
 
-// workedExampleGenerator is the generator core over the kagent adapter with
-// the Helm values of docs/06 §9 (the chart's Kubernetes-backed store
-// adc-store, so no PushSecret).
+// workedExampleGenerator is the generator core over the kagent adapter and
+// the ESO secret store with the Helm values of docs/06 §9 (the chart's
+// Kubernetes-backed store adc-store, so no PushSecret).
 func workedExampleGenerator(t *testing.T) *generator.Generator {
 	t.Helper()
 	instances := []endpoints.ProxyInstance{{Name: "adc-inbound", Sides: []endpoints.Side{endpoints.SideInternal, endpoints.SideExternal},
@@ -183,7 +184,6 @@ func workedExampleGenerator(t *testing.T) *generator.Generator {
 		HarnessImage:        "registry.example.com/adc/kagent-harness@sha256:0123",
 		DefaultTemplateName: "adc-default-kagent",
 		Agent: agent.Config{
-			KubernetesStore:     &agent.StoreRef{Kind: "ClusterSecretStore", Name: "adc-store"},
 			CommonFields:        []string{"stream", "defaultHeaders"},
 			HarnessName:         "adc-kagent",
 			DefaultTemplateSpec: map[string]any{"tools": []any{}, "skills": []any{}},
@@ -215,11 +215,16 @@ func workedExampleGenerator(t *testing.T) *generator.Generator {
 			endpoints.SideExternal: side("adc-edge", "api.example.com"),
 		},
 		InboundUpstream: "http://adc-ingress." + weConsoleNS + ".svc.cluster.local:8080",
-	}, r, res, generator.Backends{Runtime: a})
+	}, r, res, generator.Backends{
+		Runtime: a,
+		Secrets: eso.New(eso.Config{ConsoleNamespace: weConsoleNS,
+			KubernetesStore: &eso.StoreRef{Kind: "ClusterSecretStore", Name: "adc-store"}}),
+	})
 }
 
 // TestWorkedExample generates the worked example of docs/06 §9 through the
-// generator core and the kagent adapter: the manifests are the golden file
+// generator core with every backend implementation (kagent adapter, ESO
+// secret store) as compose.go wires them: the manifests are the golden file
 // testdata/worked-example.golden.yaml (dry-run against the pinned CRDs by
 // pkg/manifest/manifesttest, build tag envtest), and the object count per namespace and
 // kind is the one of docs/06 §9.4. Every generated object carries the owner
