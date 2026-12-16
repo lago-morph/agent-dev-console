@@ -39,6 +39,7 @@ main.content { flex: 1; padding: 16px 24px; min-width: 0; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; }
 .card h3 { margin: 0 0 8px; font-size: 15px; }
 .signin { max-width: 560px; margin: 48px auto; }
+.table-scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; background: var(--surface); }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-size: 12px; color: var(--muted); font-weight: 600; }
@@ -133,7 +134,7 @@ tr.clickable:hover { background: var(--surface-2); }
 button.link { border: 0; padding: 0; background: none; color: var(--accent); text-decoration: underline; }
 .transcript-bar { justify-content: space-between; margin: 8px 0; }
 .transcript { display: flex; flex-direction: column; gap: 8px; }
-.bubble { max-width: 80%; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); }
+.bubble { max-width: 80%; overflow-wrap: anywhere; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); }
 .bubble.user { align-self: flex-end; background: var(--nav-active); }
 .bubble.agent { align-self: flex-start; background: var(--surface-2); }
 .bubble-head { font-size: 12px; margin-bottom: 2px; }
@@ -141,3 +142,30 @@ button.link { border: 0; padding: 0; background: none; color: var(--accent); tex
 .event { font-size: 13px; }
 .event.tool pre, .markdown pre { background: var(--surface-3); padding: 6px 8px; border-radius: 5px; overflow: auto; }
 .markdown p { margin: 4px 0; }
+
+/* Phone-width screens (adc-pyt.20): the nav becomes a wrapping bar above the
+   content, form rows stack label over field, wide tables scroll inside their
+   container, modals use the whole screen. */
+@media (max-width: 700px) {
+  header.top { gap: 6px; padding: 8px 12px; }
+  .brand { flex-basis: 100%; }
+  .account { flex-wrap: wrap; gap: 6px 12px; }
+  .layout { flex-direction: column; min-height: 0; }
+  nav.side { width: auto; display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 8px; border-right: 0; border-bottom: 1px solid var(--border); }
+  nav.side a { padding: 4px 10px; }
+  main.content { padding: 8px 12px; }
+  .page-head { flex-wrap: wrap; }
+  .card { padding: 12px; }
+  .row { flex-direction: column; gap: 4px; }
+  .row-label { width: auto; padding-top: 0; }
+  .row-controls { width: 100%; }
+  .row-controls input[type="text"], .row-controls input[type="password"], .row-controls select { max-width: 100%; }
+  .picker-row { flex-wrap: wrap; }
+  .picker-extra { white-space: normal; }
+  .picker-row > .trunc:not(:empty) { flex-basis: 100%; }
+  .picker-row > .relate { margin-left: auto; }
+  .table-scroll > table { min-width: 520px; }
+  .modal-backdrop { padding: 8px; }
+  .modal { padding: 12px; max-height: calc(100vh - 16px); }
+  .bubble { max-width: 92%; }
+}

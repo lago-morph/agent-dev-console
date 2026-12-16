@@ -45,41 +45,43 @@ function SessionList({ worker, canOpen, onOpen }: { worker: string; canOpen: boo
       {items.length === 0 ? (
         <p className="hint">No sessions recorded for this Worker.</p>
       ) : (
-        <table aria-label="Sessions">
-          <thead>
-            <tr>
-              <th>Started</th>
-              <th>Last activity</th>
-              <th>Runtime Agent / Model</th>
-              <th>Endpoint</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((s) => (
-              <tr key={`${s.runtimeAgent}/${s.endpoint}/${s.id}`} className={canOpen ? 'clickable' : undefined} onClick={canOpen ? () => onOpen(s) : undefined}>
-                <td>
-                  {canOpen ? (
-                    <button type="button" className="link" aria-label={`Open session started ${when(s.started)}`}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onOpen(s)
-                      }}
-                    >
-                      {when(s.started)}
-                    </button>
-                  ) : (
-                    when(s.started)
-                  )}
-                </td>
-                <td>{when(s.lastActivity)}</td>
-                <td>
-                  <code>{s.runtimeAgent}</code> <span className="muted">/ {s.model}</span>
-                </td>
-                <td>{s.endpoint}</td>
+        <div className="table-scroll">
+          <table aria-label="Sessions">
+            <thead>
+              <tr>
+                <th>Started</th>
+                <th>Last activity</th>
+                <th>Runtime Agent / Model</th>
+                <th>Endpoint</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((s) => (
+                <tr key={`${s.runtimeAgent}/${s.endpoint}/${s.id}`} className={canOpen ? 'clickable' : undefined} onClick={canOpen ? () => onOpen(s) : undefined}>
+                  <td>
+                    {canOpen ? (
+                      <button type="button" className="link" aria-label={`Open session started ${when(s.started)}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onOpen(s)
+                        }}
+                      >
+                        {when(s.started)}
+                      </button>
+                    ) : (
+                      when(s.started)
+                    )}
+                  </td>
+                  <td>{when(s.lastActivity)}</td>
+                  <td>
+                    <code>{s.runtimeAgent}</code> <span className="muted">/ {s.model}</span>
+                  </td>
+                  <td>{s.endpoint}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </>
   )
