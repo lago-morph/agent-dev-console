@@ -950,7 +950,7 @@ export interface components {
         AssociationRef: {
             container: components["schemas"]["ObjRef"];
             target?: components["schemas"]["ObjRef"];
-            /** @description E.g. `model`, `endpoint`, `promptChain[3]`, `credential.inference`. */
+            /** @description E.g. `model`, `endpoint`, `promptChain[3]`, `credential.inference`; a Connection origin's credential is `credential.connection[<origin name>]` (the deprecated Connection-level credential `credential.connection`). */
             role: string;
             /** @description Relation id of 05 §1.3, e.g. `AS-3`. */
             as: string;
@@ -1227,11 +1227,13 @@ export interface components {
             origin: string;
             /** @description Empty or absent: every method on every path is allowed. Non-empty: only requests matching a rule pass. */
             rules?: components["schemas"]["EgressRule"][];
+            /** @description This origin's optional credential (docs/00 §31), sent only on requests to this origin; absent = nothing is injected. A Credential may be picked on several origins. Its association role is `credential.connection[<origin name>]`; with `adminRelate` a user cannot change this block or remove the origin, but may rename the origin or edit its URL and rules. */
+            credential?: components["schemas"]["CredentialBinding"];
         };
         Egress: {
             origins: components["schemas"]["EgressOrigin"][];
         };
-        /** @description The Connection's one credential, sent on every request to every origin. Exactly one of `credentialRef` / `secretRef`. */
+        /** @description A credential of a Connection origin (`EgressOrigin.credential`; the deprecated `ConnectionSpec.credential` until it is removed) and how it is sent. Exactly one of `credentialRef` / `secretRef`. Never carries a value: an inline Credential is refused (422). */
         CredentialBinding: {
             credentialRef?: components["schemas"]["NameRef"];
             /** @description A Secret in the console namespace. */
@@ -1252,13 +1254,17 @@ export interface components {
              * @default Bearer {{value}}
              */
             format: string;
-            /** @description Admin relate on the credential relationship - locks this whole block for users, never `egress`. */
+            /** @description Admin relate on the credential relationship - locks this whole block for users; never the origin's name, URL or rules. */
             adminRelate?: boolean;
         };
         ConnectionSpec: {
             description?: string;
             permissions?: components["schemas"]["Flags"];
             egress: components["schemas"]["Egress"];
+            /**
+             * @deprecated
+             * @description Deprecated (docs/00 §31): the legacy Connection-level credential, sent on every request to every origin, association role `credential.connection`. Use `egress.origins[].credential`; a Connection may not use both (422 on `spec.credential`). Removed by the cleanup of the transition.
+             */
             credential?: components["schemas"]["CredentialBinding"];
         };
         /** @description The GitRepository's one credential and how it is sent. Exactly one of `credentialRef` / `secretRef`. */

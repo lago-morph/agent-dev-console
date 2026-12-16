@@ -496,7 +496,7 @@ type AssociationRef struct {
 	As        string `json:"as"`
 	Container ObjRef `json:"container"`
 
-	// Role E.g. `model`, `endpoint`, `promptChain[3]`, `credential.inference`.
+	// Role E.g. `model`, `endpoint`, `promptChain[3]`, `credential.inference`; a Connection origin's credential is `credential.connection[<origin name>]` (the deprecated Connection-level credential `credential.connection`).
 	Role   string  `json:"role"`
 	Target *ObjRef `json:"target,omitempty"`
 }
@@ -578,7 +578,8 @@ type ConnectionResource struct {
 
 // ConnectionSpec defines model for ConnectionSpec.
 type ConnectionSpec struct {
-	// Credential The Connection's one credential, sent on every request to every origin. Exactly one of `credentialRef` / `secretRef`.
+	// Credential Deprecated (docs/00 §31): the legacy Connection-level credential, sent on every request to every origin, association role `credential.connection`. Use `egress.origins[].credential`; a Connection may not use both (422 on `spec.credential`). Removed by the cleanup of the transition.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Credential  *CredentialBinding `json:"credential,omitempty"`
 	Description *string            `json:"description,omitempty"`
 	Egress      Egress             `json:"egress"`
@@ -595,9 +596,9 @@ type ConnectionWriteRequest struct {
 	Spec     ConnectionSpec `json:"spec"`
 }
 
-// CredentialBinding The Connection's one credential, sent on every request to every origin. Exactly one of `credentialRef` / `secretRef`.
+// CredentialBinding A credential of a Connection origin (`EgressOrigin.credential`; the deprecated `ConnectionSpec.credential` until it is removed) and how it is sent. Exactly one of `credentialRef` / `secretRef`. Never carries a value: an inline Credential is refused (422).
 type CredentialBinding struct {
-	// AdminRelate Admin relate on the credential relationship - locks this whole block for users, never `egress`.
+	// AdminRelate Admin relate on the credential relationship - locks this whole block for users; never the origin's name, URL or rules.
 	AdminRelate *bool `json:"adminRelate,omitempty"`
 
 	// CredentialRef Reference to a console object of a fixed kind, by name.
@@ -730,6 +731,9 @@ type Egress struct {
 
 // EgressOrigin defines model for EgressOrigin.
 type EgressOrigin struct {
+	// Credential This origin's optional credential (docs/00 §31), sent only on requests to this origin; absent = nothing is injected. A Credential may be picked on several origins. Its association role is `credential.connection[<origin name>]`; with `adminRelate` a user cannot change this block or remove the origin, but may rename the origin or edit its URL and rules.
+	Credential *CredentialBinding `json:"credential,omitempty"`
+
 	// Name Short key of the origin, unique within the Connection.
 	Name string `json:"name"`
 

@@ -161,6 +161,7 @@ func (s *Server) spec(f *fieldErrors, t *tree, kind core.Kind, id string, raw js
 		dropEmptyFields(m)
 	case core.KindConnection:
 		assignRuleIDs(m)
+		bindingDefaults(m)
 	}
 	if before == nil {
 		// The configured create-time defaults (Helm defaults.<kind>, e.g.
@@ -229,6 +230,33 @@ func assignRuleIDs(m map[string]any) {
 			}
 			rule["id"] = fmt.Sprintf("r%d", n)
 			used[rule["id"].(string)] = true
+		}
+	}
+}
+
+// bindingDefaults fills the schema defaults of a Connection's credential
+// bindings (api/openapi.yaml CredentialBinding: in, name, format) where the
+// request left them out: each origin's credential (docs/00 §31) and the
+// legacy Connection-level one. The store's codec fills the same defaults on
+// read.
+func bindingDefaults(m map[string]any) {
+	fill := func(b any) {
+		binding, ok := b.(map[string]any)
+		if !ok {
+			return
+		}
+		for k, v := range map[string]string{"in": "header", "name": "Authorization", "format": "Bearer {{value}}"} {
+			if _, has := binding[k]; !has {
+				binding[k] = v
+			}
+		}
+	}
+	fill(m["credential"])
+	egress, _ := m["egress"].(map[string]any)
+	origins, _ := egress["origins"].([]any)
+	for _, o := range origins {
+		if origin, ok := o.(map[string]any); ok {
+			fill(origin["credential"])
 		}
 	}
 }
