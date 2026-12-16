@@ -629,7 +629,8 @@
                   ]
                 },
                 "hostname": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "the side hostname on every generated route (one DNS record per side); must equal the host of baseUrl"
                 }
               },
               "required": [
@@ -663,15 +664,18 @@
                   "enum": [
                     "external-dns",
                     "none"
-                  ]
+                  ],
+                  "description": "external-dns: a DNS controller publishes the route hostname; none: the platform made the record (or no DNS)"
                 },
                 "zone": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "the zone the side hostname is in"
                 }
               },
               "required": [
                 "provider"
-              ]
+              ],
+              "description": "optional, informational: who publishes the side hostname and in which zone; reported by the settings API (InboundSide.dns), changes no manifest"
             }
           },
           "required": [
@@ -748,7 +752,8 @@
                   ]
                 },
                 "hostname": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "the side hostname on every generated route (one DNS record per side); must equal the host of baseUrl"
                 }
               },
               "required": [
@@ -782,15 +787,18 @@
                   "enum": [
                     "external-dns",
                     "none"
-                  ]
+                  ],
+                  "description": "external-dns: a DNS controller publishes the route hostname; none: the platform made the record (or no DNS)"
                 },
                 "zone": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "the zone the side hostname is in"
                 }
               },
               "required": [
                 "provider"
-              ]
+              ],
+              "description": "optional, informational: who publishes the side hostname and in which zone; reported by the settings API (InboundSide.dns), changes no manifest"
             }
           },
           "required": [

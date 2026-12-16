@@ -135,6 +135,18 @@ endpoints:
 #       tls: {secretName: adc-internal-tls}   # create: true only; "" = plain http listener
 #       annotations: {}            # create: true only (e.g. the external-dns target)
 #     hostname: adc-api.example.internal      # must equal the host of baseUrl
+#
+# DNS: the console publishes no DNS record. The names that need one are fixed
+# at install time: the console host (endpoints.external.url) and, per side
+# with ingress, inbound.<side>.ingress.hostname (one record per side, shared
+# by every Endpoint). Create them statically or let any controller that reads
+# Gateway API route hostnames publish them (e.g. external-dns; it publishes
+# only routes the Gateway Accepted, and reads a record target annotation from
+# the Gateway). inbound.<side>.dns is optional and informational: it records
+# who publishes the side hostname (external-dns | none) and in which zone, is
+# reported by the settings API (InboundSide.dns) and changes no manifest:
+#
+#   dns: {provider: external-dns, zone: example.com}
 inbound:
   internal:
     baseUrl: ""
