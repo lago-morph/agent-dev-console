@@ -286,9 +286,10 @@ Kubernetes Secret name + key (FR-048).
   1. Admin opens Connections → New (e.g., to create one of the Connections on the to-do list,
      §4.11).
   2. Enters name, one or more named origins (HTTPS, FR-205), optionally path-prefix/method rules
-     per origin (none = all allowed, FR-092), and optionally one credential for the whole
-     Connection (FR-048, FR-094). *(Revised 2026-12-12 r8, inputs §20.4, §20.5: binding
-     credentials to path rules withdrawn.)*
+     per origin (none = all allowed, FR-092), and optionally a credential per origin (FR-048,
+     FR-094). *(Revised 2026-12-12 r8, inputs §20.4, §20.5: binding credentials to path rules
+     withdrawn.)* *(Changed 2026-12-16, inputs §31: was "optionally one credential for the
+     whole Connection".)*
   3. Admin saves; the console validates and commits.
 * **Alternate / error flows:**
   * 2a. A path rule is malformed → validation error naming the origin and the rule's position
@@ -929,7 +930,7 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
   Credentials (UC-2). The forms of other kinds only **select** an existing Credential (or name a
   Kubernetes Secret, FR-048); they offer no "create Credential" action.
 * **FR-048 Specifying a credential (new 2026-12-11 r7, inputs §19.2).** Wherever an object needs a
-  credential (Model credential, the one Connection credential (r8, inputs §20.5), GitRepository credential, Endpoint shared
+  credential (Model credential, a Connection origin's credential (changed 2026-12-16, inputs §31; r8, inputs §20.5: was the one Connection credential), GitRepository credential, Endpoint shared
   secret or token, …), the user chooses **one** of:
   * **a console Credential** — the console controls the lifecycle of the associated secret and,
     if the value is stored outside Kubernetes, creates the manifests that make it available in the
@@ -1152,10 +1153,14 @@ A Connection is **outbound only**; inbound configuration is on Endpoints (inputs
 * **FR-093 Multiple Connections per origin (inputs §1).** Several Connections MAY target the same
   origin with different path rules and credentials. (Rejecting Workers with overlapping
   Connections is withdrawn 2026-12-11 r7: not requested, A-17.)
-* **FR-094 Credential injection (revised 2026-12-12 r8, inputs §20.5).** A Connection's
-  credential, if set, is injected by the egress path on **every** request to **every** origin of
-  that Connection; the Runtime Agent never receives the secret value. (Credentials bound to
-  individual rules: Withdrawn (2026-12-12 r8: inputs §20.5).)
+* **FR-094 Credential injection (revised 2026-12-12 r8, inputs §20.5; changed 2026-12-16,
+  inputs §31).** Each origin of a Connection has its own optional credential; if set, it is
+  injected by the egress path on every request to **that origin** only, and an origin without a
+  credential gets none. There is no Connection-level credential or default; the same Credential
+  may be chosen on several origins. The Runtime Agent never receives the secret value.
+  (Credentials bound to individual rules: Withdrawn (2026-12-12 r8: inputs §20.5).) *(Superseded
+  2026-12-16, inputs §31: "A Connection's credential, if set, is injected … on every request to
+  every origin of that Connection" (r8).)*
 * **FR-095** Withdrawn (2026-12-10 r2: inbound configuration moved to Endpoint).
 * **FR-096** Withdrawn (2026-12-10 r2: Webhook ID replaced by the Endpoint name).
 * **FR-097** Withdrawn (2026-12-10 r2: webhook URL replaced by the Endpoint URL).
@@ -1580,7 +1585,7 @@ unset)" name the chart's shipped defaults.
 | Connection | update (rules) | adminEdit (default set) | Y | Y | N |
 | Connection | delete | adminEdit | Y | Y | N |
 | Connection | connect (attach to a Worker) | adminConnect on the Connection (+ Worker relate-edit) | Y | Y | N |
-| Connection | relate-edit (change or remove its credential or how it is sent; origins and rules are an update) | adminRelate on the Connection's credential relationship (rewritten 2026-12-12 r8, inputs §20.1; FR-193) | Y | Y | N |
+| Connection | relate-edit (change or remove an origin's credential or how it is sent, or remove an origin whose credential is locked; origin names, URLs and rules are an update) | adminRelate on that origin's credential relationship (rewritten 2026-12-12 r8, inputs §20.1; FR-193; per origin since 2026-12-16, inputs §31) | Y | Y | N |
 | Connection | change flags | — | Y | N | N |
 | GitRepository | create | configured kind default adminEdit (default set: admin-only) | Y | Y | N |
 | GitRepository | read | — | Y | Y | Y |
@@ -1753,7 +1758,10 @@ Notes:
   form shows the lock on the credential block only: for users the credential picker and the
   how-it-is-sent fields (Connection: where it goes, name, format; GitRepository: scheme,
   username, header name, format) are read-only, while the remote URL, origins and rules, base URL
-  and other fields follow the object's adminEdit (FR-193).
+  and other fields follow the object's adminEdit (FR-193). *(Changed 2026-12-16, inputs §31:)* on
+  a Connection the lock is per origin card: it covers that origin's credential block only; a
+  user cannot remove an origin while its credential is locked (DM-INV-12), and the origin's name,
+  URL and rules stay editable.
 * **UI-40 Delete blocked by relationships (new 2026-12-12 r8, inputs §20.3).** On an object's
   page, when the object holds or is held by any relationship (FR-037), the Delete button is
   disabled (for admin and user alike) with the tooltip "Remove this object's relationships
@@ -1771,8 +1779,11 @@ Notes:
   path prefix plus method checkboxes; there is no rule-name field, no match-type choice and no
   per-rule credential, and the rule id is never shown (FR-206). An origin with no rules shows that
   every method on every path is allowed; once it has a rule, the form says only matching requests
-  pass (FR-092). One credential section for the whole Connection (FR-048, FR-094), stating that
-  it is sent on every request to every origin.
+  pass (FR-092). *(Changed 2026-12-16, inputs §31; was "One credential section for the whole
+  Connection, stating that it is sent on every request to every origin":)* each origin card has
+  its own optional credential section ("Inject a credential": the credential slot, where it goes,
+  name, format and, for admins, Admin relate; FR-048, FR-094), stating that it is sent only on
+  requests to that origin.
   *(New 2026-12-15, inputs §27 item 2:)* helper text by the Description field says that the
   text goes into the agent's system prompt with the Connection (base URLs, allowed calls) when a
   session starts, should say how to use the API (endpoints, headers, paging), may span several
@@ -1826,9 +1837,10 @@ Notes:
 * **NFR-002** Secret values are never shown to a person not permitted to see them (FR-016);
   server-side enforcement.
 * **NFR-003** Egress is deny-by-default and least-privilege: only the origins of attached
-  Connections, optionally narrowed by path-prefix/method rules, one credential per Connection,
-  credentials injected outside the Runtime Agent; HTTPS only. *(Revised 2026-12-12 r8, inputs
-  §20.4, §20.5: "per-path credentials" withdrawn.)*
+  Connections, optionally narrowed by path-prefix/method rules, at most one credential per
+  origin, credentials injected outside the Runtime Agent; HTTPS only. *(Revised 2026-12-12 r8,
+  inputs §20.4, §20.5: "per-path credentials" withdrawn.)* *(Changed 2026-12-16, inputs §31:
+  "one credential per Connection" became "at most one credential per origin".)*
 * **NFR-004** All console endpoints, and all Endpoint URLs served by the Inbound Auth Proxy, are
   served over TLS via the configured ingress.
 * **NFR-005** Withdrawn (2026-12-11 r7: not requested — constant-time detail, rate limits, A-21).
@@ -1971,13 +1983,14 @@ status (inputs §19.5).
 | §20.20 Dark mode switch | UI-54 |
 | §20.16 Prompt has no format field; §20.18 Endpoint preamble helper text; §20.19 Anthropic `maxTokens` has no default | FR-060; FR-226, UI-21; FR-056, UI-19 |
 | §20.6–§20.12, §20.21 GitRepository: one remote URL, derived GET/POST egress, `.git` optional, clone root + console name, name independent of the remote, push decided by token scopes, credential scheme (Bearer / Basic + username / custom header) with provider hint | FR-110, FR-112, FR-113, FR-213–FR-217, FR-049, UC-5, UI-18, Q-23, Q-59 |
-| §20.5, §20.21 Connection origins, optional prefix rules (default allow), hidden rule ids, one credential per Connection | FR-090, FR-092, FR-094, FR-206, UI-43, UC-4, NFR-003, Q-49, Q-15 |
+| §20.5, §20.21 Connection origins, optional prefix rules (default allow), hidden rule ids, one credential per Connection (*credential part superseded by §31*) | FR-090, FR-092, FR-094, FR-206, UI-43, UC-4, NFR-003, Q-49, Q-15 |
 | §21.1, §21.3–§21.6 MVP on a local kind cluster behind a Cloudflare tunnel; AWS profile post-MVP; external and internal DNS, internal TLS and the dev cluster are platform prerequisites | §1.5, FR-143, FR-185 (A-34 extended) |
 | §21.2 ESO is the only interface to the secret provider; PushSecret deletionPolicy Delete; one PushSecret / store entry per Credential | FR-240, FR-045, FR-046, FR-138 |
 | §21.7, §21.8 Anthropic only for the MVP; Bedrock and OpenAI (Codex) post-MVP (narrows §19.4 and §19.6 Q-52, not withdrawn) | §1.2, §1.5, FR-050, FR-054, FR-056, FR-057, UC-3, UI-19, Q-33, Q-52 |
 | §21.9 AWS SigV4-signed Connections post-MVP (SP-06 deferred) | §1.5, §4.11 |
 | §28 Admin "act as user" toggle | FR-241, UI-55 |
 | §29 Worker session viewer: list for viewers, transcript and JSONL download for editors | FR-242, FR-243, UI-56 |
+| §31 Connection credentials per origin (optional per origin, no Connection-level credential; Admin relate per origin credential; supersedes §20.5 and the Connection line of §20.21) | FR-094, FR-048, UC-4, UI-37, UI-43, NFR-003, §5 (Connection relate-edit), Q-49 |
 
 ---
 
@@ -2038,7 +2051,7 @@ default accepted; round and A-item cited), **WITHDRAWN** (rejected or removed; r
 | Q-46 | Deleting a referenced object (new r7) | **RESOLVED r7** (inputs §19.6): an object in use cannot be deleted (FR-037, FR-183). **Extended r8** (inputs §20.3): also an object that holds a relationship; applies to admins too (FR-037, FR-200, UI-40). |
 | Q-47 | Renaming (new r7) | **RESOLVED r7** (inputs §19.6): renaming allowed; stable hidden identifier used by relations; name is an attribute (FR-036). Consequence: Runtime Agent ids and Endpoint URLs change on rename (FR-036, FR-175). |
 | Q-48 | Prompt chain separator (new r7) | **RESOLVED r7** (inputs §19.6): a newline after each prompt (FR-063). |
-| Q-49 | Egress rule precedence (new r7) | **RESOLVED r7** (inputs §19.6): the most specific matching criteria win (FR-092). *Superseded 2026-12-12 r8 (inputs §20.5):* rules only allow and carry no credential (one credential per Connection), so no precedence is needed (FR-092, FR-094). |
+| Q-49 | Egress rule precedence (new r7) | **RESOLVED r7** (inputs §19.6): the most specific matching criteria win (FR-092). *Superseded 2026-12-12 r8 (inputs §20.5):* rules only allow and carry no credential (one credential per Connection; *per origin since 2026-12-16, inputs §31*), so no precedence is needed (FR-092, FR-094). |
 | Q-50 | Webhook signature format (new r7) | **RESOLVED r7** (inputs §19.6): Standard Webhooks v1.0.0 symmetric signatures (FR-172); its timestamp-tolerance and dedupe recommendations not adopted (A-21, A-40). |
 | Q-51 | Base URL not configured (new r7) | **RESOLVED r7** (inputs §19.6): the side's flag checkbox is greyed out; a Helm upgrade that removes a used base URL fails, naming the blocking objects (FR-174). |
 | Q-52 | Model API endpoint and credential per provider (new r7) | **RESOLVED r7** (inputs §19.6): Bedrock fields shown for Bedrock Models; the values file provides defaults for provider-required fields (FR-056). Bedrock authentication and endpoint mapping remain a spike (SP-38, see 09 group B). **Narrowed 2026-12-12 r9** (inputs §21.7, §21.8): Anthropic only for the MVP; Bedrock is post-MVP and SP-38 is deferred, not withdrawn. |

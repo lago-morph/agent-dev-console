@@ -190,7 +190,7 @@ withdrawn (ADR-008).
   Service per Connection) and each agent's EgressPolicy allows exactly those hostnames,
   `http://<gw>-<c>.<console-ns>.svc.cluster.local:8080/<origin-name>/<path>`; interim until
   kagent path-based EgressPolicy, `06` §2.)* The egress Gateway originates TLS to the
-  real origin and injects the Connection's Credential; the agent never sees external
+  real origin and injects the Connection's Credential (*per origin since 2026-12-16, `00` §31*); the agent never sees external
   credentials. The egress Gateway terminates no public inbound traffic; inbound calls enter
   through the Endpoint ingress and the Inbound Auth Proxy (ADR-004).
 * *(Withdrawn 2026-12-14, owner decision A6, `00` §25: the next two bullets — gateway token and
@@ -240,6 +240,11 @@ route rule per rule (default deny for anything else). The Connection's credentia
 on every route of every origin of that Connection — one credential policy per origin route,
 all naming the Connection's one credential, instead of one per rule (`06` §3.4). The research bullet above on per-route credential
 injection still holds; the console simply no longer uses it per rule.
+*Changed 2026-12-16 (`00` §31; supersedes the "one credential per Connection" of the round-8
+note above):* each origin of a Connection has its own optional credential; a credential policy
+is generated only for an origin that has one, naming that origin's credential (`06` §3.4). This
+matches kagent EgressPolicy, which binds one credential per origin and header, so the planned
+move to kagent's path-based egress needs no further model change (`06` §3.4 note, GAP-03).
 *Revised 2026-12-12 r8 (`00` §20.6, §20.7, §20.11, §20.12; ADR-014):* a GitRepository is no
 longer "translated identically" to an edited Connection: it has **one remote URL**, and its
 egress is **derived** — one origin (the remote's) with one route rule, path prefix = the remote

@@ -64,7 +64,7 @@ and AC-PERM-20; revised AC-DEL-03, AC-ENDPOINT-23, AC-PERM-09, AC-AUTH-07, AC-CR
 **Round 8, Connection egress (2026-12-12, inputs §20.4, §20.5, §20.21):** origins are
 `https://` only; rules are optional (none = every method and path allowed, any = default deny),
 a rule is a path prefix + methods with a hidden id; one credential per Connection, sent to every
-origin. No new ACs; AC-EGRESS-09 rewritten (most-specific precedence withdrawn); revised
+origin (*superseded 2026-12-16, inputs §31: per origin, see below*). No new ACs; AC-EGRESS-09 rewritten (most-specific precedence withdrawn); revised
 AC-EGRESS-11, AC-CRED-24 and §4.5.
 **Round 8, Admin relate per relationship (2026-12-12, inputs §20.1, §20.2, §20.17, §20.21):**
 adminRelate is a flag on each relationship (Worker chain entries and references; the credential
@@ -100,6 +100,13 @@ answered or accepted — A-59, A-60 (force-sync bump on the PushSecret, sync wav
 key up to about 5 min accepted), A-67 (a Prompt edit reaches new conversations only), A-70
 (`adc-admins` whitelist and `auth.adminGroup`); *Pending owner decision* 5 → 0 (§5.0). AC-AUTH-03,
 AC-PERM-24, AC-CRED-07, AC-CRED-08 and AC-PROMPT-04 revised. No new or withdrawn ACs.
+**2026-12-16, Connection credentials per origin (inputs §31; supersedes the "one credential per
+Connection" of round 8):** each origin of a Connection has its own optional credential, sent
+only on requests to that origin; there is no Connection-level credential; Admin relate sits on
+each origin's credential. No new ACs; AC-EGRESS-09 and AC-EGRESS-11 revised (a credential per
+origin, the form shows one per origin card), AC-CRED-24 and the §4.5 fixture note revised
+(single-origin fixtures: the token is that origin's credential, so their behaviour is
+unchanged); AC-CRED-07 wording.
 Earlier revision notes (rounds 1–6) are in the git history of this file.
 
 AC IDs are stable: removed ACs remain as one line "Withdrawn (date rN: reason)"; new ACs are
@@ -503,7 +510,9 @@ SP-39 (`02` Q-59). *(2026-12-12 G1: SP-39 showed agentgateway builds the Basic h
 *Revised 2026-12-12 round 8 (inputs §20.4, §20.5):* every Connection below has one origin, its
 rules are path prefixes (`/items/**` = prefix `/items`) and the token after `→` is the
 Connection's **one** credential, sent on every request to that origin; no rule has a name or its
-own credential.
+own credential. *(Revised 2026-12-16, inputs §31:)* the token after `→` is the credential of the
+Connection's one origin (`origins[].credential`); the flag R on `echo-userconn-rel` is Admin
+relate on that origin's credential.
 
 | Name | Definition | Flags |
 |---|---|---|
@@ -1244,6 +1253,7 @@ shared secret or token, `00` §18.7, FR-047; generation on the Credential form i
 selection-only Endpoint form AC-CRED-22, AC-ENDPOINT-02/03.)
 
 #### AC-CRED-07 Change a Connection credential's value without editing dependants
+*(2026-12-16, inputs §31: "Connection credential" = the credential of a Connection origin.)*
 *Trace:* UC-14, FR-044 · *Priority:* MVP-must · *Verify:* automated e2e · *Pending spike:* ~~FR-044 (pick-up of a changed value, `09` group B)~~ — *answered 2026-12-12 G1 (SP-07)* · ~~*Pending owner decision (2026-12-12 G1 consistency):* `09` A-59, A-60~~ — *answered 2026-12-14 (`00` §26.2 item 4)*
 *Revised 2026-12-11 r7 (no timing parameter, no audit entry; pick-up pending the spike).*
 *(2026-12-12 G1, SP-07:)* agentgateway picks up the changed Connection credential without
@@ -1389,7 +1399,8 @@ Withdrawn (2026-12-11 r7: not requested — overwrite guard, UI-20, A-36)
 - **Given** console Credential `at-cred` (AC-CRED-01) and the name and key of the Kubernetes Secret
   that the console created for it (cluster inspection)
 - **When** `alice` creates Connection `at-echo-same` whose credential names that Secret name + key
-  (*revised 2026-12-12 round 8, inputs §20.5:* the Connection's one credential, was a rule binding)
+  (*revised 2026-12-12 round 8, inputs §20.5:* the Connection's one credential, was a rule binding;
+  *revised 2026-12-16, inputs §31:* the credential of the Connection's one origin)
 - **Then** the save succeeds with one commit and no warning or error about the Secret belonging
   to a console Credential.
 
@@ -1965,23 +1976,27 @@ withdrawn. "The same agent-visible address" is `echo-a-admin`'s per-Connection U
 - **Then** (a) and (b) are clean; in (c) `echo-origin` records the injected credential, not
   `fake`.
 
-#### AC-EGRESS-09 Rules are optional: default allow without rules, default deny with rules; one credential for every origin
+#### AC-EGRESS-09 Rules are optional: default allow without rules, default deny with rules; each origin's own credential
 *Trace:* FR-092, FR-094, FR-090 · *Priority:* MVP-must · *Verify:* automated e2e
+*Revised 2026-12-16 (inputs §31): the title said "one credential for every origin"; each origin
+now carries its own credential.*
 *Reinstated 2026-12-11 r7 third set (inputs §19.6 Q-49).* *Rewritten 2026-12-12 round 8 (inputs
 §20.5): the former "most specific rule wins" criterion (Prefix `/items` → `echo-a-token`, Prefix
 `/items/special` → `echo-b-token`, Exact `/items/x` → `echo-c-token`) is withdrawn — rules carry no
 credential and there is no exact match.*
-- **Given** Connection `at-spec` with credential `echo-a-token` (Bearer) and two origins:
-  `open` → `https://echo-c.test` with **no rules**, and `ruled` → `https://echo-b.test` with one
-  rule `GET /items`; used by Worker `at-spec-w`
+- **Given** Connection `at-spec` with two origins: `open` → `https://echo-c.test` with **no
+  rules** and credential `echo-a-token` (Bearer), and `ruled` → `https://echo-b.test` with one
+  rule `GET /items` and credential `echo-b-token` (Bearer) (*2026-12-16, inputs §31; r8: one
+  credential `echo-a-token` on the Connection*); used by Worker `at-spec-w`
 - **When** `at-spec-w`'s Runtime Agent probes `DELETE` and `GET` on `open` paths `/anything/1`
   and `/`, and `GET /items/1`, `GET /items`, `GET /admin` and `POST /items` on `ruled`; then
   `alice` deletes the only rule of `ruled` and, after sync, the agent probes `GET /admin` on
   `ruled` again
 - **Then** every `open` probe is allowed; on `ruled` `GET /items/1` and `GET /items` are allowed
   and `GET /admin` and `POST /items` are denied (no record); after the rule is deleted `GET /admin`
-  is allowed; every allowed record, on either origin, carries `Authorization: Bearer <echo-a-token
-  canary>` and no other credential.
+  is allowed; every allowed record on `open` carries `Authorization: Bearer <echo-a-token
+  canary>` and every allowed record on `ruled` `Authorization: Bearer <echo-b-token canary>`, each
+  and no other credential (*2026-12-16; r8: `echo-a-token` on either origin*).
 
 #### AC-EGRESS-10 Ambiguous overlap across a Worker's Connections is rejected (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — rejection of overlapping Connections, A-17)
@@ -1999,7 +2014,9 @@ position, since they have no name.*
 - **Then** each save is rejected with an error naming the origin and the rule's position (for
   origin errors, the origin); no commit; the rule ids are not shown in the error or anywhere on the
   form; the form offers per origin only a path prefix and methods per rule (no rule name, no
-  match type, no per-rule credential) and one credential for the whole Connection.
+  match type, no per-rule credential) and one credential for the whole Connection (*revised
+  2026-12-16, inputs §31:* an optional credential section in each origin card, none for the whole
+  Connection).
 
 #### AC-EGRESS-12 A Connection must have an effect (withdrawn)
 Withdrawn (2026-12-11 r7: not requested — "Connection has no effect" rule)

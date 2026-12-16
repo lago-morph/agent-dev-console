@@ -142,7 +142,7 @@ conflict):*
 * **Prompt chain:** a newline after each item (Q-48, C13). **Egress:** the most specific
   matching rule wins (Q-49, `06` §2.3). *(Superseded 2026-12-12 round 8, `00` §20.5: rules only
   allow and carry no credential; one credential per Connection — see the round-8 Connection
-  egress note below.)*
+  egress note below; *per origin since 2026-12-16, `00` §31*.)*
 * **Webhooks:** Standard Webhooks v1 symmetric signatures (Q-50, §4.2.11) or GitHub's
   `X-Hub-Signature-256` (`00` §19.7 Q-58, §4.2.11); per-Endpoint signature settings withdrawn;
   Generate produces `whsec_` + base64 of 32 random bytes in the browser only
@@ -188,8 +188,9 @@ optional (none = default allow, any = default deny); a rule is a segment-wise pa
 methods with a hidden `id` that the API assigns when a submitted rule has none and keeps on later
 edits (`02` FR-206); the UI never shows the id, and validation messages name the origin and the
 rule's position. The Connection spec's `credential` (§4.3.2) is the one credential of the
-Connection, injected on every request to every origin; `ConnectionSync` (§3.7) generates one
-credential policy per origin route instead of one per rule (`06` §3.4). The Connection form
+Connection, injected on every request to every origin (*superseded 2026-12-16, `00` §31: each
+origin's optional `credential`, injected only on that origin*); `ConnectionSync` (§3.7)
+generates one credential policy per origin route instead of one per rule (`06` §3.4). The Connection form
 follows `02` UI-43 (C1, §3.1).
 
 *Revised (2026-12-12 r8, `00` §20.6–§20.12, §20.21 — GitRepository; ADR-014):* a GitRepository
@@ -219,6 +220,18 @@ topology (AWS API Gateway) is post-MVP (§9.3, §9.4; ADR-015; ASM-18–ASM-23; 
 PushSecret and one store entry per Credential with `deletionPolicy: Delete` (`02` FR-240; `00`
 §21.2). The MVP chart ships the `anthropic` provider only; `bedrock` and `openai` are post-MVP
 (`00` §21.7, §21.8). AWS SigV4-signed Connections are post-MVP, SP-06 deferred (`00` §21.9).
+
+*Changed (2026-12-16, `00` §31 — Connection credentials per origin; supersedes the
+Connection-level credential of the round-8 notes above; decisions
+`owner-review/2026-12-14-orch/adc-2l2.1.md`):* each origin of a Connection has its own optional
+credential `spec.egress.origins[].credential` (`05` §3.3); there is no Connection-level
+credential. The API, the Connection form (C1, UI-43: the credential section moves into each
+origin card), the PolicyEngine graph (AS-7 role `credential.connection[<origin>]`, §4.2.2) and
+`ConnectionSync` (§3.7: `<c>-<o>-cred` only for origins with a credential, from that origin's
+binding; names unchanged) follow it; `runtime.ConnectionDesired` gets `OriginCredentials`
+(§4.2). pkg/authz, the prompt text and pkg/credentials are unchanged. The change is made
+expand/contract (epic `adc-2l2`): the legacy `spec.credential` is read until a cleanup bead
+removes it.
 
 Withdrawn components, interfaces, endpoints and questions keep their IDs with the marker
 **Withdrawn (2026-12-10)**, **Withdrawn (2026-12-10 rN: reason)** (N = 2…6) or **Withdrawn
@@ -557,8 +570,11 @@ telemetry per FR-150, FR-151, FR-155 without a prescribed catalogue.)*
     match-type selector, no credential, the rule id is carried in the form model only (a new
     row gets a fresh id, the API fills a missing one). An origin with no rules shows "No rules:
     every method on every path is allowed"; with rules, "Only requests matching a rule are
-    allowed". One credential section below the origins ("Sent on every request to every
-    origin"), offering the FR-048 choice.
+    allowed". *(Changed 2026-12-16, `00` §31; was "One credential section below the origins
+    ('Sent on every request to every origin')":)* each origin card has its own optional
+    credential section ("Inject a credential"; "Sent only on requests to this origin"), offering
+    the FR-048 choice, `in` / name / format and, for admins, the Admin relate checkbox; with the
+    lock set, a user sees that block read-only and cannot remove the origin (UI-37).
   * **GitRepository form (UI-18, FR-110, FR-113, FR-213–FR-217; *rewritten 2026-12-12 r8*, `00`
     §20.6–§20.12):** name (DNS-label input, independent of the repository name in the URL,
     FR-216); **remote URL** (URL field, UI-50; host + path, `.git` optional, FR-213); a
@@ -984,7 +1000,7 @@ is authoritative for them. When `StorageBackend.Capabilities().ComposesRuntimeOb
 | **CredentialSync** † | Credential | ESO `ExternalSecret` `adc-cred-<credential>` per consumer namespace — `<runtime-ns>` (Model inference keys, *revised r3*), `<console-ns>` (Connection/GitRepository bindings; Endpoint Credentials — webhook shared secrets and bearer tokens — read by C17, key `value`) — reading `source.remoteRef`; created only where a consumer references the Credential through `credentialRef`. A `secretRef` generates nothing: the named Secret is referenced as-is in the consumer namespace (Model → `<runtime-ns>`, binding and Endpoint → `<console-ns>`; not checked, `00` §19.2). *(`previous` key: Withdrawn 2026-12-11 r7: not requested, A-15.)* | ADR-005, `05` §3.1, `06` §3.1 |
 | **ModelSync** † (*rewritten r3; rewritten r7*) | Model | kagent `ModelConfig` `adc-model-<m>` per `06` §3.2: provider `anthropic` → `Anthropic`, `bedrock` → `Bedrock`, `openai` → `OpenAI` (*r9, `00` §21.7, §21.8:* MVP maps `anthropic` only; the `bedrock` and `openai` mappings are post-MVP); `model` = `spec.modelId`; `spec.baseUrl` → `anthropic.baseUrl` / `openAI.baseUrl` (**Bedrock: unknown**, `BedrockConfig` has no base-URL field — `06` GAP-39 / V-33); credential: `credentialRef` → `apiKeySecret: adc-cred-<cred>` / `apiKeySecretKey: value` materialised in `adc-runtime`, `secretRef` → `apiKeySecret: <name>` / `apiKeySecretKey: <key>` (the Secret must be in `<runtime-ns>`; Bedrock: whether `apiKeySecret` is used is unknown, GAP-39); each non-empty `spec.fields.<name>` copied to `spec.<block>.<name>` (`.` = nesting; decimals as strings, `json` as object); unset fields are not written; `stream: true`. Nothing else is added. *(Effort mapping, `EffortValues`, `unappliedSettings`, the `maxTokens` → `maxCompletionTokens` translation: Withdrawn 2026-12-11 r7, superseded by `00` §19.4.)* Inference traffic goes directly from the Runtime Agent through kagent's model client (key injected by kagent); nothing is added on top of the ModelConfig. *(Per-Model LLM route — also as a future option —, gateway key, `-claude` ModelConfig variant and the reasoning switch: Withdrawn 2026-12-10 r2–r3, r6.)* | ADR-003, ADR-008, `06` §3.2 |
 | **PromptSync** † | Prompt | ConfigMap `adc-prompt-<p>` (key `prompt`, label `kagent.dev/prompt-library: "true"`), generated **only while** at least one Worker with at least one Runtime Agent contains the Prompt | ADR-007, `06` §3.3 |
-| **ConnectionSync** † (incl. GitRepository) | Connection / GitRepository | in `<console-ns>`, per used origin `<o>`: `AgentgatewayBackend` `<c>-<o>`, `HTTPRoute` `<c>-<o>` (listener `http`; one route rule named by the hidden rule id per console rule: path-prefix + method match, `URLRewrite`, header strip — *corrected 2026-12-12 G1 (SP-39): one route rule `<r-id>-<method>` per method of a console rule, because `ReplacePrefixMatch` allows exactly one match per route rule (`06` §3.4)* — or, for an origin without rules, one rule `all` matching `PathPrefix /c/<c>/<o>` with no method, *r8, `00` §20.5*), ~~access `AgentgatewayPolicy` `<c>-<o>-access`~~ (withdrawn 2026-12-14, A6), credential `AgentgatewayPolicy` `<c>-<o>-cred` per origin when the Connection has a `credential` (`backend.auth`, whole route; *revised 2026-12-12 round 8, `00` §20.5:* was `<c>-<o>-<r>-cred` per rule with a binding); ~~ExternalSecret `adc-gwkeys-<c>`~~ (withdrawn 2026-12-14, A6). *(Revised 2026-12-14, owner decision A6, `00` §25:)* one `Service <gw>-<c>` per used Connection/GitRepository selecting the egress Gateway's pods; every `HTTPRoute <c>-<o>` has `hostnames: [<gw>-<c>.<console-ns>.svc.cluster.local]`, matches `PathPrefix /<o><path>` and has no header strip (`06` §2.3, §3.4). A GitRepository is translated exactly like a Connection (thin shell, `00` §14.3) and adds only its clone instructions. *(Revised 2026-12-12 r8, `00` §20.6, §20.7, §20.12; ADR-014:)* a GitRepository has no `egress`: ConnectionSync derives origin `<o>` = `git` from its `url` with one route rule `git` (PathPrefix `/c/<c>/git<url path>`, methods GET and POST) and one credential policy `<c>-git-cred` from `auth` (`bearer` / `header` as a Connection credential; `basic`: unknown — spike required, `06` GAP-40 / V-34, `02` Q-59). *(2026-12-12 G1, SP-39:)* route rules `git-get` / `git-post`; `basic` = `backend.auth` into a temporary header plus a backend-phase `transformation` that sets `Authorization: Basic base64(<username>:<token>)` (`06` §3.5). *(Inbound webhook objects on Connections: Withdrawn 2026-12-10 r2.)* | ADR-003, `06` §3.4–§3.5 |
+| **ConnectionSync** † (incl. GitRepository) | Connection / GitRepository | in `<console-ns>`, per used origin `<o>`: `AgentgatewayBackend` `<c>-<o>`, `HTTPRoute` `<c>-<o>` (listener `http`; one route rule named by the hidden rule id per console rule: path-prefix + method match, `URLRewrite`, header strip — *corrected 2026-12-12 G1 (SP-39): one route rule `<r-id>-<method>` per method of a console rule, because `ReplacePrefixMatch` allows exactly one match per route rule (`06` §3.4)* — or, for an origin without rules, one rule `all` matching `PathPrefix /c/<c>/<o>` with no method, *r8, `00` §20.5*), ~~access `AgentgatewayPolicy` `<c>-<o>-access`~~ (withdrawn 2026-12-14, A6), credential `AgentgatewayPolicy` `<c>-<o>-cred` per origin that has a `credential`, from that origin's binding (`backend.auth`, whole route; *changed 2026-12-16, `00` §31:* was every origin when the Connection had a `credential`; *revised 2026-12-12 round 8, `00` §20.5:* was `<c>-<o>-<r>-cred` per rule with a binding); ~~ExternalSecret `adc-gwkeys-<c>`~~ (withdrawn 2026-12-14, A6). *(Revised 2026-12-14, owner decision A6, `00` §25:)* one `Service <gw>-<c>` per used Connection/GitRepository selecting the egress Gateway's pods; every `HTTPRoute <c>-<o>` has `hostnames: [<gw>-<c>.<console-ns>.svc.cluster.local]`, matches `PathPrefix /<o><path>` and has no header strip (`06` §2.3, §3.4). A GitRepository is translated exactly like a Connection (thin shell, `00` §14.3) and adds only its clone instructions. *(Revised 2026-12-12 r8, `00` §20.6, §20.7, §20.12; ADR-014:)* a GitRepository has no `egress`: ConnectionSync derives origin `<o>` = `git` from its `url` with one route rule `git` (PathPrefix `/c/<c>/git<url path>`, methods GET and POST) and one credential policy `<c>-git-cred` from `auth` (`bearer` / `header` as a Connection credential; `basic`: unknown — spike required, `06` GAP-40 / V-34, `02` Q-59). *(2026-12-12 G1, SP-39:)* route rules `git-get` / `git-post`; `basic` = `backend.auth` into a temporary header plus a backend-phase `transformation` that sets `Authorization: Basic base64(<username>:<token>)` (`06` §3.5). *(Inbound webhook objects on Connections: Withdrawn 2026-12-10 r2.)* | ADR-003, `06` §3.4–§3.5 |
 | **WorkerSync** | WorkerDesired | per Runtime Agent `<a>` = `<worker>-<model>`: kagent `AgentTemplate` `<a>` = **merge** of the single default AgentTemplate `runtime.kagent.defaultTemplate.name` (`06` §3.6.1: console owns `modelConfig`, `description`, `systemPrompt`, `promptTemplate` — console data sources appended after the default's; `tools`, `skills`, `plugins`, `outputSchema*` and unknown fields copied verbatim; a default `systemPrompt` is ignored with Worker warning `DefaultTemplateFieldIgnored`) and `Agent` `<a>` (`template.ref: <a>`, `harnessRef.name: <runtime.kagent.harness.name>` — the same for every Worker, `egressPolicyRefs: [<a>-egress]` only with Connections/GitRepositories); per Worker: ConfigMap `adc-worker-<w>` (inline text, `connections`, `git.<c>`) | ADR-007, ADR-008, `06` §3.6, §5 |
 | **EndpointSync** (*new r2; revised r6*) | EndpointDesired | in `<console-ns>` (or the side Gateway's namespace): per enabled side whose Helm side config has an `ingress`: Gateway API `HTTPRoute adc-ep-<e>-<side>` (parentRef `inbound.<side>.ingress.gateway`, hostname `inbound.<side>.ingress.hostname`, `PathPrefix <basePath>/<e>`, backend = the Service of the **proxy instance serving `<side>`** (`inbound.proxy.instances[].name`, MVP `adc-inbound`) on its `ports.<side>`, no rewrite); DNS: nothing generated per Endpoint — with `inbound.<side>.dns.provider: external-dns` the route's `hostnames` are published by external-dns (accepted 2026-12-10 r6, A-12; mechanics `06` §6.2, GAP-33, V-26); the Endpoint Credential's ExternalSecret via CredentialSync (kept while the Endpoint is disabled, accepted r6, A-07); the Endpoint's entry in the routing table (via InboundSync). Clearing a side flag deletes that side's route; disabling deletes both (desired-set diff). | ADR-004, `06` §3.7, §6.2 |
 | **InboundSync** (*rewritten r2–r6*) | RouteTable (all Endpoints + subscriptions) and WorkerDesired | in `<console-ns>`: per Runtime Agent whose Worker subscribes to ≥ 1 enabled Endpoint: `HTTPRoute <a>-inbound` on Gateway `adc-ingress` with **one rule `ep-<e>` per subscribed enabled Endpoint** (`PathPrefix /<e>/<a>`, method `POST` — no method match on `webhook` rules, `06` §6.3 —, `URLRewrite ReplaceFullPath /agents/<runtime-ns>/<a>`, backend `AgentgatewayBackend adc-kagent-a2a`) and the agentgateway policies rendered by the `InboundPolicyGenerator` (§4.2.16; *r6*, `06` §6.3–§6.4): `<a>-inbound-rewrite` (`:path` set to the kagent path, so the extra path **and** the query are dropped; V-30, verified SP-36) on every `open` / `bearer-token` rule, and `<a>-ep-<e>-webhook` — the only policy on rules of `webhook` Endpoints, carrying its own `:path` set (*2026-12-12 G1, SP-35*: transformations of two policies on one rule do not merge) — (`405` for non-POST; **every** POST body — including an A2A request, A-41 — wrapped as the message body of a new async A2A 1.0 `SendMessage`; `202 {taskId}`; verified 2026-12-12 G1, SP-35, GAP-38 / V-32); the **routing table** ConfigMap `adc-inbound-routes`, key `routes.yaml` (`06` §6.5; §4.2.14): sides with their serving instance, enabled Endpoints (type, sides, credential Secret name and key, signature settings, forward headers, per-Endpoint hash) and one route per (Endpoint, Runtime Agent) subscription — nothing else is routed (no fan-out) | ADR-004, ADR-006, `06` §6.3–§6.5 |
@@ -1443,8 +1459,10 @@ type Association struct {
     Target ObjectRef // zero Target for inline chain text (AS-2, not a relation to an object)
     // Role distinguishes multiple associations between the same pair, e.g.
     // "promptChain[3]", "model", "connection", "gitRepository", "endpoint" (AS-11),
-    // "credential.inference" (AS-6), "credential.connection" (AS-7; revised 2026-12-12 round 8,
-    // 00 §20.5: was "credential.rule/<origin>/<rule-name>", one per rule), AS-9 (GitRepository),
+    // "credential.inference" (AS-6), "credential.connection[<origin-name>]" (AS-7, one per
+    // origin with a credential; changed 2026-12-16, 00 §31: was "credential.connection", one per
+    // Connection, r8; revised 2026-12-12 round 8, 00 §20.5: was
+    // "credential.rule/<origin>/<rule-name>", one per rule), AS-9 (GitRepository),
     // "credential.endpoint" (AS-12). ("credential.webhook", "credential.git": Withdrawn r2.)
     // A secretRef slot (00 §19.2, r7) names no console object; changing it is a field change
     // of the containing object (PolicyEngine step 2). Revised 2026-12-12 r8 (00 §20.1): it is
@@ -1456,7 +1474,8 @@ type Association struct {
     // Attrs are association attributes whose change counts as relate-edit (FR-020),
     // e.g. binding injection (AS-7, AS-9). (Connection use flags and inbound target Model:
     // Withdrawn r2/r3.) Revised 2026-12-12 r8 (00 §20.1, §20.12, §20.17; 02 FR-193): Attrs of
-    // AS-7 are the Connection credential's in/name/format, of AS-9 the GitRepository auth's
+    // AS-7 are the origin credential's in/name/format (per origin since 2026-12-16, 00 §31),
+    // of AS-9 the GitRepository auth's
     // scheme/username/headerName/format; an inline chain item (AS-2) is an Association with
     // zero Target and Attrs["text"] = its text; a secretRef credential slot is an Association
     // with zero Target and Attrs["secretRef"] = "<name>/<key>" so that its lock can be
@@ -1752,11 +1771,15 @@ below are for `RoleUser`; every failed check appends a reason):
    Role class (chain item, `model`, `connection`, `gitRepository`, `endpoint`, or the credential
    role), same Target, same Attrs (inline text, `secretRef`, credential sending fields) and
    `AdminRelate` still set. Chain items are matched as a multiset regardless of position, so a
-   locked item may move (FR-195); every other match is by Role. Each unmatched locked
+   locked item may move (FR-195); every other match is by role class (*clarified 2026-12-16,
+   `00` §31; was "by Role"; `pkg/authz` already compares role classes*): the
+   role class is the Role without its `[...]` index, so a locked origin credential
+   (`credential.connection[<origin>]`) still matches when its origin is renamed or the
+   identical block moves to another origin, and fails when its origin is removed. Each unmatched locked
    association → one `adminRelate` reason with `Resource` = the container and `Association` =
    `a`. Unlocked associations are not checked here. Hence: unsubscribing a Worker from an
    Endpoint is denied only if that subscription is locked; changing a credential is denied only
-   if that credential relationship is locked, while a Connection's origins and rules or a
+   if that credential relationship is locked, while a Connection's origin names, URLs and rules or a
    GitRepository's URL — never in Attrs — stay governed by step 2 alone. Delete does not reach
    this step (step 6). The flags of the contained objects are not consulted here. *(Superseded
    r2–r7: "if `D` is non-empty and `before.Flags().AdminRelate` (the containing object) → one
@@ -2185,10 +2208,15 @@ type ConnectionDesired struct {
     // Exactly one of Connection / GitRepository is set; the console name is in metadata.name.
     Connection    *v1alpha1.Connection
     GitRepository *v1alpha1.GitRepository
-    // Credential is the resolved slot (Connection spec.credential, GitRepository spec.auth) as a
-    // Secret in <console-ns>: adc-cred-<cred> / value for a credentialRef, the named Secret / key
-    // for a secretRef (06 §3.1); nil without a credential. How it is sent stays in the object.
+    // Credential is the resolved slot (GitRepository spec.auth; Connection spec.credential until
+    // the cleanup of 00 §31, then GitRepository only) as a Secret in <console-ns>:
+    // adc-cred-<cred> / value for a credentialRef, the named Secret / key for a secretRef
+    // (06 §3.1); nil without a credential. How it is sent stays in the object.
     Credential    *SecretKeyRef
+    // OriginCredentials (new 2026-12-16, 00 §31; adc-2l2.1 item 8) are a Connection's resolved
+    // per-origin credentials (spec.egress.origins[].credential), keyed by origin name, resolved
+    // as Credential above; an origin without a credential has no entry. Nil for a GitRepository.
+    OriginCredentials map[string]*SecretKeyRef
     // RuntimeAgents are the Runtime Agents (<worker>-<model>) of every Worker attached to the
     // object, sorted: the keys of ExternalSecret adc-gwkeys-<c> (06 §2.4 item 3). (Owner decision
     // A6, 2026-12-14, `00` §25, withdrew the per-agent gateway keys; this field follows the code
@@ -2257,7 +2285,7 @@ type RuntimeAdapter interface {
 | GenerateCredential | *(revised 2026-12-14, owner B6, adc-mee item 17)* called for every Credential of the tree; `consumerNamespaces` may be empty | `ExternalSecret adc-cred-<name>` per consuming namespace (`<runtime-ns>` for Models, `<console-ns>` for bindings and Endpoints, `06` §3.1); nothing for `secretRef` slots; and, when the configured store is outside Kubernetes, `PushSecret adc-push-<cred-id>` in `<console-ns>` (§3.5, D-Q-48; `06` §3.1.1), whether or not the Credential has consumers. The stable id is `c.Labels["console.adc.dev/id"]` (`v1alpha1.LabelID`, `05` §2.0), set by whoever builds the v1alpha1 object. *(Was: precondition "referenced by ≥ 1 consumer", ExternalSecrets only.)* | — |
 | GenerateModel | Model valid (DM-INV-41) | `ModelConfig adc-model-<m>` in `<runtime-ns>` while used by ≥ 1 Runtime Agent (`06` §3.2): provider, `model`, `baseUrl` (Anthropic / OpenAI; **Bedrock unknown**, GAP-39 / V-33; MVP: Anthropic only, OpenAI and Bedrock post-MVP, `00` §21.7, §21.8), `apiKeySecret` / `apiKeySecretKey` from `cred`, every non-empty `fields.<name>` copied by name, `stream: true` | `*UnsupportedError` (Bedrock parts that depend on GAP-39, until SP result) |
 | GeneratePrompt | — | ConfigMap `adc-prompt-<p>` while contained by ≥ 1 Worker with Runtime Agents | — |
-| GenerateConnection | — | Service `<gw>-<c>` (*2026-12-14, A6*), Backend(s), HTTPRoute, credential Policies in `<console-ns>` (`06` §3.4–§3.5); binding credential = `adc-cred-<cred>` or the `secretRef` Secret | `*UnsupportedError` (e.g. injection method) |
+| GenerateConnection | — | Service `<gw>-<c>` (*2026-12-14, A6*), Backend(s), HTTPRoute, credential Policies in `<console-ns>` (`06` §3.4–§3.5; one per origin with a credential, *2026-12-16 `00` §31*, from `OriginCredentials`); binding credential = `adc-cred-<cred>` or the `secretRef` Secret | `*UnsupportedError` (e.g. injection method) |
 | GenerateWorker | names valid | per Runtime Agent: merged AgentTemplate (`description` = `WorkerDesired.Description`, *2026-12-14*) + Agent (`harnessRef` = the single Harness) + worker CM; EgressPolicy (one destination per Connection/GitRepository hostname, *2026-12-14 A6: no gateway token*) if it has Connections/GitRepositories; `HTTPRoute <a>-inbound` with one rule per subscribed **enabled** Endpoint and the policies of §4.2.16 | `*UnsupportedError` (*`*UnavailableError{secretStore}` for the gateway token: withdrawn 2026-12-14, A6*) |
 | GenerateEndpoint | Endpoint valid (DM-INV-33…39) | per enabled side with `Ingress`: `HTTPRoute adc-ep-<e>-<side>` | — |
 | GenerateInbound | table built by C6 from the tree | ConfigMap `adc-inbound-routes` (key `routes.yaml`, `06` §6.5) with content and per-Endpoint hashes; nothing but the subscription pairs (DM-INV-38) | — |
@@ -2784,7 +2812,9 @@ export interface KindDefaultsDTO {
 
 // Connection bindings carry the same slot (05 §3.3): credentialRef?: {name} | secretRef?:
 // SecretKeyRef (Secret in <console-ns>). Revised 2026-12-12 round 8 (00 §20.5, §20.21): one
-// binding per Connection, spec.credential — no per-rule binding. Rules are
+// binding per Connection, spec.credential — no per-rule binding. Changed 2026-12-16 (00 §31):
+// one optional binding per origin, egress.origins[].credential; no Connection-level binding
+// (the legacy spec.credential is accepted only until the cleanup). Rules are
 // { id?: string; path: string; methods: string[] } (id assigned by the API when absent, never
 // shown, 02 FR-206); an origin's rules may be empty (default allow).
 // 2026-12-14 (adc-mee item 9): binding `in` is the enum [header] only — `query` waits on 09 A-56.

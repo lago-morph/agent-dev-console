@@ -95,7 +95,8 @@ receives, which the form shows as helper text (§3.8, `02` FR-226); the shipped 
 origins with optional rules (none = default allow, any = default deny); a rule is a segment-wise
 path prefix plus methods with a hidden `id` (rule `name`, `pathMatch`/`Exact` and the per-rule
 `credentialBinding` withdrawn); one credential per Connection in `spec.credential` (§3.3, AS-7,
-DM-INV-17, DM-Q-4).
+DM-INV-17, DM-Q-4) (*superseded 2026-12-16, `00` §31:* one optional credential per origin,
+`spec.egress.origins[].credential`; see below).
 
 *Revised 2026-12-12 r8 (`00` §20.6–§20.12, §20.21; GitRepository):* a GitRepository is a
 single-remote Connection `{ url, auth? }`: one HTTPS remote URL (`.git` optional), egress
@@ -108,7 +109,8 @@ push), no `egress` and no `cloneInstructions` (clone root from Helm
 `spec.permissions` holds only `adminEdit` and `adminConnect` (`adminRelate` and its Helm default
 withdrawn); `adminRelate?: true` is stored on each relation — every Worker `systemPrompt[]` item
 and `modelRefs[]` / `connectionRefs[]` / `gitRepositoryRefs[]` / `endpointRefs[]` entry
-(`WorkerRef`), Model and Endpoint `credentialAdminRelate`, Connection `credential.adminRelate`,
+(`WorkerRef`), Model and Endpoint `credentialAdminRelate`, Connection `credential.adminRelate`
+(*changed 2026-12-16, `00` §31:* `egress.origins[].credential.adminRelate`, per origin),
 GitRepository `auth.adminRelate`. A locked relation cannot be changed or removed by a user; a
 locked chain item can be moved; a credential lock covers only the credential and how it is sent
 (§1.2, §1.3, §2.2, §2.2.1, §3, §6, DM-INV-10, DM-INV-12, DM-INV-13, DM-Q-12, DM-Q-14).
@@ -119,6 +121,20 @@ secret provider; one PushSecret and one store entry (property `value`) per Crede
 enum keeps `anthropic` | `bedrock` | `openai`, but the MVP configures `anthropic` only and
 DM-INV-41 rejects the others (`00` §21.7, §21.8); AWS SigV4 signing is not a binding option
 (comment in §3.3 only, `00` §21.9). §21.1, §21.3–§21.6 (MVP deployment) change nothing here.
+
+*Changed 2026-12-16 (`00` §31, supersedes §20.5 and the Connection line of §20.21; decisions in
+`owner-review/2026-12-14-orch/adc-2l2.1.md`):* a Connection's credential is **per origin**:
+each origin may hold its own optional credential `spec.egress.origins[].credential` (the same
+`CredentialBinding`: `credentialRef` | `secretRef`, `in`, `name`, `format`, `adminRelate`),
+injected only on requests to that origin; absent = nothing is injected on that origin. There is
+no Connection-level credential and no default; the same Credential may be picked on several
+origins. Admin relate sits on each origin's credential. The schema version stays `v1alpha1`;
+stored Connections are migrated by one commit to the GitOps repo that copies the former
+`spec.credential` into every origin (§3.3, AS-7, DM-INV-12, DM-INV-17). The Connection-level
+`spec.credential` ("one credential per Connection, sent on every request to every origin",
+round 8) is superseded; during the expand/contract transition (bead epic `adc-2l2`) it is still
+read, a Connection may not use both, and after the cleanup a stored `spec.credential` is an
+unknown field (InvalidSpec).
 
 **Storage (ADR-001, rewritten 2026-12-10, `00` §13.11).** Each console object is stored as a
 **ConfigMap** in the GitOps repo (envelope in §2.0); the console kind is carried in an
@@ -201,7 +217,7 @@ erDiagram
     CONNECTION ||--o{ EGRESS_ORIGIN : "spec.egress.origins[]"
     GITREPOSITORY }o--o| CREDENTIAL : "contains spec.auth.credentialRef (one, with scheme; or secretRef; r8 00 20.12)"
     EGRESS_ORIGIN ||--o{ EGRESS_RULE : "rules[]"
-    CONNECTION }o--o| CREDENTIAL : "contains spec.credential.credentialRef (one per Connection; or secretRef; r8 00 20.5)"
+    EGRESS_ORIGIN }o--o| CREDENTIAL : "contains origins[].credential.credentialRef (0..1 per origin; or secretRef; 00 31, was one per Connection r8 00 20.5)"
     ENDPOINT }o--o| CREDENTIAL : "contains spec.credentialRef (webhook secret / bearer token; or secretRef; none for open)"
 
     WORKER {
@@ -248,9 +264,10 @@ erDiagram
     }
 ```
 
-*Credential slots (new 2026-12-11 r7, `00` §19.2):* every credential slot (Model, the one
-credential of a Connection (*revised 2026-12-12 round 8, `00` §20.5:* was "egress rule
-binding") or GitRepository, Endpoint) holds **exactly one** of `credentialRef` (a
+*Credential slots (new 2026-12-11 r7, `00` §19.2):* every credential slot (Model, the
+credential of a Connection origin (*changed 2026-12-16, `00` §31:* one per origin; *round 8,
+`00` §20.5:* was one per Connection; before that "egress rule binding") or GitRepository,
+Endpoint) holds **exactly one** of `credentialRef` (a
 console Credential — a contained relation, rows AS-6, AS-7, AS-9, AS-12 below) or `secretRef
 {name, key}` (an unmanaged Kubernetes Secret — a plain spec field, no relation, §2.3).
 
@@ -272,7 +289,7 @@ requires the container's `adminEdit` to permit it (DM-INV-08, DM-INV-13).
 | AS-4 | Worker contains Connection | `Worker.spec.connectionRefs[]` | — (*revised 2026-12-10 r2:* the `outbound`/`inbound` use flags and the inbound target Model are withdrawn; a Connection is outbound only, `00` §14.1) | 0..n, unique | entry `adminRelate` (`connectionRefs[].adminRelate`; r8 `00` §20.1) |
 | AS-5 | Worker contains GitRepository | `Worker.spec.gitRepositoryRefs[]` | — | 0..n, unique | entry `adminRelate` (`gitRepositoryRefs[].adminRelate`; r8 `00` §20.1) |
 | AS-6 | Model contains Credential | `Model.spec.credentialRef` | — | 0..1 (*revised 2026-12-11 r7:* exactly one of `credentialRef` / `secretRef` is required, A-30, `00` §19.2) | `Model.spec.credentialAdminRelate` (r8 `00` §20.1, §20.21; locks `credentialRef` / `secretRef` only, DM-INV-12) |
-| AS-7 | Connection contains Credential (*rewritten 2026-12-12 round 8, `00` §20.5, §20.21:* the Connection's one credential, sent on every request to every origin) | `Connection.spec.credential.credentialRef` (or `credential.secretRef`, no relation) (*superseded:* `Connection.spec.egress.origins[].rules[].credentialBinding`, 0..1 per rule) | injection (header/query, name, format; *encoding withdrawn r7, DM-Q-24*) | 0..1 per Connection | `Connection.spec.credential.adminRelate` (r8 `00` §20.1, §20.21; locks the credential and `in` / `name` / `format`, not origins or rules, DM-INV-12) |
+| AS-7 | Connection contains Credential (*changed 2026-12-16, `00` §31:* one optional credential per origin, sent only on requests to that origin; *round 8, `00` §20.5, §20.21:* was the Connection's one credential, sent on every request to every origin) | `Connection.spec.egress.origins[].credential.credentialRef` (or `origins[].credential.secretRef`, no relation) (*superseded 2026-12-16:* `Connection.spec.credential`, one per Connection, r8; *superseded r8:* `Connection.spec.egress.origins[].rules[].credentialBinding`, 0..1 per rule) | origin (by its `name`); injection (header/query, name, format; *encoding withdrawn r7, DM-Q-24*) | 0..1 per origin (`00` §31; was 0..1 per Connection, r8); the same Credential may be contained by several origins (the graph lists the Connection once as its referrer) | `origins[].credential.adminRelate` per origin (`00` §31, §20.1; locks that origin's credential and `in` / `name` / `format`, not the origin's URL or rules; a user cannot remove an origin whose credential is locked, but may rename it, DM-INV-12) |
 | AS-8 | Connection contains Credential (webhook shared secret) | **Withdrawn (2026-12-10 r2: inbound configuration moved to Endpoint, `00` §14.1; see AS-12).** | — | — | — |
 | AS-9 | GitRepository contains Credential (*rewritten 2026-12-12 r8, `00` §20.6, §20.12, §20.21:* the GitRepository's one credential) | `GitRepository.spec.auth.credentialRef` (or `auth.secretRef`, no relation) (*superseded:* `GitRepository.spec.egress.origins[].rules[].credentialBinding`, r2 "exactly as AS-7"; the GitRepository has no `egress`) | `auth.scheme` (`basic` + `username` / `bearer` / `header` + `headerName`, `format`), §3.4 | 0..1 per GitRepository | `GitRepository.spec.auth.adminRelate` (r8 `00` §20.1, §20.21; locks `auth` only, not `url`, DM-INV-12) |
 | AS-10 | Connection/GitRepository → Connector | **Withdrawn (2026-12-10 r2: no Connector catalog, `00` §14.2).** | — | — | — |
@@ -367,7 +384,8 @@ type Permissions struct {
 // RelationLock is embedded in every stored relation that carries Admin relate
 // (00 §20.1, §20.21; FR-017): Worker systemPrompt[] items and modelRefs[],
 // connectionRefs[], gitRepositoryRefs[], endpointRefs[] entries; Connection
-// spec.credential; GitRepository spec.auth. Model and Endpoint store the same flag as
+// spec.credential (changed 2026-12-16, 00 §31: spec.egress.origins[].credential, per origin);
+// GitRepository spec.auth. Model and Endpoint store the same flag as
 // spec.credentialAdminRelate beside credentialRef / secretRef. A manifest whose
 // spec.permissions still carries adminRelate is rejected as InvalidSpec (withdrawn field,
 // 07 IT-CODEC-12). Absent = unset; only an
@@ -1007,11 +1025,27 @@ FR-206):* origins are **HTTPS only**; an origin's `rules` are **optional** (empt
 on every path allowed; non-empty = default deny, only matching requests pass); a rule is a
 **path prefix + methods** with an internal `id` that the UI never shows (no `name`, no
 `pathMatch`, no `Exact`); a Connection has **at most one credential**, `spec.credential`, sent on
-every request to every origin (the per-rule `credentialBinding` is withdrawn, AS-7). Stored shape
+every request to every origin (*superseded 2026-12-16, `00` §31: one per origin, below*) (the per-rule `credentialBinding` is withdrawn, AS-7). Stored shape
 (`00` §20.21): `{egress: {origins: [{name, origin, rules: [{id, path, methods}]}]}, credential?:
 {credentialRef | secretRef, in, name, format, adminRelate?}}`. (The `adminRelate` lock on the
 credential relationship, `00` §20.1: it locks the whole `credential` block — which credential and
 `in` / `name` / `format` — and never `egress`; DM-INV-12.)
+
+*Changed 2026-12-16 (`00` §31, supersedes the Connection-level credential of the round-8 text
+above; decisions `owner-review/2026-12-14-orch/adc-2l2.1.md`):* the credential moves into the
+origin. Each origin has an **optional** credential `origins[].credential` (the same
+`CredentialBinding` block), injected only on requests to that origin; an origin without one
+gets no injection. There is **no** Connection-level `spec.credential` and no default; the same
+Credential may be picked on several origins. Stored shape: `{egress: {origins: [{name, origin,
+rules: [{id, path, methods}], credential?: {credentialRef | secretRef, in, name, format,
+adminRelate?}}]}}`. The `adminRelate` lock sits on each origin's credential and locks that
+block only — never the origin's `name`, `origin` URL or `rules` (`00` §20.1: "where it is
+sent" stays editable); a user cannot remove an origin whose credential is locked, but may
+rename it or move the identical locked block to another origin (DM-INV-12). This maps 1:1 onto
+kagent EgressPolicy destinations (`06` §3.4). *Transition (expand/contract, epic `adc-2l2`):*
+until the cleanup bead removes it, the legacy `spec.credential` is still read and a Connection
+may not use both; afterwards it is an unknown field and the strict decode rejects it
+(InvalidSpec naming the path).
 
 ```go
 // +kubebuilder:object:root=true
@@ -1032,10 +1066,11 @@ type ConnectionSpec struct {
     // +required
     Egress EgressSpec `json:"egress"`
 
-    // The Connection's one credential (AS-7, FR-094; new 2026-12-12 round 8, 00 §20.5, §20.21):
-    // injected on every request to every origin of this Connection. Absent = no credential.
-    // +optional
-    Credential *CredentialBinding `json:"credential,omitempty"`
+    // Credential — Superseded (2026-12-16, 00 §31): the Connection's one credential (new
+    // 2026-12-12 round 8, 00 §20.5), injected on every request to every origin, moved into
+    // EgressOrigin.Credential (per origin). Read only during the expand/contract transition;
+    // afterwards not part of the JSON Schema (a manifest containing it is rejected as
+    // InvalidSpec).
 
     // ConnectorRef — Withdrawn (2026-12-10 r2: no Connector catalog, 00 §14.2).
     // Inbound — Withdrawn (2026-12-10 r2: inbound configuration is the Endpoint kind, §3.8,
@@ -1074,6 +1109,13 @@ type EgressOrigin struct {
     // +listType=map
     // +listMapKey=id
     Rules []EgressRule `json:"rules,omitempty"`
+
+    // This origin's credential (AS-7, FR-094; changed 2026-12-16, 00 §31; was the
+    // Connection-level spec.credential, r8 00 §20.5): injected only on requests to this
+    // origin. Absent = no credential on this origin. The same Credential may be used by
+    // several origins.
+    // +optional
+    Credential *CredentialBinding `json:"credential,omitempty"`
 }
 
 // EgressRule allows requests whose path starts with Path (segment-wise prefix) and whose method
@@ -1105,8 +1147,9 @@ type EgressRule struct {
     // +listType=set
     Methods []HTTPMethod `json:"methods"`
 
-    // CredentialBinding — Withdrawn (2026-12-12 round 8, 00 §20.5: one credential per
-    // Connection, ConnectionSpec.Credential; rules cannot have their own credentials).
+    // CredentialBinding — Withdrawn (2026-12-12 round 8, 00 §20.5: rules cannot have their
+    // own credentials; the credential is per origin, EgressOrigin.Credential, 00 §31 —
+    // round 8 had one per Connection, ConnectionSpec.Credential).
 }
 
 // +kubebuilder:validation:Enum=GET;HEAD;POST;PUT;PATCH;DELETE;OPTIONS;CONNECT;TRACE
@@ -1114,7 +1157,8 @@ type HTTPMethod string
 
 // CredentialBinding: which credential is injected, where, and in which format.
 // Revised 2026-12-12 round 8 (00 §20.5): used once per Connection (ConnectionSpec.Credential),
-// no longer per rule.
+// no longer per rule. Changed 2026-12-16 (00 §31): used once per origin
+// (EgressOrigin.Credential), optional.
 // Revised 2026-12-11 r7 (00 §19.2): credential slot = exactly one of credentialRef / secretRef.
 // Revised 2026-12-11 r7 (Design default, DM-Q-24): the value is injected exactly as stored;
 // Encoding, BasicUsername and the basic-encoding CEL rule are withdrawn.
@@ -1153,9 +1197,10 @@ type CredentialBinding struct {
     // that needs an encoding is stored already encoded. Not part of the JSON Schema; manifests
     // containing them are rejected as InvalidSpec.
 
-    // Admin relate on the Connection's credential relationship (new 2026-12-12 r8, 00 §20.1,
-    // §20.21; FR-193): locks this whole block (credential and In/Name/Format) for users; the
-    // Connection's egress (origins, rules) stays governed by adminEdit. Semantics: §6.
+    // Admin relate on the credential relationship (new 2026-12-12 r8, 00 §20.1, §20.21;
+    // FR-193; per origin since 2026-12-16, 00 §31): locks this whole block (credential and
+    // In/Name/Format) for users; the origin's name, URL and rules stay governed by adminEdit,
+    // but a user cannot remove an origin whose credential is locked. Semantics: §6.
     RelationLock `json:",inline"`
 }
 
@@ -1200,15 +1245,16 @@ data:
         - id: r-2b81d0
           path: /rate_limit
           methods: [GET]
-    credential:                       # one per Connection, sent to every origin (FR-094)
-      credentialRef: {id: <id:github-ro-token>}
-      in: header
-      name: Authorization
-      format: "Bearer {{value}}"
+        credential:                   # this origin's credential (FR-094, 00 §31); optional
+          credentialRef: {id: <id:github-ro-token>}
+          in: header
+          name: Authorization
+          format: "Bearer {{value}}"
 ```
 
 *(Revised 2026-12-12 round 8, `00` §20.5: rule names, `pathMatch: Exact` and the per-rule
-`credentialBinding` removed from the example.)* An origin may also have `rules: []` (or omit
+`credentialBinding` removed from the example.)* *(Changed 2026-12-16, `00` §31: the
+credential moved from `spec.credential` into the origin.)* An origin may also have `rules: []` (or omit
 `rules`): it then allows every method on every path of that origin.
 
 The former inbound-only webhook Connection example (`connection.github-webhook`) is withdrawn
@@ -1963,12 +2009,12 @@ removing that relation; objects have no `adminRelate`.
 |---|---|
 | any `spec` field of a resource (incl. an Endpoint's `type`, `internal`, `external`, `webhook`) | DM-INV-08 (container's adminEdit) |
 | `spec.permissions` | DM-INV-10 |
-| adding an entry to `Worker.spec.systemPrompt` with `promptRef`, `modelRefs`, `connectionRefs`, `gitRepositoryRefs`, `endpointRefs`; setting/changing `credentialRef` (Model, Endpoint), `credential.credentialRef` (Connection; *r8, `00` §20.5*) or the GitRepository's credential reference (AS-9) to a new Credential | DM-INV-11 (**contained** object's adminConnect); *(r8)* replacing a credential reference whose relation is locked is DM-INV-12. A new entry added by a user is unlocked (DM-INV-10). (Superseded r8: "and DM-INV-12 (container's adminRelate: if set, no user change to the list at all)".) |
+| adding an entry to `Worker.spec.systemPrompt` with `promptRef`, `modelRefs`, `connectionRefs`, `gitRepositoryRefs`, `endpointRefs`; setting/changing `credentialRef` (Model, Endpoint), `egress.origins[].credential.credentialRef` (Connection, per origin; *changed 2026-12-16, `00` §31; r8, `00` §20.5: was `credential.credentialRef`*) or the GitRepository's credential reference (AS-9) to a new Credential | DM-INV-11 (**contained** object's adminConnect); *(r8)* replacing a credential reference whose relation is locked is DM-INV-12. A new entry added by a user is unlocked (DM-INV-10). (Superseded r8: "and DM-INV-12 (container's adminRelate: if set, no user change to the list at all)".) |
 | setting/changing a `secretRef` (any credential slot; *new 2026-12-11 r7*, `00` §19.2) | DM-INV-08 (container's adminEdit): an unmanaged Secret is not a console object, so no adminConnect applies; *(r8, `00` §20.1)* the credential relation's `adminRelate` does apply (DM-INV-12) |
-| removing/replacing such an entry or changing its attributes (Connection `credential.in/name/format`; GitRepository `auth.scheme/username/headerName/format`) | DM-INV-12 (**that entry's** `adminRelate`; *rewritten 2026-12-12 r8, `00` §20.1*) |
+| removing/replacing such an entry or changing its attributes (Connection `egress.origins[].credential.in/name/format`, per origin, *2026-12-16 `00` §31*; removing an origin whose credential is locked; GitRepository `auth.scheme/username/headerName/format`) | DM-INV-12 (**that entry's** `adminRelate`; *rewritten 2026-12-12 r8, `00` §20.1*) |
 | reordering `Worker.spec.systemPrompt` (*new 2026-12-12 r8, `00` §20.17*) | DM-INV-08 only: locked entries may be moved |
 | inline `text` items | part of the Worker's spec (AS-2). *Rewritten 2026-12-12 r8 (`00` §20.1, §20.17; supersedes the 2026-12-10 rule of DM-Q-14):* editing the text of, or removing, an inline item with `adminRelate` set → DM-INV-12; otherwise DM-INV-08 (Worker's adminEdit); moving it → DM-INV-08 only |
-| a Connection's `egress` (origins, rules), a GitRepository's `url`, a Model's `baseUrl` / `fields`, an Endpoint's other fields (*r8, `00` §20.1*) | DM-INV-08 only, even when the credential relation is locked |
+| a Connection's `egress` (origin names and URLs, rules; not an origin's `credential`, *2026-12-16 `00` §31*), a GitRepository's `url`, a Model's `baseUrl` / `fields`, an Endpoint's other fields (*r8, `00` §20.1*) | DM-INV-08 only, even when the credential relation is locked |
 | deleting the object (*new 2026-12-12 round 8, `00` §20.3*) | DM-INV-08 (its adminEdit) and DM-INV-44 (no relation held or pointing at it, for every actor); `adminRelate` plays no role in deletion (DM-INV-23 rewritten r8) |
 | `spec.runtime.harnessProfile` ≠ Helm default | **Withdrawn (2026-12-10 r2: no harness override, `00` §14.5; DM-INV-27 withdrawn).** |
 
@@ -1988,18 +2034,18 @@ controller re-check reported as a condition: Withdrawn (2026-12-11 r7: A-28).)*
 | DM-INV-03 | **Withdrawn (2026-12-11 r7: not requested — immutable names, FR-032 withdrawn, A-22).** Renaming is allowed (`00` §19.6 Q-47; DM-INV-43). | `02` Q-47 | — |
 | DM-INV-04 | Names unique per kind (*revised 2026-12-11 r7:* checked by the API on create and rename, since ConfigMap names carry the id, Q-47). Additionally Connection and GitRepository names are unique **across both kinds**, because both produce gateway objects and URL paths named after them (`06` §1.2). | FR-030 | API |
 | DM-INV-05 | **Runtime Agent id uniqueness:** for all Workers W and Models M in W.modelRefs, the strings `W-M` (current names) are pairwise distinct across the installation (e.g. Worker `a-b`+Model `c` vs Worker `a`+Model `b-c`). Checked on Worker save and on a rename of a Worker or Model (a new Model has no Worker associations, so Model creation cannot collide; `08` I-4). Duplicate rejection kept (A-22). | FR-072 | API |
-| DM-INV-06 | **Reference existence:** every `promptRef`, `modelRefs[]`, `connectionRefs[]`, `gitRepositoryRefs[]`, `endpointRefs[]`, `credentialRef` (Model, Endpoint) and `credential.credentialRef` (Connection; *was `credentialBinding.credentialRef` per rule, revised 2026-12-12 round 8, `00` §20.5*) and `auth.credentialRef` (GitRepository; *r8, `00` §20.12, §20.21*) carries the id of an existing object of the right kind (§2.3). A `secretRef` is **not** checked (`00` §19.2). *(Revised 2026-12-11 r7: `tls.caBundleRef` withdrawn; refs carry ids, Q-47; a referenced object cannot be deleted, DM-INV-44.)* | FR-035 | API (reject 422) |
+| DM-INV-06 | **Reference existence:** every `promptRef`, `modelRefs[]`, `connectionRefs[]`, `gitRepositoryRefs[]`, `endpointRefs[]`, `credentialRef` (Model, Endpoint) and `egress.origins[].credential.credentialRef` (Connection, per origin; *changed 2026-12-16, `00` §31; was `credential.credentialRef` per Connection, r8; before that `credentialBinding.credentialRef` per rule, revised 2026-12-12 round 8, `00` §20.5*) and `auth.credentialRef` (GitRepository; *r8, `00` §20.12, §20.21*) carries the id of an existing object of the right kind (§2.3). A `secretRef` is **not** checked (`00` §19.2). *(Revised 2026-12-11 r7: `tls.caBundleRef` withdrawn; refs carry ids, Q-47; a referenced object cannot be deleted, DM-INV-44.)* | FR-035 | API (reject 422) |
 | DM-INV-07 | **Kind-only creation** *(revised 2026-12-10 r6, `00` §18.6)*: a kind can only be created by admin **iff its configured default `defaults.<kind>.permissions.adminEdit` is `true`** (§2.2.1). With the shipped chart defaults these are Model, Connection, GitRepository, Credential and Endpoint; no kind is hard-coded or special-cased. | FR-012, `00` §18.6 | API (`403 adminOnlyKind`, reading the configured defaults) |
 | DM-INV-08 | **adminEdit:** if set on a resource, only admin may update or delete it (incl. Credential value write/rotate; incl. setting/clearing an Endpoint's `internal`/`external` flags). | FR-014, FR-042, §5 matrix | API (`403 adminEdit`) |
 | DM-INV-09 | **Credential value display** *(rewritten 2026-12-11 r7, `00` §19.2, A-24, A-36)*: anyone permitted to set the value (DM-INV-08) may display it at any time; never in list/get responses. No audit-specific handling, no time limit. | FR-016, `00` §19.2 | API |
 | DM-INV-10 | **Flags admin-only:** a user request whose resulting `spec.permissions` (after defaulting from the configured kind defaults) differs from the stored one is rejected. On create by a user, flags must equal the **configured** kind defaults `defaults.<kind>.permissions` (§2.2.1; revised 2026-12-10 r6). *(Extended 2026-12-12 r8, `00` §20.1:* the same applies to each relation's `adminRelate`: a user save may not add a relation with it set, or set or clear it on an existing relation; it has no configured default.) | FR-010, FR-011, FR-194, `00` §18.6, §20.1 | API (`403 flagsAdminOnly`) |
 | DM-INV-11 | **adminConnect on add:** adding a contained object (AS-1, AS-3, AS-4, AS-5, AS-6, AS-7, AS-9, AS-11, AS-12) whose **contained object** has adminConnect set requires admin. Existing relations are unaffected when the flag is set later. Re-saving an object that already contains the relation is not an "add". | FR-015, FR-177, FR-184, Q-3, UC-7 7a, `00` §13.5 | API (`403 adminConnect`) |
-| DM-INV-12 | **adminRelate on the relation** *(rewritten 2026-12-12 r8, `00` §20.1, §20.17, §20.21)*: for a user save, every relation stored with `adminRelate: true` — a `systemPrompt[]` item (AS-1, AS-2), a `modelRefs[]` / `connectionRefs[]` / `gitRepositoryRefs[]` / `endpointRefs[]` entry (AS-3…AS-5, AS-11), or a credential relation (Model / Endpoint `credentialRef` / `secretRef` with `credentialAdminRelate`, AS-6, AS-12; Connection `credential`, AS-7; GitRepository `auth`, AS-9) — must be present in the submission unchanged (same target, same inline text, same credential and sending fields, flag still set). A locked `systemPrompt[]` item may be at a different position (`00` §20.17). The lock never covers a Connection's `egress`, a GitRepository's `url`, a Model's `baseUrl` / `fields` or an Endpoint's other fields; a change that would need a locked credential to change (e.g. an Endpoint `type` change, DM-INV-34) is therefore refused too. *(Superseded r2–r7: "if the **containing** object has adminRelate set, only admin may add, remove, replace, reorder or change attributes of entries in its contained lists … editing [inline] text in place is governed by adminEdit only".)* | FR-017, FR-018, FR-020, FR-193, FR-195, Q-2, `00` §20.1, §20.17 | API (`403 adminRelate`, naming the relation) |
+| DM-INV-12 | **adminRelate on the relation** *(rewritten 2026-12-12 r8, `00` §20.1, §20.17, §20.21)*: for a user save, every relation stored with `adminRelate: true` — a `systemPrompt[]` item (AS-1, AS-2), a `modelRefs[]` / `connectionRefs[]` / `gitRepositoryRefs[]` / `endpointRefs[]` entry (AS-3…AS-5, AS-11), or a credential relation (Model / Endpoint `credentialRef` / `secretRef` with `credentialAdminRelate`, AS-6, AS-12; Connection origin `credential`, per origin, AS-7 (*changed 2026-12-16, `00` §31; was the Connection's one `credential`*); GitRepository `auth`, AS-9) — must be present in the submission unchanged (same target, same inline text, same credential and sending fields, flag still set). A locked `systemPrompt[]` item may be at a different position (`00` §20.17). *(2026-12-16, `00` §31:)* a locked origin credential is matched by origin: the origin carrying it may be renamed and its URL and rules changed, and the identical locked block may move to another origin, but a user save may not drop it (e.g. by removing its origin). The lock never covers a Connection's origin names, URLs or rules, a GitRepository's `url`, a Model's `baseUrl` / `fields` or an Endpoint's other fields; a change that would need a locked credential to change (e.g. an Endpoint `type` change, DM-INV-34) is therefore refused too. *(Superseded r2–r7: "if the **containing** object has adminRelate set, only admin may add, remove, replace, reorder or change attributes of entries in its contained lists … editing [inline] text in place is governed by adminEdit only".)* | FR-017, FR-018, FR-020, FR-193, FR-195, Q-2, `00` §20.1, §20.17, §31 | API (`403 adminRelate`, naming the relation) |
 | DM-INV-13 | **Composite user check** *(rewritten 2026-12-12 r8, `00` §20.1)*: a user change to a container's relations requires the container's adminEdit unset AND DM-INV-12 for every locked relation AND DM-INV-11 for each added contained object; a user may not set or clear `adminRelate` on any relation (DM-INV-10). *(Superseded: "AND the container's adminRelate unset".)* | FR-019 | API |
 | DM-INV-14 | **Credential type compatibility** (applies to `credentialRef` only; a `secretRef` has no type): Model → `api-key` or `bearer-token`; Endpoint → see DM-INV-34; egress binding → any type. *(Revised 2026-12-11 r7: `tls.caBundleRef` withdrawn; the `encoding` / `basic-auth` rules withdrawn with them, Design default (r7, not a product-owner decision), DM-Q-24.)* | FR-040, FR-043 | API |
 | DM-INV-15 | **Use matches capability** (Worker `connectionRefs` `outbound`/`inbound` flags). **Withdrawn (2026-12-10 r2: Connection is outbound only; the use flags are withdrawn, `00` §14.1).** | — | — |
 | DM-INV-16 | **Webhook ID uniqueness.** **Withdrawn (2026-12-10 r2: the Webhook ID is replaced by the Endpoint name, which is unique per kind, `00` §14.1).** | — | — |
-| DM-INV-17 | *(Rewritten 2026-12-12 round 8, `00` §20.4, §20.5, §20.21.)* **Origins and rules of a Connection:** origin names unique and origin URLs unique within the Connection; every origin is `https://` (FR-205); rules are optional (empty = default allow, FR-092); rule `id`s unique within the origin, present on every stored rule (the console assigns one to a rule submitted without it) and unchanged by later edits of that rule (FR-206); a rule path is a prefix starting with `/` and not ending with `/` (except `/`); a rule's methods unique and non-empty; rules carry no credential and the Connection holds at most one (`spec.credential`, FR-094). *(Superseded: "rule names unique; no two rules with identical (pathMatch, path, method) but different credential binding. Applies to Connection and GitRepository alike" — rule names, `pathMatch` and per-rule bindings withdrawn by `00` §20.5; GitRepository egress is derived from its URL, `00` §20.6.)* | UC-4 2a, 2b, FR-090, FR-092, FR-206 | SCH (listMapKey `id`), API |
+| DM-INV-17 | *(Rewritten 2026-12-12 round 8, `00` §20.4, §20.5, §20.21; credential per origin 2026-12-16, `00` §31.)* **Origins and rules of a Connection:** origin names unique and origin URLs unique within the Connection; every origin is `https://` (FR-205); rules are optional (empty = default allow, FR-092); rule `id`s unique within the origin, present on every stored rule (the console assigns one to a rule submitted without it) and unchanged by later edits of that rule (FR-206); a rule path is a prefix starting with `/` and not ending with `/` (except `/`); a rule's methods unique and non-empty; rules carry no credential; *(changed 2026-12-16, `00` §31)* each origin holds at most one (`origins[].credential`, optional, FR-094) and there is no Connection-level `spec.credential` (during the expand/contract transition a stored legacy `spec.credential` is still read, but a Connection with both is rejected; afterwards it is an unknown field, InvalidSpec). *(Superseded 2026-12-16: "the Connection holds at most one (`spec.credential`, FR-094)", r8.)* *(Superseded: "rule names unique; no two rules with identical (pathMatch, path, method) but different credential binding. Applies to Connection and GitRepository alike" — rule names, `pathMatch` and per-rule bindings withdrawn by `00` §20.5; GitRepository egress is derived from its URL, `00` §20.6.)* | UC-4 2a, 2b, FR-090, FR-092, FR-206 | SCH (listMapKey `id`), API |
 | DM-INV-18 | **Worker-level egress ambiguity.** **Withdrawn (2026-12-11 r7: not requested)** — A-17. | — | — |
 | DM-INV-19 | **URL hygiene:** origins are `https://host[:port]` (no path, query, userinfo, wildcard); the GitRepository `url` is HTTPS, has no credentials or query, and its origin equals one of its `egress.origins[].origin` (*revised 2026-12-10 r2:* the `.git` suffix and `provider: github` host rules are withdrawn with `provider`). *Revised 2026-12-12 r8 (`00` §20.4, §20.6, §20.8):* the GitRepository `url` is `https://host[:port]/<path>` with at least one path segment, no userinfo, query, fragment or trailing `/`; `.git` is optional; there is no egress origin to match (superseded: "its origin equals one of its `egress.origins[].origin`"). | FR-090, FR-110, FR-213, UC-5 2b | SCH (pattern), API |
 | DM-INV-20 | **Size limit:** Prompt text ≤ 64 KiB (bytes; decided 2026-12-10 r6, `00` §18.8). *(Withdrawn 2026-12-11 r7: not requested — A-26: inline chain text ≤ 64 KiB, rendered system prompt ≤ 256 KiB, chain ≤ 50 items.)* | FR-060, `00` §18.8 | API, SCH (coarse) |
