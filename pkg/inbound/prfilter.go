@@ -321,7 +321,7 @@ func (c apiClient) get(ctx context.Context, u string, v any) error {
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, maxAPIBody))
 		return fmt.Errorf("GET %s: status %d", redact(u), res.StatusCode)

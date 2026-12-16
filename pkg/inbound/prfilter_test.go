@@ -162,7 +162,7 @@ func TestPRFilterDecide(t *testing.T) {
 	p.files["acme/app#7"] = []string{"README.md", "services/billing/api.go"}
 	p.files["acme/app#8"] = []string{"README.md", "services/billing-old/x.go", "services/billingx"}
 	p.files["acme/app#9"] = append(append([]string(nil), many...), "services/billing") // third page; the path itself
-	p.files["acme/bb-app#3"] = []string{"a", "b", "c", "services/billing/x/y.go"}    // second page
+	p.files["acme/bb-app#3"] = []string{"a", "b", "c", "services/billing/x/y.go"}      // second page
 	p.files["acme/bb-app#4"] = []string{"a", "b", "c", "services/bill"}
 	f := p.filter()
 
@@ -326,7 +326,7 @@ func TestHandlerPRFilter(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		b, _ := io.ReadAll(res.Body)
 		return res.StatusCode, string(b)
 	}
