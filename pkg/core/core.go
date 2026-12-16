@@ -60,10 +60,10 @@ type Association struct {
 	// (AS-11), "credential.inference" (AS-6), "credential.connection[<origin>]" (AS-7),
 	// the GitRepository credential (AS-9), "credential.endpoint" (AS-12).
 	//
-	// A secretRef slot (docs/00 §19.2) names no console object; changing it is
-	// a field change of the containing object (PolicyEngine step 2). It is
-	// listed as an Association with zero Target only so that its Admin relate
-	// lock is checked (step 4); no adminConnect applies to it (docs/00 §20.1).
+	// A secretRef slot (docs/00 §19.2) names no console object. It is listed
+	// as an Association with zero Target so that its Admin relate lock is
+	// checked (step 4) and so that only an admin adds, changes or removes it
+	// (docs/00 §33); no adminConnect applies to it (docs/00 §20.1).
 	Role string
 	// AS is the docs/05 §1.3 relation id (AS-1 … AS-12).
 	AS string

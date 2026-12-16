@@ -1,7 +1,9 @@
 // Credential slot (UI-5, UI-37, FR-047, FR-048, 00 §19.2): a console
 // Credential (picker of existing Credentials) or a Kubernetes Secret name +
-// key, exactly one; no inline Credential creation. Ported from the prototype's
-// credentialSlot (prototype/devconsole/src/client/widgets.ts).
+// key, exactly one; no inline Credential creation. Only an admin sets,
+// changes or removes a Kubernetes Secret (00 §33): for a user the Secret
+// option is disabled, and a stored Secret reference is read-only. Ported from
+// the prototype's credentialSlot (prototype/devconsole/src/client/widgets.ts).
 import { useId, useState, type ReactNode } from 'react'
 import type { Schemas } from '../api/client.ts'
 import { mayConnect } from './flags.ts'
@@ -14,6 +16,12 @@ export interface CredentialSlotValue {
 }
 
 type Mode = 'credential' | 'secret'
+
+/** Why a user cannot choose a Kubernetes Secret (00 §33). */
+export const SECRET_ADMIN_ONLY = 'Only an admin can name a Kubernetes Secret.'
+/** Why a user cannot change a stored Kubernetes Secret reference (00 §33). */
+export const SECRET_HELD_ADMIN_ONLY =
+  'This credential is a Kubernetes Secret: only an admin can change or remove it. You may still edit the rest of this object.'
 
 export interface CredentialSlotProps {
   readonly value: CredentialSlotValue
@@ -30,6 +38,8 @@ export interface CredentialSlotProps {
   readonly allowedTypes: readonly Schemas['CredentialType'][] | null
   /** The Credential attached when the form was loaded (stays selectable with adminConnect). */
   readonly originalName?: string
+  /** The stored object names a Kubernetes Secret in this slot (for a user it stays as it is, 00 §33). */
+  readonly storedSecret?: boolean
   /** The containing object cannot be changed at all (adminEdit). */
   readonly disabled?: boolean
   /** Controls shown right of Admin relate while a console Credential is chosen (e.g. copy its value). */
@@ -46,6 +56,11 @@ export function CredentialSlot(props: CredentialSlotProps) {
   const group = useId()
   const locked = adminRelate && !canEditRelate
   const off = props.disabled === true || locked
+  // 00 §33: only an admin sets, changes or removes a secretRef.
+  const secretHeld = !isAdmin && props.storedSecret === true
+  const refOff = off || secretHeld
+  const secretOff = refOff || !isAdmin
+  const reason = secretHeld ? SECRET_HELD_ADMIN_ONLY : !isAdmin ? SECRET_ADMIN_ONLY : undefined
   const current = value.credentialRef?.name ?? ''
   const shown = credentials.filter(
     (c) => allowedTypes === null || allowedTypes.includes(c.spec.type) || c.metadata.name === current,
@@ -54,13 +69,13 @@ export function CredentialSlot(props: CredentialSlotProps) {
   const setSecret = (s: { name: string; key: string }) =>
     onChange(s.name === '' && s.key === '' ? {} : { secretRef: s })
 
-  const radio = (m: Mode, label: string) => (
-    <label className={`check${off ? ' disabled' : ''}`}>
+  const radio = (m: Mode, label: string, disabled: boolean, title?: string) => (
+    <label className={`check${disabled ? ' disabled' : ''}`} title={title}>
       <input
         type="radio"
         name={group}
         checked={mode === m}
-        disabled={off}
+        disabled={disabled}
         onChange={() => {
           // Switching clears the other choice (IT-UI-30).
           setMode(m)
@@ -74,8 +89,8 @@ export function CredentialSlot(props: CredentialSlotProps) {
   return (
     <div className="slot" role="group" aria-label="Credential">
       <div className="slot-modes">
-        {radio('credential', 'Console Credential')}
-        {radio('secret', 'Kubernetes Secret')}
+        {radio('credential', 'Console Credential', refOff)}
+        {radio('secret', 'Kubernetes Secret', secretOff, reason)}
         <AdminRelate
           checked={adminRelate}
           canEdit={canEditRelate && props.disabled !== true}
@@ -83,12 +98,17 @@ export function CredentialSlot(props: CredentialSlotProps) {
         />
         {mode === 'credential' && props.beside}
       </div>
+      {reason !== undefined && props.disabled !== true && !locked && (
+        <p className="hint" role="note">
+          {reason}
+        </p>
+      )}
       {mode === 'credential' && (
         <div className="slot-part">
           <select
             aria-label="Console Credential"
             value={current}
-            disabled={off}
+            disabled={refOff}
             onChange={(e) => onChange(e.target.value === '' ? {} : { credentialRef: { name: e.target.value } })}
           >
             <option value="">— choose a Credential —</option>
@@ -124,7 +144,7 @@ export function CredentialSlot(props: CredentialSlotProps) {
             allowed={/[a-z0-9.-]/}
             lowercase
             maxLength={253}
-            disabled={off}
+            disabled={refOff}
             onChange={(name) => setSecret({ ...secret, name })}
           />{' '}
           <RestrictedInput
@@ -133,7 +153,7 @@ export function CredentialSlot(props: CredentialSlotProps) {
             value={secret.key}
             allowed={/[-._a-zA-Z0-9]/}
             maxLength={253}
-            disabled={off}
+            disabled={refOff}
             onChange={(key) => setSecret({ ...secret, key })}
           />
           <p className="hint">

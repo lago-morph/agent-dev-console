@@ -1843,12 +1843,20 @@ components:
       properties:
         reason:
           type: string
-          enum: [adminEdit, adminConnect, adminRelate, adminOnlyKind, flagsAdminOnly, credentialValue]
+          description: >-
+            `secretRefAdminOnly` (docs/00 §33): a user set, changed or removed a
+            Kubernetes Secret reference (`secretRef`) in a credential slot;
+            only an admin may.
+          enum: [adminEdit, adminConnect, adminRelate, adminOnlyKind, flagsAdminOnly, credentialValue, secretRefAdminOnly]
         resource:
-          description: The resource carrying the flag; for `adminRelate` the containing object.
+          description: >-
+            The resource carrying the flag; for `adminRelate` and
+            `secretRefAdminOnly` the containing object.
           $ref: "#/components/schemas/ObjRef"
         association:
-          description: For `adminRelate` the locked relationship.
+          description: >-
+            For `adminRelate` the locked relationship; for `secretRefAdminOnly`
+            the credential slot (no target).
           $ref: "#/components/schemas/AssociationRef"
     AllowedActions:
       description: What the logged-in principal may do with the object; the UI greys out from it.

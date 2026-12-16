@@ -1047,3 +1047,26 @@ easier if we are not pretending kagent is only one possible runtime."
 * **Pending:** whether the console's API, UI and object model may now name kagent things
   directly (`02` NFR-010, `08` AC-NEUT-02 and AC-NEUT-03) waits for an owner answer (bead
   adc-dqr.6, question 1); until then those requirements stay as written.
+
+## 33. Decision of 2026-12-16 — only admins set or change a Kubernetes Secret reference (supersedes anything above that conflicts)
+
+Decided by the product owner on 2026-12-16 (bead adc-0ob.6, after the release 0.1 security sweep,
+`docs/owner-review/2026-12-14-orch/adc-0ob.4.md` item 1): only admins may set or change a
+`secretRef` in any credential slot (Model, Connection origin credential, GitRepository, Endpoint).
+Users may still create console-managed Credentials and use a `credentialRef` where their
+permissions allow: a console Credential only exposes the value its creator provided.
+
+Why: a `secretRef` names a Kubernetes Secret by name + key (§19.2). It can name **any** Secret in
+the console namespace (for a Model: the runtime namespace), including the console's own Secrets
+and the value Secret of an adminConnect Credential, and the egress sends that value to the host
+the object points at. adminConnect cannot guard it, because a `secretRef` names no console object.
+
+So, for a user's create or update, adding, changing or removing a `secretRef` in a credential slot
+is refused with `403 secretRefAdminOnly`, naming the object and the slot, whatever the object's
+flags; an admin may do it. As with the Admin relate locks (§20.1), an unchanged `secretRef` does
+not block a user's other edits of an object they may edit; a Connection origin carrying one may be
+renamed and its URL and rules changed (by origin, like DM-INV-12), but not removed. Deleting the
+object is governed by its adminEdit alone. In the UI the "Kubernetes Secret" option of a
+credential slot is disabled for users with the reason; a stored `secretRef` is shown read-only.
+This supersedes "setting a `secretRef` is governed only by the container's adminEdit" (§19.2,
+`05` §6, `07` IT-PE-32).

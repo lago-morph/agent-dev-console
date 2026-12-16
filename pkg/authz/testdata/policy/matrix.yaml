@@ -6,6 +6,9 @@
 # configured default, under the shipped and the flipped defaults.
 # read and view-urls are not PolicyEngine decisions (read access is unconditional);
 # they are listed so the table is complete.
+# set-secret-ref: set, change or remove a Kubernetes Secret reference (secretRef) in the
+# credential slot, admin only whatever the flags (docs/00 §33); keep-secret-ref: edit another
+# field of an object whose secretRef stays unchanged (adminEdit only).
 rows:
   # Worker
   - {kind: Worker, action: create,       admin: "Y", unset: "Y", set: "N", deny: adminOnlyKind}
@@ -34,6 +37,8 @@ rows:
   - {kind: Model, action: delete,        admin: "Y", unset: "Y", set: "N", deny: adminEdit}
   - {kind: Model, action: connect,       admin: "Y", unset: "Y", set: "N", deny: adminConnect}
   - {kind: Model, action: relate-edit,   admin: "Y", unset: "Y", set: "N", deny: adminRelate}
+  - {kind: Model, action: set-secret-ref, admin: "Y", unset: "N", set: "N", deny: secretRefAdminOnly}
+  - {kind: Model, action: keep-secret-ref, admin: "Y", unset: "Y", set: "N", deny: adminEdit}
   - {kind: Model, action: change-flags,  admin: "Y", unset: "N", set: "N", deny: flagsAdminOnly}
   # Connection
   - {kind: Connection, action: create,       admin: "Y", unset: "Y", set: "N", deny: adminOnlyKind}
@@ -42,6 +47,8 @@ rows:
   - {kind: Connection, action: delete,       admin: "Y", unset: "Y", set: "N", deny: adminEdit}
   - {kind: Connection, action: connect,      admin: "Y", unset: "Y", set: "N", deny: adminConnect}
   - {kind: Connection, action: relate-edit,  admin: "Y", unset: "Y", set: "N", deny: adminRelate}
+  - {kind: Connection, action: set-secret-ref, admin: "Y", unset: "N", set: "N", deny: secretRefAdminOnly}
+  - {kind: Connection, action: keep-secret-ref, admin: "Y", unset: "Y", set: "N", deny: adminEdit}
   - {kind: Connection, action: change-flags, admin: "Y", unset: "N", set: "N", deny: flagsAdminOnly}
   # GitRepository
   - {kind: GitRepository, action: create,       admin: "Y", unset: "Y", set: "N", deny: adminOnlyKind}
@@ -50,6 +57,8 @@ rows:
   - {kind: GitRepository, action: delete,       admin: "Y", unset: "Y", set: "N", deny: adminEdit}
   - {kind: GitRepository, action: connect,      admin: "Y", unset: "Y", set: "N", deny: adminConnect}
   - {kind: GitRepository, action: relate-edit,  admin: "Y", unset: "Y", set: "N", deny: adminRelate}
+  - {kind: GitRepository, action: set-secret-ref, admin: "Y", unset: "N", set: "N", deny: secretRefAdminOnly}
+  - {kind: GitRepository, action: keep-secret-ref, admin: "Y", unset: "Y", set: "N", deny: adminEdit}
   - {kind: GitRepository, action: change-flags, admin: "Y", unset: "N", set: "N", deny: flagsAdminOnly}
   # Endpoint
   - {kind: Endpoint, action: create,         admin: "Y", unset: "Y", set: "N", deny: adminOnlyKind}
@@ -59,6 +68,8 @@ rows:
   - {kind: Endpoint, action: delete,         admin: "Y", unset: "Y", set: "N", deny: adminEdit}
   - {kind: Endpoint, action: connect,        admin: "Y", unset: "Y", set: "N", deny: adminConnect}
   - {kind: Endpoint, action: relate-edit,    admin: "Y", unset: "Y", set: "N", deny: adminRelate}
+  - {kind: Endpoint, action: set-secret-ref, admin: "Y", unset: "N", set: "N", deny: secretRefAdminOnly}
+  - {kind: Endpoint, action: keep-secret-ref, admin: "Y", unset: "Y", set: "N", deny: adminEdit}
   - {kind: Endpoint, action: change-flags,   admin: "Y", unset: "N", set: "N", deny: flagsAdminOnly}
   # Credential
   - {kind: Credential, action: create,        admin: "Y", unset: "Y", set: "N", deny: adminOnlyKind}

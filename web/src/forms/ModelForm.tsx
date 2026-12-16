@@ -154,6 +154,7 @@ export function ModelForm({ state, setState, ctx }: KindFormProps<'Model', State
           credentials={ctx.lists.Credential ?? []}
           allowedTypes={MODEL_CREDENTIAL_TYPES}
           originalName={original}
+          storedSecret={ctx.resource?.spec.secretRef !== undefined}
           disabled={!ctx.editable}
         />
       </Row>

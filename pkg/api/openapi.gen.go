@@ -397,12 +397,13 @@ func (e SortKey) Valid() bool {
 
 // Defines values for ViolationReason.
 const (
-	ViolationReasonAdminConnect    ViolationReason = "adminConnect"
-	ViolationReasonAdminEdit       ViolationReason = "adminEdit"
-	ViolationReasonAdminOnlyKind   ViolationReason = "adminOnlyKind"
-	ViolationReasonAdminRelate     ViolationReason = "adminRelate"
-	ViolationReasonCredentialValue ViolationReason = "credentialValue"
-	ViolationReasonFlagsAdminOnly  ViolationReason = "flagsAdminOnly"
+	ViolationReasonAdminConnect       ViolationReason = "adminConnect"
+	ViolationReasonAdminEdit          ViolationReason = "adminEdit"
+	ViolationReasonAdminOnlyKind      ViolationReason = "adminOnlyKind"
+	ViolationReasonAdminRelate        ViolationReason = "adminRelate"
+	ViolationReasonCredentialValue    ViolationReason = "credentialValue"
+	ViolationReasonFlagsAdminOnly     ViolationReason = "flagsAdminOnly"
+	ViolationReasonSecretRefAdminOnly ViolationReason = "secretRefAdminOnly"
 )
 
 // Valid indicates whether the value is a known member of the ViolationReason enum.
@@ -419,6 +420,8 @@ func (e ViolationReason) Valid() bool {
 	case ViolationReasonCredentialValue:
 		return true
 	case ViolationReasonFlagsAdminOnly:
+		return true
+	case ViolationReasonSecretRefAdminOnly:
 		return true
 	default:
 		return false
@@ -1483,15 +1486,17 @@ type UsedBy struct {
 
 // Violation One reason of a 403 (FR-023).
 type Violation struct {
-	// Association For `adminRelate` the locked relationship.
+	// Association For `adminRelate` the locked relationship; for `secretRefAdminOnly` the credential slot (no target).
 	Association *AssociationRef `json:"association,omitempty"`
-	Reason      ViolationReason `json:"reason"`
 
-	// Resource The resource carrying the flag; for `adminRelate` the containing object.
+	// Reason `secretRefAdminOnly` (docs/00 §33): a user set, changed or removed a Kubernetes Secret reference (`secretRef`) in a credential slot; only an admin may.
+	Reason ViolationReason `json:"reason"`
+
+	// Resource The resource carrying the flag; for `adminRelate` and `secretRefAdminOnly` the containing object.
 	Resource ObjRef `json:"resource"`
 }
 
-// ViolationReason defines model for Violation.Reason.
+// ViolationReason `secretRefAdminOnly` (docs/00 §33): a user set, changed or removed a Kubernetes Secret reference (`secretRef`) in a credential slot; only an admin may.
 type ViolationReason string
 
 // WebhookPayload defines model for WebhookPayload.

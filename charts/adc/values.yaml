@@ -192,16 +192,17 @@ models:
 # Every console kind with both permission flags; Endpoint also the side flags
 # preselected on create.
 #
-# WARNING (security, 0.1): setting adminEdit to false for model, connection,
-# gitrepository or endpoint lets users edit those objects' credential slots,
-# including a `secretRef`, which can name ANY Secret in the console namespace
-# (for a Model: the runtime namespace) - the console's own GitOps token, OIDC
-# client secret and signing keys, and the Secret of any Credential. The egress
-# then sends that value to a host the user chooses. Keep adminEdit true for
-# these kinds unless every user may read every secret the console uses. Release
-# 0.2 restricts setting or changing a secretRef to admins. Letting users create
-# console-managed Credentials (credential.adminEdit false) only exposes the
-# value the creator typed in.
+# Security (docs/00 §33): only admins set, change or remove a `secretRef` (a
+# Kubernetes Secret name + key) in a credential slot, whatever adminEdit says;
+# such a Secret can be ANY Secret in the console namespace (for a Model: the
+# runtime namespace), e.g. the console's GitOps token or signing keys. Users
+# choose console Credentials instead (subject to adminConnect); a Credential a
+# user creates (credential.adminEdit false) only exposes the value its creator
+# typed in. Note: with adminEdit false for model, connection, gitrepository or
+# endpoint, users may still edit the other fields of such an object, including
+# where its credential is sent (a Model's baseUrl, a Connection origin's URL, a
+# GitRepository's url). Keep adminEdit set on objects whose credential users
+# must not be able to redirect.
 defaults:
   worker:
     permissions: {adminEdit: false, adminConnect: false}

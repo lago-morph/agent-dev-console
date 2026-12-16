@@ -92,6 +92,7 @@ func (e *engine) create(after core.Object, flags TargetFlags) []DenialReason {
 			reasons = append(reasons, assocReason(ReasonFlagsAdminOnly, ref, assocs[i]))
 		}
 	}
+	reasons = append(reasons, secretRefReasons(ref, nil, assocs)...)
 	return append(reasons, connectReasons(nil, assocs, flags)...)
 }
 
@@ -140,8 +141,57 @@ func update(before, after core.Object, flags TargetFlags) []DenialReason {
 			}
 		}
 	}
+	// docs/00 §33: only an admin sets, changes or removes a secretRef.
+	reasons = append(reasons, secretRefReasons(ref, beforeAssocs, afterAssocs)...)
 	// Step 5: adminConnect of each added contained object.
 	return append(reasons, connectReasons(beforeAssocs, afterAssocs, flags)...)
+}
+
+// secretRefReasons is the secretRef rule of docs/00 §33 (FR-048, FR-023):
+// a user may not add, change or remove a secretRef in any credential slot.
+// The secretRef slots of before and after are matched as a multiset by
+// (role class, secretRef), like the Admin relate locks of step 4: an
+// unchanged secretRef does not block the user's other edits, and the origin
+// carrying it may be renamed. Each unmatched slot of after (added or changed)
+// and of before (removed or changed) is one reason naming the containing
+// object and the slot.
+func secretRefReasons(ref core.ObjectRef, before, after []core.Association) []DenialReason {
+	b, a := secretRefs(before), secretRefs(after)
+	var reasons []DenialReason
+	for _, s := range append(unmatchedSecretRefs(a, b), unmatchedSecretRefs(b, a)...) {
+		reasons = append(reasons, assocReason(ReasonSecretRefAdminOnly, ref, s))
+	}
+	return reasons
+}
+
+// secretRefs returns the secretRef credential slots of assocs (no target,
+// Attrs["secretRef"] set).
+func secretRefs(assocs []core.Association) []core.Association {
+	var out []core.Association
+	for _, a := range assocs {
+		if _, ok := a.Attrs["secretRef"]; ok && a.Target == (core.ObjectRef{}) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// unmatchedSecretRefs returns the slots of want that find no distinct slot
+// of have with the same role class and secretRef.
+func unmatchedSecretRefs(want, have []core.Association) []core.Association {
+	used := make([]bool, len(have))
+	var out []core.Association
+next:
+	for _, w := range want {
+		for i, h := range have {
+			if !used[i] && roleClass(w.Role) == roleClass(h.Role) && w.Attrs["secretRef"] == h.Attrs["secretRef"] {
+				used[i] = true
+				continue next
+			}
+		}
+		out = append(out, w)
+	}
+	return out
 }
 
 // connectReasons is step 5 (FR-015, FR-177, FR-184, DM-INV-11): for each

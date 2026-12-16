@@ -117,6 +117,9 @@ func TestAssociationMatching(t *testing.T) {
 		}
 		return a
 	}
+	originCred := func(origin, secret string) core.Association {
+		return core.Association{Role: "credential.connection[" + origin + "]", AS: "AS-7", Attrs: map[string]string{"secretRef": secret}}
+	}
 	conn := func(rel ...core.Association) *fakes.Object {
 		return &fakes.Object{Kind: core.KindConnection, Name: "c1", Relations: rel}
 	}
@@ -144,14 +147,32 @@ func TestAssociationMatching(t *testing.T) {
 		{"locked credential: retargeted", conn(cred("k", header, true)), conn(cred("k2", header, true)), all,
 			[]authz.ReasonCode{authz.ReasonAdminRelate}},
 		{"locked secretRef: changed (IT-PE-32 b)", conn(cred("", map[string]string{"secretRef": "s/a"}, true)), conn(cred("", map[string]string{"secretRef": "s/b"}, true)), connectAll,
-			[]authz.ReasonCode{authz.ReasonAdminRelate}},
-		{"unlocked secretRef: changed, no adminConnect (IT-PE-32 a)", conn(cred("", map[string]string{"secretRef": "s/a"}, false)), conn(cred("", map[string]string{"secretRef": "s/b"}, false)), connectAll, nil},
+			[]authz.ReasonCode{authz.ReasonAdminRelate, authz.ReasonSecretRefAdminOnly, authz.ReasonSecretRefAdminOnly}},
+		{"unlocked secretRef: changed, admin only (IT-PE-32 a, docs/00 §33)", conn(cred("", map[string]string{"secretRef": "s/a"}, false)), conn(cred("", map[string]string{"secretRef": "s/b"}, false)), connectAll,
+			[]authz.ReasonCode{authz.ReasonSecretRefAdminOnly, authz.ReasonSecretRefAdminOnly}},
+		{"secretRef: set in place of a Credential", conn(cred("k", header, false)), conn(cred("", map[string]string{"secretRef": "s/a"}, false)), all,
+			[]authz.ReasonCode{authz.ReasonSecretRefAdminOnly}},
+		{"secretRef: replaced by a Credential", conn(cred("", map[string]string{"secretRef": "s/a"}, false)), conn(cred("k", header, false)), all,
+			[]authz.ReasonCode{authz.ReasonSecretRefAdminOnly}},
+		{"secretRef: added to a new origin", conn(), conn(cred("", map[string]string{"secretRef": "s/a"}, false)), all,
+			[]authz.ReasonCode{authz.ReasonSecretRefAdminOnly}},
+		{"secretRef: copied to a second origin", conn(cred("", map[string]string{"secretRef": "s/a"}, false)),
+			conn(cred("", map[string]string{"secretRef": "s/a"}, false), cred("", map[string]string{"secretRef": "s/a"}, false)), all,
+			[]authz.ReasonCode{authz.ReasonSecretRefAdminOnly}},
+		{"secretRef: unchanged, sending fields changed", conn(cred("", map[string]string{"secretRef": "s/a", "in": "header"}, false)),
+			conn(cred("", map[string]string{"secretRef": "s/a", "in": "query"}, false)), all, nil},
+		{"secretRef: unchanged, origin renamed", conn(originCred("api", "s/a")), conn(originCred("github", "s/a")), all, nil},
+		{"secretRef: moved between origins", conn(originCred("a", "s/a"), originCred("b", "s/b")), conn(originCred("a", "s/b"), originCred("b", "s/a")), all, nil},
+		{"secretRef: same Secret, other key", conn(originCred("api", "s/a")), conn(originCred("api", "s/b")), all,
+			[]authz.ReasonCode{authz.ReasonSecretRefAdminOnly, authz.ReasonSecretRefAdminOnly}},
 		{"locked credential: unlocked in place", conn(cred("k", header, true)), conn(cred("k", header, false)), all,
 			[]authz.ReasonCode{authz.ReasonAdminRelate, authz.ReasonFlagsAdminOnly}},
 		{"credential: locked by the user", conn(cred("k", header, false)), conn(cred("k", header, true)), all,
 			[]authz.ReasonCode{authz.ReasonFlagsAdminOnly}},
 		{"locked secretRef: removed", conn(cred("", map[string]string{"secretRef": "s/a"}, true)), conn(), all,
-			[]authz.ReasonCode{authz.ReasonAdminRelate}},
+			[]authz.ReasonCode{authz.ReasonAdminRelate, authz.ReasonSecretRefAdminOnly}},
+		{"unlocked secretRef: removed", conn(cred("", map[string]string{"secretRef": "s/a"}, false)), conn(), all,
+			[]authz.ReasonCode{authz.ReasonSecretRefAdminOnly}},
 		{"locked secretRef: nil and empty attrs are equal", conn(cred("k", nil, true)), conn(cred("k", map[string]string{}, true)), all, nil},
 		{"two locked equal chain items: one removed", worker(prompt(0, "p", true), prompt(1, "p", true)), worker(prompt(0, "p", true)), all,
 			[]authz.ReasonCode{authz.ReasonAdminRelate}},

@@ -94,6 +94,7 @@ export function EndpointForm({ state, setState, ctx }: KindFormProps<'Endpoint',
             credentials={ctx.lists.Credential ?? []}
             allowedTypes={[ENDPOINT_CREDENTIAL_TYPE[state.type]]}
             originalName={original}
+            storedSecret={ctx.resource?.spec.secretRef !== undefined}
             disabled={!ctx.editable}
             beside={mayCopy ? <CopyCredentialValue key={credName} name={credName} /> : undefined}
           />

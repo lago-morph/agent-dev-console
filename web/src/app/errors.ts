@@ -24,6 +24,10 @@ export function violationText(v: Schemas['Violation']): string {
       return `Only an admin can change the permission flags of ${res}.`
     case 'credentialValue':
       return `You may not set or display the value of ${res}.`
+    case 'secretRefAdminOnly': {
+      const slot = v.association !== undefined ? ` (${v.association.role})` : ''
+      return `Only an admin can set, change or remove a Kubernetes Secret as the credential of ${res}${slot}.`
+    }
   }
 }
 

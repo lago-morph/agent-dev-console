@@ -806,8 +806,10 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 * **FR-022 "Edit is edit."** Edits are not restricted to additions; any field may be changed by
   anyone permitted to edit.
 * **FR-023** Every denial returns `403` with a machine-readable reason (`adminEdit`,
-  `adminConnect`, `adminRelate`, `adminOnlyKind`, `flagsAdminOnly`, `credentialValue`) and the
-  offending resource/association (for `adminRelate`, the locked relationship).
+  `adminConnect`, `adminRelate`, `adminOnlyKind`, `flagsAdminOnly`, `credentialValue`,
+  `secretRefAdminOnly` (added 2026-12-16, inputs §33)) and the offending resource/association
+  (for `adminRelate`, the locked relationship; for `secretRefAdminOnly`, the object and its
+  credential slot).
 * **FR-193 Credential relationship lock (inputs §20.1, §20.21).** adminRelate on the credential
   relationship of a Model, Connection, GitRepository or Endpoint locks only **which credential is
   used and how it is sent**: the credential reference (Credential or Secret name + key) and the
@@ -941,6 +943,15 @@ Withdrawn (2026-12-11 r7: not requested — telemetry deep links, A-26).
 
   Naming (by name + key) the Secret that a console Credential created is neither checked nor
   prevented.
+
+  *(2026-12-16, inputs §33:)* only an **admin** may set, change or remove a Kubernetes Secret
+  name + key (`secretRef`) in any credential slot, whatever the object's flags; a user's create or
+  update that does is rejected with `403 secretRefAdminOnly` naming the object and the slot. An
+  unchanged `secretRef` does not block a user's other edits of an object they may edit (a
+  Connection origin carrying one may be renamed and its URL and rules changed, not removed).
+  Users may still select a console Credential (FR-015 applies). In the form the "Kubernetes
+  Secret" choice is disabled for users with the reason, and a stored Secret reference is
+  read-only.
 * **FR-049 Values are injected as stored (new 2026-12-11 r7; Design default (r7, not a product-owner decision), `05` DM-Q-24).** A
   Kubernetes Secret named by name + key holds the value exactly as it is to be injected (already
   encoded, if an encoding is needed); a Credential value is likewise injected as stored. The
@@ -1579,6 +1590,7 @@ unset)" name the chart's shipped defaults.
 | Model | delete | adminEdit | Y | Y | N |
 | Model | connect (attach to a Worker) | adminConnect on the Model (+ Worker relate-edit) | Y | Y | N |
 | Model | relate-edit (change or remove its credential reference) | adminRelate on the Model's credential relationship (rewritten 2026-12-12 r8, inputs §20.1; FR-193) | Y | Y | N |
+| Model | set, change or remove a Kubernetes Secret reference (`secretRef`) in its credential slot (new 2026-12-16, inputs §33; FR-048) | admin only, whatever the flags (`secretRefAdminOnly`) | Y | N | N |
 | Model | change flags | — | Y | N | N |
 | Connection | create | configured kind default adminEdit (default set: admin-only) | Y | Y | N |
 | Connection | read | — | Y | Y | Y |
@@ -1586,6 +1598,7 @@ unset)" name the chart's shipped defaults.
 | Connection | delete | adminEdit | Y | Y | N |
 | Connection | connect (attach to a Worker) | adminConnect on the Connection (+ Worker relate-edit) | Y | Y | N |
 | Connection | relate-edit (change or remove an origin's credential or how it is sent, or remove an origin whose credential is locked; origin names, URLs and rules are an update) | adminRelate on that origin's credential relationship (rewritten 2026-12-12 r8, inputs §20.1; FR-193; per origin since 2026-12-16, inputs §31) | Y | Y | N |
+| Connection | set, change or remove a Kubernetes Secret reference (`secretRef`) in its credential slot (new 2026-12-16, inputs §33; FR-048) | admin only, whatever the flags (`secretRefAdminOnly`) | Y | N | N |
 | Connection | change flags | — | Y | N | N |
 | GitRepository | create | configured kind default adminEdit (default set: admin-only) | Y | Y | N |
 | GitRepository | read | — | Y | Y | Y |
@@ -1593,6 +1606,7 @@ unset)" name the chart's shipped defaults.
 | GitRepository | delete | adminEdit | Y | Y | N |
 | GitRepository | connect (attach to a Worker) | adminConnect on the GitRepository (+ Worker relate-edit) | Y | Y | N |
 | GitRepository | relate-edit (change or remove its credential or scheme fields; the remote URL is an update) | adminRelate on the GitRepository's credential relationship (rewritten 2026-12-12 r8, inputs §20.1; FR-193) | Y | Y | N |
+| GitRepository | set, change or remove a Kubernetes Secret reference (`secretRef`) in its credential slot (new 2026-12-16, inputs §33; FR-048) | admin only, whatever the flags (`secretRefAdminOnly`) | Y | N | N |
 | GitRepository | change flags | — | Y | N | N |
 | Endpoint | create | configured kind default adminEdit (default set: admin-only) | Y | Y | N |
 | Endpoint | read (incl. subscribers and URLs) | — | Y | Y | Y |
@@ -1601,6 +1615,7 @@ unset)" name the chart's shipped defaults.
 | Endpoint | delete | adminEdit | Y | Y | N |
 | Endpoint | connect (subscribe a Worker to it) | adminConnect on the Endpoint (+ Worker relate-edit) | Y | Y | N |
 | Endpoint | relate-edit (change or remove its credential reference) | adminRelate on the Endpoint's credential relationship (rewritten 2026-12-12 r8, inputs §20.1; FR-193) | Y | Y | N |
+| Endpoint | set, change or remove a Kubernetes Secret reference (`secretRef`) in its credential slot (new 2026-12-16, inputs §33; FR-048) | admin only, whatever the flags (`secretRefAdminOnly`) | Y | N | N |
 | Endpoint | change flags | — | Y | N | N |
 | Credential | create | configured kind default adminEdit (default set: admin-only) | Y | Y | N |
 | Credential | read metadata | — | Y | Y | Y |
@@ -1628,9 +1643,11 @@ Notes:
    is sent (FR-193).
 4. Invocation modes are not a permission: whoever can reach an Endpoint URL and passes the
    Endpoint type's authentication may request any mode the type serves (FR-186).
-5. A credential given as a Kubernetes Secret name + key (FR-048) is not a console object; only the
-   containing object's flags and the adminRelate of the credential relationship apply to it
-   (inputs §20.1).
+5. A credential given as a Kubernetes Secret name + key (FR-048) is not a console object; no
+   adminConnect applies to it. *(Revised 2026-12-16, inputs §33:)* only an admin sets, changes
+   or removes it; an unchanged one leaves the object's other fields to its adminEdit and the
+   adminRelate of the credential relationship (inputs §20.1). (Superseded: "only the containing
+   object's flags and the adminRelate of the credential relationship apply to it".)
 6. *New 2026-12-12 r8 (inputs §20.3).* Every "delete" row also requires that the object has no
    relationship in either direction (FR-037); otherwise the delete is rejected for admin and
    user alike with `409 inUse` (FR-200). The Y entries above apply only to an object with no

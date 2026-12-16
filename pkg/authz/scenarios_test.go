@@ -199,3 +199,47 @@ func TestPolicyScenarios(t *testing.T) {
 	checkReasons(t, "IT-PE-28 (f) locked credential", peK.AuthorizeChange(matrixUser, ep(true), retarget, flagsOf(obj(core.KindCredential, "c2", open))),
 		[]want{{authz.ReasonAdminRelate, ref(core.KindEndpoint, "e"), "credential.endpoint"}})
 }
+
+// TestSecretRefAdminOnly is IT-PE-32 as revised by docs/00 §33: in every
+// credential slot only an admin sets, changes or removes a secretRef; the
+// reason names the containing object and the slot. An unchanged secretRef
+// does not block a user's other edits; delete stays adminEdit only.
+func TestSecretRefAdminOnly(t *testing.T) {
+	k := contracttest.ShippedKindDefaults()
+	for _, kind := range []core.Kind{core.KindModel, core.KindConnection, core.KindGitRepository, core.KindEndpoint} {
+		k[kind] = authz.KindDefault{} // variant K: users may create and edit these kinds
+	}
+	pe := newEngine(t, k)
+	open := core.Flags{}
+	cred := obj(core.KindCredential, "c1", open)
+	known := flagsOf(cred)
+	for _, kind := range []core.Kind{core.KindModel, core.KindConnection, core.KindGitRepository, core.KindEndpoint} {
+		role := slotRole[kind]
+		x := ref(kind, "x")
+		secret := func(s string) core.Object { return obj(kind, "x", open, secretRefSlot(kind, s)) }
+		byCred := obj(kind, "x", open, assoc(role, cred.Ref(), false, nil))
+		none := obj(kind, "x", open)
+		slot := []want{{authz.ReasonSecretRefAdminOnly, x, role}}
+
+		checkReasons(t, string(kind)+" user creates with a secretRef", pe.AuthorizeChange(matrixUser, nil, secret("s/v"), known), slot)
+		checkReasons(t, string(kind)+" user creates with a Credential", pe.AuthorizeChange(matrixUser, nil, byCred, known), nil)
+		checkReasons(t, string(kind)+" user sets a secretRef", pe.AuthorizeChange(matrixUser, byCred, secret("s/v"), known), slot)
+		checkReasons(t, string(kind)+" user adds a secretRef", pe.AuthorizeChange(matrixUser, none, secret("s/v"), known), slot)
+		checkReasons(t, string(kind)+" user changes a secretRef", pe.AuthorizeChange(matrixUser, secret("s/v"), secret("adc-gitops-token/token"), known),
+			[]want{{authz.ReasonSecretRefAdminOnly, x, role}, {authz.ReasonSecretRefAdminOnly, x, role}})
+		checkReasons(t, string(kind)+" user removes a secretRef", pe.AuthorizeChange(matrixUser, secret("s/v"), byCred, known), slot)
+		edited := obj(kind, "x", open, secretRefSlot(kind, "s/v"))
+		edited.Content = "new description"
+		checkReasons(t, string(kind)+" user edits around an unchanged secretRef", pe.AuthorizeChange(matrixUser, secret("s/v"), edited, known), nil)
+		checkReasons(t, string(kind)+" user deletes an object with a secretRef", pe.AuthorizeChange(matrixUser, secret("s/v"), nil, known), nil)
+		checkReasons(t, string(kind)+" acting admin changes a secretRef", pe.AuthorizeChange(matrixActing, byCred, secret("s/v"), known), slot)
+		for name, d := range map[string]authz.Decision{
+			"creates": pe.AuthorizeChange(matrixAdmin, nil, secret("s/v"), known),
+			"sets":    pe.AuthorizeChange(matrixAdmin, byCred, secret("s/v"), known),
+			"changes": pe.AuthorizeChange(matrixAdmin, secret("s/v"), secret("t/v"), known),
+			"removes": pe.AuthorizeChange(matrixAdmin, secret("s/v"), byCred, known),
+		} {
+			checkReasons(t, fmt.Sprintf("%s admin %s a secretRef", kind, name), d, nil)
+		}
+	}
+}
