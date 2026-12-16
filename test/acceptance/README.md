@@ -11,7 +11,7 @@ rows it covers; UI-only parts stay with the C6 component tests and the owner's m
 | `20-credentials` | AC-CRED-22 (API); AC-CRED-21 (API: values in the Generate format, stored and displayed) |
 | `30-kind-defaults` | AC-PERM-32 (install variant K by `helm upgrade`, then back) |
 | `40-models-check` | AC-MODEL-17 (variant M (m1)-(m4) against the pre-upgrade hook `adc-models-check`) |
-| `50-neutrality` | AC-NEUT-01 over every commit since the fresh install (`neut.py`); no Secret manifest (AC-CRED-13) |
+| `50-gitops-history` | AC-GITOPS-15 (formerly AC-NEUT-01) over every commit since the fresh install (`gitops_history.py`); no Secret manifest (AC-CRED-13) |
 | `60-calls` | AC-ENDPOINT-31 (standard install, both sides, bearer, open and webhook); AC-ENDPOINT-35; AC-MODEL-14 (requests) |
 | `70-github-webhook` | AC-ENDPOINT-37: one real GitHub delivery (hook created with the host's `gh` login, deleted again) |
 
@@ -29,7 +29,7 @@ flock -o /home/claude/orch/mvp.lock env CONTEXT=$C \
   GITOPS_REPO=https://github.com/lago-morph/adc-gitops-mvp.git NAMESPACE=adc-system \
   CONSOLE=deployment/adc-console PROXY=deployment/adc-inbound \
   ACC_VALUES="charts/adc/ci/values-mvp.yaml test/smoke/s1/values-smoke.yaml" \
-  test/acceptance/run.sh            # or: run.sh 10-models 50-neutrality
+  test/acceptance/run.sh            # or: run.sh 10-models 50-gitops-history
 ```
 
 Needs `bash`, `kubectl`, `helm`, `git`, `curl`, `jq`, `yq` (v4), `python3` with PyYAML, and the
