@@ -26,10 +26,21 @@ const (
 	RoleGitRepository        = "gitRepository"            // AS-5
 	RoleEndpoint             = "endpoint"                 // AS-11
 	RoleCredentialInference  = "credential.inference"     // AS-6
-	RoleCredentialConnection = "credential.connection"    // AS-7
+	RoleCredentialConnection = "credential.connection"    // AS-7 (legacy; per origin: OriginCredentialRole)
 	RoleCredentialGitRepo    = "credential.gitRepository" // AS-9
 	RoleCredentialEndpoint   = "credential.endpoint"      // AS-12
 )
+
+// OriginCredentialRole is the role of the credential of the Connection
+// origin named origin (AS-7, docs/00 §31). Its role class (the role without
+// the bracketed suffix, as for ChainRole) is RoleCredentialConnection, so
+// the PolicyEngine matches a locked origin credential by credential and
+// in/name/format, not by origin: renaming the origin or moving the
+// identical block to another origin keeps the lock; removing it does not
+// (decision log adc-2l2.1 item 4).
+func OriginCredentialRole(origin string) string {
+	return fmt.Sprintf("%s[%s]", RoleCredentialConnection, origin)
+}
 
 // ChainRole is the role of the i-th system-prompt chain item (AS-1, AS-2).
 func ChainRole(i int) string { return fmt.Sprintf("promptChain[%d]", i) }
@@ -327,6 +338,12 @@ func describe(ref core.ObjectRef, spec any, names func(kind core.Kind, id string
 		if b := s.Credential; b != nil {
 			slot(RoleCredentialConnection, "AS-7", b.CredentialRef, b.SecretRef, b.AdminRelate,
 				map[string]string{"in": b.In, "name": b.Name, "format": b.Format})
+		}
+		for _, o := range s.Egress.Origins {
+			if b := o.Credential; b != nil {
+				slot(OriginCredentialRole(o.Name), "AS-7", b.CredentialRef, b.SecretRef, b.AdminRelate,
+					map[string]string{"in": b.In, "name": b.Name, "format": b.Format})
+			}
 		}
 	case *v1alpha1.GitRepositorySpec:
 		p = s.Permissions

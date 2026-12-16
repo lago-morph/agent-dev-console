@@ -198,6 +198,11 @@ func refsOf(o storage.Object) []ref {
 		if s.Credential != nil {
 			add("spec.credential.credentialRef", core.KindCredential, s.Credential.CredentialRef)
 		}
+		for i, eo := range s.Egress.Origins {
+			if eo.Credential != nil {
+				add(fmt.Sprintf("spec.egress.origins[%d].credential.credentialRef", i), core.KindCredential, eo.Credential.CredentialRef)
+			}
+		}
 	case *v1alpha1.GitRepositorySpec:
 		if s.Auth != nil {
 			add("spec.auth.credentialRef", core.KindCredential, s.Auth.CredentialRef)

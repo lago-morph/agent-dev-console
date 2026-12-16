@@ -122,6 +122,15 @@ func TestValidateTree(t *testing.T) {
 			[]core.ObjectRef{ref(core.KindWorker, "review")}, []want{{"spec.systemPrompt[0].promptRef.id", validate.CodeReferenceNotFound}}},
 		{"DM-INV-06 Connection credential", edit(tConn, func(o *storage.Record) { o.Spec.(*v1alpha1.ConnectionSpec).Credential.CredentialRef.ID = tMissing }),
 			nil, []want{{"Connection/github.spec.credential.credentialRef.id", validate.CodeReferenceNotFound}}},
+		{"DM-INV-06 Connection origin credential", edit(tConn, func(o *storage.Record) {
+			s := o.Spec.(*v1alpha1.ConnectionSpec)
+			s.Credential = nil
+			s.Egress.Origins = []v1alpha1.EgressOrigin{
+				{Name: "api", Credential: &v1alpha1.CredentialBinding{CredentialRef: lr(tCredGen)}},
+				{Name: "uploads"},
+				{Name: "es", Credential: &v1alpha1.CredentialBinding{CredentialRef: lr(tMissing)}},
+			}
+		}), nil, []want{{"Connection/github.spec.egress.origins[2].credential.credentialRef.id", validate.CodeReferenceNotFound}}},
 		{"DM-INV-06 GitRepository credential", edit(tRepo, func(o *storage.Record) { o.Spec.(*v1alpha1.GitRepositorySpec).Auth.CredentialRef.ID = tMissing }),
 			nil, []want{{"GitRepository/widgets.spec.auth.credentialRef.id", validate.CodeReferenceNotFound}}},
 		{"DM-INV-06 connectionRefs and gitRepositoryRefs", edit(tWorker, func(o *storage.Record) {

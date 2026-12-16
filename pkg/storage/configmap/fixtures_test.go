@@ -118,6 +118,23 @@ func fixtures(modelFields func() map[string]apiextensionsv1.JSON) map[string]*st
 				RelationLock: v1alpha1.RelationLock{AdminRelate: ptr(true)},
 			},
 		}),
+		// Credentials per origin (docs/00 §31): two origins with their own
+		// credential, one without.
+		"connection-origin-credentials": rec(core.KindConnection, "0b0c1d2e-0000-4000-8000-00000000000c", "github-multi", &v1alpha1.ConnectionSpec{
+			CommonSpec: v1alpha1.CommonSpec{Permissions: perms(true, false)},
+			Egress: v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{
+				{Name: "api", Origin: "https://api.github.com", Rules: []v1alpha1.EgressRule{
+					{ID: "r1", Path: "/repos", Methods: []v1alpha1.HTTPMethod{"GET"}},
+				}, Credential: &v1alpha1.CredentialBinding{
+					CredentialRef: ref(idCred2), In: "header", Name: "Authorization", Format: "Bearer {{value}}",
+					RelationLock: v1alpha1.RelationLock{AdminRelate: ptr(true)},
+				}},
+				{Name: "raw", Origin: "https://raw.githubusercontent.com"},
+				{Name: "search", Origin: "https://search.example.com:9200", Credential: &v1alpha1.CredentialBinding{
+					SecretRef: &v1alpha1.SecretKeyRef{Name: "es-key", Key: "value"}, In: "query", Name: "api_key", Format: "{{value}}",
+				}},
+			}},
+		}),
 		"gitrepository": rec(core.KindGitRepository, idGitRepo, "widgets-repo", &v1alpha1.GitRepositorySpec{
 			CommonSpec: v1alpha1.CommonSpec{Permissions: perms(true, false)},
 			URL:        "https://github.com/example/widgets.git",

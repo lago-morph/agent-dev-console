@@ -263,3 +263,54 @@ func TestDanglingReference(t *testing.T) {
 		t.Errorf("InUse = %v", err)
 	}
 }
+
+// TestConnectionOriginCredentialAssociations: one AS-7 association per
+// origin with a credential, role credential.connection[<origin>], attrs
+// in/name/format (+ secretRef), Admin relate from the origin's binding; an
+// origin without credential has none. A Credential picked on two origins
+// lists the Connection once as referrer (docs/00 §31; decision log
+// adc-2l2.1 items 4, 11).
+func TestConnectionOriginCredentialAssociations(t *testing.T) {
+	conn := r(core.KindConnection, "github")
+	cred := r(core.KindCredential, "token")
+	g := graph.New([]storage.Object{
+		rec(core.KindCredential, idCred, "token", &v1alpha1.CredentialSpec{}),
+		rec(core.KindConnection, idConn, "github", &v1alpha1.ConnectionSpec{Egress: v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{
+			{Name: "api", Origin: "https://api.github.com", Credential: &v1alpha1.CredentialBinding{
+				CredentialRef: lref(idCred), In: "header", Name: "Authorization", Format: "Bearer {{value}}",
+				RelationLock: v1alpha1.RelationLock{AdminRelate: ptr(true)},
+			}},
+			{Name: "public", Origin: "https://raw.githubusercontent.com"},
+			{Name: "uploads", Origin: "https://uploads.github.com", Credential: &v1alpha1.CredentialBinding{
+				CredentialRef: lref(idCred), In: "query", Name: "access_token", Format: "{{value}}",
+			}},
+			{Name: "es", Origin: "https://search.example.com", Credential: &v1alpha1.CredentialBinding{
+				SecretRef: &v1alpha1.SecretKeyRef{Name: "es", Key: "v"}, In: "header", Name: "X-Key", Format: "{{value}}",
+			}},
+		}}}),
+	})
+	want := []core.Association{
+		{Source: conn, Target: cred, Role: "credential.connection[api]", AS: "AS-7", AdminRelate: true,
+			Attrs: map[string]string{"in": "header", "name": "Authorization", "format": "Bearer {{value}}"}},
+		{Source: conn, Target: cred, Role: "credential.connection[uploads]", AS: "AS-7",
+			Attrs: map[string]string{"in": "query", "name": "access_token", "format": "{{value}}"}},
+		{Source: conn, Role: "credential.connection[es]", AS: "AS-7",
+			Attrs: map[string]string{"in": "header", "name": "X-Key", "format": "{{value}}", "secretRef": "es/v"}},
+	}
+	if got := mustGet(t, g, conn).Associations(); !reflect.DeepEqual(got, want) {
+		t.Errorf("associations\n%+v\nwant\n%+v", got, want)
+	}
+	if got := graph.OriginCredentialRole("api"); got != "credential.connection[api]" {
+		t.Errorf("OriginCredentialRole = %q", got)
+	}
+	if got := g.Referrers(cred); !reflect.DeepEqual(got, []core.ObjectRef{conn}) {
+		t.Errorf("Referrers(token) = %v, want [%v] once", got, conn)
+	}
+	var iu *errs.InUseError
+	if err := g.InUse(cred); !errors.As(err, &iu) || !reflect.DeepEqual(iu.Referrers, []core.ObjectRef{conn}) {
+		t.Errorf("InUse(token) = %v, want referrer %v", err, conn)
+	}
+	if got := g.Contains(conn); !reflect.DeepEqual(got, []core.ObjectRef{cred}) {
+		t.Errorf("Contains(github) = %v", got)
+	}
+}
