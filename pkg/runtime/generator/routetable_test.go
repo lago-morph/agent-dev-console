@@ -1,4 +1,4 @@
-package ingress
+package generator
 
 import (
 	"reflect"
@@ -14,7 +14,7 @@ import (
 // workedTable is the routing table of the worked example (docs/06 §9.3):
 // Endpoints github (webhook, external) and api (bearer-token, both sides),
 // subscribed by the Runtime Agents review-alpha and review-beta. The hashes
-// are left empty; Inbound sets them.
+// are left empty; RouteTableConfigMap sets them.
 func workedTable() inbound.RouteTable {
 	return inbound.RouteTable{
 		Version: inbound.RouteTableVersion,
@@ -54,14 +54,11 @@ func emptyTable() inbound.RouteTable {
 
 func inboundOne(t *testing.T, tab inbound.RouteTable) core.Manifest {
 	t.Helper()
-	out, err := New(testConfig()).Inbound(tab)
+	m, err := RouteTableConfigMap(consoleNS, tab)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out) != 1 {
-		t.Fatalf("got %d manifests, want 1", len(out))
-	}
-	return out[0]
+	return m
 }
 
 // routesYAML returns data.routes.yaml of a generated ConfigMap.
@@ -79,7 +76,7 @@ func routesYAML(t *testing.T, m core.Manifest) []byte {
 	return []byte(cm.Data[inbound.RouteTableKey])
 }
 
-func TestInboundGolden(t *testing.T) {
+func TestRouteTableGolden(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		tab  inbound.RouteTable
@@ -93,10 +90,10 @@ func TestInboundGolden(t *testing.T) {
 	}
 }
 
-// TestInboundRoundTrip: routes.yaml is accepted by the proxy's loader (C7)
+// TestRouteTableRoundTrip: routes.yaml is accepted by the proxy's loader (C7)
 // for each set of served sides, with the hashes inbound.SetHashes computes,
 // and decodes to the input table.
-func TestInboundRoundTrip(t *testing.T) {
+func TestRouteTableRoundTrip(t *testing.T) {
 	in := workedTable()
 	m := inboundOne(t, in)
 	data := routesYAML(t, m)
@@ -113,7 +110,7 @@ func TestInboundRoundTrip(t *testing.T) {
 		t.Errorf("routes.yaml decodes to\n%+v\nwant\n%+v", got, want)
 	}
 	if !reflect.DeepEqual(in, workedTable()) {
-		t.Error("Inbound modified its input")
+		t.Error("RouteTableConfigMap modified its input")
 	}
 
 	for _, serve := range [][]string{{"internal"}, {"external"}, {"internal", "external"}} {
@@ -130,10 +127,10 @@ func TestInboundRoundTrip(t *testing.T) {
 	}
 }
 
-// TestInboundHashesFollowContent: a stale hash in the input is replaced, and
+// TestRouteTableHashesFollowContent: a stale hash in the input is replaced, and
 // a content change changes the table hash and only the hash of the changed
 // Endpoint.
-func TestInboundHashesFollowContent(t *testing.T) {
+func TestRouteTableHashesFollowContent(t *testing.T) {
 	stale := workedTable()
 	stale.Hash, stale.Endpoints[0].Hash = "sha256:stale", "sha256:stale"
 	if a, b := inboundOne(t, stale), inboundOne(t, workedTable()); !reflect.DeepEqual(a, b) {

@@ -10,7 +10,6 @@ import (
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
-	"github.com/lago-morph/agent-dev-console/pkg/inbound"
 	"github.com/lago-morph/agent-dev-console/pkg/prompt"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/agent"
@@ -65,7 +64,6 @@ func (f *fakePart) out() ([]core.Manifest, error) {
 }
 func (f *fakePart) Connection(runtime.ConnectionDesired) ([]core.Manifest, error) { return f.out() }
 func (f *fakePart) Endpoint(runtime.EndpointDesired) ([]core.Manifest, error)     { return f.out() }
-func (f *fakePart) Inbound(inbound.RouteTable) ([]core.Manifest, error)           { return f.out() }
 func (f *fakePart) Worker(w runtime.WorkerDesired) ([]core.Manifest, error) {
 	f.got = append(f.got, w)
 	return f.out()
@@ -119,9 +117,6 @@ func TestDelegation(t *testing.T) {
 		if err != nil || len(out) != 1 || out[0].Name != name {
 			t.Errorf("%s: got %v, %v", name, out, err)
 		}
-	}
-	if out, err := a.GenerateInbound(inbound.RouteTable{}); err != nil || out[0].Name != "ingress" {
-		t.Errorf("GenerateInbound: got %v, %v", out, err)
 	}
 	// The namespaces reach package agent.
 	out, err := a.GeneratePrompt(&v1alpha1.Prompt{ObjectMeta: metav1.ObjectMeta{Name: "base"}, Spec: v1alpha1.PromptSpec{Text: "x"}})

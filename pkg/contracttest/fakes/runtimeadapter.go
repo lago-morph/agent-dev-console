@@ -33,9 +33,9 @@ type ModelInput struct {
 // RuntimeAdapter is a fake runtime.RuntimeAdapter, the stand-in for the kagent
 // adapter in the generator and API tests. It records every Generate call (the
 // plan the generator core built) and returns small deterministic manifests:
-// the objects that are not kagent kinds under their real names (ConfigMap
-// adc-inbound-routes) and placeholder objects of FakeAPIVersion for the
-// runtime's own kinds. The side routes are IngressGenerator's.
+// placeholder objects of FakeAPIVersion for the runtime's own kinds. The
+// side routes are IngressGenerator's; the routing table ConfigMap is the
+// generator core's.
 type RuntimeAdapter struct {
 	mu    sync.Mutex
 	calls []Call
@@ -125,17 +125,6 @@ func (a *RuntimeAdapter) GenerateEndpoint(e runtime.EndpointDesired) ([]runtime.
 		out = append(out, manifest(FakeAPIVersion, "FakeWebhookPolicy", ConsoleNamespace, s.RuntimeAgent+"-ep-"+e.Endpoint+"-webhook", nil))
 	}
 	return out, nil
-}
-
-// GenerateInbound implements runtime.RuntimeAdapter.
-func (a *RuntimeAdapter) GenerateInbound(table inbound.RouteTable) ([]runtime.Manifest, error) {
-	a.record("GenerateInbound", table)
-	routes, err := yaml.Marshal(table)
-	if err != nil {
-		return nil, err
-	}
-	return []runtime.Manifest{manifest("v1", "ConfigMap", ConsoleNamespace, inbound.RouteTableConfigMap,
-		map[string]any{"data": map[string]any{inbound.RouteTableKey: string(routes)}})}, nil
 }
 
 func manifest(apiVersion, kind, namespace, name string, extra map[string]any) runtime.Manifest {

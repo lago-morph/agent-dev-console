@@ -10,6 +10,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/contracttest/fakes"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
+	"github.com/lago-morph/agent-dev-console/pkg/inbound"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 )
 
@@ -123,7 +124,6 @@ func TestGenerate_NeutralPlan(t *testing.T) {
 		"GenerateConnection/api", "GenerateConnection/repo",
 		"GenerateWorker/at-alpha", "GenerateWorker/at-beta", "GenerateWorker/at-hook", "GenerateWorker/w1", "GenerateWorker/w2", "GenerateWorker/w3",
 		"GenerateEndpoint/ep-bearer", "GenerateEndpoint/ep-hook", "GenerateEndpoint/ep-off", "GenerateEndpoint/ep-open",
-		"GenerateInbound",
 	}
 	if !reflect.DeepEqual(keys, want) {
 		t.Fatalf("calls:\n got %v\nwant %v", keys, want)
@@ -152,9 +152,13 @@ func TestGenerate_NeutralPlan(t *testing.T) {
 	if len(w1.RuntimeAgents) != 1 || len(w1.RuntimeAgents[0].EndpointURLs) != 2 || w1.RuntimeAgents[0].Prompt.Segments[0].Name != "shared" {
 		t.Errorf("w1: %+v", w1)
 	}
-	tbl := m["GenerateInbound"]
-	if !reflect.DeepEqual(tbl, mustPlan(t, pipelineFixture()).Routes) {
-		t.Error("GenerateInbound got a table other than the plan's")
+	// The generator core adds the routing table ConfigMap of the plan's table.
+	wantRT, err := RouteTableConfigMap(consoleNS, mustPlan(t, pipelineFixture()).Routes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := routeTableOf(t, ms); !reflect.DeepEqual(got, wantRT) {
+		t.Errorf("routing table ConfigMap %+v, want the plan's %+v", got, wantRT)
 	}
 
 	// The output is the adapter's manifests, sorted by path.
@@ -166,6 +170,18 @@ func TestGenerate_NeutralPlan(t *testing.T) {
 	if len(ms) == 0 {
 		t.Error("no manifests")
 	}
+}
+
+// routeTableOf returns the routing table ConfigMap among the manifests.
+func routeTableOf(t *testing.T, ms []core.Manifest) core.Manifest {
+	t.Helper()
+	for _, m := range ms {
+		if m.Kind == "ConfigMap" && m.Name == inbound.RouteTableConfigMap {
+			return m
+		}
+	}
+	t.Fatalf("no ConfigMap %s", inbound.RouteTableConfigMap)
+	return core.Manifest{}
 }
 
 func mustPlan(t *testing.T, b *builder) *Plan {
@@ -219,7 +235,7 @@ func TestGenerate_IngressBackend(t *testing.T) {
 // unrelated Worker w3.
 func TestGenerate_IT_CTRL_01(t *testing.T) {
 	base := pipelineFixture()
-	_, before := generate(t, base)
+	msBefore, before := generate(t, base)
 	cases := []struct {
 		name    string
 		change  *builder
@@ -252,11 +268,14 @@ func TestGenerate_IT_CTRL_01(t *testing.T) {
 			e := s.(v1alpha1.EndpointSpec)
 			e.External = false
 			return e
-		}), []string{"GenerateEndpoint/ep-hook", "GenerateInbound"}},
+		}), []string{"GenerateEndpoint/ep-hook"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, after := generate(t, c.change)
+			msAfter, after := generate(t, c.change)
+			if same := reflect.DeepEqual(routeTableOf(t, msBefore), routeTableOf(t, msAfter)); same == (c.name == "Endpoint") {
+				t.Errorf("routing table changed: %v, want %v (only the Endpoint change)", !same, c.name == "Endpoint")
+			}
 			b, a := callMap(before), callMap(after)
 			mustChange := map[string]bool{"GenerateWorker/w1": c.name != "Model" && c.name != "Credential slot target", "GenerateWorker/w2": c.name != "Model" && c.name != "Credential slot target"}
 			for _, k := range c.changed {
@@ -279,7 +298,7 @@ func TestGenerate_IT_CTRL_01(t *testing.T) {
 // table; a value-only change of a Credential does not change it.
 func TestGenerate_IT_CTRL_11(t *testing.T) {
 	base := pipelineFixture()
-	table := func(b *builder) any { _, calls := generate(t, b); return callMap(calls)["GenerateInbound"] }
+	table := func(b *builder) core.Manifest { ms, _ := generate(t, b); return routeTableOf(t, ms) }
 	before := table(base)
 	changes := map[string]*builder{
 		"subscribe w3 to ep-hook": edit(base, "w3", func(s any) any {
