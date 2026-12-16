@@ -98,6 +98,10 @@ ul.urls { list-style: none; margin: 0; padding: 0; }
 .rule { border-left: 3px solid var(--border); padding: 4px 10px; margin: 8px 0 8px 8px; }
 .binding { background: var(--surface-2); padding: 6px 8px; border-radius: 5px; }
 .origin-head { display: flex; align-items: center; gap: 8px; }
+.origin-credential { border-top: 1px dashed var(--border); margin-top: 8px; padding-top: 4px; }
+.origin-credential h5 { margin: 6px 0 2px; }
+.origin-credential .slot { border-left: 3px solid var(--border); margin: 6px 0 0 8px; padding: 2px 0 2px 10px; }
+.origin-credential .slot select { max-width: 100%; }
 .methods .check { margin-right: 8px; }
 .chain { padding-left: 22px; }
 .chain-item { margin: 6px 0; }

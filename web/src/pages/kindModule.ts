@@ -24,6 +24,8 @@ export interface FormContext<K extends Kind> {
   readonly lists: Lists
   /** What loadExtra returned (undefined without it). */
   readonly extra: unknown
+  /** The error of the last save or delete (null when none): forms may show parts of it at the field. */
+  readonly error: unknown
 }
 
 export interface KindFormProps<K extends Kind, S> {

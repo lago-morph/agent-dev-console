@@ -1,53 +1,49 @@
 import type { KindModule } from '../pages/kindModule.ts'
 import { ConnectionForm } from './ConnectionForm.tsx'
-import { DESCRIPTION_HELP, HTTP_METHODS, newId, newOrigin, type State } from './connectionModel.ts'
+import { credentialBinding, credentialDraft, DESCRIPTION_HELP, HTTP_METHODS, newId, newOrigin, type State } from './connectionModel.ts'
 
 export const connectionModule: KindModule<'Connection', State> = {
   kind: 'Connection',
   needs: ['Credential'],
   descriptionHelp: DESCRIPTION_HELP,
   init: (r) => {
-    const cred = r?.spec.credential
+    // A Connection still stored with the deprecated Connection-level
+    // credential shows it on every origin (the migration of docs/00 §31);
+    // saving writes it per origin and drops spec.credential.
+    const legacy = r?.spec.credential
     return {
       origins:
         r === null
           ? [newOrigin()]
           : r.spec.egress.origins.map((o) => ({
               key: newId(),
+              storedName: o.name,
               name: o.name,
               origin: o.origin,
               rules: (o.rules ?? []).map((rule) => ({ key: newId(), id: rule.id, path: rule.path, methods: [...rule.methods] })),
+              credential: credentialDraft(o.credential ?? legacy),
             })),
-      useCredential: cred !== undefined,
-      credential: { credentialRef: cred?.credentialRef, secretRef: cred?.secretRef },
-      adminRelate: cred?.adminRelate === true,
-      location: cred?.in ?? 'header',
-      headerName: cred?.name ?? 'Authorization',
-      format: cred?.in === 'query' ? 'Bearer {{value}}' : (cred?.format ?? 'Bearer {{value}}'),
     }
   },
   toSpec: (s) => ({
     egress: {
-      origins: s.origins.map((o) => ({
-        name: o.name,
-        origin: o.origin ?? '',
-        rules: o.rules.map((r) => ({ ...(r.id !== undefined ? { id: r.id } : {}), path: r.path, methods: HTTP_METHODS.filter((m) => r.methods.includes(m)) })),
-      })),
-    },
-    ...(s.useCredential
-      ? {
-          credential: {
-            ...(s.credential.credentialRef !== undefined ? { credentialRef: s.credential.credentialRef } : {}),
-            ...(s.credential.secretRef !== undefined ? { secretRef: s.credential.secretRef } : {}),
-            in: s.location,
-            name: s.headerName,
-            format: s.location === 'query' ? '{{value}}' : s.format,
-            ...(s.adminRelate ? { adminRelate: true } : {}),
-          },
+      origins: s.origins.map((o) => {
+        const credential = credentialBinding(o.credential)
+        return {
+          name: o.name,
+          origin: o.origin ?? '',
+          rules: o.rules.map((r) => ({ ...(r.id !== undefined ? { id: r.id } : {}), path: r.path, methods: HTTP_METHODS.filter((m) => r.methods.includes(m)) })),
+          ...(credential !== undefined ? { credential } : {}),
         }
-      : {}),
+      }),
+    },
   }),
-  contains: (spec) =>
-    spec.credential?.credentialRef !== undefined ? [{ kind: 'Credential', name: spec.credential.credentialRef.name }] : [],
+  contains: (spec) => {
+    const names = [
+      ...spec.egress.origins.map((o) => o.credential?.credentialRef?.name),
+      spec.credential?.credentialRef?.name,
+    ].filter((n): n is string => n !== undefined)
+    return [...new Set(names)].map((name) => ({ kind: 'Credential' as const, name }))
+  },
   Form: ConnectionForm,
 }

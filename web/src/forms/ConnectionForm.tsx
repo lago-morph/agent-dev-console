@@ -1,14 +1,28 @@
-// Connection form (UI-43, FR-090, FR-092, FR-094, FR-206, 00 §20.5): origins
-// (name + https:// URL), each with optional path-prefix rules (path + methods;
-// the rule id is kept in the form model only, never shown), and one
-// credential sent on every request to every origin. Admin relate locks the
-// credential block only, never the origins or rules (UI-37). Ported from
-// prototype/devconsole/src/client/forms/egress.ts.
+// Connection form (UI-43, FR-090, FR-092, FR-094, FR-206, 00 §20.5, §31):
+// origins (name + https:// URL), each with optional path-prefix rules (path +
+// methods; the rule id is kept in the form model only, never shown) and its
+// own optional credential, sent only on requests to that origin (00 §31).
+// Admin relate on an origin's credential locks that credential and the
+// removal of the origin, never the origin's name, URL or rules (UI-37).
+// Ported from prototype/devconsole/src/client/forms/egress.ts.
 import { useId } from 'react'
+import { ApiError } from '../api/client.ts'
+import { violationText } from '../app/errors.ts'
 import { CredentialSlot } from '../components/CredentialSlot.tsx'
 import { Checkbox, DnsLabelInput, Row, UrlField } from '../components/inputs.tsx'
-import type { KindFormProps } from '../pages/kindModule.ts'
-import { HTTP_METHODS, newOrigin, newRule, type Location, type OriginDraft, type RuleDraft, type State } from './connectionModel.ts'
+import type { FormContext, KindFormProps } from '../pages/kindModule.ts'
+import {
+  HTTP_METHODS,
+  LEGACY_CREDENTIAL_ROLE,
+  newOrigin,
+  newRule,
+  originCredentialRole,
+  type CredentialDraft,
+  type Location,
+  type OriginDraft,
+  type RuleDraft,
+  type State,
+} from './connectionModel.ts'
 
 export const QUERY_HINT =
   "Sent as the query parameter value, with no prefix. The gateway re-encodes the request's whole query string, and the value may show in traces."
@@ -17,6 +31,10 @@ export const RULES_NONE_HINT =
   'No rules: every method on every path of this origin is allowed. Add a rule to allow only some paths and methods; everything else is then denied.'
 export const RULES_SOME_HINT =
   'Only requests matching a rule are allowed. Each rule allows its path and anything after it. Removing the last rule allows everything again.'
+
+export const ORIGIN_CREDENTIAL_HINT = 'Sent only on requests to this origin.'
+export const REMOVE_LOCKED_REASON =
+  "This origin's credential has Admin relate set: only an admin can remove the origin. You may still rename it and change its URL and rules."
 
 function RuleRow({
   rule,
@@ -65,16 +83,153 @@ function RuleRow({
   )
 }
 
+type Ctx = FormContext<'Connection'>
+
+/** Messages of the last save error that belong to the origin at `index` (field errors and 403 violations). */
+function originErrors(error: unknown, origins: readonly OriginDraft[], index: number): string[] {
+  if (!(error instanceof ApiError)) return []
+  const p = error.problem
+  const o = origins[index]!
+  const out: string[] = []
+  const prefix = `spec.egress.origins[${index}].credential`
+  for (const f of p.fieldErrors ?? []) {
+    const path = f.path ?? ''
+    if (path === prefix || path.startsWith(`${prefix}.`)) {
+      const field = path.slice(prefix.length + 1)
+      out.push(`${field !== '' ? `${field}: ` : ''}${f.message ?? f.code ?? 'invalid'}`)
+    }
+  }
+  for (const v of p.violations ?? []) {
+    const role = v.association?.role
+    if (role === undefined) continue
+    if (role === LEGACY_CREDENTIAL_ROLE || ownsRole(o, origins, role)) out.push(violationText(v))
+  }
+  return out
+}
+
+/** The role `credential.connection[<name>]` names this origin: by its stored name, else by its current name. */
+function ownsRole(o: OriginDraft, origins: readonly OriginDraft[], role: string): boolean {
+  if (o.storedName !== undefined && role === originCredentialRole(o.storedName)) return true
+  const byStored = origins.some((x) => x.storedName !== undefined && role === originCredentialRole(x.storedName))
+  return !byStored && role === originCredentialRole(o.name)
+}
+
+/** The origin's credential is locked for this principal (Admin relate, UI-37). */
+function isLocked(o: OriginDraft, ctx: Ctx): boolean {
+  if (ctx.canEditRelate) return false
+  if (o.credential.adminRelate) return true
+  const roles = (ctx.resource?.allowedActions.protectedAssociations ?? []).map((a) => a.role)
+  return roles.includes(LEGACY_CREDENTIAL_ROLE) || (o.storedName !== undefined && roles.includes(originCredentialRole(o.storedName)))
+}
+
+function OriginCredential({
+  index,
+  cred,
+  locked,
+  errors,
+  ctx,
+  onChange,
+}: {
+  index: number
+  cred: CredentialDraft
+  locked: boolean
+  errors: readonly string[]
+  ctx: Ctx
+  onChange: (c: CredentialDraft) => void
+}) {
+  const group = useId()
+  const inId = useId()
+  const headerId = useId()
+  const formatId = useId()
+  const off = locked || !ctx.editable
+  const choice = (use: boolean, label: string) => (
+    <label className={`check${off ? ' disabled' : ''}`}>
+      <input type="radio" name={group} checked={cred.use === use} disabled={off} onChange={() => onChange({ ...cred, use })} />{' '}
+      {label}
+    </label>
+  )
+  return (
+    <div className="origin-credential" role="group" aria-label={`Origin ${index + 1} credential`}>
+      <h5>Credential</h5>
+      <p className="hint">{ORIGIN_CREDENTIAL_HINT}</p>
+      <div className="slot-modes" role="radiogroup" aria-label={`Origin ${index + 1} credential choice`}>
+        {choice(false, 'No credential')}
+        {choice(true, 'Inject a credential')}
+      </div>
+      {cred.use && (
+        <CredentialSlot
+          value={cred.credential}
+          onChange={(credential) => onChange({ ...cred, credential })}
+          adminRelate={cred.adminRelate || locked}
+          onAdminRelateChange={(adminRelate) => onChange({ ...cred, adminRelate })}
+          canEditRelate={ctx.canEditRelate}
+          isAdmin={ctx.isAdmin}
+          credentials={ctx.lists.Credential ?? []}
+          allowedTypes={null}
+          originalName={cred.original}
+          disabled={!ctx.editable}
+        >
+          <Row label="Sent in" htmlFor={inId}>
+            <select id={inId} value={cred.location} onChange={(e) => onChange({ ...cred, location: e.target.value as Location })}>
+              <option value="header">Request header</option>
+              <option value="query">Query parameter</option>
+            </select>
+          </Row>
+          <Row label={cred.location === 'query' ? 'Parameter name' : 'Header name'} htmlFor={headerId}>
+            <input
+              id={headerId}
+              type="text"
+              className="mono"
+              placeholder={cred.location === 'query' ? 'api_key' : 'Authorization'}
+              value={cred.headerName}
+              onChange={(e) => onChange({ ...cred, headerName: e.target.value })}
+            />
+            {cred.location === 'query' && <p className="hint">{QUERY_HINT}</p>}
+          </Row>
+          {cred.location === 'header' && (
+            <Row label="Format" htmlFor={formatId}>
+              <input
+                id={formatId}
+                type="text"
+                className="mono"
+                placeholder="Bearer {{value}}"
+                value={cred.format}
+                onChange={(e) => onChange({ ...cred, format: e.target.value })}
+              />
+              <p className="hint">Sent as a request header. The format must end with exactly one {'{{value}}'}.</p>
+            </Row>
+          )}
+        </CredentialSlot>
+      )}
+      {errors.length > 0 && (
+        <div className="error" role="alert" aria-label={`Origin ${index + 1} credential errors`}>
+          <ul>
+            {errors.map((m, i) => (
+              <li key={i}>{m}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function OriginBox({
   origin,
   index,
   canRemove,
+  locked,
+  errors,
+  ctx,
   onChange,
   onRemove,
 }: {
   origin: OriginDraft
   index: number
   canRemove: boolean
+  locked: boolean
+  errors: readonly string[]
+  ctx: Ctx
   onChange: (o: OriginDraft) => void
   onRemove: () => void
 }) {
@@ -85,10 +240,17 @@ function OriginBox({
     <div className="origin" role="group" aria-label={`Origin ${index + 1}`}>
       <div className="origin-head">
         <strong>Origin {index + 1}</strong>{' '}
-        <button type="button" className="small danger" disabled={!canRemove} onClick={onRemove}>
+        <button
+          type="button"
+          className="small danger"
+          disabled={!canRemove || locked}
+          title={locked ? REMOVE_LOCKED_REASON : undefined}
+          onClick={onRemove}
+        >
           Remove origin
         </button>
       </div>
+      {locked && <p className="hint">{REMOVE_LOCKED_REASON}</p>}
       <Row label="Name" required htmlFor={nameId}>
         <DnsLabelInput id={nameId} value={origin.name} placeholder="e.g. api" required onChange={(name) => onChange({ ...origin, name })} />
       </Row>
@@ -119,16 +281,19 @@ function OriginBox({
           Add rule
         </button>
       </div>
+      <OriginCredential
+        index={index}
+        cred={origin.credential}
+        locked={locked}
+        errors={errors}
+        ctx={ctx}
+        onChange={(credential) => onChange({ ...origin, credential })}
+      />
     </div>
   )
 }
 
 export function ConnectionForm({ state, setState, ctx }: KindFormProps<'Connection', State>) {
-  const inId = useId()
-  const headerId = useId()
-  const formatId = useId()
-  const locked = state.adminRelate && !ctx.canEditRelate
-  const original = ctx.resource?.spec.credential?.credentialRef?.name
   const setOrigin = (i: number, o: OriginDraft) =>
     setState({ ...state, origins: state.origins.map((x, j) => (j === i ? o : x)) })
   return (
@@ -141,6 +306,9 @@ export function ConnectionForm({ state, setState, ctx }: KindFormProps<'Connecti
             origin={o}
             index={i}
             canRemove={state.origins.length > 1}
+            locked={isLocked(o, ctx)}
+            errors={originErrors(ctx.error, state.origins, i)}
+            ctx={ctx}
             onChange={(no) => setOrigin(i, no)}
             onRemove={() => setState({ ...state, origins: state.origins.filter((_, j) => j !== i) })}
           />
@@ -148,64 +316,6 @@ export function ConnectionForm({ state, setState, ctx }: KindFormProps<'Connecti
         <button type="button" className="small" onClick={() => setState({ ...state, origins: [...state.origins, newOrigin()] })}>
           Add origin
         </button>
-      </div>
-      <div className="subsection" role="group" aria-label="Connection credential">
-        <h4>Credential</h4>
-        <p className="hint">Sent on every request to every origin of this Connection.</p>
-        <Checkbox
-          checked={state.useCredential}
-          disabled={locked}
-          onChange={(useCredential) => setState({ ...state, useCredential })}
-        >
-          Inject a credential
-        </Checkbox>
-        {state.useCredential && (
-          <Row label="Credential" required>
-            <CredentialSlot
-              value={state.credential}
-              onChange={(credential) => setState({ ...state, credential })}
-              adminRelate={state.adminRelate}
-              onAdminRelateChange={(adminRelate) => setState({ ...state, adminRelate })}
-              canEditRelate={ctx.canEditRelate}
-              isAdmin={ctx.isAdmin}
-              credentials={ctx.lists.Credential ?? []}
-              allowedTypes={null}
-              originalName={original}
-              disabled={!ctx.editable}
-            >
-              <Row label="Sent in" htmlFor={inId}>
-                <select id={inId} value={state.location} onChange={(e) => setState({ ...state, location: e.target.value as Location })}>
-                  <option value="header">Request header</option>
-                  <option value="query">Query parameter</option>
-                </select>
-              </Row>
-              <Row label={state.location === 'query' ? 'Parameter name' : 'Header name'} htmlFor={headerId}>
-                <input
-                  id={headerId}
-                  type="text"
-                  className="mono"
-                  placeholder={state.location === 'query' ? 'api_key' : 'Authorization'}
-                  value={state.headerName}
-                  onChange={(e) => setState({ ...state, headerName: e.target.value })}
-                />
-                {state.location === 'query' && <p className="hint">{QUERY_HINT}</p>}
-              </Row>
-              {state.location === 'header' && (
-                <Row label="Format" htmlFor={formatId}>
-                  <input
-                    id={formatId}
-                    type="text"
-                    className="mono"
-                    placeholder="Bearer {{value}}"
-                    value={state.format}
-                    onChange={(e) => setState({ ...state, format: e.target.value })}
-                  />
-                  <p className="hint">Sent as a request header. The format must end with exactly one {'{{value}}'}.</p>
-                </Row>
-              )}
-            </CredentialSlot>
-          </Row>
-        )}
       </div>
     </>
   )
