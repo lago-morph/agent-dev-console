@@ -84,7 +84,7 @@ func names(ms []core.Manifest) []string {
 // TestWorkedExampleGolden: the side routes of docs/06 §9.3 (Endpoints github
 // and api) in one golden file; object count as in §9.4 (3 side routes). The
 // runtime objects of the same example are the golden file
-// pkg/runtime/kagent/ingress/testdata/worked-example.golden.yaml.
+// pkg/runtime/kagent/inbound/testdata/worked-example.golden.yaml.
 func TestWorkedExampleGolden(t *testing.T) {
 	g := New(testConfig())
 	var all []core.Manifest

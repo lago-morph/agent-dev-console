@@ -1,4 +1,4 @@
-package inboundpolicy
+package inbound
 
 import (
 	"fmt"
@@ -13,6 +13,35 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/inbound"
 	"github.com/lago-morph/agent-dev-console/pkg/manifest"
 )
+
+// RuleInput describes one ep-<e> rule of HTTPRoute <a>-inbound.
+type RuleInput struct {
+	RuntimeAgent string // <worker>-<model>
+	Worker       string // owner label
+	Endpoint     string
+	EndpointType string              // open | webhook | bearer-token
+	RewritePath  string              // e.g. /agents/<runtime-ns>/review-alpha
+	Webhook      *WebhookPolicyInput // webhook only
+}
+
+// WebhookPolicyInput comes from the Endpoint's webhook.payload
+// (v1alpha1.WebhookPayload: preamble, includeHeaders).
+type WebhookPolicyInput struct {
+	Preamble       string
+	IncludeHeaders []string // never authentication headers (DM-INV-42)
+}
+
+// Generated holds the agentgateway objects (docs/06 §6.3, §6.4) as manifests
+// for the GitOps commit.
+type Generated struct {
+	// Rewrite is AgentgatewayPolicy <a>-inbound-rewrite: ":path" = the CEL
+	// string literal of RewritePath (drops the path rest and the query). It
+	// targets the open / bearer-token rules only (SP-35).
+	Rewrite *unstructured.Unstructured
+	// Webhook is AgentgatewayPolicy <a>-ep-<e>-webhook, for a webhook rule
+	// only.
+	Webhook *unstructured.Unstructured
+}
 
 // Object identities of the generated policies (docs/06 §6.3, §6.4).
 const (
@@ -48,18 +77,20 @@ func WebhookPolicyName(runtimeAgent, endpoint string) string {
 	return runtimeAgent + "-ep-" + endpoint + "-webhook"
 }
 
-// Generator renders the inbound agentgateway policies. The content of the
+// policyGenerator renders the inbound agentgateway policies. The content of the
 // webhook policy is docs/04 §4.2.16 and docs/06 §6.4; of it, the body limit
 // (buffer.request.maxBytes), the handling of non-UTF-8 bodies, the answer to
 // a JSON-RPC error and the messageId of a redelivery are open owner questions
 // (docs/09 A-51, A-52, A-53, Q-60). It is safe for concurrent use.
-type Generator struct {
+type policyGenerator struct {
 	namespace string
 }
 
-// New returns a generator whose policies live in the console namespace
+// newPolicyGenerator returns a generator whose policies live in the console namespace
 // (next to the HTTPRoute <a>-inbound they target).
-func New(consoleNamespace string) *Generator { return &Generator{namespace: consoleNamespace} }
+func newPolicyGenerator(consoleNamespace string) *policyGenerator {
+	return &policyGenerator{namespace: consoleNamespace}
+}
 
 // Generate renders the policies of the rules of one Runtime Agent. It takes
 // the rules sorted by Endpoint, each with a non-empty RewritePath; webhook
@@ -76,7 +107,7 @@ func New(consoleNamespace string) *Generator { return &Generator{namespace: cons
 // Precondition violations (no or mixed Runtime Agents, an empty RewritePath,
 // a webhook rule without Webhook, two webhook rules, different rewrite paths
 // on the open / bearer-token rules) are plain errors.
-func (g *Generator) Generate(rules []RuleInput) (Generated, error) {
+func (g *policyGenerator) Generate(rules []RuleInput) (Generated, error) {
 	var out Generated
 	if len(rules) == 0 {
 		return out, nil
@@ -88,22 +119,22 @@ func (g *Generator) Generate(rules []RuleInput) (Generated, error) {
 	for _, r := range sorted {
 		switch {
 		case r.RuntimeAgent == "" || r.RuntimeAgent != agent || r.Worker != worker:
-			return Generated{}, fmt.Errorf("inboundpolicy: rules of more than one Runtime Agent (%s/%s, %s/%s)", worker, agent, r.Worker, r.RuntimeAgent)
+			return Generated{}, fmt.Errorf("inbound: rules of more than one Runtime Agent (%s/%s, %s/%s)", worker, agent, r.Worker, r.RuntimeAgent)
 		case r.Endpoint == "" || r.RewritePath == "":
-			return Generated{}, fmt.Errorf("inboundpolicy: rule %q of %s has no Endpoint or RewritePath", r.Endpoint, agent)
+			return Generated{}, fmt.Errorf("inbound: rule %q of %s has no Endpoint or RewritePath", r.Endpoint, agent)
 		}
 		switch r.EndpointType {
 		case inbound.TypeOpen, inbound.TypeBearerToken:
 			if len(rewrite) > 0 && rewrite[0].RewritePath != r.RewritePath {
-				return Generated{}, fmt.Errorf("inboundpolicy: rules of %s with different rewrite paths %q, %q", agent, rewrite[0].RewritePath, r.RewritePath)
+				return Generated{}, fmt.Errorf("inbound: rules of %s with different rewrite paths %q, %q", agent, rewrite[0].RewritePath, r.RewritePath)
 			}
 			rewrite = append(rewrite, r)
 		case inbound.TypeWebhook:
 			if r.Webhook == nil {
-				return Generated{}, fmt.Errorf("inboundpolicy: webhook rule %s of %s has no Webhook input", r.Endpoint, agent)
+				return Generated{}, fmt.Errorf("inbound: webhook rule %s of %s has no Webhook input", r.Endpoint, agent)
 			}
 			if out.Webhook != nil {
-				return Generated{}, fmt.Errorf("inboundpolicy: more than one webhook rule for %s in one call", agent)
+				return Generated{}, fmt.Errorf("inbound: more than one webhook rule for %s in one call", agent)
 			}
 			u, err := g.webhook(r)
 			if err != nil {
@@ -124,7 +155,7 @@ func (g *Generator) Generate(rules []RuleInput) (Generated, error) {
 	return out, nil
 }
 
-func (g *Generator) policy(name string, r RuleInput) *unstructured.Unstructured {
+func (g *policyGenerator) policy(name string, r RuleInput) *unstructured.Unstructured {
 	return manifest.New(policyAPIVersion, policyKind, g.namespace, name,
 		manifest.Owner{Kind: core.KindWorker, Name: r.Worker, RuntimeAgent: r.RuntimeAgent})
 }
@@ -141,7 +172,7 @@ func header(name, value string) map[string]any { return map[string]any{"name": n
 // rewrite is <a>-inbound-rewrite (docs/06 §6.3): one targetRefs entry per
 // open / bearer-token rule; ":path" set to the CEL literal of the kagent
 // path, which drops the path rest and the query (SP-36).
-func (g *Generator) rewrite(rules []RuleInput) (*unstructured.Unstructured, error) {
+func (g *policyGenerator) rewrite(rules []RuleInput) (*unstructured.Unstructured, error) {
 	path, err := celLiteral(rules[0].RewritePath, '\'', "RewritePath")
 	if err != nil {
 		return nil, err
@@ -168,7 +199,7 @@ func (g *Generator) rewrite(rules []RuleInput) (*unstructured.Unstructured, erro
 // and the included headers; 202 {"taskId"} when kagent answers with a task,
 // otherwise pass-through (A-53). It is the only transformation on its rule
 // and sets ":path" itself (SP-35).
-func (g *Generator) webhook(r RuleInput) (*unstructured.Unstructured, error) {
+func (g *policyGenerator) webhook(r RuleInput) (*unstructured.Unstructured, error) {
 	path, err := celLiteral(r.RewritePath, '\'', "RewritePath")
 	if err != nil {
 		return nil, err

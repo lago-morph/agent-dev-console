@@ -1,4 +1,4 @@
-package inboundpolicy
+package inbound
 
 import (
 	"bytes"
@@ -48,7 +48,7 @@ func manifests(t *testing.T, g Generated) []core.Manifest {
 
 func generate(t *testing.T, rules ...RuleInput) Generated {
 	t.Helper()
-	g, err := New("adc-system").Generate(rules)
+	g, err := newPolicyGenerator("adc-system").Generate(rules)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestSpikeShape(t *testing.T) {
 	}
 	hook := in("ep-hook", "webhook")
 	hook.Webhook = &WebhookPolicyInput{Preamble: "PR \"event\" \\ 'x'\nline2", IncludeHeaders: []string{"X-GitHub-Event", "X-GitHub-Delivery"}}
-	g, err := New("spike-sp35").Generate([]RuleInput{in("ep-bearer", "bearer-token"), hook})
+	g, err := newPolicyGenerator("spike-sp35").Generate([]RuleInput{in("ep-bearer", "bearer-token"), hook})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestCELLiteral(t *testing.T) {
 	}
 	bad := rule("github", "webhook")
 	bad.Webhook.IncludeHeaders = []string{"X-\xffBad"}
-	if _, err := New("adc-system").Generate([]RuleInput{bad}); !errors.As(err, &ve) {
+	if _, err := newPolicyGenerator("adc-system").Generate([]RuleInput{bad}); !errors.As(err, &ve) {
 		t.Errorf("Generate with an invalid header name: err = %v, want *errs.ValidationError", err)
 	}
 }
@@ -220,11 +220,11 @@ func TestGenerateErrors(t *testing.T) {
 		"two webhook rules":     {rule("a", "webhook"), rule("b", "webhook")},
 		"two rewrite paths":     {rule("a", "open"), otherPath},
 	} {
-		if _, err := New("adc-system").Generate(rules); err == nil {
+		if _, err := newPolicyGenerator("adc-system").Generate(rules); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}
-	_, err := New("adc-system").Generate([]RuleInput{rule("api", "mtls")})
+	_, err := newPolicyGenerator("adc-system").Generate([]RuleInput{rule("api", "mtls")})
 	var ue *errs.UnsupportedError
 	if !errors.As(err, &ue) {
 		t.Errorf("unknown type: err = %v, want *errs.UnsupportedError", err)

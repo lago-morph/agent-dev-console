@@ -8,7 +8,7 @@ implementation, a tunnel, a load balancer, an API gateway or a function URL. Wir
 ingress needs **no console code**.
 
 Sources (they win where this summary differs): `docs/04` §3.16, §4.4.2 row "Ingress", §9.1,
-§9.3; `docs/06` §6, §6.1, §6.2; the code in `pkg/runtime/kagent/ingress/ingress.go` (the
+§9.3; `docs/06` §6, §6.1, §6.2; the code in `pkg/ingress/gatewayapi/gatewayapi.go` (the
 generated side route) and `pkg/inbound` (the proxy: `table.go`, `headers.go`, `problem.go`,
 `webhook/verifier.go`); the chart templates `charts/adc/templates/gateways.yaml`,
 `_validate.tpl`, `_helpers.tpl` (`adc.edgeListener`) and `charts/adc-inbound-proxy/values.yaml`.
@@ -89,7 +89,7 @@ not part of this point: they stay agentgateway and are reached only inside the c
 
 For each Endpoint `<e>` and each side whose flag is set on the Endpoint **and** whose
 `inbound.<side>.ingress` is present, one route in `<console-ns>` (`docs/06` §6.2; golden
-`pkg/runtime/kagent/ingress/testdata/worked-example.golden.yaml`):
+`pkg/ingress/gatewayapi/testdata/worked-example.golden.yaml`):
 
 ```yaml
 apiVersion: gateway.networking.k8s.io/v1

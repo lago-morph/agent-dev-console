@@ -7,8 +7,8 @@ Secret Manager, Azure Key Vault or another store therefore needs **no console co
 provider, one store object, the values in §3 and the checks in §4.
 
 Sources (they win where this summary differs): `docs/04` §3.5, §4.2.6, §4.4.2 row "Secret
-store", §9.1; `docs/06` §3.1, §3.1.1; the code in `pkg/runtime/kagent/agent/credential.go`,
-`pkg/runtime/kagent/kobj/eso.go`, `pkg/credentials/kubesecret`, `pkg/api/write.go`,
+store", §9.1; `docs/06` §3.1, §3.1.1; the code in `pkg/secretstore/eso/credential.go`,
+`pkg/secretstore/eso/objects.go`, `pkg/credentials/kubesecret`, `pkg/api/write.go`,
 `cmd/adc-console/compose.go`; the chart templates `charts/adc/templates/secretstore.yaml`,
 `externalsecrets.yaml`, `argocd.yaml`, `_validate.tpl` and
 `charts/adc-inbound-proxy/templates/externalsecret.yaml`.
@@ -95,7 +95,7 @@ Starting points per provider (unverified; confirm before use):
 carry the owner labels `app.kubernetes.io/managed-by: adc-runtime-adapter`,
 `console.adc.dev/adapter-version`, `console.adc.dev/owner-kind: Credential`,
 `console.adc.dev/owner-name: <cred>` (`docs/06` §1.3). Full example:
-`pkg/runtime/kagent/agent/testdata/credential-two-namespaces.golden.yaml`.
+`pkg/secretstore/eso/testdata/credential-two-namespaces.golden.yaml`.
 
 **Lifecycle** (`docs/06` §3.1.1; verified on Vault in spikes SP-15, SP-24):
 
@@ -167,7 +167,7 @@ provider and `remoteNamespace: <console-ns>`. Values never leave the cluster: th
 
 The console recognises this mode **only** from `create: true` and a Credential whose store
 `kind`/`name` equal `secrets.storeRef` (`cmd/adc-console/compose.go`,
-`pkg/runtime/kagent/agent/credential.go`). The chart rejects `create: true` with
+`pkg/secretstore/eso/credential.go`). The chart rejects `create: true` with
 `kind: SecretStore` (`_validate.tpl`): a chart-made SecretStore would exist only in
 `<console-ns>`. This store does not hold the console's own secrets: without another store,
 disable their `externalSecret` blocks and create plain Secrets (§3.2).

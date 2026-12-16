@@ -1,4 +1,4 @@
-package ingress
+package inbound
 
 import (
 	"fmt"
@@ -10,7 +10,6 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/inbound"
 	"github.com/lago-morph/agent-dev-console/pkg/manifest"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
-	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/inboundpolicy"
 )
 
 // Config is the Helm configuration the inbound generator uses (docs/04
@@ -26,21 +25,18 @@ type Config struct {
 	KagentBackend string
 }
 
-const (
-	routeAPIVersion = "gateway.networking.k8s.io/v1"
-	routeKind       = "HTTPRoute"
-)
+const routeAPIVersion = "gateway.networking.k8s.io/v1"
 
 // Generator generates the inbound objects. Package kagent calls Endpoint
 // from GenerateEndpoint and Worker from GenerateWorker.
 type Generator struct {
 	cfg      Config
-	policies *inboundpolicy.Generator
+	policies *policyGenerator
 }
 
 // New returns an inbound generator.
 func New(cfg Config) *Generator {
-	return &Generator{cfg: cfg, policies: inboundpolicy.New(cfg.ConsoleNamespace)}
+	return &Generator{cfg: cfg, policies: newPolicyGenerator(cfg.ConsoleNamespace)}
 }
 
 // rewritePath is the kagent A2A path of a Runtime Agent (docs/06 §6.3).
@@ -61,13 +57,13 @@ func (g *Generator) Endpoint(e runtime.EndpointDesired) ([]core.Manifest, error)
 	}
 	var us []*unstructured.Unstructured
 	if e.Type == inbound.TypeWebhook {
-		in := &inboundpolicy.WebhookPolicyInput{}
+		in := &WebhookPolicyInput{}
 		if e.Webhook != nil {
 			in.Preamble = e.Webhook.Payload.Preamble
 			in.IncludeHeaders = e.Webhook.Payload.IncludeHeaders
 		}
 		for _, sub := range e.Subscribers {
-			p, err := g.policies.Generate([]inboundpolicy.RuleInput{{
+			p, err := g.policies.Generate([]RuleInput{{
 				RuntimeAgent: sub.RuntimeAgent, Worker: sub.Worker, Endpoint: e.Endpoint,
 				EndpointType: e.Type, RewritePath: g.rewritePath(sub.RuntimeAgent), Webhook: in,
 			}})
@@ -99,22 +95,22 @@ func (g *Generator) Worker(w runtime.WorkerDesired) ([]core.Manifest, error) {
 	}
 	sort.Slice(subs, func(i, j int) bool { return subs[i].Endpoint < subs[j].Endpoint })
 	if g.cfg.IngressGateway == "" || g.cfg.KagentBackend == "" {
-		return nil, fmt.Errorf("ingress: inbound.ingressGateway.name and inbound.kagentBackend.name must be set")
+		return nil, fmt.Errorf("inbound: inbound.ingressGateway.name and inbound.kagentBackend.name must be set")
 	}
 	var us []*unstructured.Unstructured
 	for _, a := range w.RuntimeAgents {
 		var rules []any
-		var rewrite []inboundpolicy.RuleInput
+		var rewrite []RuleInput
 		for _, s := range subs {
 			rules = append(rules, g.inboundRule(a.Name, s))
 			if s.Type != inbound.TypeWebhook {
-				rewrite = append(rewrite, inboundpolicy.RuleInput{
+				rewrite = append(rewrite, RuleInput{
 					RuntimeAgent: a.Name, Worker: w.Worker, Endpoint: s.Endpoint,
 					EndpointType: s.Type, RewritePath: g.rewritePath(a.Name),
 				})
 			}
 		}
-		route := manifest.New(routeAPIVersion, routeKind, g.cfg.ConsoleNamespace, inboundpolicy.InboundRouteName(a.Name),
+		route := manifest.New(routeAPIVersion, routeKind, g.cfg.ConsoleNamespace, InboundRouteName(a.Name),
 			manifest.Owner{Kind: core.KindWorker, Name: w.Worker, RuntimeAgent: a.Name})
 		route.Object["spec"] = map[string]any{
 			"parentRefs": []any{map[string]any{"name": g.cfg.IngressGateway}},
@@ -143,7 +139,7 @@ func (g *Generator) inboundRule(runtimeAgent string, s runtime.EndpointSubscript
 		match["method"] = "POST"
 	}
 	return map[string]any{
-		"name":    inboundpolicy.RuleName(s.Endpoint),
+		"name":    RuleName(s.Endpoint),
 		"matches": []any{match},
 		"filters": []any{map[string]any{
 			"type": "URLRewrite",
