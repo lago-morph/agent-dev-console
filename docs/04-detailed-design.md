@@ -395,7 +395,7 @@ passes through `adc-console` (`00` §13.6, FR-182, NFR-031).
 | C3 | AuthN/AuthZ module | built (library in C2) | in `adc-console` | OIDC login, role resolution from the Helm-configured admin group (A-23), PolicyEngine (contains relations, incl. Endpoint rules; per-kind defaults from Helm `defaults.<kind>`, *r6*) | FR-001…FR-023, FR-145, FR-177, FR-184; `00` §19.3 A-23 |
 | C4 | Object Store | built (library in C2) | in `adc-console` | Git snapshot cache + GitOps commits via branch-and-merge (A-31; via ObjectCodec). *(Live / status reads and ArgoCD status: Withdrawn 2026-12-11 r7, A-28.)* | FR-130…FR-137, FR-034, `00` §19.5 |
 | C5 | Credential Store (secret/ESO) — *renamed from "Secret Writer"; rewritten r7* | built (library) | in `adc-console` (~~also used by C7 for gateway tokens~~ — withdrawn 2026-12-14, A6) | Write (typed or generated), display and delete console Credential values (incl. Endpoint shared secrets and bearer tokens): value Secret `adc-push-<cred-id>` (*r7:* by id), plus a PushSecret manifest in git when the store is outside Kubernetes (`05` §3.1; `00` §19.6 D-Q-48); deleting a Credential deletes its value (`00` §19.2). Never touches Secrets named by a `secretRef`. | FR-040…FR-047, ADR-005, `00` §19.2 |
-| C6 | Console controller core — *r7: manifest generator* | built (library) | in `adc-console` (*`adc-controller` Deployment withdrawn r7*) | Runtime-neutral generation at commit time: resolve refs, render prompts, compute Runtime Agents, Endpoint subscriptions and the routing table; hand them to C7. *(Status writing, finalizers, cluster reads: Withdrawn 2026-12-11 r7, A-28.)* | FR-071…FR-076, FR-176…FR-181, `00` §19.5 |
+| C6 | Console controller core — *r7: manifest generator* | built (library) | in `adc-console` (*`adc-controller` Deployment withdrawn r7*) | Generation at commit time (the console's own logic, independent of kagent kinds): resolve refs, render prompts, compute Runtime Agents, Endpoint subscriptions and the routing table; hand them to C7. *(Status writing, finalizers, cluster reads: Withdrawn 2026-12-11 r7, A-28.)* | FR-071…FR-076, FR-176…FR-181, `00` §19.5 |
 | C7 | Runtime Adapter (kagent) | built (plug-in to C6) | in `adc-console` (*r7*) | kagent + agentgateway + ESO object generation; Model provider / fields mapping to ModelConfig (*r7*, `06` §3.2); default AgentTemplate merge; Endpoint ingress routes per side, DNS hand-off, per-Runtime-Agent inbound routes with the generated agentgateway rewrite and webhook policies (*r6*) and the proxy routing table; ~~gateway tokens~~ (withdrawn 2026-12-14, A6) | ADR-002, ADR-003, ADR-004, ADR-007, ADR-008 |
 | C8 | Admission policy (+ optional validating webhook) | **Withdrawn (2026-12-11 r7: not requested)** | — | `05` §2.5 withdrawn; validation happens in the API (C2) and in the controller (C6, `Valid=False`). | — |
 | C9 | Invocation Service | **Withdrawn (2026-12-10)** | — | The console does not invoke agents (`00` §13.6). | FR-080…FR-086 (withdrawn) |
@@ -420,9 +420,11 @@ passes through `adc-console` (`00` §13.6, FR-182, NFR-031).
 
 ### 1.3 Adjustments to the expected component list (with justification)
 
-1. **Console controller core (C6) split from Runtime Adapter (C7).** NFR-011/NFR-012 require that
-   adding a runtime only requires a new adapter. Reference resolution, prompt rendering, Runtime
-   Agent naming and Endpoint subscription resolution are runtime-neutral and live in C6 (*r7:*
+1. **Console controller core (C6) split from Runtime Adapter (C7).** NFR-011 confines the
+   kagent-specific translation to the adapter (*revised 2026-12-16, `00` §32:* kagent is the
+   only runtime; the split keeps the console's own logic testable against a fake adapter, not to
+   allow a second runtime). Reference resolution, prompt rendering, Runtime
+   Agent naming and Endpoint subscription resolution are console logic and live in C6 (*r7:*
    both are libraries in `adc-console` that generate manifests for the GitOps commit; finalizers
    and status writing withdrawn, `00` §19.5); C7 implements the `RuntimeAdapter` interface (§4.2.8) and
    nothing else. With the `kro`/`crossplane` storage backends parts of C7 move into compositions
@@ -920,14 +922,14 @@ policies and the rotation overlap `previous`: Withdrawn 2026-12-11 r7: not reque
 *Rewritten (2026-12-11 r7, `00` §19.5, A-28 rejected):* the console manipulates console objects
 **and the manifests of the other (generated) objects in the GitOps repo**; it does not monitor
 sync, the cluster or runtime status. C6 therefore is no longer a cluster controller: it is a
-runtime-neutral library inside `adc-console` that the mutation pipeline (§3.2 step 8) calls to
+library inside `adc-console` that the mutation pipeline (§3.2 step 8) calls to
 compute the generated manifests that belong to the commit. ArgoCD applies them like the console
 objects: they live under `console/generated/`, synced by the one Application of `console/`
 (`05` §8.1). File layout (Design default (r7, not a product-owner decision), D-Q-44): one file per generated object,
 `console/generated/<namespace>/<kind-lowercase>/<metadata.name>.yaml` (`<namespace>` =
 `<runtime-ns>` or `<console-ns>`).
 
-* **Responsibilities (runtime-neutral):**
+* **Responsibilities (console logic; kagent kinds only in C7, `00` §32):**
   * Take the tree being committed (console objects decoded with `ObjectCodec`), the Helm
     configuration (`models.providers`, `defaults.<kind>`, `inbound.*`, `runtime.*`) and compute
     the **complete desired set of generated manifests** for it (deterministic, pure apart from

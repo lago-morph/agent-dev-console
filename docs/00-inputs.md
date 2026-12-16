@@ -20,7 +20,8 @@ model; their kagent-specific terms are mapped to console terms in §2.
 
 A **developer console** (web UI + API) for creating and operating AI agents on an
 agent runtime platform. It is **runtime neutral**: users manipulate console-owned
-objects; a runtime adapter translates them to the runtime. The initial (and MVP-only)
+objects; a runtime adapter translates them to the runtime. **Superseded by §32:** kagent is
+the only runtime; the console is no longer runtime neutral. The initial (and MVP-only)
 runtime is **kagent** on Kubernetes, supplemented by an **agentgateway** instance for
 egress features kagent's EgressPolicy lacks (path-level egress filtering; multiple
 Connections to the same origin with different credentials for different paths;
@@ -1022,3 +1023,27 @@ Admin relate (§20.1) sits on each origin's credential relationship. GitReposito
   (absent = no credential for that origin); no Connection-level credential or default; stored
   Connections are migrated by one commit to the GitOps repo (the Connection-level credential is
   copied to every origin); the schema version stays `v1alpha1`.
+
+## 32. Decision of 2026-12-16 — kagent is the only runtime (supersedes anything above that conflicts)
+
+Requested by the product owner on 2026-12-16 (bead adc-dqr.6, release 0.2), in the owner's
+words: "drop the illusion that this works with other agent runtimes; kagent is the only runtime
+for the foreseeable future. Keep abstractions where we can, but it should make clean interfaces
+easier if we are not pretending kagent is only one possible runtime."
+
+* **kagent is the only agent runtime**, for the foreseeable future. The console is no longer
+  runtime neutral (supersedes "It is runtime neutral" of §1): no second runtime is planned,
+  designed or selected per installation, and no design work is done to keep one possible.
+* **Abstractions stay where they help.** The console keeps its own object model and terms
+  (Worker, Prompt, Model, Connection, GitRepository, Endpoint, Credential, Runtime Agent);
+  nothing is renamed. The Runtime Adapter stays as the component that translates console
+  objects into the kagent manifests (with agentgateway, ESO and Gateway API objects) and as the
+  seam the console core is tested through; interfaces between components are kept where they
+  make them cleaner, not to allow a second runtime.
+* **Supplied by the platform, not bundled.** kagent, agentgateway, ArgoCD and ESO (and the
+  Kubernetes cluster) are supplied by the platform the console is installed on; the console
+  does not bundle or install them (as §1: "Assume kagent, agentgateway and the Kubernetes
+  cluster are provided").
+* **Pending:** whether the console's API, UI and object model may now name kagent things
+  directly (`02` NFR-010, `08` AC-NEUT-02 and AC-NEUT-03) waits for an owner answer (bead
+  adc-dqr.6, question 1); until then those requirements stay as written.

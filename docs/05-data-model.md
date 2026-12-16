@@ -6,7 +6,8 @@ Architecture: `03-architecture-decisions.md` (ADR-001…ADR-012, ADR-014, ADR-01
 every kind defined here: `06-runtime-mapping.md`. Components that read and write these kinds:
 `04-detailed-design.md`.
 
-This document defines the console's **own**, runtime-neutral object model (NFR-010): seven
+This document defines the console's **own** object model (NFR-010; kagent is the only runtime,
+`00` §32, and the console model stays its own): seven
 console kinds (schema version `v1alpha1`) — Worker, Prompt, Model, Connection, GitRepository,
 Endpoint, Credential —, the "contains" relations between them, their invariants, the storage
 envelope, the GitOps repository layout and the versioning strategy. *Revised 2026-12-10 r2–r5
@@ -417,7 +418,7 @@ out-of-band git edit) is read with the currently configured default for its kind
    they must appear in the git diff of the commit that changed them (UC-11 step 3) and be
    restored by ArgoCD self-heal. Annotations are conventionally metadata about an object,
    not its configuration.
-3. **Runtime neutrality.** Flags have no runtime effect; a change of only the flags changes no
+3. **No runtime effect.** Flags have no runtime effect; a change of only the flags changes no
    generated runtime manifest, so the usual argument for annotations (avoid reconcile churn)
    does not apply.
 
@@ -2325,7 +2326,7 @@ when a switch is decided.)*
   (2026-12-11 r7: not requested).)* (Changing the single harness image in the Helm values changes the Harness object,
   not the Agents' immutable `harnessRef`, `06` §3.6.)
 * **Runtime API version changes** (e.g. kagent moving beyond `v1alpha3`) affect only the
-  adapter (NFR-012); the console kinds do not change.
+  adapter (NFR-011); the console kinds do not change.
 * **Connector templates** — Withdrawn (2026-12-10 r2: no Connector catalog, `00` §14.2).
 
 ---

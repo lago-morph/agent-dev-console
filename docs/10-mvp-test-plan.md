@@ -156,7 +156,7 @@ The MVP is accepted when all of the following hold, in one report for one releas
    * Credentials: AC-CRED-21, -22;
    * Permissions: AC-PERM-26 (checkboxes next to Save), AC-PERM-32 (per-kind defaults from the Helm
      values); the permission matrix unit test (§4) is green on the release commit;
-   * Runtime neutrality and storage: AC-NEUT-01;
+   * GitOps history and storage: AC-NEUT-01;
    * Calls: AC-ENDPOINT-31, -35 (every call through proxy → agentgateway → kagent; A2A 1.0 only).
 5. **Secret hygiene:** the canary check (§4) is clean on the final state; AC-CRED-13 and
    AC-ENDPOINT-32 pass.

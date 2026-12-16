@@ -46,9 +46,9 @@ The developer console is a web UI plus API for creating and configuring AI agent
 agent runtime platform. It is **purely for setup** (inputs §13.6): it does not invoke agents
 and keeps no invocation history. Users work exclusively with console-owned objects (Worker, Model,
 Connection, Endpoint, GitRepository, Prompt, Credential). A Runtime Adapter translates these objects
-into the runtime's objects, so the console is **runtime neutral**. The initial and
-MVP-only runtime is **kagent** on Kubernetes, supplemented by an **agentgateway** instance
-for egress capabilities (path-level filtering, several Connections to the same origin
+into the runtime's objects. The runtime is **kagent** on Kubernetes, the only runtime for the
+foreseeable future (*revised 2026-12-16, `00` §32:* the console is no longer runtime neutral),
+supplemented by an **agentgateway** instance for egress capabilities (path-level filtering, several Connections to the same origin
 with different credentials, credential injection) and inbound routing. Inference calls
 to Models are made by the runtime itself and are not routed through agentgateway (inputs §18.2).
 Connections are **outbound only**; inbound calls arrive at **Endpoints** (inputs §14.1), to which
@@ -113,15 +113,15 @@ Monitoring of ArgoCD sync, the cluster or runtime status (inputs §19.5, A-28 re
 * G-5 Agents have least-privilege, deny-by-default egress.
 * G-6 Every agent call is traceable end to end (Inbound Auth Proxy → agentgateway → Runtime Agent →
   egress gateway → external system).
-* G-7 The object model and UI contain nothing runtime specific, so another runtime can be added
-  by writing a new Runtime Adapter.
+* G-7 Withdrawn (2026-12-16, `00` §32: kagent is the only runtime).
 
 ### 1.4 Non-goals
 
 * Building or modifying kagent, agentgateway, ESO, ArgoCD or the cluster.
 * Fine-grained RBAC beyond the two roles and the permission flags (no per-user ownership, teams or
   per-namespace tenancy in the MVP).
-* Multiple runtimes in the MVP (neutrality is a design constraint, not an MVP deliverable).
+* *(Multiple runtimes: Withdrawn 2026-12-16, `00` §32 — kagent is the only runtime; no second
+  runtime is planned.)*
 * Storing secrets anywhere other than secret/ESO; a console-owned database.
 * Enforcing the CI/CD read-only vs. trigger distinction (explicitly not enforced for now).
 * Invoking agents from the console (no invocation/chat panel, no invocation REST API) and keeping
@@ -1850,13 +1850,18 @@ Notes:
 
 ### 7.2 Runtime neutrality
 
+*(Revised 2026-12-16, `00` §32: kagent is the only runtime. NFR-010 waits for the owner's answer
+on whether the API, UI and object model may name kagent things, bead adc-dqr.6 question 1.)*
+
 * **NFR-010** The console object model, API and UI contain no runtime-specific types or fields.
   The provider-specific Model fields are configuration defined in the Helm chart, not console
   types (FR-056).
-* **NFR-011** All runtime-specific translation is confined to the Runtime
-  Adapter. Persistence specifics are confined to the Storage Backend (FR-137); proxy specifics to
+* **NFR-011** All kagent-specific translation (kagent, agentgateway, ESO and Gateway API
+  manifests) is confined to the Runtime Adapter (`pkg/runtime/kagent`) (*revised 2026-12-16,
+  `00` §32*). Persistence specifics are confined to the Storage Backend (FR-137); proxy specifics to
   the Inbound Auth Proxy, which is replaceable (FR-185).
-* **NFR-012** Adding another runtime requires a new adapter only, not changes to console objects.
+* **NFR-012** Withdrawn (2026-12-16, `00` §32: kagent is the only runtime; no second runtime is
+  planned).
 
 ### 7.3 Observability
 

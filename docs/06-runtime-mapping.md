@@ -2062,49 +2062,10 @@ which decisions wait for the result. Known limitations that need no spike say so
 
 ## 11. A second Runtime Adapter (neutrality check)
 
-The console core (`04` C6) calls a `RuntimeAdapter` interface; only that implementation knows
-runtime kinds. A second runtime would be added like this, without changing any console kind:
-
-1. **Capabilities declaration.** The adapter declares what it supports, e.g. `providers`
-   (console providers the adapter maps; *revised r7:* the provider field lists live in Helm,
-   `05` §3.2.1, and a second runtime ships its own chart defaults for them), `perPathEgress`
-   (native or via a shared gateway), `promptLibrary` (native include mechanism vs. pre-rendered
-   text), `workspaces` (none / single / multi), `inboundProtocol` (A2A 1.0 JSON-RPC for kagent)
-   and which modes its request forms express, the **inbound rewrite** (target path the gateway
-   rewrites to; extra path/query are consumed by the gateway, not the runtime, `00` §18.3),
-   `pushNotifications`, `defaultTemplate` (platform tools/skills merge). *(`harnessProfiles`,
-   `invocationModes`, `reasoning` via gateway body injection: withdrawn r2–r4; `effortValues`,
-   `maxPromptSources`, `unappliedSettings`: withdrawn r7.)*
-2. **Model** → the runtime's model binding (base URL, model id, credential reference, the
-   model-specific fields by name); a Credential is materialised with the same ESO pattern into
-   whatever namespace/store the runtime reads, a `secretRef` is passed through.
-3. **Worker × Model** → one runtime "agent unit" named `<worker>-<model>` (the name rule is
-   console-level, DM-INV-02/05), with the rendered system prompt. If the runtime has no prompt
-   include mechanism, the adapter passes the console-rendered full text (the Prompt Renderer
-   already produces it for previews), losing only shared-prompt deduplication.
-4. **Connection / GitRepository** → if the runtime can direct an agent's outbound HTTP to a
-   given base URL with an injected header, the **same agentgateway egress layer** (§2–§3.5)
-   is reused unchanged; only the agent-side token injection (§2.4 step 2) is
-   runtime-specific. Otherwise the adapter maps rules to the runtime's own egress controls and
-   reports anything it cannot express (paths, methods, multiple credentials per origin) as
-   GAPs via capabilities.
-5. **Inbound path** (Endpoint → ingress → Inbound Auth Proxy → agentgateway) is
-   runtime-independent, including the Endpoint kind, URLs, ingress/DNS and the routing table;
-   only the generated per-agent inbound route's backend, path rewrite and request-form
-   policies differ (kagent: `a2a` backend, `POST /agents/<ns>/<name>`, A2A 1.0 webhook
-   conversion and mode enforcement in agentgateway, §6.3–§6.4); the proxy is
-   runtime-independent (authentication only). Replacing the proxy by another API gateway after the MVP (FR-185) changes only the
-   routing-table consumer, not the console objects.
-6. **Invocation** → not a console concern (`00` §13.6); the adapter only declares which
-   protocol callers use (A2A for kagent) so the console can document it next to the Endpoint
-   URLs (§7).
-7. **Status** → Withdrawn (2026-12-11 r7: A-28): no adapter maps runtime status.
-
-Selection stays per installation (`runtime.adapter`, ADR-002); generated objects carry
-`console.adc.dev/adapter-version` and owner labels. After switching adapters the console
-regenerates all generated manifests on start-up and commits the difference (Design default (r7, not a product-owner decision),
-`02` Q-56); *(the former "old adapter's orphan sweep removes
-its objects": Withdrawn (2026-12-11 r7: A-28))*.
+**Withdrawn (2026-12-16, `00` §32: kagent is the only runtime for the foreseeable future; no
+second runtime is planned, and the Helm `runtime.adapter` selector is removed).** The
+`RuntimeAdapter` interface (`04` C7, §4.2.8) stays as the seam the console core is tested
+through.
 
 ---
 
