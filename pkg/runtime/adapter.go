@@ -149,12 +149,6 @@ type DNSConfig struct {
 // Subscriber is one Runtime Agent of a Worker that subscribes to an Endpoint.
 type Subscriber struct{ Worker, RuntimeAgent string }
 
-// TemplateSummary is the read-only view of the platform harness (FR-077),
-// from the Helm values.
-type TemplateSummary struct {
-	Harness, HarnessImage, Template string
-}
-
 // RuntimeAdapter translates console objects into the manifests of the runtime
 // objects (docs/04 §3.7, §4.2.8; field-level output: docs/06). It generates
 // manifests for the GitOps commit; it applies nothing to the cluster, reads
@@ -183,8 +177,9 @@ type RuntimeAdapter interface {
 	GenerateConnection(c ConnectionDesired) ([]Manifest, error)
 	// GenerateWorker returns the objects of every Runtime Agent of a Worker,
 	// including its inbound route with one rule per subscribed enabled
-	// Endpoint. It may write gateway tokens through the CredentialStore.
-	// Errors: *errs.UnsupportedError, *errs.UnavailableError{secretStore}.
+	// Endpoint (docs/04 §4.2.8). It only generates manifests and writes no
+	// credentials (gateway tokens were withdrawn 2026-12-14, A6).
+	// Errors: *errs.UnsupportedError.
 	GenerateWorker(ctx context.Context, w WorkerDesired) ([]Manifest, error)
 	// GenerateEndpoint returns the runtime's objects of a valid Endpoint
 	// (DM-INV-33…39): for kagent, the webhook policy of every subscribed
@@ -192,7 +187,4 @@ type RuntimeAdapter interface {
 	// disabled Endpoint. The side routes are ingress.Generator's (docs/04
 	// §4.4).
 	GenerateEndpoint(e EndpointDesired) ([]Manifest, error)
-	// PlatformTemplate returns the summary of the platform harness from the
-	// Helm values.
-	PlatformTemplate() TemplateSummary
 }

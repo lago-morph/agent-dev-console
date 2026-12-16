@@ -58,11 +58,9 @@ type Config struct {
 			A2AHost string `json:"a2aHost"`
 			A2APort int    `json:"a2aPort"`
 			Harness struct {
-				Name  string `json:"name"`
-				Image string `json:"image"`
+				Name string `json:"name"`
 			} `json:"harness"`
 			DefaultTemplate struct {
-				Name string `json:"name"`
 				// Spec is the spec of the default AgentTemplate, copied
 				// into every generated AgentTemplate (docs/06 §3.6.1).
 				Spec map[string]any `json:"spec"`

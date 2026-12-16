@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
@@ -67,8 +68,12 @@ func TestConfig(t *testing.T) {
 	if c.Limits.PromptBytes != 65536 {
 		t.Errorf("promptBytes %d", c.Limits.PromptBytes)
 	}
-	if c.ConsoleUrl != "https://console.example.com" || c.GitCloneRoot != "/data/adc/repos" || c.Harness != "fake-harness" {
-		t.Errorf("consoleUrl %q gitCloneRoot %q harness %q", c.ConsoleUrl, c.GitCloneRoot, c.Harness)
+	if c.ConsoleUrl != "https://console.example.com" || c.GitCloneRoot != "/data/adc/repos" {
+		t.Errorf("consoleUrl %q gitCloneRoot %q", c.ConsoleUrl, c.GitCloneRoot)
+	}
+	// The console hides kagent's objects (docs/00 §34 item 1): no harness.
+	if strings.Contains(strings.ToLower(string(r.body)), "harness") {
+		t.Errorf("config exposes the harness: %s", r.body)
 	}
 	if c.Inbound.Internal == nil || *c.Inbound.Internal != (InboundSide{BaseUrl: "https://int.example.com"}) {
 		t.Errorf("inbound.internal %+v", c.Inbound.Internal)
@@ -117,18 +122,11 @@ func TestConfig(t *testing.T) {
 	}
 }
 
-func TestPlatform(t *testing.T) {
-	h := newHarness(t)
-	for _, who := range []map[string]string{asAlice, asBob} {
-		r := h.do("GET", "/api/v1/runtime/platform", nil, who)
-		var p Platform
-		r.decode(t, &p)
-		if r.StatusCode != 200 || p != (Platform{Harness: "fake-harness", HarnessImage: "fake.invalid/harness:0", Template: "fake-template"}) {
-			t.Errorf("status %d, %+v", r.StatusCode, p)
-		}
-	}
-	if r := h.do("PUT", "/api/v1/runtime/platform", "{}", asBob); r.StatusCode != 405 {
-		t.Errorf("PUT: status %d", r.StatusCode)
+// TestNoPlatformHarness: the platform harness endpoint E38 is withdrawn
+// (docs/00 §34 item 1, the console hides kagent's objects).
+func TestNoPlatformHarness(t *testing.T) {
+	if r := newHarness(t).do("GET", "/api/v1/runtime/platform", nil, asBob); r.StatusCode != 404 {
+		t.Errorf("status %d, want 404", r.StatusCode)
 	}
 }
 

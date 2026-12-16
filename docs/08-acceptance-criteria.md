@@ -1827,8 +1827,9 @@ Withdrawn (2026-12-11 r7: A-28)
 *Trace:* FR-070, FR-071, FR-077, FR-103, FR-141, UI-7, inputs §14.5, inputs §15.5 · *Priority:* MVP-must · *Verify:* automated e2e + inspection
 - **Given** `bob` creates Worker `at-harness` (Models `stub-a`, `haiku`)
 - **When** it is saved and synced, and `bob` and `alice` open it
-- **Then** the Worker page shows the platform harness read-only for both (no control to change
-  it); the API schema of Worker has no harness field; the generated runtime agent objects of both
+- **Then** the Worker page does not show the harness for either, and the console API has no
+  harness field or endpoint (*revised 2026-12-16, `00` §34 item 1, adc-dqr.6.1 / adc-dqr.6.2: was
+  "shows the platform harness read-only"; E38 withdrawn*); the generated runtime agent objects of both
   Runtime Agents, and of every other Runtime Agent in the cluster, use the kagent harness with the
   digest-pinned image configured in the Helm values (§2.4) (cluster inspection); both answer agent
   calls.
@@ -2789,7 +2790,9 @@ Moved to AC-GITOPS-15 (2026-12-16, `00` §32: not a runtime-neutrality check).
 *Trace:* NFR-010, G-7, FR-185, FR-056, inputs §34 · *Priority:* MVP-must · *Verify:* inspection + automated e2e
 *Revised 2026-12-11 r7 (provider-specific field names are Helm-defined data, NFR-010).*
 *Restated 2026-12-16 (`00` §34 item 1): the console hides kagent's objects; kagent's terms session
-and task are adopted and allowed in the API.*
+and task are adopted and allowed in the API. The API no longer reports the harness (E38 and the
+harness name of E2 withdrawn, adc-dqr.6.2), so the harness image reference is no longer listed as
+allowed data.*
 - **Given** the console's published OpenAPI document and all API responses captured during the
   suite
 - **When** field names and enum values are scanned
@@ -2797,7 +2800,7 @@ and task are adopted and allowed in the API.*
   (e.g., `kagent`, `agentgateway`, `ModelConfig`, `EgressPolicy`, `AgentTemplate`, `Harness`,
   `HTTPRoute`, `AgentgatewayPolicy`, `AgentgatewayBackend`, `a2a`, `contextId`); runtime-originated
   text is allowed only inside free-text status messages and in **data** configured by the operator
-  in the Helm values (the harness image reference, preset MCP tool/Skill names, and the names and
+  in the Helm values (preset MCP tool/Skill names, and the names and
   allowed values of the provider-specific Model fields, AC-MODEL-20). The words session and
   task (kagent's terms, adopted by the console) are allowed.
 

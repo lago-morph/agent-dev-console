@@ -129,19 +129,6 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/Config"}
         "401": {$ref: "#/components/responses/Problem"}
-  /api/v1/runtime/platform:
-    get:
-      operationId: getPlatform
-      tags: [config]
-      summary: Platform harness, read-only (E38)
-      responses:
-        default: {$ref: "#/components/responses/Problem"}
-        "200":
-          description: The platform harness from the Helm values.
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/Platform"}
-        "401": {$ref: "#/components/responses/Problem"}
   /api/v1/models/providers:
     get:
       operationId: listModelProviders
@@ -2036,7 +2023,7 @@ components:
     Config:
       description: Installation configuration from the Helm values (E2).
       type: object
-      required: [limits, consoleUrl, inbound, harness, capabilities, reservedEndpointNames, kindDefaults, gitCloneRoot]
+      required: [limits, consoleUrl, inbound, capabilities, reservedEndpointNames, kindDefaults, gitCloneRoot]
       properties:
         limits:
           type: object
@@ -2056,9 +2043,6 @@ components:
           properties:
             internal: {$ref: "#/components/schemas/InboundSide"}
             external: {$ref: "#/components/schemas/InboundSide"}
-        harness:
-          description: Name of the platform harness.
-          type: string
         capabilities:
           type: object
           required: [providers, requestForms]
@@ -2137,14 +2121,6 @@ components:
         prompt: {$ref: "#/components/schemas/KindDefault"}
         credential: {$ref: "#/components/schemas/KindDefault"}
         endpoint: {$ref: "#/components/schemas/EndpointKindDefault"}
-    Platform:
-      description: Read-only view of the platform harness, from the Helm values (FR-077).
-      type: object
-      required: [harness, harnessImage, template]
-      properties:
-        harness: {type: string}
-        harnessImage: {type: string}
-        template: {type: string}
     ProviderName:
       description: Model provider. The MVP supports Anthropic only (00 §21.7, §21.8).
       type: string

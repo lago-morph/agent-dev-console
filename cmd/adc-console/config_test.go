@@ -75,8 +75,6 @@ func TestKagentConfig(t *testing.T) {
 	}
 	want := kagent.Config{
 		ConsoleNamespace: "adc-system", RuntimeNamespace: "adc-runtime",
-		HarnessImage:        "10.96.200.10:5000/adc-harness@sha256:7582838a5ff5ac511e320844e9d66f40d7eb24658c98e4022c505454e7c27338",
-		DefaultTemplateName: "adc-default-kagent",
 		Agent: agent.Config{
 			HarnessName: "adc-kagent", DefaultTemplateSpec: map[string]any{},
 			CommonFields: []string{"stream", "defaultHeaders"},

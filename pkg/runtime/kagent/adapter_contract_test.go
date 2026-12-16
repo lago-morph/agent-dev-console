@@ -17,10 +17,8 @@ func TestRuntimeAdapterContract(t *testing.T) {
 	contracttest.RuntimeAdapter(t, func(*testing.T) runtime.RuntimeAdapter {
 		return kagent.New(kagent.Config{
 			ConsoleNamespace: "adc-system", RuntimeNamespace: "adc-runtime",
-			HarnessImage:        "registry.example.com/adc/kagent-harness@sha256:0123",
-			DefaultTemplateName: "adc-default-kagent",
-			Agent:               agent.Config{HarnessName: "adc-kagent"},
-			Inbound:             inbound.Config{IngressGateway: "adc-ingress", KagentBackend: "adc-kagent-a2a"},
+			Agent:   agent.Config{HarnessName: "adc-kagent"},
+			Inbound: inbound.Config{IngressGateway: "adc-ingress", KagentBackend: "adc-kagent-a2a"},
 		})
 	})
 }

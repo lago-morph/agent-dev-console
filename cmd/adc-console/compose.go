@@ -285,7 +285,6 @@ func kagentConfig(cfg *Config, ns string) kagent.Config {
 	k := cfg.Runtime.Kagent
 	kc := kagent.Config{
 		ConsoleNamespace: ns, RuntimeNamespace: cfg.Namespaces.Runtime,
-		HarnessImage: k.Harness.Image, DefaultTemplateName: k.DefaultTemplate.Name,
 		Agent:   agent.Config{HarnessName: k.Harness.Name, DefaultTemplateSpec: k.DefaultTemplate.Spec},
 		Egress:  egress.Config{GatewayName: cfg.Runtime.EgressGateway.Name, ListenerPort: cfg.Runtime.EgressGateway.ListenerPort},
 		Inbound: inbound.Config{IngressGateway: cfg.Inbound.IngressGateway.Name, KagentBackend: cfg.Inbound.KagentBackend.Name},

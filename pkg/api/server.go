@@ -42,8 +42,7 @@ type Deps struct {
 	// Endpoints computes the Endpoint URLs of E2, E37 and E44 (the resolver
 	// the generator uses, docs/04 §3.18).
 	Endpoints endpoints.EndpointResolver
-	// Runtime is the RuntimeAdapter: its Capabilities (E2, E37) and
-	// PlatformTemplate (E2, E38).
+	// Runtime is the RuntimeAdapter: its Capabilities (E2, E37).
 	Runtime runtime.RuntimeAdapter
 	// Sessions reads the runtime's session records for the Worker session
 	// viewer (FR-242, FR-243).

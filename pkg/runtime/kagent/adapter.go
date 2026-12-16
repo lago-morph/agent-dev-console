@@ -17,12 +17,6 @@ import (
 type Config struct {
 	ConsoleNamespace string // <console-ns>
 	RuntimeNamespace string // namespaces.runtime
-	// HarnessImage is Helm runtime.kagent.harness.image (read-only summary,
-	// FR-077); the harness name is Agent.HarnessName.
-	HarnessImage string
-	// DefaultTemplateName is Helm runtime.kagent.defaultTemplate.name
-	// (summary only; its spec is Agent.DefaultTemplateSpec).
-	DefaultTemplateName string
 
 	Agent   agent.Config
 	Egress  egress.Config
@@ -90,15 +84,6 @@ func capabilities() runtime.Capabilities {
 // Capabilities is constant per process. Callers must not modify the slices
 // and map of the result.
 func (a *Adapter) Capabilities() runtime.Capabilities { return a.caps }
-
-// PlatformTemplate returns the summary of the platform harness (FR-077).
-func (a *Adapter) PlatformTemplate() runtime.TemplateSummary {
-	return runtime.TemplateSummary{
-		Harness:      a.cfg.Agent.HarnessName,
-		HarnessImage: a.cfg.HarnessImage,
-		Template:     a.cfg.DefaultTemplateName,
-	}
-}
 
 // GenerateModel: package agent (docs/06 §3.2).
 func (a *Adapter) GenerateModel(m *v1alpha1.Model, cred runtime.SecretKeyRef) ([]runtime.Manifest, error) {

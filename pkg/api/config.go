@@ -54,7 +54,6 @@ func (s *Server) GetConfig(w http.ResponseWriter, _ *http.Request) {
 	c.Limits.PromptBytes = promptBytes
 	c.ConsoleUrl = s.d.Settings.ConsoleURL
 	c.GitCloneRoot = s.d.Settings.GitCloneRoot
-	c.Harness = s.d.Runtime.PlatformTemplate().Harness
 	c.Capabilities.Providers = []ProviderName{}
 	for _, p := range caps.Providers {
 		c.Capabilities.Providers = append(c.Capabilities.Providers, ProviderName(p))
@@ -122,12 +121,6 @@ func (s *Server) endpointKindDefault() EndpointKindDefault {
 
 func requestForms(m map[string]string) RequestForms {
 	return RequestForms{Async: m["async"], Sync: m["sync"], SyncStreaming: m["sync-streaming"]}
-}
-
-// GetPlatform implements E38: the platform harness, read-only (FR-077).
-func (s *Server) GetPlatform(w http.ResponseWriter, _ *http.Request) {
-	t := s.d.Runtime.PlatformTemplate()
-	writeJSON(w, http.StatusOK, Platform{Harness: t.Harness, HarnessImage: t.HarnessImage, Template: t.Template})
 }
 
 // ListModelProviders implements E45: the configured providers, model ids

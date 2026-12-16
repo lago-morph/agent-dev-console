@@ -18,9 +18,7 @@ import (
 func testConfig() Config {
 	return Config{
 		ConsoleNamespace: "adc-system", RuntimeNamespace: "adc-runtime",
-		HarnessImage:        "registry.example.com/adc/kagent-harness@sha256:0123",
-		DefaultTemplateName: "adc-default-kagent",
-		Agent:               agent.Config{HarnessName: "adc-kagent"},
+		Agent: agent.Config{HarnessName: "adc-kagent"},
 	}
 }
 
@@ -36,15 +34,6 @@ func TestCapabilities(t *testing.T) {
 	}
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("Capabilities() = %+v\nwant %+v", c, want)
-	}
-}
-
-func TestPlatformTemplate(t *testing.T) {
-	got := New(testConfig()).PlatformTemplate()
-	want := runtime.TemplateSummary{Harness: "adc-kagent",
-		HarnessImage: "registry.example.com/adc/kagent-harness@sha256:0123", Template: "adc-default-kagent"}
-	if got != want {
-		t.Errorf("PlatformTemplate() = %+v, want %+v", got, want)
 	}
 }
 
