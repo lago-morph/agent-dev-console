@@ -165,8 +165,9 @@ The checks are in `s2/` (`docs/10` §6.2 row S2; each file names the AC rows it 
 `s2/10-worker` (a Worker with two Models on stub-llm: one Ready agent per Model, the prompt
 chain, each Model's `maxTokens`, inference not through agentgateway, `curl`/`jq`/`git` in the
 harness), `s2/20-egress` (a Connection on echo-origin with two origins, each with its own credential
-(`docs/00` §31): one origin with one rule and a bearer Credential, one with no rules and no
-credential; allowed calls carry the injected credential only on its own origin, other paths,
+(`docs/00` §31): one origin with one rule and a bearer Credential, one with no rules and its own
+bearer Credential (a second canary); each origin's calls carry its own credential and never the
+other's, other paths,
 origins and a second Worker are refused, the agent never sees the credential), `s2/30-gitrepo` (a GitRepository on the GitOps
 repo with the install's token Secret: clone with GitHub's HEAD and the Worker's git identity,
 push to a throwaway branch `s2-<run>`, deleted again; other paths refused) and `s2/40-models` (two real Anthropic Models answer PONG, the key a
@@ -212,7 +213,10 @@ The checks are in `s3/` (`docs/10` §6.2 row S3; each file names the AC rows it 
 the Endpoint URLs on the Worker), `20-reach` (side routes, internal DNS and certificate, the
 public DNS record of the external side, both sides reach the proxy), `30-reject` (`401`
 for bad credentials and identical `404`s, on both sides, with no run), `40-calls` (sync, async
-and streaming calls on the open and bearer-token Endpoints, both sides), `50-webhook` (Standard
+and streaming calls on the open and bearer-token Endpoints, both sides), `45-sessions` (the
+Worker session viewer against the real kagent: a call's session listed for a user with Endpoint
+and Model, its transcript and JSONL download for an admin; with the Worker set to adminEdit for
+the check, the transcript is 403 for a user and for an admin acting as user), `50-webhook` (Standard
 Webhooks and GitHub signatures, both sides, the run gets the payload and no stripped header),
 `60-disable` (both flags cleared, internal only, both again) and `70-console-down` (the console
 scaled to zero, the proxy keeps serving). A full run takes about 10 minutes (589 s on
