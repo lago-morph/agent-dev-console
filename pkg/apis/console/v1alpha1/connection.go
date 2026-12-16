@@ -3,8 +3,8 @@ package v1alpha1
 import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 // Connection is an outbound (egress) definition: one or more HTTPS origins,
-// each with optional path/method rules, and at most one credential sent on
-// every request to every origin (docs/05 §3.3).
+// each with optional path/method rules and an optional credential of its own
+// sent on every request to that origin (docs/00 §31; docs/05 §3.3).
 //
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:shortName=conn,categories=adc
@@ -24,9 +24,12 @@ type ConnectionSpec struct {
 	// +required
 	Egress EgressSpec `json:"egress"`
 
-	// The Connection's one credential (AS-7, FR-094; docs/00 §20.5, §20.21):
-	// injected on every request to every origin of this Connection. Absent =
-	// no credential.
+	// Legacy, removed by the cleanup bead (adc-2l2.10): the Connection-level
+	// credential (AS-7, FR-094; docs/00 §20.5, §20.21), injected on every
+	// request to every origin of this Connection. Absent = no credential.
+	// Superseded by EgressOrigin.Credential (docs/00 §31); until the cleanup
+	// it keeps working unchanged, and a Connection may not use both shapes
+	// (decision log adc-2l2.1 item 6).
 	// +optional
 	Credential *CredentialBinding `json:"credential,omitempty"`
 }
@@ -60,6 +63,13 @@ type EgressOrigin struct {
 	// +listType=map
 	// +listMapKey=id
 	Rules []EgressRule `json:"rules,omitempty"`
+
+	// The origin's own credential (AS-7, FR-094; docs/00 §31): injected on
+	// every request to this origin. Absent = no credential for this origin.
+	// There is no Connection-level default; the same Credential may be picked
+	// on several origins (decision log adc-2l2.1 items 1-3).
+	// +optional
+	Credential *CredentialBinding `json:"credential,omitempty"`
 }
 
 // EgressRule allows requests whose path starts with Path (segment-wise
@@ -94,7 +104,8 @@ type EgressRule struct {
 type HTTPMethod string
 
 // CredentialBinding says which credential is injected, where, and in which
-// format. It is used once per Connection (ConnectionSpec.Credential). The
+// format. It is used once per Connection origin (EgressOrigin.Credential;
+// the legacy ConnectionSpec.Credential until the cleanup bead). The
 // credential slot is exactly one of credentialRef / secretRef (docs/00
 // §19.2); the value is injected exactly as stored (DM-Q-24).
 //
@@ -128,9 +139,9 @@ type CredentialBinding struct {
 	// +kubebuilder:validation:Pattern=`^[^{}]*\{\{value\}\}$`
 	Format string `json:"format"`
 
-	// Admin relate on the Connection's credential relationship (docs/00 §20.1,
-	// §20.21; FR-193): locks this whole block (credential and In/Name/Format)
-	// for users; the Connection's egress (origins, rules) stays governed by
+	// Admin relate on the origin's credential relationship (docs/00 §20.1,
+	// §20.21, §31; FR-193): locks this whole block (credential and
+	// In/Name/Format) for users; the origin's URL and rules stay governed by
 	// adminEdit. Semantics: docs/05 §6.
 	RelationLock `json:",inline"`
 }

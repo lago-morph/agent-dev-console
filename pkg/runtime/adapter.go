@@ -91,13 +91,20 @@ type ConnectionDesired struct {
 	// its console name in metadata.name.
 	Connection    *v1alpha1.Connection
 	GitRepository *v1alpha1.GitRepository
-	// Credential is the resolved credential slot (Connection spec.credential,
-	// GitRepository spec.auth) as a Secret in the console namespace:
+	// Credential is the resolved credential slot of a GitRepository
+	// (spec.auth) — and of the legacy Connection spec.credential until the
+	// cleanup bead (adc-2l2.10) — as a Secret in the console namespace:
 	// adc-cred-<cred> / value for a credentialRef, the named Secret / key for
 	// a secretRef (docs/06 §3.1). nil when the object has no credential. How
 	// it is sent (in / name / format, scheme / username / headerName) stays
 	// in the object.
 	Credential *SecretKeyRef
+	// OriginCredentials are the resolved credential slots of a Connection's
+	// origins (spec.egress.origins[].credential, docs/00 §31), keyed by
+	// origin name, resolved as Credential is. An origin missing from the map
+	// has no credential; nil for a GitRepository. How each is sent stays in
+	// the origin's binding (decision log adc-2l2.1 item 8).
+	OriginCredentials map[string]*SecretKeyRef
 	// RuntimeAgents are the Runtime Agents (<worker>-<model>) of every Worker
 	// attached to the object, sorted (the objects are generated only when
 	// there is at least one, docs/06 §3.4).

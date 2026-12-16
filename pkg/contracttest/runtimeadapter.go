@@ -65,14 +65,18 @@ func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeA
 				Egress: v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{{
 					Name: "api", Origin: "https://api.github.com",
 					Rules: []v1alpha1.EgressRule{{ID: "r1", Path: "/repos", Methods: []v1alpha1.HTTPMethod{"GET"}}},
+					Credential: &v1alpha1.CredentialBinding{
+						CredentialRef: &v1alpha1.LocalObjectRef{ID: credID},
+						In:            "header", Name: "Authorization", Format: "Bearer {{value}}",
+					},
+				}, {
+					Name: "raw", Origin: "https://raw.githubusercontent.com",
 				}}},
-				Credential: &v1alpha1.CredentialBinding{
-					CredentialRef: &v1alpha1.LocalObjectRef{ID: credID},
-					In:            "header", Name: "Authorization", Format: "Bearer {{value}}",
-				},
 			},
 		},
-		Credential:    &runtime.SecretKeyRef{Name: "adc-cred-api-bearer-token", Key: "value", FromCredential: "api-bearer-token"},
+		OriginCredentials: map[string]*runtime.SecretKeyRef{
+			"api": {Name: "adc-cred-api-bearer-token", Key: "value", FromCredential: "api-bearer-token"},
+		},
 		RuntimeAgents: []string{"review-alpha", "review-beta"},
 	}
 	gitRepo := runtime.ConnectionDesired{
