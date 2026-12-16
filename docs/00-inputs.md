@@ -995,3 +995,30 @@ Existing Credentials keep their flags (defaults apply only at creation). With th
 defaults only admins create Credentials (adminEdit set makes the kind admin-only), so "created
 by an administrator" is every new Credential. See `02` FR-011.
 
+## 31. Decision of 2026-12-15/16 — Connection credentials per origin (supersedes anything above that conflicts)
+
+Requested by the product owner on 2026-12-15 while using the MVP (bead adc-2l2.1, epic adc-2l2
+"first features after the MVP"), in the owner's words: "We indeed do need credentials to be
+associated with origins in the connection." Further statements of the owner on the same bead,
+recorded as relayed:
+
+* kagent already uses, and will continue to use, a credential per origin (its EgressPolicy binds
+  one credential per origin and header). Per-origin credentials are the **target shape**, not an
+  option: the Connection's object model is to map 1:1 onto kagent EgressPolicy destinations
+  (origin → credential), so that the planned move from the agentgateway egress to kagent's
+  path-based EgressPolicy (about kagent 1.2, §25.3) needs no further model change.
+* It is done **right after the MVP** (the MVP was accepted on 2026-12-16), independent of
+  kagent 1.2.
+
+So each origin of a Connection has its own optional credential (the same choice of a console
+Credential or a Kubernetes Secret name + key, §19.2, and the same "how it is sent" fields),
+injected only on requests to that origin. This supersedes "one credential per Connection, sent on
+every request to every origin" (§20.5) and the Connection line of the storage shape (§20.21).
+Admin relate (§20.1) sits on each origin's credential relationship. GitRepository (one remote,
+§20.6) is unchanged.
+
+* *Recording note (design choices made by the analysis, provisional, logged in
+  `docs/owner-review/2026-12-14-orch/adc-2l2.1.md`):* stored shape `spec.egress.origins[].credential`
+  (absent = no credential for that origin); no Connection-level credential or default; stored
+  Connections are migrated by one commit to the GitOps repo (the Connection-level credential is
+  copied to every origin); the schema version stays `v1alpha1`.
