@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Brings the roadmap board up: snapshots the beads, then runs server.py as the transient systemd
+# user unit roadmap-board, listening on the kind network's gateway (172.18.0.1:8790), where the
+# cloudflared pods of kind-agent-dev-console-mvp reach the host. https://roadmap.shareplay.com.
+# Needs setup to have run once (the OAuth client file). Stop it with util/roadmap-board/down.
+# Sign-in is allowed for the subjects in ROADMAP_ALLOW_SUBS (space-separated), default: the
+# console's admins (auth.adminSubjects in charts/adc/ci/values-mvp.yaml: the owner).
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+UNIT="roadmap-board"
+STATE="${HOME}/.local/state/roadmap-board"
+OAUTH_FILE="${HOME}/.secrets/agent-dev-console-mvp/roadmap-board-oauth.json"
+# The address must match ROADMAP_ORIGIN in platform/tunnel/settings.sh.
+BIND="172.18.0.1"
+PORT=8790
+
+[ -s "$OAUTH_FILE" ] || { echo "no $OAUTH_FILE: run util/roadmap-board/setup first" >&2; exit 1; }
+gw="$(docker network inspect kind -f '{{range .IPAM.Config}}{{.Gateway}} {{end}}')"
+grep -qw "$BIND" <<<"$gw" || { echo "the kind network's gateway is '$gw', not $BIND: update up and platform/tunnel/settings.sh" >&2; exit 1; }
+subs="${ROADMAP_ALLOW_SUBS:-$(sed -n '/^  adminSubjects:/,/^  [a-z]/s/^    - *//p' "$ROOT/charts/adc/ci/values-mvp.yaml")}"
+[ -n "$subs" ] || { echo "no subject may sign in (ROADMAP_ALLOW_SUBS)" >&2; exit 1; }
+if systemctl --user is-active --quiet "$UNIT"; then
+  echo "already up: util/roadmap-board/down first to take a new snapshot" >&2; exit 1
+fi
+systemctl --user reset-failed "$UNIT" 2>/dev/null || true
+
+mkdir -p "$STATE"
+"$HERE/snapshot" >"$STATE/snapshot.json.tmp"
+mv "$STATE/snapshot.json.tmp" "$STATE/snapshot.json"
+echo "snapshot: $(jq '.cards | length' "$STATE/snapshot.json") cards in $(jq '.rectangles | length' "$STATE/snapshot.json") rectangles"
+
+allow=()
+for s in $subs; do allow+=(--allow-sub "$s"); done
+systemd-run --user --unit "$UNIT" --collect --quiet \
+  python3 "$HERE/server.py" --bind "$BIND" --port "$PORT" --snapshot "$STATE/snapshot.json" \
+  --saved "$STATE/saved.json" --auth "$OAUTH_FILE" "${allow[@]}"
+for _ in $(seq 20); do
+  code="$(curl -s -o /dev/null -w '%{http_code}' "http://${BIND}:${PORT}/" || true)"
+  [ "$code" = 302 ] && break
+  sleep 0.5
+done
+[ "$code" = 302 ] || { echo "the server does not answer (journalctl --user -u $UNIT)" >&2; exit 1; }
+echo "up: https://roadmap.shareplay.com (Save writes $STATE/saved.json)"

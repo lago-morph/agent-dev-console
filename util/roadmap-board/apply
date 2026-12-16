@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Applies the roadmap board's saved decisions to the beads.
+
+Usage: util/roadmap-board/apply [--dry-run] [--actor NAME] [SAVED_FILE]
+SAVED_FILE defaults to ~/.local/state/roadmap-board/saved.json. --dry-run prints the bd
+commands it would run and changes nothing. After a real run the file is renamed to
+saved-applied-<time>.json, so it cannot be applied twice.
+
+Order: create the new releases (each with its consistency-check child), renumber and rename
+the existing ones (with their consistency-check and tag beads), move cards, toggle
+'tentative'. A release's descriptive name is the part of its title after ': '
+('Release 0.3 (roadmap): events and RBAC'). Stops without changing anything when the open
+release epics are not the ones the board was built from (take a new snapshot instead).
+"""
+import argparse
+import datetime
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common  # noqa: E402
+
+DEFAULT_SAVED = os.path.expanduser("~/.local/state/roadmap-board/saved.json")
+# Same text as the consistency-check bead of every release (pattern of adc-eye.5).
+CHECK_DESC = ("Last bead of {v}, after all its implementation and before tagging. Same checklist as "
+              "adc-0ob.1 (docs current, test coverage, user docs, security sweep, AI integration guide, "
+              "outstanding beads, test-infrastructure docs, README kept current, regenerate docs/roadmap.md).")
+EPIC_DESC = ("Release {v}, created from the roadmap board on {d}. How releases are organised: a bead's "
+             "release is its parent epic; see docs/roadmap.md.")
+
+
+def die(msg):
+    sys.exit(f"apply: {msg}")
+
+
+class Runner:
+    def __init__(self, dry, actor):
+        self.dry, self.actor, self.fake = dry, actor, 0
+
+    def bd(self, *args, capture_id=False):
+        cmd = ["bd", *(["--actor", self.actor] if self.actor else []), *args]
+        print(("" if self.dry else "+ ") + shlex.join(cmd))
+        if self.dry:
+            if capture_id:
+                self.fake += 1
+                return f"<new-id-{self.fake}>"
+            return None
+        out = subprocess.run(cmd + (["--silent"] if capture_id else []), check=True,
+                             capture_output=True, text=True).stdout.strip()
+        if capture_id:
+            if not re.fullmatch(r"[\w.-]+", out):
+                die(f"unexpected answer from bd create: {out!r}")
+            return out
+        return None
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("saved", nargs="?", default=DEFAULT_SAVED)
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--actor")
+    a = p.parse_args()
+    with open(a.saved) as f:
+        saved = json.load(f)
+    run = Runner(a.dry_run, a.actor)
+    today = datetime.date.today().isoformat()
+
+    # ------------------------------------------------------------ check against the beads now
+    current = {e["id"]: (minor, e) for minor, e in common.open_releases()}
+    rels = saved["releases"]
+    if {r["epic"] for r in rels if r["epic"]} != set(current):
+        die("the open release epics changed since the snapshot (saved: %s, now: %s); bring the board up again"
+            % (sorted(r["epic"] for r in rels if r["epic"]), sorted(current)))
+    base = min((m for m, _ in current.values()), default=None)
+    for i, r in enumerate(rels):
+        if base is not None and r["version"] != f"0.{base + i}":
+            die(f"release {i + 1} has version {r['version']}, expected 0.{base + i} (versions are positional)")
+    fixed = {e["id"] for _, _, e in common.fixed_epics()}
+    keys = {r["key"]: r["epic"] for r in rels}
+    for m in saved["moves"]:
+        if m["to"] not in keys and m["to"] not in fixed:
+            die(f"move of {m['id']} to unknown rectangle {m['to']}")
+
+    # ------------------------------------------------------------ 1. new releases
+    for r in rels:
+        if r["epic"]:
+            continue
+        v = r["version"]
+        eid = run.bd("create", common.release_title(int(v[2:]), r["name"].strip()), "-t", "epic", "-p", "1",
+                     "-l", f"release,v{v}", "-d", EPIC_DESC.format(v=v, d=today), capture_id=True)
+        run.bd("create", f"Release {v} consistency and completeness check", "-t", "task", "-p", "1",
+               "--parent", eid, "--no-inherit-labels", "-d", CHECK_DESC.format(v=v))
+        keys[r["key"]] = eid
+
+    # ------------------------------------------------------------ 2. renumber and rename
+    for r in rels:
+        if not r["epic"]:
+            continue
+        old_minor, e = current[r["epic"]]
+        new_minor = int(r["version"][2:])
+        name = r["name"].strip() if r["name"] != r["was_name"] else common.name_of(e["title"])
+        title = common.release_title(new_minor, name, e["title"])
+        changes = []
+        if title != e["title"]:
+            changes += ["--title", title]
+        if new_minor != old_minor:
+            changes += ["--remove-label", f"v0.{old_minor}", "--add-label", f"v0.{new_minor}"]
+        if changes:
+            run.bd("update", e["id"], *changes)
+        if new_minor == old_minor:
+            continue
+        old_v = re.compile(rf"\b0\.{old_minor}\b")
+        for c in common.children(e["id"]):
+            if not common.HIDDEN_RE.search(c["title"]):
+                continue
+            upd = []
+            t = old_v.sub(f"0.{new_minor}", c["title"])
+            if t != c["title"]:
+                upd += ["--title", t]
+            d = c.get("description") or ""
+            d2 = d.replace(f"Last bead of 0.{old_minor},", f"Last bead of 0.{new_minor},")
+            if d2 != d:
+                upd += ["-d", d2]
+            if upd:
+                run.bd("update", c["id"], *upd)
+
+    # ------------------------------------------------------------ 3. moves
+    for m in saved["moves"]:
+        shown = json.loads(subprocess.run(["bd", "show", m["id"], "--json"], check=True, capture_output=True, text=True).stdout)
+        bead = shown[0] if shown else None
+        if not bead or bead.get("status") == "closed":
+            print(f"# skipped {m['id']}: closed or missing", file=sys.stderr)
+            continue
+        if bead.get("parent") != m["from"]:
+            print(f"# note: {m['id']} is under {bead.get('parent')} now, not {m['from']}; moving it anyway", file=sys.stderr)
+        run.bd("update", m["id"], "--parent", keys.get(m["to"]) or m["to"])
+
+    # ------------------------------------------------------------ 4. tentative
+    for t in saved["tentative"]:
+        run.bd("update", t["id"], "--add-label" if t["tentative"] else "--remove-label", "tentative")
+
+    if not a.dry_run:
+        stamp = datetime.datetime.now().strftime("%Y%m%dT%H%M%S")
+        done = os.path.join(os.path.dirname(a.saved), f"saved-applied-{stamp}.json")
+        os.replace(a.saved, done)
+        print(f"applied; the saved file is now {done}. Next: docs/tools/roadmap.sh > docs/roadmap.md (in a PR)", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

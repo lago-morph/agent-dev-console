@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Takes the roadmap board down (stops the systemd user unit started by up). The saved file stays.
+set -euo pipefail
+if systemctl --user is-active --quiet roadmap-board; then
+  systemctl --user stop roadmap-board
+  echo "down"
+else
+  echo "not running"
+fi
