@@ -415,8 +415,8 @@ func jsonFields(t reflect.Type) map[string]reflect.Type {
 // applyDefaults fills what Decode defaults (docs/04 §4.2.5): missing
 // permission flags from the configured kind defaults (A-43, IT-CODEC-04) and
 // the schema defaults (kubebuilder:default) of Credential valueVersion and of
-// the Connection credential bindings' in, name and format (legacy and per
-// origin). Nothing else.
+// the Connection origins' credential bindings' in, name and format.
+// Nothing else.
 func (c *Codec) applyDefaults(kind core.Kind, spec any) {
 	d := c.opts.Flags[kind]
 	p := permissionsOf(spec)
@@ -432,9 +432,8 @@ func (c *Codec) applyDefaults(kind core.Kind, spec any) {
 			s.ValueVersion = 1
 		}
 	case *v1alpha1.ConnectionSpec:
-		// The kubebuilder:default markers of CredentialBinding (legacy and
-		// per origin, docs/00 §31).
-		bindingDefaults(s.Credential)
+		// The kubebuilder:default markers of CredentialBinding (per origin,
+		// docs/00 §31).
 		for i := range s.Egress.Origins {
 			bindingDefaults(s.Egress.Origins[i].Credential)
 		}

@@ -92,8 +92,7 @@ type ConnectionDesired struct {
 	Connection    *v1alpha1.Connection
 	GitRepository *v1alpha1.GitRepository
 	// Credential is the resolved credential slot of a GitRepository
-	// (spec.auth) — and of the legacy Connection spec.credential until the
-	// cleanup bead (adc-2l2.10) — as a Secret in the console namespace:
+	// (spec.auth) as a Secret in the console namespace:
 	// adc-cred-<cred> / value for a credentialRef, the named Secret / key for
 	// a secretRef (docs/06 §3.1). nil when the object has no credential. How
 	// it is sent (in / name / format, scheme / username / headerName) stays

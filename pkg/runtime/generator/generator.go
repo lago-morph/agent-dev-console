@@ -183,11 +183,7 @@ func (g *Generator) Plan(ctx context.Context, t *Tree) (*Plan, error) {
 	}
 	for _, c := range t.Connections {
 		if as := attached[core.ObjectRef{Kind: core.KindConnection, Name: c.Name}]; len(as) > 0 {
-			var cred *runtime.SecretKeyRef
-			if b := c.Spec.Credential; b != nil {
-				cred = slot(r, b.CredentialRef, b.SecretRef, "Connection/"+c.Name+".spec.credential")
-			}
-			p.Connections = append(p.Connections, runtime.ConnectionDesired{Connection: c, Credential: cred, OriginCredentials: originCredentials(r, c), RuntimeAgents: sortedUnique(as)})
+			p.Connections = append(p.Connections, runtime.ConnectionDesired{Connection: c, OriginCredentials: originCredentials(r, c), RuntimeAgents: sortedUnique(as)})
 		}
 	}
 	for _, gr := range t.GitRepositories {

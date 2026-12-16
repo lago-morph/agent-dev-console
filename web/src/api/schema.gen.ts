@@ -950,7 +950,7 @@ export interface components {
         AssociationRef: {
             container: components["schemas"]["ObjRef"];
             target?: components["schemas"]["ObjRef"];
-            /** @description E.g. `model`, `endpoint`, `promptChain[3]`, `credential.inference`; a Connection origin's credential is `credential.connection[<origin name>]` (the deprecated Connection-level credential `credential.connection`). */
+            /** @description E.g. `model`, `endpoint`, `promptChain[3]`, `credential.inference`; a Connection origin's credential is `credential.connection[<origin name>]`. */
             role: string;
             /** @description Relation id of 05 §1.3, e.g. `AS-3`. */
             as: string;
@@ -1261,11 +1261,6 @@ export interface components {
             description?: string;
             permissions?: components["schemas"]["Flags"];
             egress: components["schemas"]["Egress"];
-            /**
-             * @deprecated
-             * @description Deprecated (docs/00 §31): the legacy Connection-level credential, sent on every request to every origin, association role `credential.connection`. Use `egress.origins[].credential`; a Connection may not use both (422 on `spec.credential`). Removed by the cleanup of the transition.
-             */
-            credential?: components["schemas"]["CredentialBinding"];
         };
         /** @description The GitRepository's one credential and how it is sent. Exactly one of `credentialRef` / `secretRef`. */
         GitAuth: {

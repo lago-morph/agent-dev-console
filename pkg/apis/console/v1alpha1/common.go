@@ -15,8 +15,7 @@ type Permissions struct {
 // RelationLock is embedded in every stored relation that carries Admin relate
 // (docs/00 §20.1, §20.21; FR-017): Worker systemPrompt[] items and
 // modelRefs[], connectionRefs[], gitRepositoryRefs[], endpointRefs[] entries;
-// Connection spec.egress.origins[].credential (and the legacy
-// spec.credential until the cleanup bead). GitRepository spec.auth, Model
+// Connection spec.egress.origins[].credential. GitRepository spec.auth, Model
 // and Endpoint store the same flag as a field of their own (adminRelate,
 // credentialAdminRelate). Absent = unset; it is written only when true; only
 // an admin may set or clear it (DM-INV-10, DM-INV-12); there is no Helm

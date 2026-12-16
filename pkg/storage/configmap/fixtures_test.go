@@ -103,20 +103,21 @@ func fixtures(modelFields func() map[string]apiextensionsv1.JSON) map[string]*st
 			Egress: v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{
 				{Name: "api", Origin: "https://api.github.com", Rules: []v1alpha1.EgressRule{
 					{ID: "r1", Path: "/repos", Methods: []v1alpha1.HTTPMethod{"GET", "POST"}},
+				}, Credential: &v1alpha1.CredentialBinding{
+					CredentialRef: ref(idCred2), In: "header", Name: "Authorization", Format: "Bearer {{value}}",
 				}},
-				{Name: "uploads", Origin: "https://uploads.github.com"},
+				{Name: "uploads", Origin: "https://uploads.github.com", Credential: &v1alpha1.CredentialBinding{
+					CredentialRef: ref(idCred2), In: "header", Name: "Authorization", Format: "Bearer {{value}}",
+				}},
 			}},
-			Credential: &v1alpha1.CredentialBinding{
-				CredentialRef: ref(idCred2), In: "header", Name: "Authorization", Format: "Bearer {{value}}",
-			},
 		}),
 		"connection-secretref": rec(core.KindConnection, "0b0c1d2e-0000-4000-8000-00000000000b", "search", &v1alpha1.ConnectionSpec{
 			CommonSpec: v1alpha1.CommonSpec{Permissions: perms(true, false)},
-			Egress:     v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{{Name: "es", Origin: "https://search.example.com:9200"}}},
-			Credential: &v1alpha1.CredentialBinding{
-				SecretRef: &v1alpha1.SecretKeyRef{Name: "es-key", Key: "value"}, In: "header", Name: "X-Api-Key", Format: "{{value}}",
-				RelationLock: v1alpha1.RelationLock{AdminRelate: ptr(true)},
-			},
+			Egress: v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{{Name: "es", Origin: "https://search.example.com:9200",
+				Credential: &v1alpha1.CredentialBinding{
+					SecretRef: &v1alpha1.SecretKeyRef{Name: "es-key", Key: "value"}, In: "header", Name: "X-Api-Key", Format: "{{value}}",
+					RelationLock: v1alpha1.RelationLock{AdminRelate: ptr(true)},
+				}}}},
 		}),
 		// Credentials per origin (docs/00 §31): two origins with their own
 		// credential, one without.

@@ -178,7 +178,8 @@ func TestWorkerDesired(t *testing.T) {
 func TestConnectionDesired(t *testing.T) {
 	b := &builder{}
 	b.cred("k").cred("api-token").model("m", "k")
-	b.add(core.KindConnection, "used", v1alpha1.ConnectionSpec{Credential: &v1alpha1.CredentialBinding{CredentialRef: lref("api-token"), In: "header", Name: "Authorization", Format: "Bearer {{value}}"}})
+	b.add(core.KindConnection, "used", v1alpha1.ConnectionSpec{Egress: v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{{Name: "main", Origin: "https://api.test",
+		Credential: &v1alpha1.CredentialBinding{CredentialRef: lref("api-token"), In: "header", Name: "Authorization", Format: "Bearer {{value}}"}}}}})
 	b.add(core.KindConnection, "unused", v1alpha1.ConnectionSpec{})
 	b.add(core.KindConnection, "zero-only", v1alpha1.ConnectionSpec{})
 	b.add(core.KindGitRepository, "repo", v1alpha1.GitRepositorySpec{URL: "https://git.test/r.git",
@@ -192,22 +193,20 @@ func TestConnectionDesired(t *testing.T) {
 	}
 	c, g := p.Connections[0], p.Connections[1]
 	if c.Connection == nil || c.Connection.Name != "used" || c.GitRepository != nil ||
-		!reflect.DeepEqual(c.RuntimeAgents, []string{"w1-m", "w2-m"}) ||
-		!reflect.DeepEqual(c.Credential, &runtime.SecretKeyRef{Name: "adc-cred-api-token", Key: "value", FromCredential: "api-token"}) {
+		!reflect.DeepEqual(c.RuntimeAgents, []string{"w1-m", "w2-m"}) || c.Credential != nil ||
+		!reflect.DeepEqual(c.OriginCredentials, map[string]*runtime.SecretKeyRef{"main": {Name: "adc-cred-api-token", Key: "value", FromCredential: "api-token"}}) {
 		t.Errorf("connection: %+v", c)
 	}
 	if g.GitRepository == nil || g.GitRepository.Name != "repo" || !reflect.DeepEqual(g.RuntimeAgents, []string{"w2-m"}) ||
 		!reflect.DeepEqual(g.Credential, &runtime.SecretKeyRef{Name: "git-pat", Key: "token"}) {
 		t.Errorf("git repository: %+v", g)
 	}
-	// A Connection with only the legacy Connection-level credential has no
-	// origin credentials (docs/00 §31, until adc-2l2.10).
-	if c.OriginCredentials != nil || g.OriginCredentials != nil {
-		t.Errorf("origin credentials: %v / %v", c.OriginCredentials, g.OriginCredentials)
+	if g.OriginCredentials != nil {
+		t.Errorf("git repository origin credentials: %v", g.OriginCredentials)
 	}
 }
 
-// Each origin's credential is resolved like the Connection-level one
+// Each origin's credential is resolved like any credential slot
 // (docs/00 §31, docs/06 §3.1); origins without one are left out of the map.
 func TestConnectionDesired_OriginCredentials(t *testing.T) {
 	bind := func(cref *v1alpha1.LocalObjectRef, sref *v1alpha1.SecretKeyRef) *v1alpha1.CredentialBinding {
@@ -231,7 +230,7 @@ func TestConnectionDesired_OriginCredentials(t *testing.T) {
 	got := map[string]map[string]*runtime.SecretKeyRef{}
 	for _, c := range plan(t, b).Connections {
 		if c.Credential != nil {
-			t.Errorf("%s: legacy credential %+v", c.Connection.Name, c.Credential)
+			t.Errorf("%s: Connection-level credential %+v", c.Connection.Name, c.Credential)
 		}
 		got[c.Connection.Name] = c.OriginCredentials
 	}

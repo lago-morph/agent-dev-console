@@ -1831,8 +1831,7 @@ components:
           description: >-
             E.g. `model`, `endpoint`, `promptChain[3]`, `credential.inference`;
             a Connection origin's credential is
-            `credential.connection[<origin name>]` (the deprecated
-            Connection-level credential `credential.connection`).
+            `credential.connection[<origin name>]`.
           type: string
         as:
           description: Relation id of 05 §1.3, e.g. `AS-3`.
@@ -2394,15 +2393,6 @@ components:
         description: {type: string}
         permissions: {$ref: "#/components/schemas/Flags"}
         egress: {$ref: "#/components/schemas/Egress"}
-        credential:
-          description: >-
-            Deprecated (docs/00 §31): the legacy Connection-level credential,
-            sent on every request to every origin, association role
-            `credential.connection`. Use `egress.origins[].credential`; a
-            Connection may not use both (422 on `spec.credential`). Removed
-            by the cleanup of the transition.
-          deprecated: true
-          $ref: "#/components/schemas/CredentialBinding"
 
     # ---- GitRepository (05 §3.4) --------------------------------------------
     GitAuth:

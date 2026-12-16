@@ -59,7 +59,8 @@ func validTree() []storage.Object {
 		trec(core.KindWorker, tWorker2, "alpha", &v1alpha1.WorkerSpec{}),
 		trec(core.KindModel, tModel, "alpha", &v1alpha1.ModelSpec{CredentialRef: lr(tCredKey)}),
 		trec(core.KindModel, tModel2, "beta", &v1alpha1.ModelSpec{CredentialRef: lr(tCredBt)}),
-		trec(core.KindConnection, tConn, "github", &v1alpha1.ConnectionSpec{Credential: &v1alpha1.CredentialBinding{CredentialRef: lr(tCredGen)}}),
+		trec(core.KindConnection, tConn, "github", &v1alpha1.ConnectionSpec{Egress: v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{
+			{Name: "api", Credential: &v1alpha1.CredentialBinding{CredentialRef: lr(tCredGen)}}}}}),
 		trec(core.KindGitRepository, tRepo, "widgets", &v1alpha1.GitRepositorySpec{Auth: &v1alpha1.GitAuth{CredentialRef: lr(tCredWh)}}),
 		trec(core.KindPrompt, tPrompt, "base", &v1alpha1.PromptSpec{}),
 		trec(core.KindPrompt, tPrompt2, "extra", &v1alpha1.PromptSpec{}),
@@ -120,11 +121,8 @@ func TestValidateTree(t *testing.T) {
 			[]core.ObjectRef{ref(core.KindWorker, "review")}, []want{{"spec.modelRefs[1].id", validate.CodeReferenceNotFound}}},
 		{"DM-INV-06 id of the wrong kind", edit(tWorker, func(o *storage.Record) { o.Spec.(*v1alpha1.WorkerSpec).SystemPrompt[0].PromptRef.ID = tModel }),
 			[]core.ObjectRef{ref(core.KindWorker, "review")}, []want{{"spec.systemPrompt[0].promptRef.id", validate.CodeReferenceNotFound}}},
-		{"DM-INV-06 Connection credential", edit(tConn, func(o *storage.Record) { o.Spec.(*v1alpha1.ConnectionSpec).Credential.CredentialRef.ID = tMissing }),
-			nil, []want{{"Connection/github.spec.credential.credentialRef.id", validate.CodeReferenceNotFound}}},
 		{"DM-INV-06 Connection origin credential", edit(tConn, func(o *storage.Record) {
 			s := o.Spec.(*v1alpha1.ConnectionSpec)
-			s.Credential = nil
 			s.Egress.Origins = []v1alpha1.EgressOrigin{
 				{Name: "api", Credential: &v1alpha1.CredentialBinding{CredentialRef: lr(tCredGen)}},
 				{Name: "uploads"},
@@ -160,7 +158,9 @@ func TestValidateTree(t *testing.T) {
 		}, []core.ObjectRef{ref(core.KindWorker, "a")}, []want{{"spec.modelRefs[0].id", validate.CodeRuntimeAgentIDTaken}}},
 		// A violation that does not involve the changed object is not
 		// reported for its save.
-		{"unrelated violation", edit(tConn, func(o *storage.Record) { o.Spec.(*v1alpha1.ConnectionSpec).Credential.CredentialRef.ID = tMissing }),
+		{"unrelated violation", edit(tConn, func(o *storage.Record) {
+			o.Spec.(*v1alpha1.ConnectionSpec).Egress.Origins[0].Credential.CredentialRef.ID = tMissing
+		}),
 			[]core.ObjectRef{ref(core.KindPrompt, "base")}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

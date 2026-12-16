@@ -100,5 +100,3 @@ export function credentialBinding(c: CredentialDraft): Schemas['CredentialBindin
 
 /** Association role of an origin's credential (AllowedActions.protectedAssociations, Violation.association). */
 export const originCredentialRole = (originName: string): string => `credential.connection[${originName}]`
-/** Role of the deprecated Connection-level credential (shown on every origin). */
-export const LEGACY_CREDENTIAL_ROLE = 'credential.connection'

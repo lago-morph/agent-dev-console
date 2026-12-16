@@ -39,25 +39,11 @@ const GitTokenHeader = "X-ADC-Git-Token"
 // connectionCredentials sets the credential of every origin of Connection c
 // (docs/06 §3.4 row "credential"; docs/00 §31): each origin's own binding
 // spec.egress.origins[o].credential with its resolved Secret
-// d.OriginCredentials[o]; an origin without binding gets none. Until the
-// cleanup bead adc-2l2.10 the legacy Connection-level spec.credential with
-// d.Credential still applies, identically to every origin; a Connection
-// may not use both shapes (decision log adc-2l2.1 item 6).
+// d.OriginCredentials[o]; an origin without binding gets none.
+// d.Credential is a GitRepository's only.
 func connectionCredentials(c *v1alpha1.Connection, d runtime.ConnectionDesired, origins []origin) error {
-	if c.Spec.Credential != nil || d.Credential != nil {
-		for _, eo := range c.Spec.Egress.Origins {
-			if eo.Credential != nil || d.OriginCredentials[eo.Name] != nil {
-				return fmt.Errorf("egress: Connection %q: origin %q has a credential next to the Connection-level credential", c.Name, eo.Name)
-			}
-		}
-		cr, err := bindingCredential(fmt.Sprintf("Connection %q", c.Name), c.Spec.Credential, d.Credential)
-		if err != nil {
-			return err
-		}
-		for i := range origins {
-			origins[i].cred = cr
-		}
-		return nil
+	if d.Credential != nil {
+		return fmt.Errorf("egress: Connection %q: a Connection's credentials are per origin (OriginCredentials), not Credential", c.Name)
 	}
 	known := make(map[string]bool, len(origins))
 	for i, eo := range c.Spec.Egress.Origins {

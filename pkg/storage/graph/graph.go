@@ -26,7 +26,7 @@ const (
 	RoleGitRepository        = "gitRepository"            // AS-5
 	RoleEndpoint             = "endpoint"                 // AS-11
 	RoleCredentialInference  = "credential.inference"     // AS-6
-	RoleCredentialConnection = "credential.connection"    // AS-7 (legacy; per origin: OriginCredentialRole)
+	RoleCredentialConnection = "credential.connection"    // AS-7 role class; the role is OriginCredentialRole
 	RoleCredentialGitRepo    = "credential.gitRepository" // AS-9
 	RoleCredentialEndpoint   = "credential.endpoint"      // AS-12
 )
@@ -335,10 +335,6 @@ func describe(ref core.ObjectRef, spec any, names func(kind core.Kind, id string
 		slot(RoleCredentialInference, "AS-6", s.CredentialRef, s.SecretRef, s.CredentialAdminRelate, nil)
 	case *v1alpha1.ConnectionSpec:
 		p = s.Permissions
-		if b := s.Credential; b != nil {
-			slot(RoleCredentialConnection, "AS-7", b.CredentialRef, b.SecretRef, b.AdminRelate,
-				map[string]string{"in": b.In, "name": b.Name, "format": b.Format})
-		}
 		for _, o := range s.Egress.Origins {
 			if b := o.Credential; b != nil {
 				slot(OriginCredentialRole(o.Name), "AS-7", b.CredentialRef, b.SecretRef, b.AdminRelate,

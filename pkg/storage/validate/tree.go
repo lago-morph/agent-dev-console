@@ -195,9 +195,6 @@ func refsOf(o storage.Object) []ref {
 	case *v1alpha1.EndpointSpec:
 		add("spec.credentialRef", core.KindCredential, s.CredentialRef)
 	case *v1alpha1.ConnectionSpec:
-		if s.Credential != nil {
-			add("spec.credential.credentialRef", core.KindCredential, s.Credential.CredentialRef)
-		}
 		for i, eo := range s.Egress.Origins {
 			if eo.Credential != nil {
 				add(fmt.Sprintf("spec.egress.origins[%d].credential.credentialRef", i), core.KindCredential, eo.Credential.CredentialRef)

@@ -16,10 +16,9 @@ func conn(mut func(*v1alpha1.ConnectionSpec)) *v1alpha1.ConnectionSpec {
 			{Name: "api", Origin: "https://api.github.com", Rules: []v1alpha1.EgressRule{
 				{ID: "r1", Path: "/repos", Methods: []v1alpha1.HTTPMethod{"GET", "POST"}},
 				{ID: "r2", Path: "/", Methods: []v1alpha1.HTTPMethod{"HEAD"}},
-			}},
+			}, Credential: &v1alpha1.CredentialBinding{CredentialRef: ref(), In: "header", Name: "Authorization", Format: "Bearer {{value}}"}},
 			{Name: "uploads", Origin: "https://uploads.github.com:8443"},
 		}},
-		Credential: &v1alpha1.CredentialBinding{CredentialRef: ref(), In: "header", Name: "Authorization", Format: "Bearer {{value}}"},
 	}
 	if mut != nil {
 		mut(c)
@@ -33,17 +32,17 @@ func TestValidateConnection(t *testing.T) {
 	const r0 = "spec.egress.origins[0].rules[0]"
 	run(t, core.KindConnection, []tcase{
 		{name: "valid", spec: conn(nil)},
-		{name: "no credential", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Credential = nil })},
+		{name: "no credential", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Egress.Origins[0].Credential = nil })},
 		{name: "query, plain format", spec: conn(func(c *v1alpha1.ConnectionSpec) {
-			c.Credential.In, c.Credential.Name, c.Credential.Format = "query", "api_key", "{{value}}"
+			ocred(c, 0).In, ocred(c, 0).Name, ocred(c, 0).Format = "query", "api_key", "{{value}}"
 		})},
-		{name: "header, plain format", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Credential.Format = "{{value}}" })},
+		{name: "header, plain format", spec: conn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 0).Format = "{{value}}" })},
 		{name: "query, prefixed format", spec: conn(func(c *v1alpha1.ConnectionSpec) {
-			c.Credential.In, c.Credential.Name = "query", "api_key"
-		}), path: "spec.credential.format", code: errs.CodeInvalidSpec},
+			ocred(c, 0).In, ocred(c, 0).Name = "query", "api_key"
+		}), path: "spec.egress.origins[0].credential.format", code: errs.CodeInvalidSpec},
 		{name: "query, format without value", spec: conn(func(c *v1alpha1.ConnectionSpec) {
-			c.Credential.In, c.Credential.Format = "query", "x"
-		}), path: "spec.credential.format", code: errs.CodeInvalidSpec},
+			ocred(c, 0).In, ocred(c, 0).Format = "query", "x"
+		}), path: "spec.egress.origins[0].credential.format", code: errs.CodeInvalidSpec},
 		{name: "no origins", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Egress.Origins = nil }), path: "spec.egress.origins", code: errs.CodeInvalidSpec},
 		{name: "origin name twice", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Egress.Origins[1].Name = "api" }), path: "spec.egress.origins[1].name", code: errs.CodeInvalidSpec},
 		{name: "origin name invalid", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Egress.Origins[1].Name = "Up" }), path: "spec.egress.origins[1].name", code: errs.CodeInvalidSpec},
@@ -60,22 +59,20 @@ func TestValidateConnection(t *testing.T) {
 		{name: "no methods", spec: conn(func(c *v1alpha1.ConnectionSpec) { rule(c).Methods = nil }), path: r0 + ".methods", code: errs.CodeInvalidSpec},
 		{name: "method twice", spec: conn(func(c *v1alpha1.ConnectionSpec) { rule(c).Methods = []v1alpha1.HTTPMethod{"GET", "GET"} }), path: r0 + ".methods[1]", code: errs.CodeInvalidSpec},
 		{name: "unknown method", spec: conn(func(c *v1alpha1.ConnectionSpec) { rule(c).Methods = []v1alpha1.HTTPMethod{"get"} }), path: r0 + ".methods[0]", code: errs.CodeInvalidSpec},
-		{name: "binding both", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Credential.SecretRef = sref() }), path: "spec.credential.secretRef", code: errs.CodeCredentialSlotInvalid},
-		{name: "binding neither", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Credential.CredentialRef = nil }), path: "spec.credential.credentialRef", code: errs.CodeCredentialSlotInvalid},
-		{name: "binding in", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Credential.In = "body" }), path: "spec.credential.in", code: errs.CodeInvalidSpec},
-		{name: "binding name", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Credential.Name = "X Key" }), path: "spec.credential.name", code: errs.CodeInvalidSpec},
-		{name: "format without value", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Credential.Format = "Bearer" }), path: "spec.credential.format", code: errs.CodeInvalidSpec},
-		{name: "format text after value", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Credential.Format = "{{value}}x" }), path: "spec.credential.format", code: errs.CodeInvalidSpec},
-		{name: "format two values", spec: conn(func(c *v1alpha1.ConnectionSpec) { c.Credential.Format = "{{value}}{{value}}" }), path: "spec.credential.format", code: errs.CodeInvalidSpec},
+		{name: "binding both", spec: conn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 0).SecretRef = sref() }), path: "spec.egress.origins[0].credential.secretRef", code: errs.CodeCredentialSlotInvalid},
+		{name: "binding neither", spec: conn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 0).CredentialRef = nil }), path: "spec.egress.origins[0].credential.credentialRef", code: errs.CodeCredentialSlotInvalid},
+		{name: "binding in", spec: conn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 0).In = "body" }), path: "spec.egress.origins[0].credential.in", code: errs.CodeInvalidSpec},
+		{name: "binding name", spec: conn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 0).Name = "X Key" }), path: "spec.egress.origins[0].credential.name", code: errs.CodeInvalidSpec},
+		{name: "format without value", spec: conn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 0).Format = "Bearer" }), path: "spec.egress.origins[0].credential.format", code: errs.CodeInvalidSpec},
+		{name: "format text after value", spec: conn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 0).Format = "{{value}}x" }), path: "spec.egress.origins[0].credential.format", code: errs.CodeInvalidSpec},
+		{name: "format two values", spec: conn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 0).Format = "{{value}}{{value}}" }), path: "spec.egress.origins[0].credential.format", code: errs.CodeInvalidSpec},
 	})
 }
 
-// originConn is conn with the credential on the origins instead of the
-// legacy Connection-level field: api with a credentialRef, uploads with a
-// secretRef in the query (docs/00 §31).
+// originConn is conn with a credential on both origins: api with a
+// credentialRef, uploads with a secretRef in the query (docs/00 §31).
 func originConn(mut func(*v1alpha1.ConnectionSpec)) *v1alpha1.ConnectionSpec {
 	return conn(func(c *v1alpha1.ConnectionSpec) {
-		c.Credential = nil
 		c.Egress.Origins[0].Credential = &v1alpha1.CredentialBinding{CredentialRef: ref(), In: "header", Name: "Authorization", Format: "Bearer {{value}}"}
 		c.Egress.Origins[1].Credential = &v1alpha1.CredentialBinding{SecretRef: sref(), In: "query", Name: "api_key", Format: "{{value}}"}
 		if mut != nil {
@@ -107,18 +104,6 @@ func TestConnectionOriginCredential(t *testing.T) {
 		{name: "format without value", spec: originConn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 0).Format = "Bearer" }), path: o0 + "format", code: errs.CodeInvalidSpec},
 		{name: "format text after value", spec: originConn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 0).Format = "{{value}}x" }), path: o0 + "format", code: errs.CodeInvalidSpec},
 		{name: "query, prefixed format", spec: originConn(func(c *v1alpha1.ConnectionSpec) { ocred(c, 1).Format = "Bearer {{value}}" }), path: o1 + "format", code: errs.CodeInvalidSpec},
-	})
-}
-
-// TestConnectionOriginCredentialNotBoth: during the transition a Connection
-// sets the legacy spec.credential or origin credentials, not both (decision
-// log adc-2l2.1 item 6).
-func TestConnectionOriginCredentialNotBoth(t *testing.T) {
-	run(t, core.KindConnection, []tcase{
-		{name: "legacy only", spec: conn(nil)},
-		{name: "legacy and one origin credential", spec: conn(func(c *v1alpha1.ConnectionSpec) {
-			c.Egress.Origins[1].Credential = &v1alpha1.CredentialBinding{CredentialRef: ref(), In: "header", Name: "Authorization", Format: "{{value}}"}
-		}), path: "spec.credential", code: errs.CodeInvalidSpec},
 	})
 }
 

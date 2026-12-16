@@ -64,13 +64,15 @@ func tree() []storage.Object {
 		rec(core.KindWorker, idIdle, "idle", &v1alpha1.WorkerSpec{}),
 		rec(core.KindModel, idModel, "alpha", &v1alpha1.ModelSpec{CredentialRef: lref(idCred), CredentialAdminRelate: ptr(true)}),
 		rec(core.KindModel, idModel2, "beta", &v1alpha1.ModelSpec{SecretRef: &v1alpha1.SecretKeyRef{Name: "s", Key: "k"}}),
-		rec(core.KindConnection, idConn, "github", &v1alpha1.ConnectionSpec{Credential: &v1alpha1.CredentialBinding{
-			CredentialRef: lref(idCred), In: "header", Name: "Authorization", Format: "Bearer {{value}}",
-			RelationLock: v1alpha1.RelationLock{AdminRelate: ptr(true)},
-		}}),
-		rec(core.KindConnection, idConn2, "search", &v1alpha1.ConnectionSpec{Credential: &v1alpha1.CredentialBinding{
-			SecretRef: &v1alpha1.SecretKeyRef{Name: "es", Key: "v"}, In: "header", Name: "X-Key", Format: "{{value}}",
-		}}),
+		rec(core.KindConnection, idConn, "github", &v1alpha1.ConnectionSpec{Egress: v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{
+			{Name: "api", Origin: "https://api.github.com", Credential: &v1alpha1.CredentialBinding{
+				CredentialRef: lref(idCred), In: "header", Name: "Authorization", Format: "Bearer {{value}}",
+				RelationLock: v1alpha1.RelationLock{AdminRelate: ptr(true)},
+			}}}}}),
+		rec(core.KindConnection, idConn2, "search", &v1alpha1.ConnectionSpec{Egress: v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{
+			{Name: "es", Origin: "https://search.example.com", Credential: &v1alpha1.CredentialBinding{
+				SecretRef: &v1alpha1.SecretKeyRef{Name: "es", Key: "v"}, In: "header", Name: "X-Key", Format: "{{value}}",
+			}}}}}),
 		rec(core.KindGitRepository, idRepo, "widgets", &v1alpha1.GitRepositorySpec{URL: "https://x/a", Auth: &v1alpha1.GitAuth{
 			CredentialRef: lref(idCred), Scheme: "basic", Username: "x-access-token",
 		}}),
@@ -110,7 +112,7 @@ func TestAssociations(t *testing.T) {
 	}{
 		{r(core.KindModel, "alpha"), []core.Association{{Target: cred, Role: "credential.inference", AS: "AS-6", AdminRelate: true}}},
 		{r(core.KindModel, "beta"), []core.Association{{Role: "credential.inference", AS: "AS-6", Attrs: map[string]string{"secretRef": "s/k"}}}},
-		{r(core.KindConnection, "github"), []core.Association{{Target: cred, Role: "credential.connection", AS: "AS-7", AdminRelate: true,
+		{r(core.KindConnection, "github"), []core.Association{{Target: cred, Role: "credential.connection[api]", AS: "AS-7", AdminRelate: true,
 			Attrs: map[string]string{"in": "header", "name": "Authorization", "format": "Bearer {{value}}"}}}},
 		{r(core.KindGitRepository, "widgets"), []core.Association{{Target: cred, Role: "credential.gitRepository", AS: "AS-9",
 			Attrs: map[string]string{"scheme": "basic", "username": "x-access-token", "headerName": "", "format": ""}}}},

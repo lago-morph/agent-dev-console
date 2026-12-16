@@ -26,11 +26,17 @@ data:
               methods:
                 - GET
                 - POST
+          credential:
+            credentialRef:
+              id: 0b0c1d2e-0000-4000-8000-00000000000a
+            in: header
+            name: Authorization
+            format: Bearer {{value}}
         - name: uploads
           origin: https://uploads.github.com
-    credential:
-      credentialRef:
-        id: 0b0c1d2e-0000-4000-8000-00000000000a
-      in: header
-      name: Authorization
-      format: Bearer {{value}}
+          credential:
+            credentialRef:
+              id: 0b0c1d2e-0000-4000-8000-00000000000a
+            in: header
+            name: Authorization
+            format: Bearer {{value}}

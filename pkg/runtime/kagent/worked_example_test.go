@@ -128,11 +128,11 @@ egress:
     rules:
     - {id: r-7f3a9c, path: /repos/acme/widgets, methods: [GET, HEAD]}
     - {id: r-2b81d0, path: /rate_limit, methods: [GET]}
-credential:
-  credentialRef: {id: id-github-ro-token}
-  in: header
-  name: Authorization
-  format: "Bearer {{value}}"`)
+    credential:
+      credentialRef: {id: id-github-ro-token}
+      in: header
+      name: Authorization
+      format: "Bearer {{value}}"`)
 	add(core.KindGitRepository, "widgets-repo", &v1alpha1.GitRepositorySpec{}, `
 description: acme/widgets source
 url: https://github.com/acme/widgets

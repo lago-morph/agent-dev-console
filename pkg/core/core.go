@@ -57,7 +57,7 @@ type Association struct {
 	Target ObjectRef
 	// Role distinguishes several associations between the same pair:
 	// "promptChain[3]", "model", "connection", "gitRepository", "endpoint"
-	// (AS-11), "credential.inference" (AS-6), "credential.connection" (AS-7),
+	// (AS-11), "credential.inference" (AS-6), "credential.connection[<origin>]" (AS-7),
 	// the GitRepository credential (AS-9), "credential.endpoint" (AS-12).
 	//
 	// A secretRef slot (docs/00 §19.2) names no console object; changing it is

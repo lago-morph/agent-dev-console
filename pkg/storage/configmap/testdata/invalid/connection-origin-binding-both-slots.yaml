@@ -1,5 +1,5 @@
-# path: spec.credential
-# code: InvalidSpec
+# path: spec.egress.origins[0].credential.secretRef
+# code: CredentialSlotInvalid
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -21,7 +21,5 @@ data:
       - name: api
         origin: https://api.github.com
         credential:
-          secretRef: {name: gh-token, key: value}
-    credential:
-      credentialRef: {id: 0b0c1d2e-0000-4000-8000-000000000007}
-      format: "Bearer {{value}}"
+          credentialRef: {id: 0b0c1d2e-0000-4000-8000-000000000007}
+          secretRef: {name: s, key: k}

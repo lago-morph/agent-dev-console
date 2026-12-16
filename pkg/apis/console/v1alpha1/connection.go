@@ -23,15 +23,6 @@ type ConnectionSpec struct {
 	// egress has no effect (UC-4 2b).
 	// +required
 	Egress EgressSpec `json:"egress"`
-
-	// Legacy, removed by the cleanup bead (adc-2l2.10): the Connection-level
-	// credential (AS-7, FR-094; docs/00 §20.5, §20.21), injected on every
-	// request to every origin of this Connection. Absent = no credential.
-	// Superseded by EgressOrigin.Credential (docs/00 §31); until the cleanup
-	// it keeps working unchanged, and a Connection may not use both shapes
-	// (decision log adc-2l2.1 item 6).
-	// +optional
-	Credential *CredentialBinding `json:"credential,omitempty"`
 }
 
 // EgressSpec lists the origins of a Connection.
@@ -104,9 +95,8 @@ type EgressRule struct {
 type HTTPMethod string
 
 // CredentialBinding says which credential is injected, where, and in which
-// format. It is used once per Connection origin (EgressOrigin.Credential;
-// the legacy ConnectionSpec.Credential until the cleanup bead). The
-// credential slot is exactly one of credentialRef / secretRef (docs/00
+// format. It is used once per Connection origin (EgressOrigin.Credential).
+// The credential slot is exactly one of credentialRef / secretRef (docs/00
 // §19.2); the value is injected exactly as stored (DM-Q-24).
 //
 // +kubebuilder:validation:XValidation:rule="has(self.credentialRef) != has(self.secretRef)",message="exactly one of credentialRef or secretRef (00 §19.2)"
