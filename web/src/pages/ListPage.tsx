@@ -98,34 +98,36 @@ export function ListPage({ kind }: { kind: Kind }) {
       {load.state === 'failed' && <ErrorBox error={load.error} onRetry={() => setReload((n) => n + 1)} />}
       {load.state === 'ok' && load.items.length === 0 && <p className="hint">No {kind} yet.</p>}
       {load.state === 'ok' && load.items.length > 0 && (
-        <table className="list">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Description</th>
-              <th>Details</th>
-              <th>Flags</th>
-              <th>Used by</th>
-            </tr>
-          </thead>
-          <tbody>
-            {load.items.map((o) => (
-              <tr key={o.metadata.name}>
-                <td>
-                  <a className="mono" href={hrefObject(kind, o.metadata.name)}>
-                    {o.metadata.name}
-                  </a>
-                </td>
-                <td>{o.metadata.description ?? ''}</td>
-                <td>{summary(kind, o)}</td>
-                <td>
-                  <FlagBadges flags={o.flags} kind={kind} />
-                </td>
-                <td>{o.usedBy?.count ?? 0}</td>
+        <div className="table-scroll">
+          <table className="list">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Description</th>
+                <th>Details</th>
+                <th>Flags</th>
+                <th>Used by</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {load.items.map((o) => (
+                <tr key={o.metadata.name}>
+                  <td>
+                    <a className="mono" href={hrefObject(kind, o.metadata.name)}>
+                      {o.metadata.name}
+                    </a>
+                  </td>
+                  <td>{o.metadata.description ?? ''}</td>
+                  <td>{summary(kind, o)}</td>
+                  <td>
+                    <FlagBadges flags={o.flags} kind={kind} />
+                  </td>
+                  <td>{o.usedBy?.count ?? 0}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   )
