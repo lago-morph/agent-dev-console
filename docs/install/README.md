@@ -38,7 +38,7 @@ kind cluster behind a Cloudflare tunnel) is the worked example: its platform scr
 | ArgoCD | applies the GitOps repository (the chart creates the AppProject and Application) | `platform/argocd` |
 | External Secrets Operator and a secret store | a `ClusterSecretStore` the chart reads the git token and the OIDC client secret from, and writes Credential values to (the MVP: Vault KV v2 as `platform-store`) | `platform/vault`, `platform/eso` |
 | cert-manager, DNS | TLS and DNS names for the internal Endpoint side (optional); external-dns for the external hostnames (optional) | `platform/net` |
-| An OpenTelemetry Collector | where the console and the proxy send traces and logs (optional) | `platform/telemetry` |
+| An OpenTelemetry Collector | where the console and the proxy send traces and metrics (OTLP gRPC to `telemetry.otlp.endpoint`); both write JSON logs with trace ids to stdout, which the collector reads from the pod logs (e.g. a `filelog` receiver) (optional) | `platform/telemetry` |
 | The tunnel or a load balancer | forwards the console host and the external Endpoint host to the Gateway `adc-edge` (port 80 behind the Cloudflare tunnel) | `platform/tunnel` |
 
 The scripts in `platform/` build all of this on kind for the owner's domain (`shareplay.com`);

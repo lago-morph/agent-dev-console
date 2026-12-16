@@ -47,7 +47,7 @@ config:
       # agentgateway-system) and every Gateway proxy, wherever the Gateway is (container
       # "agentgateway"), except Substrate's own atenet proxies in ate-system. The console's own
       # components in namespace adc-system (S4, bead adc-bvw.1; FR-150): adc-console (container
-      # "console", slog JSON on stderr) and the Inbound Auth Proxy (container "proxy", JSON lines
+      # "console", JSON lines with trace_id on stdout) and the Inbound Auth Proxy (container "proxy", JSON lines
       # with trace_id on stdout); the console chart's Gateways there are the "agentgateway" line.
       include:
         - /var/log/pods/kagent_*/*/*.log

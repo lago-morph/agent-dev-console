@@ -284,9 +284,11 @@ What the console side sends, at this commit:
 * **Inbound Auth Proxy:** traces and metrics over **OTLP gRPC** to
   `adc-inbound-proxy.telemetry.otlpEndpoint` (`http://` plaintext or `https://` TLS, host and
   port; required; `pkg/telemetry/telemetry.go`); JSON logs with trace ids on stdout.
-* **Console:** JSON logs on stdout. The console process sets up no OTLP exporter (only
-  `cmd/adc-inbound-proxy` calls `pkg/telemetry` `Setup`); `telemetry.otlp.*` reaches your
-  collector through the agentgateway tracing policy below.
+* **Console:** traces (a server span per API request, client spans of its calls to the IdP and
+  the kagent controller, which carry the W3C trace context) and metrics over **OTLP gRPC** to
+  `telemetry.otlp.endpoint` with `telemetry.resourceAttributes` (`cmd/adc-console/telemetry.go`);
+  JSON logs with trace ids on stdout. With `telemetry.otlp.protocol: http` the console exports
+  nothing (it speaks gRPC only) and says so in its log; the Gateways below still use `http`.
 * **The chart's agentgateway Gateways** (`adc-egress`, `adc-ingress`, edge and side Gateways):
   traces to `telemetry.otlp.endpoint` with `telemetry.otlp.protocol` (`grpc` or `http`) while
   `telemetry.agentgateway.configureTracing: true` (`charts/adc/templates/gateways.yaml`).
@@ -303,7 +305,7 @@ adc-inbound-proxy:
   telemetry: {otlpEndpoint: http://otel-collector.observability.svc:4317}   # the same collector: a sub-chart cannot read the parent's values
 ```
 
-* **NetworkPolicies:** admit the console namespace's pods (proxy, Gateways) to the collector's
+* **NetworkPolicies:** admit the console namespace's pods (console, proxy, Gateways) to the collector's
   OTLP port.
 * **Verify:** no exporter errors in the proxy's log
   (`kubectl --context <ctx> -n <console-ns> logs deploy/adc-inbound | grep -i otlp`); after an
