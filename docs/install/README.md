@@ -41,15 +41,17 @@ kind cluster behind a Cloudflare tunnel) is the worked example: its platform scr
 | An OpenTelemetry Collector | where the console and the proxy send traces and metrics (OTLP gRPC to `telemetry.otlp.endpoint`); both write JSON logs with trace ids to stdout, which the collector reads from the pod logs (e.g. a `filelog` receiver) (optional) | `platform/telemetry` |
 | The tunnel or a load balancer | forwards the console host and the external Endpoint host to the Gateway `adc-edge` (port 80 behind the Cloudflare tunnel) | `platform/tunnel` |
 
-The scripts in `platform/` build all of this on kind for the owner's domain (`shareplay.com`);
-to reuse them, change the names in each area's `settings.sh` and the secrets under
+The scripts in `platform/` build all of this on kind for the owner's domain (`shareplay.com`).
+They are a worked example (also for the test environment), not an installer: in production
+every platform piece is provided by your environment, never built by the console (`docs/00` §34
+item 4). To reuse them, change the names in each area's `settings.sh` and the secrets under
 `~/.secrets/` that `platform/lib.sh` names. `platform/up.sh` builds everything and
 `platform/smoke.sh` checks it (want `PLATFORM PASS`).
 
 **Images.** The console and the proxy are built from `cmd/adc-console/Dockerfile` and
 `cmd/adc-inbound-proxy/Dockerfile`; the harness image (the agent's container: the kagent
-harness plus `curl`, `git`, `jq`) from `images/harness` (`make harness-image`). No published
-images exist yet: build them, then push them to a registry your cluster pulls from (or `kind
+harness plus `curl`, `git`, `jq`) from `images/harness` (`make harness-image`). No images are
+published (`docs/00` §34 item 2): build them, then push them to a registry your cluster pulls from (or `kind
 load docker-image` the console and proxy on kind). The harness image must be pushed to a
 registry Substrate's node daemon can reach and be referenced by digest
 (`images/harness/README.md`).
@@ -89,6 +91,17 @@ Credential, unless the admin unticks "Admin connect" on it. To let users create 
 their Credentials, for example, set `defaults.endpoint.permissions.adminEdit` and
 `defaults.credential.permissions.adminEdit` (and `.adminConnect`) to `false`.
 `defaults.endpoint.internal` / `.external` are the sides a new Endpoint starts with.
+
+**Credentials and who may redirect them (admins, read this).** Only an admin sets, changes or
+removes a `secretRef` (a Kubernetes Secret name + key) in a credential slot (`docs/00` §33). But
+a user who may edit a Model, Connection or GitRepository (its "Admin edit" unticked) can still
+change **where** its credential is sent: the Model's base URL, a Connection origin's URL, the
+GitRepository's URL. That includes a `secretRef` or an "Admin relate"-locked credential an admin
+set, so such a user can send the secret to a host of their choice. The console does not block
+this, by the owner's decision (`docs/00` §34 item 5): it is something admins setting up the
+environment must be aware of, not a bug. Keep "Admin edit" ticked on objects whose credential
+users must not be able to redirect (the shipped defaults do, for Models, Connections and
+GitRepositories).
 
 ## 3. Secrets in the store
 

@@ -149,25 +149,33 @@ Every check here is read-only. Replace `<ctx>`, `<console-ns>` and `<runtime-ns>
 
 ## 7. Known gaps
 
-Three questions to the owner on bead adc-dqr.14 are **pending**. Until they are answered, this
-is how an integrating agent works around each.
+The owner answered the three questions of bead adc-dqr.14 on 2026-12-16 (`docs/00` §34 items
+2-4). These gaps stay; this is how an integrating agent works with each.
 
-1. **No published images or chart.** *Pending:* whether 0.2 publishes the console, proxy and
-   harness images and an OCI chart. *Today:* build the three images from source (§3) and push
-   them to your own registry; install the chart from a checkout of this repository. The harness
-   image must match the kagent release in `platform/versions.yaml` and be referenced by digest.
-2. **No non-interactive API login.** *Pending:* whether 0.2 adds a way for an agent to call
-   the console API without a browser (API tokens are the later idea adc-bqu.3). *Today:* the
-   console signs in only with the browser OIDC authorization code flow. An agent installs and
-   verifies the platform with kubectl (§6, steps 1-6); a person signs in once for the admin
-   subject and the first objects. In a throwaway test cluster an agent can use the test IdP
-   `mock-oidc` and the smoke overlay (`test/stubs/mock-oidc/README.md`, `test/smoke/README.md`
-   "Slice 1"); never on a console people use, as it replaces the real login.
-3. **Platform scripts tied to the owner's names and kind.** *Pending:* whether the scripts in
-   `platform/` get parameters. *Today:* they build the owner's platform on kind; read them as a
-   worked example, not as an installer. [worked-example.md](worked-example.md) lists every
-   owner-specific name and the file that sets it; change those to reuse a script, or follow the
-   same steps with your environment's tools.
+1. **No published images or chart.** The owner does not maintain images: there are no published
+   console, proxy or harness images and no published chart (`docs/00` §34 item 2). The build
+   files are provided: `cmd/adc-console/Dockerfile`, `cmd/adc-inbound-proxy/Dockerfile` and
+   `images/harness` (`make harness-image`; `images/harness/README.md`). Build the three images
+   (§3), push them to your own registry and install the chart from a checkout of this
+   repository. The harness image must match the kagent release in `platform/versions.yaml` and
+   be referenced by digest.
+2. **No non-interactive API login.** Whether the console will have an API interface for agents
+   or tools at all is undecided; it is a possible future development (bead adc-bqu.3; `docs/00`
+   §34 item 3). Today the console signs in only with the browser OIDC authorization code flow.
+   An agent installs and verifies the platform with kubectl (§6, steps 1-6); a person signs in
+   once for the admin subject and the first objects. In a throwaway test cluster an agent can
+   use the test IdP `mock-oidc` and the smoke overlay (`test/stubs/mock-oidc/README.md`,
+   `test/smoke/README.md` "Slice 1"); never on a console people use, as it replaces the real
+   login.
+3. **The platform scripts are a worked example.** The scripts in `platform/` build the owner's
+   platform (and the test environment) on kind with the owner's names; they are a worked
+   example, not an installer, and anyone using them elsewhere has to adapt them (`docs/00` §34
+   item 4). In production every platform piece (cluster, CNI, Gateway API and agentgateway,
+   kagent, ArgoCD, ESO and the secret store, DNS, TLS, the collector) is provided by the
+   operator's environment; the console never builds them. [worked-example.md](worked-example.md)
+   lists every owner-specific name and the file that sets it; change those to reuse a script, or
+   follow the same steps with your environment's tools. Configurable scripts for contributors'
+   development environments are a separate idea for release 0.3 (bead adc-dqr.29).
 
 Interface traps the 0.2 cleanup beads remove (`docs/04` §4.4.2, owning beads): the Credential
 remote key shape and the store kind (adc-eye.10), the edge profile, the console route on a

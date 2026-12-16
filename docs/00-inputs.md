@@ -1046,7 +1046,8 @@ easier if we are not pretending kagent is only one possible runtime."
   cluster are provided").
 * **Pending:** whether the console's API, UI and object model may now name kagent things
   directly (`02` NFR-010, `08` AC-NEUT-02 and AC-NEUT-03) waits for an owner answer (bead
-  adc-dqr.6, question 1); until then those requirements stay as written.
+  adc-dqr.6, question 1); until then those requirements stay as written. *Answered 2026-12-16:
+  §34 item 1.*
 
 ## 33. Decision of 2026-12-16 — only admins set or change a Kubernetes Secret reference (supersedes anything above that conflicts)
 
@@ -1070,3 +1071,59 @@ object is governed by its adminEdit alone. In the UI the "Kubernetes Secret" opt
 credential slot is disabled for users with the reason; a stored `secretRef` is shown read-only.
 This supersedes "setting a `secretRef` is governed only by the container's adminEdit" (§19.2,
 `05` §6, `07` IT-PE-32).
+
+## 34. Decisions of 2026-12-16 — kagent hidden, release artefacts, platform scripts, credential destinations (supersede anything above that conflicts)
+
+Answers of the product owner on 2026-12-16 to the questions of the release 0.2 research and of
+the 0.2 implementation (beads adc-dqr.6, adc-dqr.14, adc-0ob.6, adc-eye.1), recorded in the
+owner's words where they exist.
+
+1. **The console hides kagent** (bead adc-dqr.6, question 1, answer (b); answers the pending item
+   of §32). Keep the console's own objects and terms (Worker, Prompt, Model, Connection,
+   GitRepository, Endpoint, Credential, Runtime Agent); nothing is renamed. The owner's
+   rationale: "the prime goal of the console is to expose only the absolutely necessary
+   abstractions to developers and to HIDE kagent's complexity."
+   * **Console objects and the UI do not expose kagent objects** (Agent, Harness, AgentTemplate,
+     ModelConfig, EgressPolicy, ...): these are fine for kagent experts but do not map to how the
+     owner's developers work. When the console connects to a kagent Agent, the UI calls it a
+     **Worker**.
+   * **Exception: session and task.** The console adopts kagent's terminology for session and
+     task, since it has no abstractions of its own for them — like kagent hides agent-substrate
+     (a kagent session maps to a substrate Actor; kagent users rarely need to know).
+   * **kagent-specific code is confined to the reconciler.** kagent changes very fast: code that
+     depends on kagent's exact objects and interfaces is confined to a relatively small part —
+     the part that reconciles console objects with the underlying runtime objects; everything
+     else processes console objects as console objects.
+
+   See `02` NFR-010, NFR-011, `05` I-6, `07` IT-API-08, IT-UI-15, `08` AC-NEUT-02, AC-NEUT-03.
+2. **No published images** (bead adc-dqr.14, question 1, answer (a)). The owner does not want to
+   maintain images: there are no published console, proxy or harness images and no published
+   chart. The docs provide the information to build them and, where helpful, the build files
+   (Dockerfiles) (`docs/install/integration/README.md` §7).
+3. **API login: undecided** (bead adc-dqr.14, question 2). Whether there will be an API
+   interface (a non-interactive login for agents or tools) at all is undecided; it belongs in
+   Possible future development (bead adc-bqu.3). The integration guide documents today's way
+   (browser OIDC sign-in by a person).
+4. **Platform scripts are a worked example** (bead adc-dqr.14, question 3, answer (a)). The
+   scripts in `platform/` are advertised explicitly as a worked example (also for the test
+   environment); anyone adapting them has to adapt them. Everyone's production environment looks
+   different, and in production all platform pieces are provided, not built by the console.
+   Making the scripts configurable for contributors' development environments is a separate
+   release 0.3 idea (bead adc-dqr.29).
+5. **Credential destinations stay editable; admins must be aware** (bead adc-0ob.6, question
+   from the implementation of §33, answer (a)). Keep as is, no feature to block it: a user who
+   may edit a Model, Connection or GitRepository can still change where its credential is sent
+   (Model `baseUrl`, Connection origin URL, GitRepository `url`), including a `secretRef` or an
+   Admin-relate-locked credential an admin set (FR-193 unchanged). Admins setting up the
+   environment must be aware of this; it is documented for admins
+   (`docs/install/README.md` §2, `charts/adc/values.yaml` `defaults`). Longer term the
+   credential broker means real secrets are not stored as Credentials (e.g. a high-privilege
+   token in a Vault AWS plugin; calls only see least-privilege, short-lived minted tokens). In
+   the owner's words: "A user intentionally trying to steal a secret is a workplace
+   administration issue, not a computer-security issue."
+6. **The Inbound Auth Proxy uses the GitRepository's credential for the pull-request file
+   lookup** (bead adc-eye.1, `docs/owner-review/2026-12-14-orch/adc-eye.1.md` item 10), in the
+   owner's words: "yes - the Inbound Auth Proxy using the GitRepository's credential for the PR
+   file lookup was the design and is OK". On a filtered webhook route the proxy parses the verified body and
+   queries the provider API for the pull request's changed files with that credential; kept as
+   built, no host allow-list.

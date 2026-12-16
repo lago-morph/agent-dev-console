@@ -213,11 +213,16 @@ models:
 # runtime namespace), e.g. the console's GitOps token or signing keys. Users
 # choose console Credentials instead (subject to adminConnect); a Credential a
 # user creates (credential.adminEdit false) only exposes the value its creator
-# typed in. Note: with adminEdit false for model, connection, gitrepository or
-# endpoint, users may still edit the other fields of such an object, including
-# where its credential is sent (a Model's baseUrl, a Connection origin's URL, a
-# GitRepository's url). Keep adminEdit set on objects whose credential users
-# must not be able to redirect.
+# typed in.
+#
+# Admins, be aware (docs/00 §34 item 5; docs/install/README.md §2): with
+# adminEdit false for model, connection, gitrepository or endpoint, users may
+# still edit the other fields of such an object, including where its credential
+# is sent (a Model's baseUrl, a Connection origin's URL, a GitRepository's url),
+# even for a secretRef or an Admin-relate-locked credential an admin set. So a
+# user who may edit the object can send its credential to a host of their
+# choice. The console does not block this by design. Keep adminEdit set on
+# objects whose credential users must not be able to redirect.
 defaults:
   worker:
     permissions: {adminEdit: false, adminConnect: false}

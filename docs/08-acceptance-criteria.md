@@ -2778,15 +2778,18 @@ Withdrawn (2026-12-11 r7: not requested — audit retention, NFR-051, A-29)
 
 *Revised 2026-12-16 (`00` §32: kagent is the only runtime; bead adc-eye.8): AC-NEUT-01, -04 and
 -06 moved to the GitOps section as AC-GITOPS-15, -16 and -17; AC-NEUT-05 withdrawn. AC-NEUT-02 and
--03 stay as written until the owner answers whether the API, UI and object model may name kagent
-things (bead adc-dqr.6, question 1).*
+-03 restated 2026-12-16 (`00` §34 item 1, the owner's answer to bead adc-dqr.6 question 1): the
+console hides kagent; its API and UI expose the console's own objects, not kagent objects, and
+adopt kagent's terms session and task.*
 
 #### AC-NEUT-01 The GitOps repo contains console ConfigMaps and their generated runtime manifests (moved)
 Moved to AC-GITOPS-15 (2026-12-16, `00` §32: not a runtime-neutrality check).
 
-#### AC-NEUT-02 The console API is runtime-free
-*Trace:* NFR-010, G-7, FR-185, FR-056 · *Priority:* MVP-must · *Verify:* inspection + automated e2e
+#### AC-NEUT-02 The console API does not expose kagent objects
+*Trace:* NFR-010, G-7, FR-185, FR-056, inputs §34 · *Priority:* MVP-must · *Verify:* inspection + automated e2e
 *Revised 2026-12-11 r7 (provider-specific field names are Helm-defined data, NFR-010).*
+*Restated 2026-12-16 (`00` §34 item 1): the console hides kagent's objects; kagent's terms session
+and task are adopted and allowed in the API.*
 - **Given** the console's published OpenAPI document and all API responses captured during the
   suite
 - **When** field names and enum values are scanned
@@ -2795,13 +2798,17 @@ Moved to AC-GITOPS-15 (2026-12-16, `00` §32: not a runtime-neutrality check).
   `HTTPRoute`, `AgentgatewayPolicy`, `AgentgatewayBackend`, `a2a`, `contextId`); runtime-originated
   text is allowed only inside free-text status messages and in **data** configured by the operator
   in the Helm values (the harness image reference, preset MCP tool/Skill names, and the names and
-  allowed values of the provider-specific Model fields, AC-MODEL-20).
+  allowed values of the provider-specific Model fields, AC-MODEL-20). The words session and
+  task (kagent's terms, adopted by the console) are allowed.
 
-#### AC-NEUT-03 The UI is runtime-free
-*Trace:* NFR-010 · *Priority:* MVP-must · *Verify:* inspection
+#### AC-NEUT-03 The UI does not expose kagent objects
+*Trace:* NFR-010, inputs §34 · *Priority:* MVP-must · *Verify:* inspection
+*Restated 2026-12-16 (`00` §34 item 1).*
 - **Given** every UI screen of this document
 - **When** labels, navigation and help texts are reviewed
-- **Then** only console terms are used.
+- **Then** only console terms are used: no kagent object (Agent, Harness, AgentTemplate,
+  ModelConfig, EgressPolicy, ...) is shown or named; what kagent runs as an Agent is called a
+  Worker (and its Runtime Agents); kagent's terms session and task are used as they are.
 
 #### AC-NEUT-04 Runtime objects are derived, not authored (moved)
 Moved to AC-GITOPS-16 (2026-12-16, `00` §32: not a runtime-neutrality check).

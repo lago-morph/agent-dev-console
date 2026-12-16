@@ -82,8 +82,15 @@ Where documents disagree and `00` does not settle it, the disagreement is an ope
 
 * **§32 (2026-12-16):** kagent is the only runtime; the multi-runtime claims are withdrawn
   (`01` "Runtime neutrality", `02` G-7, the §1.4 non-goal, NFR-012, `06` §11) and NFR-011 and
-  ADR-002 are reworded. NFR-010 (no kagent names in the API, UI and object model) waits for the
-  owner's answer (bead adc-dqr.6).
+  ADR-002 are reworded. NFR-010 was answered in §34.
+* **§34 (2026-12-16):** the console hides kagent (console objects and the UI expose no kagent
+  objects; a kagent Agent is a Worker in the UI; kagent's terms session and task are adopted;
+  kagent-specific code confined to the reconciler): `02` NFR-010, NFR-011, `05` I-6, `07`
+  IT-API-08, IT-UI-15, `08` AC-NEUT-02, AC-NEUT-03 restated. No published images (build files
+  provided); API login undecided (adc-bqu.3); platform scripts are a worked example; credential
+  destinations stay editable, documented for admins; the proxy's pull-request file lookup with
+  the GitRepository credential accepted (`install/integration/README.md` §7,
+  `install/README.md` §2, `charts/adc/values.yaml`).
 
 ## G1 spike results (2026-12-12)
 
