@@ -30,7 +30,7 @@ always pass `--context kind-<cluster>`, and use the host's kind, kubectl and Doc
 | Test IdP `mock-oidc` and the smoke overlay | `adc-stubs/mock-oidc`; the console on `test/smoke/s1/values-smoke.yaml` | `STUBS=mock-oidc test/stubs/deploy/install.sh <ctx>`, `test/smoke/install-s1.sh <ctx> <repo>` | [`test/stubs/mock-oidc/README.md`](../test/stubs/mock-oidc/README.md), test/smoke README "Slice 1" |
 | Slice smoke and acceptance checks | from the host against the MVP cluster | `make -C test smoke SLICE=<n> ...`, `test/acceptance/run.sh` | test/smoke README; [`test/acceptance/README.md`](../test/acceptance/README.md) ("The whole acceptance run") |
 | Demo objects | Worker `demo`, Model `demo-haiku`, Endpoint `demo-api`, the first Connections | `test/acceptance/demo.sh <ctx>`, `test/acceptance/connections.sh <ctx> create` | test/acceptance README; tokens in `~/.secrets/agent-dev-console-mvp/` (see [acceptance-owner-checklist.md](install/acceptance-owner-checklist.md) §1), Anthropic key `~/.secrets/claude-api-key` |
-| Debug log Worker | Cloudflare Worker `adc-debuglog` at `https://debug.shareplay.com` | `deploy/debuglog/deploy.sh` | [`deploy/debuglog/README.md`](../deploy/debuglog/README.md) |
+| Debug log Worker | Cloudflare Worker `adc-debuglog` at `https://debug.shareplay.com` | `util/debuglog/deploy.sh` | [`util/debuglog/README.md`](../util/debuglog/README.md) |
 | Demo-only tweaks (kagent UI) | MVP cluster and a host port-forward; **not in git otherwise** | steps below | below |
 | PR gate | GitHub Actions `.github/workflows/pr-gate.yml` | in git | `AGENTS.md` "Build, lint and test" |
 

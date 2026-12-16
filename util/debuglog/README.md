@@ -20,7 +20,7 @@ of the owner's Cloudflare account can read. Requests are stored in the D1 databa
 ## Deploy or recreate
 
 ```sh
-deploy/debuglog/deploy.sh
+util/debuglog/deploy.sh
 ```
 
 Idempotent. Needs `curl`, `jq`, `openssl` and `~/.secrets/cloudflare` (API token with Workers,

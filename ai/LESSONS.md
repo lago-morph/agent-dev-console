@@ -72,7 +72,7 @@ adopted yet unless the status says so.
 | L-020 | Helper scripts take absolute paths | b | 2026-12-14-33 R4 | proposed | |
 | L-021 | Partition shared lines before parallel fan-out | b | 2026-12-14-33 R5 | proposed | |
 | L-022 | A smoke check may not pass on a failed probe | a | 2026-12-14-50 R1 | proposed | |
-| L-023 | Scripts that hold a secret in a variable refuse `set -x` | a | 2026-12-14-50 R2 | enforced in `platform/idp/idp-lib.sh`, `platform/argocd/argocd-lib.sh`, `deploy/debuglog/deploy.sh` | |
+| L-023 | Scripts that hold a secret in a variable refuse `set -x` | a | 2026-12-14-50 R2 | enforced in `platform/idp/idp-lib.sh`, `platform/argocd/argocd-lib.sh`, `util/debuglog/deploy.sh` | |
 | L-024 | List every bead that needs the owner before the owner leaves | b | 2026-12-14-50 R3 | proposed | |
 | L-025 | Say which machine a step runs on | b | 2026-12-14-50 R4 | proposed | |
 | L-026 | An owner quote is restated word for word | b | 2026-12-14-50 R5 | proposed | |

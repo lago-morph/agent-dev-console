@@ -1,4 +1,4 @@
-// Debug log Worker (deploy/debuglog/README.md). One file, no dependencies.
+// Debug log Worker (util/debuglog/README.md). One file, no dependencies.
 //   /       redirects to /read.
 //   /write  any method, "Authorization: Bearer <WRITE_TOKEN>": records the request.
 //   /write-hook  any method, Standard Webhooks v1 signature (webhook-id, webhook-timestamp,
