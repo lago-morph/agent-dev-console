@@ -175,7 +175,7 @@ func TestSideIngressConsistency(t *testing.T) {
 	wantErr(t, "inbound.external.ingress.hostname", nest("inbound.external.ingress.hostname", ""))
 	wantErr(t, "inbound.external.ingress.hostname", nest("inbound.external.ingress.hostname", "other.shareplay.com"))
 	wantErr(t, "inbound.internal.baseUrl", nest("inbound.internal.baseUrl", ""))
-	wantErr(t, "inbound.internal.ingress: gateway is required", nest("inbound.internal.ingress.gateway", nil))
+	wantErr(t, "inbound.internal.ingress.gateway", nest("inbound.internal.ingress.gateway", nil))
 	wantOK(t, nest("inbound.internal", map[string]any{"baseUrl": "", "ingress": nil}), externalOnly)
 }
 
@@ -275,5 +275,5 @@ func TestWithdrawnKeys(t *testing.T) {
 		wantErr(t, key+": withdrawn key", nest(key, true))
 	}
 	wantErr(t, "runtime.kagent: Additional property surprise is not allowed", nest("runtime.kagent.surprise", 1))
-	wantErr(t, "ingress.cloudflareTunnel.enabled", nest("ingress.cloudflareTunnel.enabled", true))
+	wantErr(t, "ingress.cloudflareTunnel: withdrawn key", nest("ingress.cloudflareTunnel.enabled", false))
 }

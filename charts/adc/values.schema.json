@@ -569,7 +569,10 @@
               "description": "absolute http(s) URL without query or fragment, or \"\""
             },
             "ingress": {
-              "type": "object",
+              "type": [
+                "object",
+                "null"
+              ],
               "additionalProperties": false,
               "properties": {
                 "create": {
@@ -583,6 +586,12 @@
                       "type": "string",
                       "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
                       "maxLength": 63
+                    },
+                    "namespace": {
+                      "type": "string",
+                      "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                      "maxLength": 63,
+                      "description": "create: false only: the platform Gateway's namespace; \"\" = the release namespace"
                     },
                     "sectionName": {
                       "type": "string",
@@ -608,6 +617,11 @@
                       "additionalProperties": {
                         "type": "string"
                       }
+                    },
+                    "gatewayClassName": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "create: true only: class of the chart-rendered side Gateway; default agentgateway"
                     }
                   },
                   "required": [
@@ -638,7 +652,8 @@
                     "minLength": 1
                   }
                 }
-              }
+              },
+              "description": "optional; absent or null = no generated route for the side (A-13)"
             },
             "dns": {
               "type": "object",
@@ -673,7 +688,10 @@
               "description": "absolute http(s) URL without query or fragment, or \"\""
             },
             "ingress": {
-              "type": "object",
+              "type": [
+                "object",
+                "null"
+              ],
               "additionalProperties": false,
               "properties": {
                 "create": {
@@ -687,6 +705,12 @@
                       "type": "string",
                       "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
                       "maxLength": 63
+                    },
+                    "namespace": {
+                      "type": "string",
+                      "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                      "maxLength": 63,
+                      "description": "create: false only: the platform Gateway's namespace; \"\" = the release namespace"
                     },
                     "sectionName": {
                       "type": "string",
@@ -712,6 +736,11 @@
                       "additionalProperties": {
                         "type": "string"
                       }
+                    },
+                    "gatewayClassName": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "create: true only: class of the chart-rendered side Gateway; default agentgateway"
                     }
                   },
                   "required": [
@@ -742,7 +771,8 @@
                     "minLength": 1
                   }
                 }
-              }
+              },
+              "description": "optional; absent or null = no generated route for the side (A-13)"
             },
             "dns": {
               "type": "object",
@@ -819,9 +849,11 @@
       "properties": {
         "profile": {
           "enum": [
-            "cloudflare-tunnel",
-            "none"
-          ]
+            "gateway",
+            "none",
+            "cloudflare-tunnel"
+          ],
+          "description": "gateway: console route on the edge Gateway; none: neither; cloudflare-tunnel: deprecated alias of gateway"
         },
         "gateway": {
           "type": "object",
@@ -834,6 +866,23 @@
               "type": "string",
               "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
               "maxLength": 63
+            },
+            "namespace": {
+              "type": "string",
+              "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "maxLength": 63,
+              "description": "create: false only: the platform Gateway's namespace; \"\" = the release namespace"
+            },
+            "sectionName": {
+              "type": "string",
+              "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "maxLength": 63,
+              "description": "create: false only: the listener of the platform Gateway; \"\" = every listener"
+            },
+            "gatewayClassName": {
+              "type": "string",
+              "minLength": 1,
+              "description": "create: true only: class of the chart-rendered edge Gateway; default agentgateway"
             },
             "listenerPort": {
               "type": "integer",
@@ -865,14 +914,7 @@
           ]
         },
         "cloudflareTunnel": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "enabled": {
-              "const": false,
-              "description": "cloudflared is the platform's (adc-w0t C-5)"
-            }
-          }
+          "description": "withdrawn: none: cloudflared is the platform's (adc-w0t C-5)"
         },
         "awsApiGateway": {
           "description": "withdrawn: none: post-MVP AWS profile; origin-verify not requested"

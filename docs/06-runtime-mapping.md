@@ -1050,7 +1050,7 @@ flowchart LR
 | Object | Namespace | Content | Evidence |
 |---|---|---|---|
 | Inbound Auth Proxy instance(s): per entry of `inbound.proxy.instances[]` a `Deployment` + `Service <name>` (shared `ServiceAccount`) | <console-ns> | built by this project, separate deployable (`00` §14.4, FR-185); **one instance in the MVP** (`adc-inbound`, serving both sides); the values may configure **two instances, internal and external** (`00` §18.3), each serving exactly one side. Service ports: one listener per side it serves (`internal` 8080, `external` 8081, so the proxy knows the side) and `ops` 9090 (`/healthz`, `/readyz`, `/metrics`; *`/status`: Withdrawn (2026-12-11 r7: A-28)*); RBAC: get/watch ConfigMap `adc-inbound-routes` and the credential Secrets of Endpoints in `<console-ns>` (`adc-cred-*` and Secrets named by `secretRef`) only | — |
-| Ingress Gateways per side | per Helm | the platform's or chart-rendered Gateway API `Gateway`s named in `inbound.<side>.ingress.gateway` (e.g. external `adc-edge`; internal e.g. `adc-internal`); must allow routes from the console namespace | [GW]; mechanics GAP-33 |
+| Ingress Gateways per side | per Helm | the platform's or chart-rendered Gateway API `Gateway`s named in `inbound.<side>.ingress.gateway` (e.g. external `adc-edge`; internal e.g. `adc-internal`); must allow routes from the console namespace; any Gateway API implementation (chart-rendered ones take `gatewayClassName`, default `agentgateway`; 2026-12-16, adc-eye.11) | [GW]; mechanics GAP-33 |
 | `Gateway adc-ingress` | <console-ns> | `gatewayClassName: agentgateway`, listener `http` port 8080, routes from Same namespace; reachable only from the proxy instances (NetworkPolicy, platform). **No** `AgentgatewayPolicy` with `frontend.http.normalize` on it (normalisation is opt-in; the full received path and query must stay available to agentgateway policies, `00` §18.3). *(2026-12-12 G1, SP-16:)* Service `adc-ingress` port 8080 (`listener-8080`); `infrastructure.parametersRef` to the chart's ClusterIP `AgentgatewayParameters` as for `adc-egress` (§2.2) | [A] §1; [A:controller/api/v1alpha1/agentgateway/agentgateway_policy_types.go:681, 785, 857-878] |
 | `AgentgatewayBackend adc-kagent-a2a` | <console-ns> | `spec.a2a: {host: <runtime.kagent.a2aHost>, port: 8083}` — A2A backend type (A2A-aware handling). *(2026-12-12 G1, SP-16:* V-10 resolved — kagent's Service is `kagent-controller` in `kagent`, ClusterIP, port `controller` 8083, no `appProtocol`; default `a2aHost: kagent-controller.kagent.svc.cluster.local`, i.e. `<release>-controller.<kagent-ns>`.) | [A] §5; [A:controller/api/v1alpha1/agentgateway/agentgateway_backend_types.go:136-146]; kagent listener [K] §6 |
 | `HTTPRoute adc-webhooks` (static webhook route) | — | **Withdrawn (2026-12-10 r2: replaced by per-Endpoint ingress routes, §6.2)** | — |
@@ -1200,7 +1200,9 @@ spec:
   disabling the Endpoint removes both. *(Status mapping to `IngressReady`: Withdrawn (2026-12-11
   r7: A-28).)*
 * A side configured without `ingress` (e.g. internal base URL
-  `http://adc-inbound.<console-ns>.svc.cluster.local:8080`) gets no generated route; the proxy
+  `http://adc-inbound.<console-ns>.svc.cluster.local:8080`) gets no generated route (the chart
+  defaults carry no `inbound.<side>.ingress`, so leaving the key out is enough; 2026-12-16,
+  adc-eye.11); the proxy
   instance serving that side is reached directly. Default (A-13, accepted 2026-12-10 r6):
   internal Gateway + DNS when the platform has one, otherwise the proxy Service URL; dev
   default: proxy Service. Internal callers also go through the proxy (`00` §18.3).

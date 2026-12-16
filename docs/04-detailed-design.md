@@ -1242,8 +1242,12 @@ which records the acting user's IdP subject (FR-160, NFR-050, `05` §8.3).
   `adc-internal`); the single kagent **Harness** `runtime.kagent.harness.name` with this
   project's image and the **default AgentTemplate** `runtime.kagent.defaultTemplate.name` in
   `<runtime-ns>` (`06` §3.6, §3.6.1); ExternalSecrets for console secrets;
-  optional `cloudflared` Deployment (MVP profile `cloudflare-tunnel`; *was "(dev)", revised
-  2026-12-12 r9, `00` §21.1*); PodMonitors/ServiceMonitors (optional). DNS automation
+  with `ingress.gateway.create: false` the console route `adc-console` on the platform's Gateway
+  named in `ingress.gateway` (name, namespace, sectionName), so a bring-your-own Gateway API edge
+  needs no hand-made route (2026-12-16, adc-eye.11); the chart-rendered edge and side Gateways
+  take `gatewayClassName` (default `agentgateway`; `adc-ingress` and `adc-egress` stay
+  agentgateway); *(optional `cloudflared` Deployment: Withdrawn 2026-12-16, adc-eye.11 —
+  cloudflared is the platform's, `00` §26.2 item 7)*; PodMonitors/ServiceMonitors (optional). DNS automation
   (external-dns) is a platform prerequisite, not installed by the chart (proposed, ASM-15); so are,
   in the MVP deployment, BIND9 + CoreDNS forwarding for the internal zone, MetalLB and
   cert-manager (*r9, `00` §21.4, §21.5; ASM-19–ASM-22*).
@@ -4052,7 +4056,7 @@ start-up with a message naming the replacement, if any (accepted 2026-12-10 r6, 
 ```yaml
 # ---- Global -------------------------------------------------------------------
 global:
-  environment: dev                 # dev | mvp — strictness (harness digest, kagent authMode); r9 (00 §21.1): both use ingress.profile cloudflare-tunnel by default
+  environment: dev                 # dev | mvp — strictness (harness digest, kagent authMode); r9 (00 §21.1): both use the Cloudflare tunnel in front of ingress.profile gateway
   imageRegistry: ghcr.io/<org>
   imagePullSecrets: []
 
@@ -4142,9 +4146,9 @@ endpoints:
 inbound:
   internal:                        # Endpoint URL = <baseUrl>/<endpoint>/<worker>-<model>
     baseUrl: https://agents.internal.example.com   # or the serving proxy instance's Service directly (A-13 accepted r6)
-    ingress:                       # optional; absent = baseUrl points at the proxy Service directly
-      create: false
-      gateway: {name: adc-internal, namespace: <console-ns>, sectionName: https}
+    ingress:                       # optional, absent in the chart defaults (2026-12-16, adc-eye.11); absent = no generated route, baseUrl points at the proxy Service directly or at a non-Gateway-API ingress
+      create: false                # true: the chart renders the side Gateway in <console-ns> (gatewayClassName, default agentgateway; listenerPort, tls, annotations)
+      gateway: {name: adc-internal, namespace: <console-ns>, sectionName: https}   # namespace only with create: false
       hostname: agents.internal.example.com
     dns: {provider: external-dns, zone: internal.example.com}   # optional
   external:                        # "" baseUrl = no external URLs; the side's Endpoint checkbox is greyed out (00 §19.6 Q-51)
@@ -4250,17 +4254,19 @@ defaults:
 
 # ---- Ingress edge (FR-143) ------------------------------------------------------------
 ingress:
-  profile: cloudflare-tunnel       # cloudflare-tunnel (MVP) | aws-apigw-agentgateway (post-MVP) | none — r9, 00 §21.1 (was: (dev) | (mvp))
+  profile: gateway                 # gateway | none (2026-12-16, adc-eye.11; was cloudflare-tunnel, kept as a deprecated alias of gateway:
+                                   # the profile never configured the tunnel, which is the platform's in front of the edge Gateway, 00 §26.2 item 7).
+                                   # gateway: HTTPRoute adc-console (console host -> Service adc-console:8080) on the edge Gateway;
+                                   # none: neither, the platform routes the console host. aws-apigw-agentgateway: post-MVP (r9, 00 §21.1)
   gateway:
-    create: true
+    create: true                   # false: the platform's Gateway; adc-console attaches to name / namespace / sectionName
     name: adc-edge
-    namespace: <console-ns>
+    namespace: <console-ns>        # create: false only
+    sectionName: ""                # create: false only ("" = every listener); with create: true http, or https with a TLS Secret
+    gatewayClassName: agentgateway # create: true only
     listenerPort: 80               # 2026-12-14, owner B7, 00 §26.2 item 7: adc-edge serves the tunnel on port 80 (was 8443)
     tls: {secretName: adc-edge-tls}
-  cloudflareTunnel:
-    enabled: true
-    tunnelToken:
-      externalSecret: {enabled: true, storeRef: {kind: ClusterSecretStore, name: platform-store}, remoteKey: adc/cloudflare-tunnel-token}
+  # cloudflareTunnel: Withdrawn 2026-12-16 (adc-eye.11): cloudflared is the platform's (00 §26.2 item 7)
 
 # ---- secret/ESO for Credentials (ADR-005, 00 §19.2; 05 §3.1) ------------------------
 secrets:
@@ -4365,6 +4371,7 @@ adc-ingress` (→ `adc-edge`).
 | `telemetry.links`, `telemetry.sampling`, `telemetry.contentCapture`, `telemetry.userHashPepper`, `telemetry.dashboards`, `telemetry.alerts`, `telemetry.metrics.mode` | not requested (FR-152–FR-154, A-26) |
 | `ingress.awsApiGateway.originVerify*` | not requested (T-16) |
 | `controller.*` | no `adc-controller` (A-28) |
+| `ingress.cloudflareTunnel.*` | 2026-12-16 (adc-eye.11): cloudflared is the platform's (`00` §26.2 item 7); `ingress.profile: cloudflare-tunnel` is a deprecated alias of `gateway` |
 
 ### 9.2 Namespaces and placement
 
@@ -4373,7 +4380,7 @@ adc-ingress` (→ `adc-edge`).
 | Namespace | Contents | Written by |
 |---|---|---|
 | `<runtime-ns>` (Helm `namespaces.runtime`, chosen by the installer) | kagent Agents, generated AgentTemplates, the **default AgentTemplate** and the single **Harness** (Helm), ModelConfigs, EgressPolicies, prompt and worker ConfigMaps, ExternalSecrets (gateway tokens, Model credentials `adc-cred-<cred>`), Secrets named by a Model `secretRef` (provided by others) | ArgoCD from generated manifests in git + Helm |
-| `<console-ns>` (the one other namespace = the Helm release namespace, `00` §19.6) | `adc-console`, the Inbound Auth Proxy instance(s), edge Gateway `adc-edge` + console route, optional `adc-internal`, generated side routes `adc-ep-<e>-<side>`, `adc-ingress` + `AgentgatewayBackend adc-kagent-a2a`, generated `<a>-inbound` routes and policies, routing table `adc-inbound-routes`, the egress Gateway and Connection / GitRepository objects, ExternalSecrets for bindings, Endpoints and gateway keys `adc-gwkeys-<c>`, console-object ConfigMaps, Credential value Secrets `adc-push-<cred-id>` + PushSecrets (manifests from git), gateway tokens, Secrets named by a binding / Endpoint `secretRef`, cloudflared (MVP profile; *was "(dev)", r9 `00` §21.1*), console ExternalSecrets | Helm; ArgoCD (console objects and generated manifests incl. PushSecrets from git); `adc-console` (C5: value Secrets, gateway tokens) |
+| `<console-ns>` (the one other namespace = the Helm release namespace, `00` §19.6) | `adc-console`, the Inbound Auth Proxy instance(s), edge Gateway `adc-edge` + console route, optional `adc-internal`, generated side routes `adc-ep-<e>-<side>`, `adc-ingress` + `AgentgatewayBackend adc-kagent-a2a`, generated `<a>-inbound` routes and policies, routing table `adc-inbound-routes`, the egress Gateway and Connection / GitRepository objects, ExternalSecrets for bindings, Endpoints and gateway keys `adc-gwkeys-<c>`, console-object ConfigMaps, Credential value Secrets `adc-push-<cred-id>` + PushSecrets (manifests from git), gateway tokens, Secrets named by a binding / Endpoint `secretRef`, console ExternalSecrets *(cloudflared: the platform's, `00` §26.2 item 7)* | Helm; ArgoCD (console objects and generated manifests incl. PushSecrets from git); `adc-console` (C5: value Secrets, gateway tokens) |
 | `kagent`, `agentgateway-system`, `argocd`, `external-secrets`, `external-dns`, `observability`; in the MVP deployment also MetalLB, cert-manager, BIND9 and the second (internal) external-dns instance (*r9, `00` §21.4*; namespace names are the platform's) | platform | platform |
 
 *(Withdrawn r7: `adc-system`, `adc-objects`, `adc-secrets`, `adc-egress` as separate namespaces;
@@ -4425,7 +4432,10 @@ flowchart LR
   public certificate for the external hostnames (`00` §21.5); the origin certificate on
   `adc-edge` (`ingress.gateway.tls`) is the platform's choice.
 * `endpoints.external.url` = the console's tunnel hostname; `inbound.external.baseUrl` = a second
-  tunnel hostname routed to `adc-edge`. *(Superseded r9: "the tunnel hostnames are configured by
+  tunnel hostname routed to `adc-edge`. Nothing in the chart or the console is tunnel-specific: the
+  MVP values set `ingress.profile: gateway` (the chart renders `adc-edge` and the console route)
+  and the tunnel, its listener port 80 and the external-dns target annotation are platform
+  choices (2026-12-16, adc-eye.11). *(Superseded r9: "the tunnel hostnames are configured by
   the developer in Cloudflare".)* **External DNS:** external-dns (Gateway API HTTPRoute source,
   Cloudflare provider) publishes the external-side hostnames into the Cloudflare zone as a CNAME
   to `<tunnel-id>.cfargotunnel.com`, set by the external-dns target annotation on the Gateway

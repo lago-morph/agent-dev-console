@@ -59,7 +59,13 @@ reads, the release namespace and the paths of the mounted files; no secret.
 {{- toYaml $cfg -}}
 {{- end -}}
 
-{{/* Listener name of the edge Gateway: https with a TLS Secret, else http. */}}
+{{/*
+Listener name of the edge Gateway: the chart's (create: true) is https with a
+TLS Secret, else http; the platform's (create: false) is ingress.gateway.sectionName
+("" = every listener).
+*/}}
 {{- define "adc.edgeListener" -}}
-{{- if .Values.ingress.gateway.tls.secretName }}https{{ else }}http{{ end -}}
+{{- with .Values.ingress.gateway -}}
+{{- if not .create }}{{ .sectionName | default "" }}{{ else if and .tls .tls.secretName }}https{{ else }}http{{ end -}}
+{{- end -}}
 {{- end -}}

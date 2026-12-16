@@ -3,7 +3,10 @@ agentgateway objects of the console namespace (docs/04 §3.16, §9.3; docs/06
 §2.2, §6.1, §6.2): egress and ingress Gateways (ClusterIP through
 AgentgatewayParameters, SP-16), the kagent A2A backend, the edge Gateway with
 the console route, side Gateways and the tracing policy. Listeners admit
-routes from the same namespace only (Q-63 a).
+routes from the same namespace only (Q-63 a). The edge and side Gateways are
+plain Gateway API Gateways of class gatewayClassName (default agentgateway);
+with ingress.gateway.create false the console route attaches to the
+platform's Gateway named in ingress.gateway.
 */ -}}
 {{- $ns := .Release.Namespace -}}
 {{- $gateways := list -}}
@@ -51,7 +54,7 @@ spec:
 {{- $side := list }}
 {{- $edge := .Values.ingress.gateway }}
 {{- if and (ne .Values.ingress.profile "none") $edge.create }}
-{{- $side = append $side (dict "name" $edge.name "listenerPort" $edge.listenerPort "tls" $edge.tls "annotations" $edge.annotations) }}
+{{- $side = append $side (dict "name" $edge.name "gatewayClassName" $edge.gatewayClassName "listenerPort" $edge.listenerPort "tls" $edge.tls "annotations" $edge.annotations) }}
 {{- end }}
 {{- range $s := list "internal" "external" }}
 {{- $i := (index $.Values.inbound $s).ingress }}
@@ -72,7 +75,7 @@ metadata:
   annotations: {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
-  gatewayClassName: agentgateway
+  gatewayClassName: {{ $g.gatewayClassName | default "agentgateway" }}
   listeners:
     {{- if and $g.tls $g.tls.secretName }}
     - name: {{ $g.sectionName | default "https" }}
@@ -84,9 +87,11 @@ spec:
     - {name: {{ $g.sectionName | default "http" }}, protocol: HTTP, port: {{ $g.listenerPort }}, allowedRoutes: {namespaces: {from: Same}}}
     {{- end }}
 {{- end }}
-{{- if and (ne .Values.ingress.profile "none") $edge.create }}
+{{- if ne .Values.ingress.profile "none" }}
+{{- $edgeNs := "" }}
+{{- if not $edge.create }}{{ $edgeNs = $edge.namespace }}{{ end }}
 ---
-{{- /* The console host on the edge Gateway (docs/04 §3.16). */}}
+{{- /* The console host on the edge Gateway, the chart's or the platform's (docs/04 §3.16). */}}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -94,7 +99,7 @@ metadata:
   namespace: {{ $ns }}
   labels: {{- include "adc.labels" . | nindent 4 }}
 spec:
-  parentRefs: [{name: {{ $edge.name }}, sectionName: {{ include "adc.edgeListener" . }}}]
+  parentRefs: [{name: {{ $edge.name }}{{ with $edgeNs }}, namespace: {{ . }}{{ end }}{{ with include "adc.edgeListener" . }}, sectionName: {{ . }}{{ end }}}]
   hostnames: [{{ (urlParse .Values.endpoints.external.url).hostname | quote }}]
   rules:
     - backendRefs: [{name: adc-console, port: 8080}]

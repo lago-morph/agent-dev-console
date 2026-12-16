@@ -121,7 +121,7 @@ external-dns-internal within a minute). Then `platform/smoke.sh`.
 | release | `helm install adc charts/adc -n adc-system --create-namespace -f charts/adc/ci/values-mvp.yaml`: the release namespace is the console namespace `adc-system` (made by area `namespaces` as a plain Namespace; `--create-namespace` reuses it). Name and namespace must match `ADC_RELEASE` / `ADC_RELEASE_NS` of area namespaces, defaults `adc` / `adc-system` | namespaces |
 | annotation on Gateway `adc-edge` | `external-dns.kubernetes.io/target: <id>.cfargotunnel.com`, id from ConfigMap `cloudflared/tunnel-info` key `id` (2026-12-14: `e0ca3b1c-b233-46ec-98af-bc551995c1f6`) | tunnel |
 | tunnel origin | `adc-edge` Service port 80 in `adc-system` (`http://adc-edge.adc-system.svc.cluster.local:80`) | tunnel |
-| `ingress.cloudflareTunnel.enabled` | `false` (cloudflared is the platform's, namespace `cloudflared`) | tunnel |
+| `ingress.profile` | `gateway`: the chart renders `adc-edge` and the console route; cloudflared is the platform's (namespace `cloudflared`; the chart key `ingress.cloudflareTunnel` is withdrawn, adc-eye.11) | tunnel |
 | internal zone and TLS | `mvp.int.shareplay.com`, Secret `adc-system/adc-internal-tls` (`*.mvp.int.shareplay.com`) for `adc-internal`'s https listener | net |
 | private CA | ClusterIssuer `adc-private-ca`; root in ConfigMap `adc-private-ca` (key `ca.crt`) in `adc-system`, `adc-runtime`, `agentgateway-system` | net |
 | ClusterSecretStore | `platform-store` (Vault KV v2 at `adc/`) | eso |
