@@ -4,18 +4,31 @@ import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import type { Schemas } from '../api/client.ts'
 import { fill, renderAt } from '../test/render.tsx'
-import { alice, allowAll, api, bob, metadata, ok, server, signedIn } from '../test/server.ts'
-import { QUERY_HINT, RULES_NONE_HINT, RULES_SOME_HINT } from './ConnectionForm.tsx'
+import { alice, allowAll, api, bob, metadata, ok, problem, server, signedIn } from '../test/server.ts'
+import { ORIGIN_CREDENTIAL_HINT, QUERY_HINT, REMOVE_LOCKED_REASON, RULES_NONE_HINT, RULES_SOME_HINT } from './ConnectionForm.tsx'
 import { DESCRIPTION_HELP } from './connectionModel.ts'
 
 const credentials: Schemas['CredentialResource'][] = [
   { kind: 'Credential', metadata: metadata('gh-token'), flags: { adminEdit: true, adminConnect: false }, spec: { type: 'bearer-token' }, allowedActions: allowAll },
+  { kind: 'Credential', metadata: metadata('hooks-key'), flags: { adminEdit: true, adminConnect: false }, spec: { type: 'api-key' }, allowedActions: allowAll },
+  { kind: 'Credential', metadata: metadata('org-secret'), flags: { adminEdit: true, adminConnect: true }, spec: { type: 'api-key' }, allowedActions: allowAll },
 ]
 
 const headerCred: Schemas['CredentialBinding'] = { credentialRef: { name: 'gh-token' }, in: 'header', name: 'Authorization', format: 'Bearer {{value}}' }
 const queryCred: Schemas['CredentialBinding'] = { credentialRef: { name: 'gh-token' }, in: 'query', name: 'api_key', format: '{{value}}' }
+const secretCred: Schemas['CredentialBinding'] = { secretRef: { name: 'hooks', key: 'token' }, in: 'header', name: 'X-Hook-Key', format: '{{value}}' }
 
-function stored(adminRelate = false, credential = headerCred): Schemas['ConnectionResource'] {
+const apiRules: Schemas['EgressRule'][] = [
+  { id: 'r-1', path: '/repos/acme', methods: ['GET', 'HEAD'] },
+  { id: 'r-2', path: '/rate_limit', methods: ['GET'] },
+]
+
+/** A Connection with two origins: api (credential `api`) and hooks (credential `hooks`, absent = none). */
+function stored(
+  api: Schemas['CredentialBinding'] | undefined = headerCred,
+  hooks: Schemas['CredentialBinding'] | undefined = undefined,
+  actions: Partial<Schemas['AllowedActions']> = {},
+): Schemas['ConnectionResource'] {
   return {
     kind: 'Connection',
     metadata: metadata('github'),
@@ -23,26 +36,29 @@ function stored(adminRelate = false, credential = headerCred): Schemas['Connecti
     spec: {
       egress: {
         origins: [
-          {
-            name: 'api',
-            origin: 'https://api.github.com',
-            rules: [
-              { id: 'r-1', path: '/repos/acme', methods: ['GET', 'HEAD'] },
-              { id: 'r-2', path: '/rate_limit', methods: ['GET'] },
-            ],
-          },
+          { name: 'api', origin: 'https://api.github.com', rules: apiRules, ...(api !== undefined ? { credential: api } : {}) },
+          { name: 'hooks', origin: 'https://hooks.github.com', rules: [], ...(hooks !== undefined ? { credential: hooks } : {}) },
         ],
       },
-      credential: { ...credential, ...(adminRelate ? { adminRelate } : {}) },
     },
-    allowedActions: { ...allowAll, editRelateFlags: false, changeFlags: false },
+    allowedActions: { ...allowAll, editRelateFlags: false, changeFlags: false, ...actions },
   }
 }
 
-function serve(me: Schemas['Me'], obj = stored()) {
+/** The same Connection as stored before docs/00 §31: one Connection-level credential. */
+function legacy(credential: Schemas['CredentialBinding'], actions: Partial<Schemas['AllowedActions']> = {}): Schemas['ConnectionResource'] {
+  const r = stored(undefined, undefined, actions)
+  return { ...r, spec: { ...r.spec, credential } }
+}
+
+type Reply = (body: Record<string, unknown>) => Response
+
+function serve(me: Schemas['Me'], obj = stored(), reply?: Reply) {
   const bodies: { method: string; body: Record<string, unknown> }[] = []
   const rec = async (request: Request) => {
-    bodies.push({ method: request.method, body: (await request.json()) as Record<string, unknown> })
+    const body = (await request.json()) as Record<string, unknown>
+    bodies.push({ method: request.method, body })
+    return body
   }
   server.use(
     ...signedIn(me),
@@ -51,21 +67,28 @@ function serve(me: Schemas['Me'], obj = stored()) {
     http.get(api('/api/v1/connections/:name'), () => ok(obj)),
     http.get(api('/api/v1/connections/:name/referrers'), () => ok({ referrers: [] })),
     http.post(api('/api/v1/connections'), async ({ request }) => {
-      await rec(request)
-      return HttpResponse.json(obj, { status: 201 })
+      const body = await rec(request)
+      return reply?.(body) ?? HttpResponse.json(obj, { status: 201 })
     }),
     http.put(api('/api/v1/connections/:name'), async ({ request }) => {
-      await rec(request)
-      return ok(obj)
+      const body = await rec(request)
+      return reply?.(body) ?? ok(obj)
     }),
   )
   return bodies
 }
 
+const specOf = (b: { body: Record<string, unknown> }) => b.body.spec as Schemas['ConnectionSpec']
+
 const origin = (n: number) => screen.getByRole('group', { name: `Origin ${n}` })
 
+const credBox = (n: number) => screen.getByRole('group', { name: `Origin ${n} credential` })
+const choose = (n: number, label: 'No credential' | 'Inject a credential') =>
+  fireEvent.click(within(credBox(n)).getByRole('radio', { name: label }))
+const disabled = (el: HTMLElement) => el.matches(':disabled')
+
 describe('Connection form (IT-UI-40)', () => {
-  it('origins with optional rules and one credential; rule ids are sent, never shown', async () => {
+  it('origins with optional rules, a credential per origin; rule ids are sent, never shown', async () => {
     const bodies = serve(alice)
     const { container } = renderAt('#/new/Connection')
     fill((await screen.findAllByRole('textbox', { name: /^Name/ }))[0]!, 'echo')
@@ -88,7 +111,13 @@ describe('Connection form (IT-UI-40)', () => {
     expect(within(ruleBox).getAllByRole('textbox')).toHaveLength(1)
     expect(within(ruleBox).queryByRole('combobox')).toBeNull()
     expect(within(ruleBox).getAllByRole('checkbox')).toHaveLength(9)
-    // Origin 2: hooks, a rule added and removed again.
+    // Origin 1 credential: "No credential" is the default; a console Credential is chosen.
+    expect(within(credBox(1)).getByText(ORIGIN_CREDENTIAL_HINT)).toBeDefined()
+    expect((within(credBox(1)).getByRole('radio', { name: 'No credential' }) as HTMLInputElement).checked).toBe(true)
+    expect(within(credBox(1)).queryByRole('group', { name: 'Credential' })).toBeNull()
+    choose(1, 'Inject a credential')
+    fireEvent.change(within(credBox(1)).getByRole('combobox', { name: 'Console Credential' }), { target: { value: 'gh-token' } })
+    // Origin 2: hooks, a rule added and removed again, a Kubernetes Secret sent as X-Hook-Key.
     fireEvent.click(screen.getByRole('button', { name: 'Add origin' }))
     const o2 = within(origin(2))
     fill(o2.getByRole('textbox', { name: /^Name/ }), 'hooks')
@@ -96,17 +125,23 @@ describe('Connection form (IT-UI-40)', () => {
     fireEvent.click(o2.getByRole('button', { name: 'Add rule' }))
     fireEvent.click(o2.getByRole('button', { name: 'Remove rule' }))
     expect(o2.getByText(RULES_NONE_HINT)).toBeDefined()
-    // Exactly one credential section, sent to every origin.
-    const credSection = screen.getByRole('group', { name: 'Connection credential' })
-    expect(screen.queryAllByRole('group', { name: 'Credential' })).toHaveLength(0)
-    expect(within(credSection).getByText(/Sent on every request to every origin/)).toBeDefined()
-    fireEvent.click(within(credSection).getByRole('checkbox', { name: 'Inject a credential' }))
-    expect(screen.getAllByRole('group', { name: 'Credential' })).toHaveLength(1)
-    fireEvent.change(screen.getByRole('combobox', { name: 'Console Credential' }), { target: { value: 'gh-token' } })
+    choose(2, 'Inject a credential')
+    const c2 = within(credBox(2))
+    fireEvent.click(c2.getByRole('radio', { name: 'Kubernetes Secret' }))
+    fill(c2.getByRole('textbox', { name: 'Secret name' }), 'hooks')
+    fill(c2.getByRole('textbox', { name: 'Secret key' }), 'token')
+    fill(c2.getByRole('textbox', { name: 'Header name' }), 'X-Hook-Key')
+    fill(c2.getByRole('textbox', { name: 'Format' }), '{{value}}')
+    // Origin 3: no credential.
+    fireEvent.click(screen.getByRole('button', { name: 'Add origin' }))
+    fill(within(origin(3)).getByRole('textbox', { name: /^Name/ }), 'status')
+    fill(within(origin(3)).getByRole('textbox', { name: /^Origin/ }), 'status.example.com')
+    // No Connection-level credential section any more.
+    expect(screen.queryByRole('group', { name: 'Connection credential' })).toBeNull()
     const html = container.innerHTML
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(bodies).toHaveLength(1))
-    const spec = bodies[0]!.body.spec as Schemas['ConnectionSpec']
+    const spec = specOf(bodies[0]!)
     const rules = spec.egress.origins[0]!.rules!
     expect(rules).toHaveLength(1)
     expect(rules[0]).toEqual({ id: expect.stringMatching(/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/) as unknown, path: '/repos/acme', methods: ['GET', 'HEAD'] })
@@ -115,71 +150,195 @@ describe('Connection form (IT-UI-40)', () => {
     expect(spec).toEqual({
       egress: {
         origins: [
-          { name: 'api', origin: 'https://api.example.com', rules },
-          { name: 'hooks', origin: 'https://hooks.example.com', rules: [] },
+          { name: 'api', origin: 'https://api.example.com', rules, credential: headerCred },
+          { name: 'hooks', origin: 'https://hooks.example.com', rules: [], credential: secretCred },
+          { name: 'status', origin: 'https://status.example.com', rules: [] },
         ],
       },
-      credential: { credentialRef: { name: 'gh-token' }, in: 'header', name: 'Authorization', format: 'Bearer {{value}}' },
     })
   })
 
-  it('an edit sends the stored rule ids back unchanged', async () => {
-    const bodies = serve(alice)
-    const { container } = renderAt('#/Connection/github')
-    const path = await screen.findByRole('textbox', { name: 'Rule 2 path prefix' })
-    expect(container.innerHTML).not.toContain('r-1')
-    expect(container.innerHTML).not.toContain('r-2')
-    await userEvent.type(path, '/core')
+  it('two origins with different credentials round-trip; switching one to "No credential" sends none for it', async () => {
+    const bodies = serve(alice, stored(headerCred, secretCred))
+    renderAt('#/Connection/github')
+    await screen.findByRole('group', { name: 'Origin 2 credential' })
+    expect((within(credBox(1)).getByRole('combobox', { name: 'Console Credential' }) as HTMLSelectElement).value).toBe('gh-token')
+    expect((within(credBox(2)).getByRole('textbox', { name: 'Secret name' }) as HTMLInputElement).value).toBe('hooks')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Rule 2 path prefix' }), '/core')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(bodies).toHaveLength(1))
-    const spec = bodies[0]!.body.spec as Schemas['ConnectionSpec']
-    expect(spec.egress.origins[0]!.rules).toEqual([
-      { id: 'r-1', path: '/repos/acme', methods: ['GET', 'HEAD'] },
-      { id: 'r-2', path: '/rate_limit/core', methods: ['GET'] },
-    ])
+    let spec = specOf(bodies[0]!)
+    expect(spec.egress.origins.map((o) => o.credential)).toEqual([headerCred, secretCred])
+    expect(spec.credential).toBeUndefined()
+    // Edit rule ids are sent back unchanged.
+    expect(spec.egress.origins[0]!.rules).toEqual([apiRules[0], { ...apiRules[1], path: '/rate_limit/core' }])
+    // After the save the page reloads the stored object.
+    await screen.findByText("Connection 'github' saved.")
+    await screen.findByRole('group', { name: 'Origin 2 credential' })
+    choose(2, 'No credential')
+    expect(within(credBox(2)).queryByRole('group', { name: 'Credential' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(bodies).toHaveLength(2))
+    spec = specOf(bodies[1]!)
+    expect(spec.egress.origins[0]!.credential).toEqual(headerCred)
+    expect('credential' in spec.egress.origins[1]!).toBe(false)
   })
 
-  it('Admin relate locks the credential block for a user, not the origins or rules (UI-37)', async () => {
-    serve(bob, stored(true))
+  it('a legacy Connection-level credential shows on every origin and is saved per origin, without spec.credential (00 §31)', async () => {
+    const bodies = serve(alice, legacy(headerCred))
     renderAt('#/Connection/github')
-    const credSection = await screen.findByRole('group', { name: 'Connection credential' })
-    expect((within(credSection).getByRole('checkbox', { name: 'Inject a credential' }) as HTMLInputElement).disabled).toBe(true)
-    expect(screen.getByRole('combobox', { name: 'Console Credential' }).matches(':disabled')).toBe(true)
-    expect(screen.getByRole('textbox', { name: 'Header name' }).matches(':disabled')).toBe(true)
-    expect(within(credSection).getByRole('img', { name: 'locked' })).toBeDefined()
-    expect(screen.getByRole('textbox', { name: 'Rule 1 path prefix' }).matches(':disabled')).toBe(false)
-    expect((within(origin(1)).getByRole('textbox', { name: /^Origin/ }) as HTMLInputElement).disabled).toBe(false)
-    expect(screen.getByRole('button', { name: 'Add origin' }).matches(':disabled')).toBe(false)
+    await screen.findByRole('group', { name: 'Origin 2 credential' })
+    for (const n of [1, 2]) {
+      expect((within(credBox(n)).getByRole('radio', { name: 'Inject a credential' }) as HTMLInputElement).checked).toBe(true)
+      expect((within(credBox(n)).getByRole('combobox', { name: 'Console Credential' }) as HTMLSelectElement).value).toBe('gh-token')
+    }
+    await userEvent.type(screen.getByRole('textbox', { name: 'Rule 2 path prefix' }), '/core')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    const spec = specOf(bodies[0]!)
+    expect('credential' in spec).toBe(false)
+    expect(spec.egress.origins.map((o) => o.credential)).toEqual([headerCred, headerCred])
+  })
+
+  it('a locked origin credential is disabled for a user and its origin not removable; other origins and name/URL/rules stay editable (UI-37)', async () => {
+    const bodies = serve(bob, stored({ ...headerCred, adminRelate: true }, undefined))
+    renderAt('#/Connection/github')
+    const c1 = within(await screen.findByRole('group', { name: 'Origin 1 credential' }))
+    expect(disabled(c1.getByRole('radio', { name: 'No credential' }))).toBe(true)
+    expect(disabled(c1.getByRole('radio', { name: 'Inject a credential' }))).toBe(true)
+    expect(disabled(c1.getByRole('combobox', { name: 'Console Credential' }))).toBe(true)
+    expect(disabled(c1.getByRole('textbox', { name: 'Header name' }))).toBe(true)
+    expect(c1.getByRole('img', { name: 'locked' })).toBeDefined()
+    const remove1 = within(origin(1)).getByRole('button', { name: 'Remove origin' })
+    expect(disabled(remove1)).toBe(true)
+    expect(remove1.getAttribute('title')).toBe(REMOVE_LOCKED_REASON)
+    expect(within(origin(1)).getByText(REMOVE_LOCKED_REASON)).toBeDefined()
+    // The origin's name, URL and rules stay editable.
+    expect(disabled(within(origin(1)).getByRole('textbox', { name: /^Name/ }))).toBe(false)
+    expect(disabled(within(origin(1)).getByRole('textbox', { name: /^Origin/ }))).toBe(false)
+    expect(disabled(screen.getByRole('textbox', { name: 'Rule 1 path prefix' }))).toBe(false)
+    // Origin 2 has no locked credential: removable, credential editable.
+    expect(disabled(within(origin(2)).getByRole('button', { name: 'Remove origin' }))).toBe(false)
+    expect(within(credBox(2)).queryByRole('img', { name: 'locked' })).toBeNull()
+    choose(2, 'Inject a credential')
+    const c2 = within(credBox(2))
+    expect(disabled(c2.getByRole('combobox', { name: 'Console Credential' }))).toBe(false)
+    expect(disabled(c2.getByRole('checkbox', { name: /Admin relate/ }))).toBe(true)
+    // An adminConnect Credential is not selectable by a user.
+    const orgSecret = c2.getByRole('option', { name: /org-secret/ }) as HTMLOptionElement
+    expect(orgSecret.disabled).toBe(true)
+    expect(orgSecret.textContent).toContain('admin connect only')
+    fireEvent.change(c2.getByRole('combobox', { name: 'Console Credential' }), { target: { value: 'hooks-key' } })
+    // Renaming the locked origin keeps its credential.
+    fill(within(origin(1)).getByRole('textbox', { name: /^Name/ }), 'rest')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    const spec = specOf(bodies[0]!)
+    expect(spec.egress.origins[0]).toMatchObject({ name: 'rest', credential: { ...headerCred, adminRelate: true } })
+    expect(spec.egress.origins[1]!.credential).toEqual({ credentialRef: { name: 'hooks-key' }, in: 'header', name: 'Authorization', format: 'Bearer {{value}}' })
+  })
+
+  it('protectedAssociations lock the origin they name (credential.connection[<origin>]); the legacy role locks every origin', async () => {
+    const role = (r: string) => ({ container: { kind: 'Connection' as const, name: 'github' }, role: r, as: 'AS-7' })
+    serve(bob, stored(headerCred, secretCred, { protectedAssociations: [role('credential.connection[hooks]')] }))
+    const { unmount } = renderAt('#/Connection/github')
+    await screen.findByRole('group', { name: 'Origin 2 credential' })
+    expect(disabled(within(origin(1)).getByRole('button', { name: 'Remove origin' }))).toBe(false)
+    expect(disabled(within(credBox(1)).getByRole('combobox', { name: 'Console Credential' }))).toBe(false)
+    expect(disabled(within(origin(2)).getByRole('button', { name: 'Remove origin' }))).toBe(true)
+    expect(disabled(within(credBox(2)).getByRole('textbox', { name: 'Secret name' }))).toBe(true)
+    unmount()
+    serve(bob, legacy(headerCred, { protectedAssociations: [role('credential.connection')] }))
+    renderAt('#/Connection/github')
+    await screen.findByRole('group', { name: 'Origin 2 credential' })
+    for (const n of [1, 2]) {
+      expect(disabled(within(origin(n)).getByRole('button', { name: 'Remove origin' }))).toBe(true)
+      expect(disabled(within(credBox(n)).getByRole('combobox', { name: 'Console Credential' }))).toBe(true)
+    }
+  })
+
+  it('an admin ticks Admin relate per origin', async () => {
+    const bodies = serve(alice, stored(headerCred, secretCred, { editRelateFlags: true }))
+    renderAt('#/Connection/github')
+    const c2 = within(await screen.findByRole('group', { name: 'Origin 2 credential' }))
+    expect(disabled(within(credBox(1)).getByRole('checkbox', { name: /Admin relate/ }))).toBe(false)
+    await userEvent.click(c2.getByRole('checkbox', { name: /Admin relate/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    const spec = specOf(bodies[0]!)
+    expect(spec.egress.origins[0]!.credential).toEqual(headerCred)
+    expect(spec.egress.origins[1]!.credential).toEqual({ ...secretCred, adminRelate: true })
   })
 
   it('credential sent in a header (with format) or a query parameter (format fixed to {{value}}) (A-56)', async () => {
     const bodies = serve(alice)
     renderAt('#/Connection/github')
-    const where = await screen.findByRole('combobox', { name: 'Sent in' })
+    const c1 = within(await screen.findByRole('group', { name: 'Origin 1 credential' }))
+    const where = c1.getByRole('combobox', { name: 'Sent in' })
     expect((where as HTMLSelectElement).value).toBe('header')
-    expect(screen.getByRole('textbox', { name: 'Format' })).toBeDefined()
-    expect(screen.queryByText(QUERY_HINT)).toBeNull()
+    expect(c1.getByRole('textbox', { name: 'Format' })).toBeDefined()
+    expect(c1.queryByText(QUERY_HINT)).toBeNull()
     await userEvent.selectOptions(where, 'query')
-    expect(screen.queryByRole('textbox', { name: 'Format' })).toBeNull()
-    expect(screen.getByText(QUERY_HINT)).toBeDefined()
-    const name = screen.getByRole('textbox', { name: 'Parameter name' })
+    expect(c1.queryByRole('textbox', { name: 'Format' })).toBeNull()
+    expect(c1.getByText(QUERY_HINT)).toBeDefined()
+    const name = c1.getByRole('textbox', { name: 'Parameter name' })
     await userEvent.clear(name)
     await userEvent.type(name, 'api_key')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(bodies).toHaveLength(1))
-    expect((bodies[0]!.body.spec as Schemas['ConnectionSpec']).credential).toEqual(queryCred)
+    expect(specOf(bodies[0]!).egress.origins[0]!.credential).toEqual(queryCred)
   })
 
-  it('an existing in: query Connection round-trips unchanged', async () => {
-    const bodies = serve(alice, stored(false, queryCred))
+  it('an existing in: query origin credential round-trips unchanged', async () => {
+    const bodies = serve(alice, stored(queryCred))
     renderAt('#/Connection/github')
-    const where = await screen.findByRole('combobox', { name: 'Sent in' })
-    expect((where as HTMLSelectElement).value).toBe('query')
-    expect((screen.getByRole('textbox', { name: 'Parameter name' }) as HTMLInputElement).value).toBe('api_key')
+    const c1 = within(await screen.findByRole('group', { name: 'Origin 1 credential' }))
+    expect((c1.getByRole('combobox', { name: 'Sent in' }) as HTMLSelectElement).value).toBe('query')
+    expect((c1.getByRole('textbox', { name: 'Parameter name' }) as HTMLInputElement).value).toBe('api_key')
     await userEvent.type(screen.getByRole('textbox', { name: 'Rule 2 path prefix' }), '/core')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(bodies).toHaveLength(1))
-    expect((bodies[0]!.body.spec as Schemas['ConnectionSpec']).credential).toEqual(queryCred)
+    expect(specOf(bodies[0]!).egress.origins[0]!.credential).toEqual(queryCred)
+  })
+
+  it('field errors of an origin credential show on that origin card', async () => {
+    serve(alice, stored(headerCred, secretCred), () =>
+      problem(422, 'validation', {
+        fieldErrors: [
+          { path: 'spec.egress.origins[1].credential.format', code: 'InvalidSpec', message: 'must end with {{value}}' },
+          { path: 'spec.egress.origins[0].rules[0].path', code: 'InvalidSpec', message: 'bad path' },
+        ],
+      }),
+    )
+    renderAt('#/Connection/github')
+    await screen.findByRole('group', { name: 'Origin 2 credential' })
+    await userEvent.type(screen.getByRole('textbox', { name: 'Rule 2 path prefix' }), '/core')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    const errs = await within(credBox(2)).findByRole('alert', { name: 'Origin 2 credential errors' })
+    expect(errs.textContent).toBe('format: must end with {{value}}')
+    expect(within(credBox(1)).queryByRole('alert')).toBeNull()
+  })
+
+  it('a 403 Admin relate violation shows on the origin its role names', async () => {
+    serve(bob, stored(headerCred, secretCred), () =>
+      problem(403, 'forbidden', {
+        violations: [
+          {
+            reason: 'adminRelate',
+            resource: { kind: 'Connection', name: 'github' },
+            association: { container: { kind: 'Connection', name: 'github' }, target: { kind: 'Credential', name: 'gh-token' }, role: 'credential.connection[api]', as: 'AS-7' },
+          },
+        ],
+      }),
+    )
+    renderAt('#/Connection/github')
+    await screen.findByRole('group', { name: 'Origin 2 credential' })
+    // The origin was renamed in the form: the role still names it by its stored name.
+    fill(within(origin(1)).getByRole('textbox', { name: /^Name/ }), 'rest')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    const errs = await within(credBox(1)).findByRole('alert', { name: 'Origin 1 credential errors' })
+    expect(errs.textContent).toMatch(/Admin relate set/)
+    expect(within(credBox(2)).queryByRole('alert')).toBeNull()
   })
 
   it('Description has the helper text: it goes into the agent system prompt, no credentials (owner decision 2026-12-15)', async () => {

@@ -24,17 +24,10 @@ export interface RuleDraft {
   readonly methods: readonly Method[]
 }
 
-export interface OriginDraft {
-  /** React key of the origin row (not sent). */
-  readonly key: string
-  readonly name: string
-  readonly origin: string | undefined
-  readonly rules: readonly RuleDraft[]
-}
-
-export interface State {
-  readonly origins: readonly OriginDraft[]
-  readonly useCredential: boolean
+/** One origin's credential (docs/00 §31: a credential per origin, sent only to that origin). */
+export interface CredentialDraft {
+  /** "Inject a credential" (true) or "No credential" (false). */
+  readonly use: boolean
   readonly credential: CredentialSlotValue
   readonly adminRelate: boolean
   /** Where the credential is sent (docs/09 A-56). */
@@ -43,9 +36,69 @@ export interface State {
   readonly headerName: string
   /** Header format; a query parameter is always sent as {{value}}. */
   readonly format: string
+  /** The console Credential attached when the form was loaded (stays selectable with adminConnect). */
+  readonly original: string | undefined
 }
+
+export interface OriginDraft {
+  /** React key of the origin row (not sent). */
+  readonly key: string
+  /**
+   * The origin's name in the stored object (undefined for a new origin): the
+   * association role `credential.connection[<name>]` of its credential uses it.
+   */
+  readonly storedName: string | undefined
+  readonly name: string
+  readonly origin: string | undefined
+  readonly rules: readonly RuleDraft[]
+  readonly credential: CredentialDraft
+}
+
+export interface State {
+  readonly origins: readonly OriginDraft[]
+}
+
+export const DEFAULT_FORMAT = 'Bearer {{value}}'
 
 export const newId = (): string => crypto.randomUUID()
 export const newRule = (): RuleDraft => ({ key: newId(), id: newId(), path: '/', methods: ['GET'] })
-export const newOrigin = (): OriginDraft => ({ key: newId(), name: '', origin: undefined, rules: [] })
 
+/** The draft of a stored binding (absent = "No credential"). */
+export function credentialDraft(b: Schemas['CredentialBinding'] | undefined): CredentialDraft {
+  return {
+    use: b !== undefined,
+    credential: { credentialRef: b?.credentialRef, secretRef: b?.secretRef },
+    adminRelate: b?.adminRelate === true,
+    location: b?.in ?? 'header',
+    headerName: b?.name ?? 'Authorization',
+    format: b?.in === 'query' ? DEFAULT_FORMAT : (b?.format ?? DEFAULT_FORMAT),
+    original: b?.credentialRef?.name,
+  }
+}
+
+export const newOrigin = (): OriginDraft => ({
+  key: newId(),
+  storedName: undefined,
+  name: '',
+  origin: undefined,
+  rules: [],
+  credential: credentialDraft(undefined),
+})
+
+/** The binding sent for one origin, or undefined for "No credential". */
+export function credentialBinding(c: CredentialDraft): Schemas['CredentialBinding'] | undefined {
+  if (!c.use) return undefined
+  return {
+    ...(c.credential.credentialRef !== undefined ? { credentialRef: c.credential.credentialRef } : {}),
+    ...(c.credential.secretRef !== undefined ? { secretRef: c.credential.secretRef } : {}),
+    in: c.location,
+    name: c.headerName,
+    format: c.location === 'query' ? '{{value}}' : c.format,
+    ...(c.adminRelate ? { adminRelate: true } : {}),
+  }
+}
+
+/** Association role of an origin's credential (AllowedActions.protectedAssociations, Violation.association). */
+export const originCredentialRole = (originName: string): string => `credential.connection[${originName}]`
+/** Role of the deprecated Connection-level credential (shown on every origin). */
+export const LEGACY_CREDENTIAL_ROLE = 'credential.connection'

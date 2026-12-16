@@ -153,6 +153,7 @@ function Editor({ kind, module, go, loaded }: ObjectPageProps & { loaded: Loaded
     name,
     lists: loaded.lists,
     extra: loaded.extra,
+    error,
   }
 
   const contains = resource === null ? [] : module.contains(resource.spec)
