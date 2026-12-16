@@ -8,6 +8,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/contracttest/fakes"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/credentials"
+	"github.com/lago-morph/agent-dev-console/pkg/ingress"
 	"github.com/lago-morph/agent-dev-console/pkg/objectstore"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 	"github.com/lago-morph/agent-dev-console/pkg/secretstore"
@@ -59,6 +60,10 @@ func TestRuntimeAdapterContract(t *testing.T) {
 
 func TestSecretStoreContract(t *testing.T) {
 	contracttest.SecretStore(t, func(*testing.T) secretstore.Generator { return fakes.NewSecretStore() })
+}
+
+func TestIngressGeneratorContract(t *testing.T) {
+	contracttest.IngressGenerator(t, func(*testing.T) ingress.Generator { return fakes.NewIngressGenerator() })
 }
 
 // The permissive stub is not a fake of the PolicyEngine: it runs only the

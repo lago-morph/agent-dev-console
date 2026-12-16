@@ -12,6 +12,7 @@ import (
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
+	"github.com/lago-morph/agent-dev-console/pkg/ingress/gatewayapi"
 	"github.com/lago-morph/agent-dev-console/pkg/manifest/manifesttest"
 	"github.com/lago-morph/agent-dev-console/pkg/objectstore"
 	"github.com/lago-morph/agent-dev-console/pkg/prompt"
@@ -172,8 +173,9 @@ endpointRefs: [{id: id-github}, {id: id-api}]`)
 }
 
 // workedExampleGenerator is the generator core over the kagent adapter and
-// the ESO secret store with the Helm values of docs/06 §9 (the chart's
-// Kubernetes-backed store adc-store, so no PushSecret).
+// the ESO secret store and the Gateway API side routes with the Helm values
+// of docs/06 §9 (the chart's Kubernetes-backed store adc-store, so no
+// PushSecret).
 func workedExampleGenerator(t *testing.T) *generator.Generator {
 	t.Helper()
 	instances := []endpoints.ProxyInstance{{Name: "adc-inbound", Sides: []endpoints.Side{endpoints.SideInternal, endpoints.SideExternal},
@@ -189,7 +191,7 @@ func workedExampleGenerator(t *testing.T) *generator.Generator {
 			DefaultTemplateSpec: map[string]any{"tools": []any{}, "skills": []any{}},
 		},
 		Egress:  eg,
-		Ingress: ingress.Config{ProxyInstances: instances, IngressGateway: "adc-ingress", KagentBackend: "adc-kagent-a2a"},
+		Ingress: ingress.Config{IngressGateway: "adc-ingress", KagentBackend: "adc-kagent-a2a"},
 	})
 	r, err := prompt.New(prompt.Config{})
 	if err != nil {
@@ -219,6 +221,7 @@ func workedExampleGenerator(t *testing.T) *generator.Generator {
 		Runtime: a,
 		Secrets: eso.New(eso.Config{ConsoleNamespace: weConsoleNS,
 			KubernetesStore: &eso.StoreRef{Kind: "ClusterSecretStore", Name: "adc-store"}}),
+		Ingress: gatewayapi.New(gatewayapi.Config{ConsoleNamespace: weConsoleNS, ProxyInstances: instances}),
 	})
 }
 

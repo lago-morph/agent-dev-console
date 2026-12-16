@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
@@ -67,7 +68,7 @@ func remove(b *builder, name string) *builder {
 func generate(t *testing.T, b *builder) ([]core.Manifest, []fakes.Call) {
 	t.Helper()
 	a, sec := fakes.NewRuntimeAdapter(), fakes.NewSecretStore()
-	ms, err := newGeneratorWith(t, Backends{Runtime: a, Secrets: sec}).Generate(context.Background(), b.snapshot())
+	ms, err := newGeneratorWith(t, Backends{Runtime: a, Secrets: sec, Ingress: fakes.NewIngressGenerator()}).Generate(context.Background(), b.snapshot())
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
@@ -176,12 +177,40 @@ func TestGenerate_Deterministic(t *testing.T) {
 	b := pipelineFixture()
 	ms1, calls1 := generate(t, b)
 	a, sec := fakes.NewRuntimeAdapter(), fakes.NewSecretStore()
-	ms2, err := newGeneratorWith(t, Backends{Runtime: a, Secrets: sec}).Generate(context.Background(), &snap{objs: b.objs}) // other input order
+	ms2, err := newGeneratorWith(t, Backends{Runtime: a, Secrets: sec, Ingress: fakes.NewIngressGenerator()}).Generate(context.Background(), &snap{objs: b.objs}) // other input order
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(ms1, ms2) || !reflect.DeepEqual(calls1, append(sec.Calls(), a.Calls()...)) {
 		t.Fatal("different output for the same tree")
+	}
+}
+
+// The ingress backend gets every Endpoint the adapter gets, and its side
+// routes are part of the output.
+func TestGenerate_IngressBackend(t *testing.T) {
+	a, in := fakes.NewRuntimeAdapter(), fakes.NewIngressGenerator()
+	ms, err := newGeneratorWith(t, Backends{Runtime: a, Secrets: fakes.NewSecretStore(), Ingress: in}).Generate(context.Background(), pipelineFixture().snapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var adapterGot []runtime.EndpointDesired
+	for _, c := range a.Calls() {
+		if c.Method == "GenerateEndpoint" {
+			adapterGot = append(adapterGot, c.Input.(runtime.EndpointDesired))
+		}
+	}
+	if len(in.Calls()) == 0 || !reflect.DeepEqual(in.Calls(), adapterGot) {
+		t.Errorf("ingress got %d Endpoints, the adapter %d; want the same", len(in.Calls()), len(adapterGot))
+	}
+	routes := 0
+	for _, m := range ms {
+		if m.Kind == "HTTPRoute" && strings.HasPrefix(m.Name, "adc-ep-") {
+			routes++
+		}
+	}
+	if routes == 0 {
+		t.Error("no side route adc-ep-<e>-<side> in the output")
 	}
 }
 

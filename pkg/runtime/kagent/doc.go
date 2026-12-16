@@ -22,10 +22,12 @@
 //     policies, docs/06 §2.3, §3.4, §3.5) and, per Runtime Agent with
 //     egress, the EgressPolicy <a>-egress (docs/06 §4). Interim until kagent
 //     EgressPolicy filters paths itself (owner decision A6).
-//   - ingress (C15): the side routes adc-ep-<e>-<side>, the per Runtime Agent
-//     inbound route <a>-inbound with its policies, and the routing table
-//     ConfigMap (docs/06 §6.2-§6.5). The agentgateway inbound policies are
-//     rendered by package inboundpolicy (C15), used only by ingress.
+//   - ingress (C15): the per Runtime Agent inbound route <a>-inbound with
+//     its policies, the webhook policies of an Endpoint, and the routing
+//     table ConfigMap (docs/06 §6.3-§6.5). The agentgateway inbound policies
+//     are rendered by package inboundpolicy (C15), used only by ingress. The
+//     side routes adc-ep-<e>-<side> (docs/06 §6.2) are the ingress backend
+//     point's (pkg/ingress/gatewayapi, adc-eye.19).
 //
 // The ownership labels (docs/06 §1.3) and the canonical serialisation of a
 // generated object into a core.Manifest are in pkg/manifest; the Credential

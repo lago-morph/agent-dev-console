@@ -3,7 +3,7 @@ package contracttest
 import (
 	"context"
 	"reflect"
-	"sort"
+	"strings"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -27,6 +27,11 @@ import (
 // newAdapter returns an adapter for one test. The inputs use the Worker
 // "review" with the Models "alpha" and "beta" and no Connections, so
 // GenerateWorker needs no gateway token.
+//
+// GenerateEndpoint returns the runtime's own objects of an Endpoint (for
+// kagent the webhook policies); the suite checks only that a disabled
+// Endpoint gets nothing and that no side route adc-ep-<e>-<side> comes from
+// the adapter (those are the ingress backend point's, IngressGenerator).
 //
 // Not covered: *errs.UnsupportedError and *errs.UnavailableError; the
 // field-level content of routes.yaml (the kagent golden suite).
@@ -103,11 +108,17 @@ func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeA
 		}
 		return s
 	}
-	endpoint := func(sides ...runtime.EndpointSide) runtime.EndpointDesired {
-		return runtime.EndpointDesired{
-			Endpoint: "api", Type: "open", Modes: []string{"sync", "async", "sync-streaming"}, Sides: sides,
+	endpoint := func(typ string, sides ...runtime.EndpointSide) runtime.EndpointDesired {
+		e := runtime.EndpointDesired{
+			Endpoint: "api", Type: typ, Modes: []string{"sync", "async", "sync-streaming"}, Sides: sides,
 			Subscribers: []runtime.Subscriber{{Worker: "review", RuntimeAgent: "review-alpha"}, {Worker: "review", RuntimeAgent: "review-beta"}},
 		}
+		if typ == inbound.TypeWebhook {
+			e.Modes = []string{"async"}
+			e.Credential = &runtime.SecretKeyRef{Name: "adc-cred-api-webhook-secret", Key: "value", FromCredential: "api-webhook-secret"}
+			e.Webhook = &v1alpha1.WebhookEndpointSpec{Payload: v1alpha1.WebhookPayload{Preamble: "An event was received."}}
+		}
+		return e
 	}
 	table := inbound.RouteTable{
 		Version:  inbound.RouteTableVersion,
@@ -144,7 +155,7 @@ func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeA
 			return a.GenerateWorker(ctx, worker)
 		}},
 		{"GenerateEndpoint", func(a runtime.RuntimeAdapter) ([]runtime.Manifest, error) {
-			return a.GenerateEndpoint(endpoint(side("internal", true), side("external", true)))
+			return a.GenerateEndpoint(endpoint(inbound.TypeWebhook, side("internal", true), side("external", true)))
 		}},
 		{"GenerateInbound", func(a runtime.RuntimeAdapter) ([]runtime.Manifest, error) {
 			return a.GenerateInbound(table)
@@ -241,25 +252,24 @@ func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeA
 	})
 
 	t.Run("GenerateEndpoint", func(t *testing.T) {
-		// One ingress route adc-ep-<e>-<side> per enabled side that has an
-		// Ingress; none for a side without one or for a disabled Endpoint.
+		// A disabled Endpoint gets nothing; no Endpoint gets a side route
+		// adc-ep-<e>-<side> from the adapter (IngressGenerator's).
 		for _, c := range []struct {
-			name  string
-			sides []runtime.EndpointSide
-			want  []string
+			name string
+			e    runtime.EndpointDesired
 		}{
-			{"both sides", []runtime.EndpointSide{side("internal", true), side("external", true)}, []string{"adc-ep-api-external", "adc-ep-api-internal"}},
-			{"one side without ingress", []runtime.EndpointSide{side("internal", true), side("external", false)}, []string{"adc-ep-api-internal"}},
-			{"disabled", nil, nil},
+			{"open", endpoint("open", side("internal", true), side("external", true))},
+			{"webhook", endpoint(inbound.TypeWebhook, side("internal", true), side("external", false))},
+			{"disabled", endpoint(inbound.TypeWebhook)},
 		} {
-			out := generate(t, func() ([]runtime.Manifest, error) { return newAdapter(t).GenerateEndpoint(endpoint(c.sides...)) })
-			var names []string
-			for _, m := range out {
-				names = append(names, m.Name)
+			out := generate(t, func() ([]runtime.Manifest, error) { return newAdapter(t).GenerateEndpoint(c.e) })
+			if c.name == "disabled" && len(out) != 0 {
+				t.Errorf("disabled: got %v, want nothing", manifestIDs(out))
 			}
-			sort.Strings(names)
-			if !equalStrings(names, c.want) {
-				t.Errorf("%s: routes %v, want %v", c.name, names, c.want)
+			for _, m := range out {
+				if strings.HasPrefix(m.Name, "adc-ep-") {
+					t.Errorf("%s: got the side route %s/%s from the adapter", c.name, m.Kind, m.Name)
+				}
 			}
 		}
 	})

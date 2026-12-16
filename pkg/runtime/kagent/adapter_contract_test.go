@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/lago-morph/agent-dev-console/pkg/contracttest"
-	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/agent"
@@ -21,12 +20,7 @@ func TestRuntimeAdapterContract(t *testing.T) {
 			HarnessImage:        "registry.example.com/adc/kagent-harness@sha256:0123",
 			DefaultTemplateName: "adc-default-kagent",
 			Agent:               agent.Config{HarnessName: "adc-kagent"},
-			Ingress: ingress.Config{
-				ProxyInstances: []endpoints.ProxyInstance{{Name: "adc-inbound",
-					Sides: []endpoints.Side{endpoints.SideInternal, endpoints.SideExternal},
-					Ports: map[endpoints.Side]int{endpoints.SideInternal: 8080, endpoints.SideExternal: 8081}}},
-				IngressGateway: "adc-ingress", KagentBackend: "adc-kagent-a2a",
-			},
+			Ingress:             ingress.Config{IngressGateway: "adc-ingress", KagentBackend: "adc-kagent-a2a"},
 		})
 	})
 }

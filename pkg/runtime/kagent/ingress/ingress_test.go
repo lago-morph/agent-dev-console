@@ -2,25 +2,19 @@ package ingress
 
 import (
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
-	"github.com/lago-morph/agent-dev-console/pkg/endpoints"
 	"github.com/lago-morph/agent-dev-console/pkg/manifest/manifesttest"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 )
 
 // testConfig is the Helm configuration of the worked example (docs/06
-// §6.1, §9.3): one proxy instance adc-inbound serving both sides.
+// §6.1, §9.3).
 func testConfig() Config {
 	return Config{
 		ConsoleNamespace: "adc-system", RuntimeNamespace: "adc-runtime",
-		ProxyInstances: []endpoints.ProxyInstance{{
-			Name: "adc-inbound", Sides: []endpoints.Side{"internal", "external"},
-			Ports: map[endpoints.Side]int{"internal": 8080, "external": 8081},
-		}},
 		IngressGateway: "adc-ingress",
 		KagentBackend:  "adc-kagent-a2a",
 	}
@@ -97,10 +91,12 @@ func names(ms []core.Manifest) []string {
 	return out
 }
 
-// TestWorkedExampleGolden: the inbound objects of docs/06 §9.3 (Endpoints
-// github and api, Worker review with review-alpha and review-beta, the
-// routing table) in one golden file; object count as in §9.4 (3 side
-// routes, 2 inbound routes, 2 rewrite and 2 webhook policies, 1 ConfigMap).
+// TestWorkedExampleGolden: the runtime inbound objects of docs/06 §9.3
+// (Endpoints github and api, Worker review with review-alpha and
+// review-beta, the routing table) in one golden file; object count as in
+// §9.4 (2 inbound routes, 2 rewrite and 2 webhook policies, 1 ConfigMap).
+// The 3 side routes of the same example are the golden file
+// pkg/ingress/gatewayapi/testdata/worked-example.golden.yaml.
 func TestWorkedExampleGolden(t *testing.T) {
 	g := New(testConfig())
 	var all []core.Manifest
@@ -109,9 +105,7 @@ func TestWorkedExampleGolden(t *testing.T) {
 	all = append(all, must(t)(g.Worker(reviewWorker(subGithub, subAPI, subOff)))...)
 	all = append(all, must(t)(g.Inbound(workedTable()))...)
 	want := []string{
-		"HTTPRoute/adc-ep-github-external",
 		"AgentgatewayPolicy/review-alpha-ep-github-webhook", "AgentgatewayPolicy/review-beta-ep-github-webhook",
-		"HTTPRoute/adc-ep-api-internal", "HTTPRoute/adc-ep-api-external",
 		"HTTPRoute/review-alpha-inbound", "AgentgatewayPolicy/review-alpha-inbound-rewrite",
 		"HTTPRoute/review-beta-inbound", "AgentgatewayPolicy/review-beta-inbound-rewrite",
 		"ConfigMap/adc-inbound-routes",
@@ -122,44 +116,23 @@ func TestWorkedExampleGolden(t *testing.T) {
 	manifesttest.Golden(t, "worked-example", all)
 }
 
-func TestEndpointGolden(t *testing.T) {
-	// A side without ingress gets no route; a base path prefixes the match.
-	basePath := apiEndpoint()
-	basePath.Type, basePath.Credential = "open", nil
-	basePath.Sides = []runtime.EndpointSide{internalSide(), externalSide()}
-	basePath.Sides[0].Ingress = nil
-	basePath.Sides[1].BaseURL, basePath.Sides[1].BasePath = "https://example.com/agents", "/agents"
-	// A webhook Endpoint without payload and without subscribers.
+// TestEndpoint: an Endpoint's runtime objects are the webhook policies of
+// its subscribers; an open or bearer-token Endpoint, a webhook Endpoint
+// without subscribers and a disabled Endpoint get nothing.
+func TestEndpoint(t *testing.T) {
+	g := New(testConfig())
+	if got, want := names(must(t)(g.Endpoint(githubEndpoint()))),
+		[]string{"AgentgatewayPolicy/review-alpha-ep-github-webhook", "AgentgatewayPolicy/review-beta-ep-github-webhook"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("webhook: %v, want %v", got, want)
+	}
 	bare := githubEndpoint()
 	bare.Webhook, bare.Subscribers = nil, nil
-	bare.Sides = []runtime.EndpointSide{internalSide()}
-	for _, c := range []struct {
-		name string
-		e    runtime.EndpointDesired
-	}{
-		{"endpoint-basepath-no-ingress", basePath},
-		{"endpoint-webhook-bare", bare},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			manifesttest.Golden(t, c.name, must(t)(New(testConfig()).Endpoint(c.e)))
-		})
-	}
-}
-
-func TestEndpointDisabled(t *testing.T) {
-	for _, e := range []runtime.EndpointDesired{githubEndpoint(), apiEndpoint()} {
-		e.Sides = nil
-		if out := must(t)(New(testConfig()).Endpoint(e)); len(out) != 0 {
-			t.Errorf("disabled %s: got %v", e.Endpoint, names(out))
+	disabled := githubEndpoint()
+	disabled.Sides = nil
+	for name, e := range map[string]runtime.EndpointDesired{"bearer-token": apiEndpoint(), "webhook without subscribers": bare, "disabled": disabled} {
+		if out := must(t)(g.Endpoint(e)); len(out) != 0 {
+			t.Errorf("%s: got %v", name, names(out))
 		}
-	}
-}
-
-func TestEndpointNoProxyInstance(t *testing.T) {
-	cfg := testConfig()
-	cfg.ProxyInstances[0].Sides = []endpoints.Side{"internal"}
-	if _, err := New(cfg).Endpoint(githubEndpoint()); err == nil || !strings.Contains(err.Error(), "external") {
-		t.Errorf("err = %v, want an error naming the side", err)
 	}
 }
 
