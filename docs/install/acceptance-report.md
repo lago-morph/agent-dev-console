@@ -3,7 +3,7 @@
 Report against the MVP exit criteria of `docs/10` §7, for one release candidate, run on
 2026-12-14/15 on the freshly rebuilt MVP cluster `agent-dev-console-mvp`. Each criterion is
 **PASS**, **FAIL** or **OWNER** (waiting on the owner: a manual check, a token, or a waiver).
-What the owner still has to do is in the last section.
+**Accepted by the owner on 2026-12-16** (see [Owner sign-off](#owner-sign-off)).
 
 ## Release candidate
 
@@ -45,7 +45,7 @@ On that install, in the R2 order, one run each:
 
 Folded into the slice checks with the results of their G1/G2 beads (R3 gap 3); all passed above.
 
-### 4. Acceptance-only checks: PASS, two UI items OWNER
+### 4. Acceptance-only checks: PASS
 
 `test/acceptance/run.sh` (PR #190) on the same install after S4: **ACCEPTANCE CHECKS PASS**
 (279 s).
@@ -57,10 +57,10 @@ Folded into the slice checks with the results of their G1/G2 beads (R3 gap 3); a
 | AC-MODEL-13 | PASS | the Model form: C6 component test `web/src/forms/model.test.tsx` (IT-UI-19), green in the PR gate on `3e54aae`; the catalog it reads, `/api/v1/models/providers`, is checked by `40-models-check` |
 | AC-MODEL-14 | PASS | `10-models`: no empty key in any Model ConfigMap or generated ModelConfig; `60-calls`: the inference requests of a sync and a streaming call carry no `temperature`, `top_p`, `top_k` |
 | AC-MODEL-17 | PASS | `40-models-check`: (m1), (m2), (m4) fail; the hook Job names the Model and the model id, field or value (e.g. `Model fable-… uses model id anthropic/claude-fable-5-2, which the new values remove`); `adc-config` and the GitOps HEAD unchanged; (m3) succeeds and `promptCaching` is no longer offered |
-| AC-WORKER-22 | OWNER | manual check 4 on the demo Worker |
+| AC-WORKER-22 | PASS (owner) | manual check 4 on the demo Worker, 2026-12-16; the URL column was off-screen on a narrow window, fixed by PR #209 (URL list) and PR #211 (phone layout) |
 | AC-CRED-21 | PASS | API part in `20-credentials` (values in the Generate format stored, displayed equal, different); the Generate button: C6 `web/src/forms/credential.test.tsx` (IT-UI-10, IT-UI-31) |
 | AC-CRED-22 | PASS | `20-credentials`: six inline-Credential creates (Endpoint and Model; nested object, `value`, `generate`) refused with 422 `validation` and a field error, no commit, no Credential (the AC says 400: decision 1 of `docs/owner-review/2026-12-14-orch/adc-cqp.md`); the two choices per field: C6 `web/src/components/credentialslot.test.tsx` (IT-UI-30) |
-| AC-PERM-26 | OWNER | manual check 5; C6 `web/src/components/permissions.test.tsx` (IT-UI-02) green |
+| AC-PERM-26 | PASS (owner accepted) | C6 `web/src/components/permissions.test.tsx` (IT-UI-02) green; the owner accepted the MVP on 2026-12-16 without the manual admin-list round trip (manual check 5) |
 | AC-PERM-32 | PASS | `30-kind-defaults`: under variant K bob creates a Credential and an Endpoint (flags unset, both sides), Model / Connection / GitRepository get 403 `adminOnlyKind`; after the restore his Endpoint create gets 403 `adminOnlyKind`, the earlier objects keep their flags and he can still edit them |
 | Permission matrix unit test | PASS | `pkg/authz/matrix_test.go` with `pkg/authz/testdata/policy/matrix.yaml`, in the PR gate's "Lint and unit tests" on PR #189 (`3e54aae`) |
 | AC-NEUT-01 | PASS | `50-neutrality`: 205 commits since the fresh install, 326 manifests, no problem |
@@ -73,14 +73,14 @@ The canary check is clean on the final state (after `cleanup-s3.sh` and the inst
 `values-mvp.yaml` alone) and at the end of each slice. AC-CRED-13: canary scans plus
 `50-neutrality` (no Secret manifest in any commit). AC-ENDPOINT-32: S3 `50-webhook`.
 
-### 6. Manual checklist: OWNER (two items PASS)
+### 6. Manual checklist: PASS (owner sign-off 2026-12-16)
 
 | Item | Result |
 | --- | --- |
-| Sign in with Cloudflare as admin | OWNER (the console redirects to `dash.cloudflare.com` with the new client id; the owner's subject is in ConfigMap `adc-admins`) |
-| Non-admin view with greyed controls (AC-PERM-26) | OWNER |
-| Form rules and dark mode (AC-UI-07, AC-UI-08) | OWNER |
-| Endpoint URLs and the Model URL note (AC-WORKER-22) | OWNER (demo Worker below) |
+| Sign in with Cloudflare as admin | PASS: the owner worked in the console signed in through Cloudflare as admin, 2026-12-15/16 |
+| Non-admin view with greyed controls (AC-PERM-26) | PASS (owner accepted without the manual round trip; unit test IT-UI-02 green) |
+| Form rules and dark mode (AC-UI-07, AC-UI-08) | PASS: seen by the owner 2026-12-15/16 (URL-field label fixed during the session) |
+| Endpoint URLs and the Model URL note (AC-WORKER-22) | PASS: owner on the demo Worker, after PRs #209 and #211 |
 | One call from the internet through the tunnel | PASS: S3 external calls, `60-calls` external calls and the GitHub delivery |
 | One real GitHub webhook delivery (AC-ENDPOINT-37) | PASS: `70-github-webhook`, hook on `lago-morph/adc-gitops-mvp` to `https://adc-api.shareplay.com/s3-hook/s3-w-s3-stub`, GitHub's ping delivery `3859705111324393472` answered 202 `{"taskId": …}`, hook deleted |
 
@@ -134,9 +134,10 @@ Created by `test/acceptance/demo.sh` and left in place: Worker `demo` with Model
 Connections `github-repo-ro`, `github-issues`, `github-actions`, `ghcr` and the GitRepository
 `adc-gitops-ro` (above). The install is on `values-mvp.yaml`.
 
-## What the owner still has to do
+## Owner sign-off
 
-1. The manual session of `acceptance-owner-checklist.md` §2 (about 15 minutes at
-   `https://adc.shareplay.com`): items 1-5; for item 5 tell the agent to take you off the admin
-   list and back.
-2. Accept this report, or waive the OWNER items and the left-out parts above.
+On 2026-12-16 the owner declared the MVP done ("I think we can call the mvp done."): this
+report is accepted and every criterion above is PASS. Changes made during the owner's session
+and deployed to the MVP cluster: Worker session viewer (epic adc-f2v.4, PRs #200, #201, #207,
+#208), Endpoint URL list (PR #209), Credentials adminConnect by default (PR #210, `00` §30),
+phone-width layout (PR #211).
