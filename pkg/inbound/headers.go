@@ -13,6 +13,7 @@ var strippedHeaders = []string{
 	"Cookie",
 	"Webhook-Signature",
 	"X-Hub-Signature-256",
+	"X-Hub-Signature",
 	"X-User-Id",
 	"X-Forwarded-User",
 	"X-Share-Token",

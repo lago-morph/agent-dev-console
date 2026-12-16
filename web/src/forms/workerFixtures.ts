@@ -47,6 +47,11 @@ export const endpoints: Schemas['EndpointResource'][] = [
   },
 ]
 
+export const repos: Schemas['GitRepositoryResource'][] = [
+  { kind: 'GitRepository', metadata: metadata('app'), flags: open, spec: { url: 'https://bitbucket.org/acme/app' }, allowedActions: allowAll },
+  { kind: 'GitRepository', metadata: metadata('docs'), flags: open, spec: { url: 'https://github.com/acme/docs' }, allowedActions: allowAll },
+]
+
 export const platform: Schemas['Platform'] = { harness: 'kagent', harnessImage: 'ghcr.io/kagent-dev/kagent/app:0.7.0', template: 'default' }
 
 export function worker(spec: Schemas['WorkerSpec'], actions: Partial<Schemas['AllowedActions']> = {}): Schemas['WorkerResource'] {
@@ -61,7 +66,7 @@ export function serveWorker(me: Schemas['Me'], obj: Schemas['WorkerResource'], u
     http.get(api('/api/v1/prompts'), list(prompts)),
     http.get(api('/api/v1/models'), list(models)),
     http.get(api('/api/v1/connections'), list([])),
-    http.get(api('/api/v1/gitrepositories'), list([])),
+    http.get(api('/api/v1/gitrepositories'), list(repos)),
     http.get(api('/api/v1/endpoints'), list(endpoints)),
     http.get(api('/api/v1/runtime/platform'), () => ok(platform)),
     http.get(api('/api/v1/workers'), list([obj])),

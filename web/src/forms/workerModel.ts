@@ -2,6 +2,7 @@
 import type { Schemas } from '../api/client.ts'
 
 type Ref = Schemas['WorkerRef']
+type GitRef = Schemas['WorkerGitRepositoryRef']
 
 /** One system-prompt chain entry: a Prompt reference or inline text. */
 export interface ChainDraft {
@@ -16,7 +17,7 @@ export interface State {
   readonly chain: readonly ChainDraft[]
   readonly modelRefs: readonly Ref[]
   readonly connectionRefs: readonly Ref[]
-  readonly gitRepositoryRefs: readonly Ref[]
+  readonly gitRepositoryRefs: readonly GitRef[]
   readonly endpointRefs: readonly Ref[]
 }
 
@@ -29,3 +30,12 @@ export const MODEL_NOTE = "these APIs are permitted for this Worker's agents."
 
 /** Runtime Agent id of a Worker and a Model (FR-072). */
 export const runtimeAgentId = (worker: string, model: string): string => `${worker === '' ? '<worker>' : worker}-${model}`
+
+/**
+ * A "filter to" path as stored (adc-eye.1): trimmed, without leading or
+ * trailing "/"; undefined when empty.
+ */
+export const normalFilterTo = (v: string | undefined): string | undefined => {
+  const p = (v ?? '').trim().replace(/^\/+|\/+$/g, '')
+  return p === '' ? undefined : p
+}

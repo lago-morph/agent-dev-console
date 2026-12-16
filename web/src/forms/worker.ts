@@ -1,11 +1,18 @@
 import { getPlatform } from '../api/endpoints.ts'
 import type { KindModule } from '../pages/kindModule.ts'
 import { WorkerForm } from './WorkerForm.tsx'
-import { newKey, NO_MODELS_CONFIRM, type State } from './workerModel.ts'
+import { newKey, NO_MODELS_CONFIRM, normalFilterTo, type State } from './workerModel.ts'
 import { WorkerDerived } from './WorkerDerived.tsx'
 
 const refs = (r: readonly { name: string; adminRelate?: boolean }[] | undefined) =>
   (r ?? []).map((x) => ({ name: x.name, ...(x.adminRelate === true ? { adminRelate: true } : {}) }))
+
+/** GitRepository references keep their "filter to" path (adc-eye.1). */
+const gitRefs = (r: readonly { name: string; adminRelate?: boolean; filterTo?: string }[] | undefined) =>
+  (r ?? []).map((x) => {
+    const f = normalFilterTo(x.filterTo)
+    return { name: x.name, ...(x.adminRelate === true ? { adminRelate: true } : {}), ...(f !== undefined ? { filterTo: f } : {}) }
+  })
 
 export const workerModule: KindModule<'Worker', State> = {
   kind: 'Worker',
@@ -19,7 +26,7 @@ export const workerModule: KindModule<'Worker', State> = {
     })),
     modelRefs: refs(r?.spec.modelRefs),
     connectionRefs: refs(r?.spec.connectionRefs),
-    gitRepositoryRefs: refs(r?.spec.gitRepositoryRefs),
+    gitRepositoryRefs: gitRefs(r?.spec.gitRepositoryRefs),
     endpointRefs: refs(r?.spec.endpointRefs),
   }),
   toSpec: (s) => ({
@@ -29,7 +36,7 @@ export const workerModule: KindModule<'Worker', State> = {
     })),
     modelRefs: [...s.modelRefs],
     connectionRefs: [...s.connectionRefs],
-    gitRepositoryRefs: [...s.gitRepositoryRefs],
+    gitRepositoryRefs: gitRefs(s.gitRepositoryRefs),
     endpointRefs: [...s.endpointRefs],
   }),
   contains: (spec) => [

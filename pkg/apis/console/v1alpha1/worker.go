@@ -41,7 +41,7 @@ type WorkerSpec struct {
 	// +listMapKey=id
 	ConnectionRefs []WorkerRef `json:"connectionRefs,omitempty"`
 
-	// GitRepositories (AS-5).
+	// GitRepositories (AS-5). Only these entries may carry filterTo.
 	// +optional
 	// +listType=map
 	// +listMapKey=id
@@ -83,4 +83,19 @@ type PromptChainItem struct {
 type WorkerRef struct {
 	LocalObjectRef `json:",inline"`
 	RelationLock   `json:",inline"`
+
+	// FilterTo is set on gitRepositoryRefs entries only (bead adc-eye.1,
+	// owner 2026-12-16; provisional decisions in
+	// docs/owner-review/2026-12-14-orch/adc-eye.1.md): a repository path
+	// (segments separated by "/", no leading or trailing "/", no "." or
+	// ".." segment). When any of the Worker's GitRepositories has one, a
+	// webhook delivery to the Worker's Runtime Agents is forwarded only if it
+	// announces a newly opened pull request of one of the Worker's
+	// GitRepositories that changes a file at or below that repository's
+	// FilterTo (a repository without FilterTo matches every pull request of
+	// that repository); every other delivery is acknowledged with 202 and not
+	// forwarded. Evaluated by the Inbound Auth Proxy (pkg/inbound).
+	// +optional
+	// +kubebuilder:validation:MaxLength=1024
+	FilterTo string `json:"filterTo,omitempty"`
 }

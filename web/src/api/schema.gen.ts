@@ -1178,6 +1178,14 @@ export interface components {
             /** @description Admin relate on this reference - a user cannot change or remove it. */
             adminRelate?: boolean;
         };
+        /** @description A Worker's reference to a GitRepository, with an optional `filterTo` path (bead adc-eye.1). When any GitRepository of the Worker has `filterTo`, a webhook delivery to the Worker's Runtime Agents is forwarded only if it announces a newly opened pull request (GitHub `pull_request` action `opened`, Bitbucket Cloud `pullrequest:created`, Bitbucket Data Center `pr:opened`) of one of the Worker's GitRepositories that changes a file at or below that repository's `filterTo` (no `filterTo` = any file); other deliveries are acknowledged with 202 and not forwarded. */
+        WorkerGitRepositoryRef: {
+            name: components["schemas"]["Name"];
+            /** @description Admin relate on this reference - a user cannot change or remove it (nor its filterTo). */
+            adminRelate?: boolean;
+            /** @description Repository path, segments separated by "/", no leading or trailing "/", no empty, "." or ".." segment. */
+            filterTo?: string;
+        };
         WorkerSpec: {
             description?: string;
             permissions?: components["schemas"]["Flags"];
@@ -1186,7 +1194,7 @@ export interface components {
             /** @description Zero or more Models; one Runtime Agent `<worker>-<model>` per Model. */
             modelRefs?: components["schemas"]["WorkerRef"][];
             connectionRefs?: components["schemas"]["WorkerRef"][];
-            gitRepositoryRefs?: components["schemas"]["WorkerRef"][];
+            gitRepositoryRefs?: components["schemas"]["WorkerGitRepositoryRef"][];
             /** @description Endpoint subscriptions; entries are unique. */
             endpointRefs?: components["schemas"]["WorkerRef"][];
         };

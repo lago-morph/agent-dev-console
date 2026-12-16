@@ -292,7 +292,12 @@ func describe(ref core.ObjectRef, spec any, names func(kind core.Kind, id string
 	refs := func(kind core.Kind, role, as string, list []v1alpha1.WorkerRef) {
 		var group []core.Association
 		for _, r := range list {
-			group = append(group, core.Association{Target: target(kind, r.ID), Role: role, AS: as, AdminRelate: isTrue(r.AdminRelate)})
+			a := core.Association{Target: target(kind, r.ID), Role: role, AS: as, AdminRelate: isTrue(r.AdminRelate)}
+			if r.FilterTo != "" {
+				// adc-eye.1: part of the relation, so Admin relate locks it.
+				a.Attrs = map[string]string{"filterTo": r.FilterTo}
+			}
+			group = append(group, a)
 		}
 		sort.SliceStable(group, func(i, j int) bool { return group[i].Target.Name < group[j].Target.Name })
 		for _, a := range group {

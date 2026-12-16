@@ -410,9 +410,11 @@ func TestBodyUnchanged(t *testing.T) {
 }
 
 // IT-PROXY-55 (a), static: no non-test file of the proxy decodes JSON or
-// YAML except the routing-table loader, and none imports an A2A package.
+// YAML except the routing-table loader and the pull-request filter of bead
+// adc-eye.1 (prfilter.go: verified webhook bodies of filtered routes and
+// provider API responses only), and none imports an A2A package.
 func TestNoBodyDecoding(t *testing.T) {
-	allowed := map[string]bool{"table.go": true, "routetable.go": true}
+	allowed := map[string]bool{"table.go": true, "routetable.go": true, "prfilter.go": true}
 	for _, dir := range []string{".", "webhook", "../../cmd/adc-inbound-proxy"} {
 		files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
 		for _, f := range files {

@@ -1548,6 +1548,18 @@ type WorkerFlagsResult struct {
 	UsedBy *UsedBy `json:"usedBy,omitempty"`
 }
 
+// WorkerGitRepositoryRef A Worker's reference to a GitRepository, with an optional `filterTo` path (bead adc-eye.1). When any GitRepository of the Worker has `filterTo`, a webhook delivery to the Worker's Runtime Agents is forwarded only if it announces a newly opened pull request (GitHub `pull_request` action `opened`, Bitbucket Cloud `pullrequest:created`, Bitbucket Data Center `pr:opened`) of one of the Worker's GitRepositories that changes a file at or below that repository's `filterTo` (no `filterTo` = any file); other deliveries are acknowledged with 202 and not forwarded.
+type WorkerGitRepositoryRef struct {
+	// AdminRelate Admin relate on this reference - a user cannot change or remove it (nor its filterTo).
+	AdminRelate *bool `json:"adminRelate,omitempty"`
+
+	// FilterTo Repository path, segments separated by "/", no leading or trailing "/", no empty, "." or ".." segment.
+	FilterTo *string `json:"filterTo,omitempty"`
+
+	// Name Console object name, a DNS label (FR-030, DM-INV-01).
+	Name Name `json:"name"`
+}
+
 // WorkerList defines model for WorkerList.
 type WorkerList struct {
 	// Commit The commit read.
@@ -1628,8 +1640,8 @@ type WorkerSpec struct {
 	Description    *string      `json:"description,omitempty"`
 
 	// EndpointRefs Endpoint subscriptions; entries are unique.
-	EndpointRefs      *[]WorkerRef `json:"endpointRefs,omitempty"`
-	GitRepositoryRefs *[]WorkerRef `json:"gitRepositoryRefs,omitempty"`
+	EndpointRefs      *[]WorkerRef              `json:"endpointRefs,omitempty"`
+	GitRepositoryRefs *[]WorkerGitRepositoryRef `json:"gitRepositoryRefs,omitempty"`
 
 	// ModelRefs Zero or more Models; one Runtime Agent `<worker>-<model>` per Model.
 	ModelRefs *[]WorkerRef `json:"modelRefs,omitempty"`

@@ -10,7 +10,7 @@ import type { Kind } from '../api/kinds.ts'
 import { mayConnect } from '../components/flags.ts'
 import { Row } from '../components/inputs.tsx'
 import { AdminRelate, LOCK } from '../components/permissions.tsx'
-import { Picker, type PickerItem } from '../components/Picker.tsx'
+import { FILTER_TO_HINT, Picker, type PickerItem } from '../components/Picker.tsx'
 import type { FormContext, KindFormProps } from '../pages/kindModule.ts'
 import { MODEL_NOTE, newKey, NO_MODELS_WARNING, runtimeAgentId, type ChainDraft, type State } from './workerModel.ts'
 
@@ -182,6 +182,7 @@ function RefSection({
   ctx,
   extra,
   children,
+  filterTo = false,
 }: KindFormProps<'Worker', State> & {
   title: string
   kind: Kind
@@ -189,6 +190,7 @@ function RefSection({
   field: 'modelRefs' | 'connectionRefs' | 'gitRepositoryRefs' | 'endpointRefs'
   extra?: (o: Schemas['EndpointResource']) => PickerItem['extra']
   children?: ReactNode
+  filterTo?: boolean
 }) {
   const [original] = useState(() => new Set(refs.map((r) => r.name)))
   return (
@@ -203,6 +205,7 @@ function RefSection({
         canEditRelate={ctx.canEditRelate}
         original={original}
         disabled={!ctx.editable}
+        filterTo={filterTo}
       />
       {children}
     </div>
@@ -251,7 +254,9 @@ export function WorkerForm(props: KindFormProps<'Worker', State>) {
         <RuntimeAgents state={state} ctx={ctx} />
       </RefSection>
       <RefSection {...props} title="Connections" kind="Connection" refs={state.connectionRefs} field="connectionRefs" />
-      <RefSection {...props} title="GitRepositories" kind="GitRepository" refs={state.gitRepositoryRefs} field="gitRepositoryRefs" />
+      <RefSection {...props} title="GitRepositories" kind="GitRepository" refs={state.gitRepositoryRefs} field="gitRepositoryRefs" filterTo>
+        <p className="hint">{FILTER_TO_HINT}</p>
+      </RefSection>
       <RefSection
         {...props}
         title="Endpoints (subscriptions)"

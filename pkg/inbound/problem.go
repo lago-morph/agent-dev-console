@@ -19,7 +19,22 @@ var (
 	problemNotFound        = problem{"notFound", "Not Found", http.StatusNotFound}
 	problemUnauthenticated = problem{"unauthenticated", "Unauthenticated", http.StatusUnauthorized}
 	problemUnavailable     = problem{"unavailable", "Service Unavailable", http.StatusServiceUnavailable}
+	// problemFilterLookup: the changed files of a pull request could not be
+	// listed from the provider API (adc-eye.1).
+	problemFilterLookup = problem{"filterLookup", "Bad Gateway", http.StatusBadGateway}
 )
+
+// writeFiltered acknowledges a webhook delivery that a route's GitRepository
+// filter does not pass (adc-eye.1): 202, nothing forwarded.
+func writeFiltered(w http.ResponseWriter, reason string) {
+	body, _ := json.Marshal(struct {
+		Forwarded bool   `json:"forwarded"`
+		Reason    string `json:"reason"`
+	}{false, reason})
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusAccepted)
+	_, _ = w.Write(body)
+}
 
 // ProblemTypeBase is the prefix of the problem type URIs.
 const ProblemTypeBase = "https://adc.dev/problems/proxy/"

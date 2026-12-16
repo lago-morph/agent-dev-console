@@ -3,7 +3,8 @@
 // "Add <kind>…" drop-down of the objects not yet attached (choosing one
 // attaches it), and below it one row per attached object: its name as a link,
 // kind-specific details, its description on one line (full text in the
-// tooltip), its own Admin relate and a remove button.
+// tooltip), its own Admin relate and a remove button. GitRepository rows can
+// also show a "filter to" path field (bead adc-eye.1).
 import type { ReactNode } from 'react'
 import type { Schemas } from '../api/client.ts'
 import type { Kind } from '../api/kinds.ts'
@@ -19,7 +20,8 @@ export interface PickerItem {
   readonly extra?: ReactNode
 }
 
-type Ref = Schemas['WorkerRef']
+/** A Worker reference; filterTo only on GitRepository references (adc-eye.1). */
+type Ref = Schemas['WorkerRef'] & { readonly filterTo?: string }
 
 export interface PickerProps {
   readonly kind: Kind
@@ -34,7 +36,14 @@ export interface PickerProps {
   readonly original: ReadonlySet<string>
   /** The containing object cannot be changed at all (adminEdit). */
   readonly disabled?: boolean
+  /** Show a "filter to" path field on each row (GitRepositories, adc-eye.1). */
+  readonly filterTo?: boolean
 }
+
+/** Help text of the "filter to" field (adc-eye.1). */
+export const FILTER_TO_HINT =
+  'Filter to: a path in this repository. When set on any repository, webhooks start this Worker only for a newly opened pull request that changes a file under the path (GitHub and Bitbucket Cloud).'
+
 
 const TRASH = '\u{1F5D1}\u{FE0F}'
 
@@ -42,8 +51,9 @@ const TRASH = '\u{1F5D1}\u{FE0F}'
 const adminConnectOnly = (kind: Kind, name: string) => `Only an admin can attach ${kind} '${name}' (adminConnect).`
 
 const LOCKED_REMOVE = 'Locked by an admin (Admin relate): only an admin can remove this relationship.'
+const LOCKED_FILTER = 'Locked by an admin (Admin relate): only an admin can change this filter.'
 
-export function Picker({ kind, items, selected, onChange, isAdmin, canEditRelate, original, disabled = false }: PickerProps) {
+export function Picker({ kind, items, selected, onChange, isAdmin, canEditRelate, original, disabled = false, filterTo = false }: PickerProps) {
   if (items.length === 0 && selected.length === 0) return <p className="hint">No {kind} exists yet.</p>
   const attached = new Set(selected.map((r) => r.name))
   const addable = items.filter((o) => !attached.has(o.name))
@@ -95,11 +105,41 @@ export function Picker({ kind, items, selected, onChange, isAdmin, canEditRelate
                 <span className="muted trunc" title={description !== '' ? description : undefined}>
                   {description}
                 </span>
+                {filterTo && (
+                  <label className="filter-to">
+                    <span className="muted">filter to</span>
+                    <input
+                      type="text"
+                      className="mono"
+                      aria-label={`Filter to (${ref.name})`}
+                      placeholder="path, e.g. services/billing"
+                      title={locked ? LOCKED_FILTER : FILTER_TO_HINT}
+                      value={ref.filterTo ?? ''}
+                      disabled={disabled || locked}
+                      onChange={(e) => {
+                        const v = e.target.value
+                        onChange(
+                          selected.map((r) => {
+                            if (r.name !== ref.name) return r
+                            const { filterTo: _old, ...rest } = r
+                            return v === '' ? rest : { ...rest, filterTo: v }
+                          }),
+                        )
+                      }}
+                    />
+                  </label>
+                )}
                 <AdminRelate
                   checked={ref.adminRelate === true}
                   canEdit={canEditRelate && !disabled}
                   onChange={(v) =>
-                    onChange(selected.map((r) => (r.name === ref.name ? { name: r.name, ...(v ? { adminRelate: true } : {}) } : r)))
+                    onChange(
+                      selected.map((r) => {
+                        if (r.name !== ref.name) return r
+                        const { adminRelate: _old, ...rest } = r
+                        return v ? { ...rest, adminRelate: true } : rest
+                      }),
+                    )
                   }
                 />
                 {/* The reason sits on a wrapper too: some browsers show no tooltip on a disabled button. */}

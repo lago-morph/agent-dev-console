@@ -94,6 +94,37 @@ type Route struct {
 	RuntimeAgent string `json:"runtimeAgent"` // <worker>-<model>
 	Worker       string `json:"worker"`
 	UpstreamPath string `json:"upstreamPath"` // /<endpoint>/<runtime-agent>
+	// Filters is set only on routes of webhook Endpoints whose Worker has at
+	// least one gitRepositoryRefs entry with filterTo (bead adc-eye.1,
+	// docs/owner-review/2026-12-14-orch/adc-eye.1.md): one entry per
+	// GitRepository of the Worker, in Worker order. With Filters the proxy
+	// forwards a verified delivery only if it is a newly opened pull request
+	// of one of these repositories that changes a file at or below its Path
+	// (PRFilter); otherwise it answers 202 without forwarding. Absent = no
+	// filtering (the table is unchanged for such routes).
+	Filters []RepoFilter `json:"filters,omitempty"`
+}
+
+// RepoFilter is one GitRepository of a filtered route (bead adc-eye.1).
+type RepoFilter struct {
+	GitRepository string `json:"gitRepository"` // its name (logs only)
+	URL           string `json:"url"`           // spec.url, the git remote
+	// Path is the Worker's filterTo for this repository; "" = every pull
+	// request of the repository passes.
+	Path string `json:"path,omitempty"`
+	// Auth is the repository's credential (spec.auth), used to list the pull
+	// request's changed files from the provider API; absent = anonymous.
+	Auth *RepoAuth `json:"auth,omitempty"`
+}
+
+// RepoAuth is a GitRepository credential: a Secret key in the console
+// namespace and how the value is sent (v1alpha1.GitAuth).
+type RepoAuth struct {
+	Credential SecretKey `json:"credential"`
+	Scheme     string    `json:"scheme"` // basic | bearer | header
+	Username   string    `json:"username,omitempty"`
+	HeaderName string    `json:"headerName,omitempty"`
+	Format     string    `json:"format,omitempty"`
 }
 
 // SetHashes fills in the per-Endpoint hashes and then the table hash.

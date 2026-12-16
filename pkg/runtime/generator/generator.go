@@ -198,7 +198,7 @@ func (g *Generator) Plan(ctx context.Context, t *Tree) (*Plan, error) {
 	if err := r.err(); err != nil {
 		return nil, err
 	}
-	rt, err := g.routeTable(p.Endpoints)
+	rt, err := g.routeTable(p.Endpoints, repoFilters(r, t))
 	if err != nil {
 		return nil, err
 	}
@@ -225,6 +225,46 @@ func originCredentials(r *refResolver, c *v1alpha1.Connection) map[string]*runti
 			out = map[string]*runtime.SecretKeyRef{}
 		}
 		out[o.Name] = s
+	}
+	return out
+}
+
+// repoFilters returns, per Worker name, the GitRepository filters of its
+// webhook routes (bead adc-eye.1): for a Worker with at least one
+// gitRepositoryRefs entry carrying filterTo, every resolvable GitRepository
+// of the Worker in Worker order with its filterTo ("" = any path), URL and
+// credential; Workers without filterTo are absent.
+func repoFilters(r *refResolver, t *Tree) map[string][]inbound.RepoFilter {
+	repos := map[string]*v1alpha1.GitRepository{}
+	for _, gr := range t.GitRepositories {
+		repos[gr.Name] = gr
+	}
+	out := map[string][]inbound.RepoFilter{}
+	for _, w := range t.Workers {
+		filtered := false
+		for _, ref := range w.Spec.GitRepositoryRefs {
+			filtered = filtered || ref.FilterTo != ""
+		}
+		if !filtered {
+			continue
+		}
+		fs := []inbound.RepoFilter{}
+		for _, ref := range w.Spec.GitRepositoryRefs {
+			n, ok := t.NameOf(core.KindGitRepository, ref.ID)
+			gr := repos[n]
+			if !ok || gr == nil {
+				continue // reported by connectionRefs
+			}
+			f := inbound.RepoFilter{GitRepository: gr.Name, URL: gr.Spec.URL, Path: ref.FilterTo}
+			if a := gr.Spec.Auth; a != nil {
+				if s := slot(r, a.CredentialRef, a.SecretRef, "GitRepository/"+gr.Name+".spec.auth"); s != nil {
+					f.Auth = &inbound.RepoAuth{Credential: inbound.SecretKey{Secret: s.Name, Key: s.Key},
+						Scheme: a.Scheme, Username: a.Username, HeaderName: a.HeaderName, Format: a.Format}
+				}
+			}
+			fs = append(fs, f)
+		}
+		out[w.Name] = fs
 	}
 	return out
 }

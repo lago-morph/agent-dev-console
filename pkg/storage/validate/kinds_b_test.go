@@ -1,6 +1,7 @@
 package validate_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
@@ -170,5 +171,21 @@ func TestValidateWorker(t *testing.T) {
 		{name: "repo twice", spec: &v1alpha1.WorkerSpec{GitRepositoryRefs: wr(id2, id2)}, path: "spec.gitRepositoryRefs[1].id", code: errs.CodeInvalidSpec},
 		{name: "endpoint twice (DM-INV-38)", spec: &v1alpha1.WorkerSpec{EndpointRefs: wr(id2, credID, id2)}, path: "spec.endpointRefs[2].id", code: errs.CodeInvalidSpec},
 		{name: "bad model id", spec: &v1alpha1.WorkerSpec{ModelRefs: wr("alpha")}, path: "spec.modelRefs[0].id", code: errs.CodeInvalidSpec},
+		// adc-eye.1: filterTo only on gitRepositoryRefs, as a clean repository path.
+		{name: "filterTo", spec: &v1alpha1.WorkerSpec{GitRepositoryRefs: filtered(id2, "services/billing")}},
+		{name: "filterTo one segment", spec: &v1alpha1.WorkerSpec{GitRepositoryRefs: filtered(id2, "docs")}},
+		{name: "filterTo on a connection", spec: &v1alpha1.WorkerSpec{ConnectionRefs: filtered(id2, "src")}, path: "spec.connectionRefs[0].filterTo", code: errs.CodeInvalidSpec},
+		{name: "filterTo on an endpoint", spec: &v1alpha1.WorkerSpec{EndpointRefs: filtered(id2, "src")}, path: "spec.endpointRefs[0].filterTo", code: errs.CodeInvalidSpec},
+		{name: "filterTo leading slash", spec: &v1alpha1.WorkerSpec{GitRepositoryRefs: filtered(id2, "/src")}, path: "spec.gitRepositoryRefs[0].filterTo", code: errs.CodeInvalidSpec},
+		{name: "filterTo trailing slash", spec: &v1alpha1.WorkerSpec{GitRepositoryRefs: filtered(id2, "src/")}, path: "spec.gitRepositoryRefs[0].filterTo", code: errs.CodeInvalidSpec},
+		{name: "filterTo empty segment", spec: &v1alpha1.WorkerSpec{GitRepositoryRefs: filtered(id2, "a//b")}, path: "spec.gitRepositoryRefs[0].filterTo", code: errs.CodeInvalidSpec},
+		{name: "filterTo dot-dot", spec: &v1alpha1.WorkerSpec{GitRepositoryRefs: filtered(id2, "a/../b")}, path: "spec.gitRepositoryRefs[0].filterTo", code: errs.CodeInvalidSpec},
+		{name: "filterTo dot", spec: &v1alpha1.WorkerSpec{GitRepositoryRefs: filtered(id2, ".")}, path: "spec.gitRepositoryRefs[0].filterTo", code: errs.CodeInvalidSpec},
+		{name: "filterTo control char", spec: &v1alpha1.WorkerSpec{GitRepositoryRefs: filtered(id2, "a\nb")}, path: "spec.gitRepositoryRefs[0].filterTo", code: errs.CodeInvalidSpec},
+		{name: "filterTo too long", spec: &v1alpha1.WorkerSpec{GitRepositoryRefs: filtered(id2, strings.Repeat("a", 1025))}, path: "spec.gitRepositoryRefs[0].filterTo", code: errs.CodeInvalidSpec},
 	})
+}
+
+func filtered(id, path string) []v1alpha1.WorkerRef {
+	return []v1alpha1.WorkerRef{{LocalObjectRef: v1alpha1.LocalObjectRef{ID: id}, FilterTo: path}}
 }

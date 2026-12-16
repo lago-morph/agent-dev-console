@@ -117,8 +117,26 @@ func ParseTable(data []byte, serve []string) (*Table, error) {
 			return nil, fmt.Errorf("routing table: duplicate route %s/%s", r.Endpoint, r.RuntimeAgent)
 		}
 		t.routes[k] = r
+		if loadedEndpoint(t, r.Endpoint) {
+			for _, f := range r.Filters {
+				if f.Auth != nil {
+					t.secrets = append(t.secrets, f.Auth.Credential)
+				}
+			}
+		}
 	}
 	return t, nil
+}
+
+// loadedEndpoint reports whether Endpoint name is loaded on a side of this
+// instance.
+func loadedEndpoint(t *Table, name string) bool {
+	for _, m := range t.endpoints {
+		if _, ok := m[name]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // BasePath returns the base path of a side this instance serves ("" for the
@@ -145,7 +163,8 @@ func (t *Table) Route(endpoint, runtimeAgent string) (Route, bool) {
 }
 
 // Secrets returns the credential Secrets and keys of the loaded Endpoints,
-// in table order (duplicates possible).
+// then of the GitRepository filters of their routes (adc-eye.1), in table
+// order (duplicates possible).
 func (t *Table) Secrets() []SecretKey {
 	return append([]SecretKey(nil), t.secrets...)
 }

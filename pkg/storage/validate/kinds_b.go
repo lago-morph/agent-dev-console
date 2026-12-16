@@ -166,6 +166,33 @@ func worker(f *findings, s *v1alpha1.WorkerSpec) {
 				f.add(p+".id", errs.CodeInvalidSpec, "listed twice")
 			}
 			seen[r.ID] = true
+			switch {
+			case r.FilterTo == "":
+			case l.path != "spec.gitRepositoryRefs":
+				f.add(p+".filterTo", errs.CodeInvalidSpec, "only GitRepository references have filterTo")
+			case !validFilterPath(r.FilterTo):
+				f.add(p+".filterTo", errs.CodeInvalidSpec, "must be a repository path: segments separated by \"/\", no leading or trailing \"/\", no empty, \".\" or \"..\" segment, at most 1024 characters")
+			}
 		}
 	}
+}
+
+// validFilterPath reports whether p is a Worker gitRepositoryRefs filterTo
+// (bead adc-eye.1): "/"-separated segments, none empty, "." or "..", no
+// leading or trailing "/", no control character, at most 1024 bytes.
+func validFilterPath(p string) bool {
+	if p == "" || len(p) > 1024 {
+		return false
+	}
+	for _, c := range p {
+		if c < 0x20 || c == 0x7f {
+			return false
+		}
+	}
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
 }

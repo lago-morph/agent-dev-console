@@ -148,6 +148,7 @@ func TestValidateEndpoint(t *testing.T) {
 		{name: "Authorization header", spec: ep("webhook", hdrs("Authorization")), path: "spec.webhook.payload.includeHeaders[0]", code: errs.CodeAuthHeaderNotForwardable},
 		{name: "cookie header", spec: ep("webhook", hdrs("X-A", "COOKIE")), path: "spec.webhook.payload.includeHeaders[1]", code: errs.CodeAuthHeaderNotForwardable},
 		{name: "signature header", spec: ep("webhook", hdrs("X-Hub-Signature-256")), path: "spec.webhook.payload.includeHeaders[0]", code: errs.CodeAuthHeaderNotForwardable},
+		{name: "Bitbucket signature header", spec: ep("webhook", hdrs("x-hub-signature")), path: "spec.webhook.payload.includeHeaders[0]", code: errs.CodeAuthHeaderNotForwardable},
 		{name: "webhook-signature", spec: ep("webhook", hdrs("webhook-signature")), path: "spec.webhook.payload.includeHeaders[0]", code: errs.CodeAuthHeaderNotForwardable},
 		{name: "proxy-authorization", spec: ep("webhook", hdrs("Proxy-Authorization")), path: "spec.webhook.payload.includeHeaders[0]", code: errs.CodeAuthHeaderNotForwardable},
 		{name: "externalConfigUrl http", spec: ep("webhook", func(e *v1alpha1.EndpointSpec) {

@@ -161,3 +161,44 @@ func TestVerifyGitHubRejected(t *testing.T) {
 		}
 	}
 }
+
+// adc-eye.1: Bitbucket Cloud X-Hub-Signature "sha256=<hex>" (computed here
+// as Bitbucket documents it; not tested against a live Bitbucket endpoint).
+func TestVerifyBitbucket(t *testing.T) {
+	h := http.Header{}
+	h.Set(HeaderBitbucket, ghSign(stdSecret, stdBody))
+	if r := verify(stdSecret, h, stdBody); !r.OK {
+		t.Errorf("valid Bitbucket signature: %+v", r)
+	}
+	// Same algorithm as GitHub: the documentation vector verifies here too.
+	h.Set(HeaderBitbucket, ghSig)
+	if r := verify(ghSecret, h, ghBody); !r.OK {
+		t.Errorf("vector: %+v", r)
+	}
+
+	cases := []struct {
+		name, value, body, reason string
+	}{
+		{"other secret", ghSign("whsec_other", stdBody), stdBody, ReasonBadSignature},
+		{"body mutated", ghSign(stdSecret, stdBody), stdBody + " ", ReasonBadSignature},
+		{"not hex", "sha256=zz", stdBody, ReasonBadSignature},
+		// GitHub's legacy SHA-1 header alone is not a signature we check.
+		{"sha1 only", "sha1=0123", stdBody, ReasonMissingSignature},
+	}
+	for _, c := range cases {
+		h := http.Header{}
+		h.Set(HeaderBitbucket, c.value)
+		r := verify(stdSecret, h, c.body)
+		if r.OK || r.Reason != c.reason {
+			t.Errorf("%s: %+v, want reason %s", c.name, r, c.reason)
+		}
+	}
+
+	// GitHub sends both headers: a valid -256 with a legacy sha1 value passes.
+	h2 := http.Header{}
+	h2.Set(HeaderGitHub, ghSign(stdSecret, stdBody))
+	h2.Set(HeaderBitbucket, "sha1=0123")
+	if r := verify(stdSecret, h2, stdBody); !r.OK {
+		t.Errorf("GitHub with legacy sha1 header: %+v", r)
+	}
+}
