@@ -2,15 +2,15 @@
 
 Code: `util/roadmap-board/` (README there).
 
-1. OWNER (security posture): sign-in. Cloudflare Access (Zero Trust) is **not enabled** on the
-   account (the API answers "Access is not enabled"), and enabling it is an owner-only dashboard
-   step (team domain, plan). So the board uses the same sign-in as the console and
+1. ACCEPTED (owner 2026-12-16): sign-in. The board uses the same sign-in as the console and
    `util/debuglog`: "Sign in with Cloudflare" with a private OAuth client `adc-roadmap-board`
    (members of the account only), and the server admits only the owner's subject (the console's
    `auth.adminSubjects`). The board is down except on request.
-   - If you want Access instead: enable Zero Trust in the dashboard; an Access application with an
-     email policy for `roadmap.shareplay.com` can then be added (about an hour), and the board's
-     own sign-in kept or dropped.
+   - ~~If you want Access instead: enable Zero Trust in the dashboard; an Access application with
+     an email policy for `roadmap.shareplay.com` can then be added.~~ **Withdrawn 2026-12-16:**
+     Cloudflare Access (Zero Trust) is a different product the owner does not use or want; the
+     board's sign-in is the console-style "Sign in with Cloudflare" OAuth flow, as built. The
+     original spec (bead adc-2w4.1) wrongly asked for Access.
 2. ACCEPTED: the descriptive name lives in the epic title after the version:
    `Release 0.3 (roadmap): events and RBAC` (already the form of 0.5's title). No new field.
 3. ACCEPTED: the tunnel route `roadmap.shareplay.com -> http://172.18.0.1:8790` is part of

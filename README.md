@@ -7,8 +7,8 @@ YAML and without putting a secret in git.**
 
 > **Status: release 0.1, in active early development.** 0.1 is the MVP the owner accepted on
 > 2026-12-16, plus per-origin Connection credentials. It runs on one test platform (a kind
-> cluster behind a Cloudflare tunnel). No container images are published yet, and APIs and
-> stored formats may still change. See the [roadmap](docs/roadmap.md) for what comes next.
+> cluster behind a Cloudflare tunnel). No container images are published (the Dockerfiles to build
+> them are provided), and APIs and stored formats may still change. See the [roadmap](docs/roadmap.md) for what comes next.
 
 ## Why it exists
 
@@ -54,7 +54,8 @@ kagent's own UI unnecessary for developers.
 * A Helm chart (`charts/adc`) that also renders the agentgateway Gateways, the ArgoCD
   Application and the External Secrets wiring. Tracing and logs go to an OpenTelemetry Collector.
 
-Not in 0.1: other runtimes, model providers other than Anthropic, published images, and
+Not in 0.1: other runtimes, model providers other than Anthropic, published images (none are
+planned: build them from the provided Dockerfiles), and
 production hardening beyond the MVP's tests. The [roadmap](docs/roadmap.md) lists the ideas for
 0.2 and 0.3.
 

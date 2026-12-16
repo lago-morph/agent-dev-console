@@ -1867,16 +1867,22 @@ Notes:
 
 ### 7.2 Runtime neutrality
 
-*(Revised 2026-12-16, `00` §32: kagent is the only runtime. NFR-010 waits for the owner's answer
-on whether the API, UI and object model may name kagent things, bead adc-dqr.6 question 1.)*
+*(Revised 2026-12-16, `00` §32: kagent is the only runtime. NFR-010 and NFR-011 restated
+2026-12-16, `00` §34 item 1: the console hides kagent.)*
 
-* **NFR-010** The console object model, API and UI contain no runtime-specific types or fields.
-  The provider-specific Model fields are configuration defined in the Helm chart, not console
-  types (FR-056).
-* **NFR-011** All kagent-specific translation (kagent, agentgateway, ESO and Gateway API
-  manifests) is confined to the Runtime Adapter (`pkg/runtime/kagent`) (*revised 2026-12-16,
-  `00` §32*). Persistence specifics are confined to the Storage Backend (FR-137); proxy specifics to
-  the Inbound Auth Proxy, which is replaceable (FR-185).
+* **NFR-010** The console hides kagent (*restated 2026-12-16, `00` §34 item 1*). The console
+  object model, API and UI expose only the console's own objects and terms (Worker, Prompt,
+  Model, Connection, GitRepository, Endpoint, Credential, Runtime Agent), not kagent objects
+  (Agent, Harness, AgentTemplate, ModelConfig, EgressPolicy, ...): what kagent runs as an Agent
+  is a **Worker** in the UI. Exception: the console adopts kagent's terms **session** and
+  **task**, for which it has no abstractions of its own. The provider-specific Model fields are
+  configuration defined in the Helm chart, not console types (FR-056).
+* **NFR-011** Code that depends on kagent's exact objects and interfaces is confined to the part
+  that reconciles console objects with the underlying runtime objects, the Runtime Adapter
+  (`pkg/runtime/kagent`); everything else processes console objects as console objects
+  (*revised 2026-12-16, `00` §32, §34 item 1*). Persistence specifics are confined to the
+  Storage Backend (FR-137); proxy specifics to the Inbound Auth Proxy, which is replaceable
+  (FR-185).
 * **NFR-012** Withdrawn (2026-12-16, `00` §32: kagent is the only runtime; no second runtime is
   planned).
 

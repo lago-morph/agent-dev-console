@@ -60,8 +60,9 @@ Facts used (checked 2026-12-16):
    `includeHeaders`.
 9. ACCEPTED: Bitbucket Data Center is not supported (owner 2026-12-16: Cloud only). GitHub PRs
    with more than 3000 changed files may be missed (API limit).
-10. OWNER: Security posture. The proxy used to authenticate only (no body parsing, no outbound
-    calls except the upstream). On a filtered route it now parses the verified webhook body and
+10. ANSWERED (owner 2026-12-16, `docs/00` §34 item 6: "was the design and is OK"; kept, no host
+    allow-list). Was OWNER: Security posture. The proxy used to authenticate only (no body
+    parsing, no outbound calls except the upstream). On a filtered route it now parses the verified webhook body and
     makes outbound HTTPS GETs to the provider API with the GitRepository credential, to a host
     derived from the GitRepository URL (https only). A user able to create a GitRepository and
     a Worker on a webhook Endpoint can thus make the proxy send that repository's credential to

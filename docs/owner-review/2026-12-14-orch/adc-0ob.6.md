@@ -10,7 +10,9 @@
 3. ACCEPTED: slots are matched by role class + secretRef, like the Admin relate locks
    (DM-INV-12): a user may rename the origin that carries a secretRef. Because a user who may
    edit the Connection can change origin URLs anyway, per-origin matching would add nothing.
-4. OWNER (security posture, residual): a user who may edit an object (adminEdit unset) can still
+4. ANSWERED (owner 2026-12-16, `docs/00` §34 item 5: keep as is, no feature to block it; admins
+   must be aware, documented in `docs/install/README.md` §2 and `charts/adc/values.yaml`). Was
+   OWNER (security posture, residual): a user who may edit an object (adminEdit unset) can still
    change **where** its credential is sent (Model baseUrl, Connection origin URL, GitRepository
    url), including a secretRef an admin set. FR-193 keeps destinations out of every lock, and the
    decision covered only setting/changing the secretRef, so this is unchanged and documented in
