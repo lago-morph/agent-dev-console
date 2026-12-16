@@ -164,10 +164,9 @@ func Compose(ctx context.Context, cfg *Config, o Options) (*Console, error) {
 	// console namespace.
 	creds := kubesecret.New(kube, o.Namespace)
 
-	adapter, err := runtimeAdapter(cfg, o.Namespace)
-	if err != nil {
-		return nil, err
-	}
+	// The Runtime Adapter (docs/04 §4.2.8): kagent is the only runtime
+	// (docs/00 §32; C13-C15, pkg/runtime/kagent).
+	adapter := kagent.New(kagentConfig(cfg, o.Namespace))
 
 	// The SessionReader of the Worker session viewer (FR-242, FR-243).
 	reader, err := sessions.New(sessions.Config{ControllerURL: cfg.kagentControllerURL(), RuntimeNamespace: cfg.Namespaces.Runtime})
@@ -261,15 +260,6 @@ func tokenFile(path string) func() (string, string, error) {
 		}
 		return "x-access-token", strings.TrimSpace(string(b)), nil
 	}
-}
-
-// runtimeAdapter is the Runtime Adapter of runtime.adapter (docs/04
-// §4.2.8); the MVP has only kagent (C13-C15, pkg/runtime/kagent).
-func runtimeAdapter(cfg *Config, ns string) (runtime.RuntimeAdapter, error) {
-	if a := cfg.Runtime.Adapter; a != "" && a != kagent.Name {
-		return nil, fmt.Errorf("config: runtime.adapter %q is not supported (only %q)", a, kagent.Name)
-	}
-	return kagent.New(kagentConfig(cfg, ns)), nil
 }
 
 // kagentConfig is the kagent adapter's configuration from the Helm values

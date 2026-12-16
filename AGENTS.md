@@ -47,7 +47,7 @@ ones. The repo layout follows `docs/04-detailed-design.md` §2.
 
 | Epic | Bead | Owned paths |
 |---|---|---|
-| F0 Foundations and contracts | adc-xq7 | `go.mod`, `Makefile`, `.golangci.yml`, `.github/**`, `AGENTS.md`, `api/**`, the F0 contract files listed under Layout (interface and error files at any depth under `pkg/`, incl. `pkg/core/**`, `pkg/inbound/routetable.go`, `pkg/inbound/webhook/verifier.go`, `pkg/runtime/kagent/inboundpolicy/generator.go`), `pkg/contracttest/**`, `pkg/telemetry/**`, `web/` skeleton, `charts/` skeleton, `docs/**` (docs beads) |
+| F0 Foundations and contracts | adc-xq7 | `go.mod`, `Makefile`, `.golangci.yml`, `.github/**`, `AGENTS.md`, `api/**`, the F0 contract files listed under Layout (interface and error files at any depth under `pkg/`, incl. `pkg/core/**`, `pkg/inbound/routetable.go`, `pkg/inbound/webhook/verifier.go`), `pkg/contracttest/**`, `pkg/telemetry/**`, `web/` skeleton, `charts/` skeleton, `docs/**` (docs beads) |
 | C1 Object model and storage | adc-5fz | `pkg/storage/**`, `pkg/models/**` (ModelCatalog implementation from the Helm values; the interface file is F0's), the object-model types wherever F0 put them (coordinate through F0's interface files) |
 | C2 Object Store and GitOps writer | adc-8b9 | `pkg/objectstore/**` |
 | C3 Authentication and PolicyEngine | adc-24f | `pkg/authz/**` |
@@ -78,13 +78,16 @@ One Go module, `github.com/lago-morph/agent-dev-console` (Go 1.27):
 - The F0 contract (bead adc-zrd; docs/04 §4.1, §4.2): `pkg/core` (common types),
   `pkg/core/errs` (typed errors), `pkg/apis/console/v1alpha1` (object model,
   docs/05 §3), the interface files in the packages above, `pkg/models`
-  (ModelCatalog), `pkg/inbound/webhook` (WebhookVerifier),
-  `pkg/runtime/kagent/inboundpolicy` (InboundPolicyGenerator), the routing
+  (ModelCatalog), `pkg/inbound/webhook` (WebhookVerifier), the routing
   table `pkg/inbound/routetable.go` (with `SetHashes`). A change to these
   files is a bead in F0. `core.Manifest` (alias `runtime.Manifest`) lives in
   `pkg/core` so that the generator core `pkg/runtime/generator` can import
   `pkg/objectstore`. Provisional contract decisions of R0 (bead adc-mee):
-  `docs/owner-review/2026-12-14-orch/adc-mee.md`.
+  `docs/owner-review/2026-12-14-orch/adc-mee.md`. kagent is the only runtime
+  (docs/00 §32): `pkg/runtime` (RuntimeAdapter, SessionReader) is the seam the
+  console core is tested through with fakes, not a runtime selector;
+  `pkg/runtime/kagent/inboundpolicy` is a plain helper of the kagent adapter
+  (since 0.2 no F0 contract).
 - `web/`: Console UI, React + TypeScript + Vite, Vitest.
 - `charts/adc`: Helm chart.
 - `images/harness`: harness image.
@@ -93,12 +96,11 @@ One Go module, `github.com/lago-morph/agent-dev-console` (Go 1.27):
 Import rules (enforced by `depguard` in `.golangci.yml`; `make lint` fails on a
 violation):
 
-- kagent and agentgateway Go types (`github.com/kagent-dev/...`,
+- kagent and agentgateway Go modules (`github.com/kagent-dev/...`,
   `github.com/agentgateway/...`) only in `pkg/runtime/kagent`.
 - `pkg/runtime/kagent` and `pkg/storage/configmap` are imported only by
   themselves and by `cmd/**`; everything else uses the interfaces in
-  `pkg/runtime` and `pkg/storage`. Exception: `pkg/contracttest` may import
-  the interface package `pkg/runtime/kagent/inboundpolicy`.
+  `pkg/runtime` and `pkg/storage`, so the console core is tested with fakes.
 - `pkg/inbound` and `cmd/adc-inbound-proxy` import neither `pkg/authz` nor the
   console API packages (`pkg/api`, `cmd/adc-console`).
 

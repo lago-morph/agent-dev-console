@@ -1649,8 +1649,7 @@ Helm values used by the adapter (key names: `04` §9.1 is authoritative; `inboun
 ```yaml
 namespaces: {runtime: <runtime-ns>}                         # chosen by the installer (00 §19.5); everything else is in the console namespace <console-ns>
 storage: {backend: configmap}
-runtime:
-  adapter: kagent
+runtime:                                                    # runtime.adapter withdrawn 2026-12-16 (00 §32: kagent is the only runtime)
   kagent:
     namespace: kagent
     a2aHost: kagent-controller.kagent.svc.cluster.local      # V-10 resolved 2026-12-12 G1 (SP-16)

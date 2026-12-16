@@ -17,7 +17,9 @@ import (
 )
 
 // RuntimeAdapter is the contract suite of runtime.RuntimeAdapter (docs/04
-// §4.2.8). It checks what holds for every runtime: constant capabilities,
+// §4.2.8). It checks what the console core relies on, for the kagent adapter
+// and for fakes.RuntimeAdapter alike (so the fake the generator and API tests
+// use stays honest): constant capabilities,
 // deterministic generation, well-formed manifests, and the names of the
 // objects the interface itself names. The field-level output of the kagent
 // adapter (docs/06) is the golden suite of the adapter epics, not this one.
@@ -182,8 +184,11 @@ func RuntimeAdapter(t *testing.T, newAdapter func(t *testing.T) runtime.RuntimeA
 		if !reflect.DeepEqual(c, a.Capabilities()) {
 			t.Error("Capabilities() differs between two calls")
 		}
-		if c.Name == "" {
-			t.Error("Capabilities().Name is empty")
+		if c.MaxRuntimeAgentName <= 0 {
+			t.Error("Capabilities().MaxRuntimeAgentName is not positive")
+		}
+		if len(c.Providers) == 0 {
+			t.Error("Capabilities().Providers is empty")
 		}
 		// RequestForms maps each invocation mode to the request form callers
 		// use (docs/06 §7).

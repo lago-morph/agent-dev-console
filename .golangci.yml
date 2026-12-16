@@ -17,30 +17,17 @@ linters:
             - "!**/pkg/runtime/kagent/**"
           deny:
             - pkg: github.com/kagent-dev
-              desc: runtime types are used only in pkg/runtime/kagent
+              desc: kagent Go modules are used only in pkg/runtime/kagent, the one place that knows kagent kinds
             - pkg: github.com/agentgateway
-              desc: runtime types are used only in pkg/runtime/kagent
+              desc: agentgateway Go modules are used only in pkg/runtime/kagent, the one place that knows agentgateway kinds
         runtime-adapter:
           files:
             - "$all"
             - "!**/pkg/runtime/kagent/**"
             - "!**/cmd/**"
-            - "!**/pkg/contracttest/**"
           deny:
             - pkg: github.com/lago-morph/agent-dev-console/pkg/runtime/kagent
-              desc: use the runtime-neutral interfaces of pkg/runtime; only cmd/** wires the kagent adapter
-        runtime-adapter-contracttest:
-          # The contract suites may use the F0 interface file
-          # pkg/runtime/kagent/inboundpolicy (InboundPolicyGenerator), nothing
-          # else of the kagent adapter (R0, bead adc-mee).
-          list-mode: lax
-          files:
-            - "**/pkg/contracttest/**"
-          allow:
-            - github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/inboundpolicy
-          deny:
-            - pkg: github.com/lago-morph/agent-dev-console/pkg/runtime/kagent
-              desc: contract suites may import only pkg/runtime/kagent/inboundpolicy of the kagent adapter
+              desc: the console core goes through the RuntimeAdapter / SessionReader interfaces of pkg/runtime so it is tested with fakes; only cmd/** wires the kagent adapter
         storage-backend:
           files:
             - "$all"

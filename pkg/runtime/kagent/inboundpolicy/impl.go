@@ -48,20 +48,28 @@ func WebhookPolicyName(runtimeAgent, endpoint string) string {
 	return runtimeAgent + "-ep-" + endpoint + "-webhook"
 }
 
-// Generator is the kagent implementation of InboundPolicyGenerator. It is
-// safe for concurrent use.
+// Generator renders the inbound agentgateway policies. The content of the
+// webhook policy is docs/04 §4.2.16 and docs/06 §6.4; of it, the body limit
+// (buffer.request.maxBytes), the handling of non-UTF-8 bodies, the answer to
+// a JSON-RPC error and the messageId of a redelivery are open owner questions
+// (docs/09 A-51, A-52, A-53, Q-60). It is safe for concurrent use.
 type Generator struct {
 	namespace string
 }
-
-var _ InboundPolicyGenerator = (*Generator)(nil)
 
 // New returns a generator whose policies live in the console namespace
 // (next to the HTTPRoute <a>-inbound they target).
 func New(consoleNamespace string) *Generator { return &Generator{namespace: consoleNamespace} }
 
-// Generate renders the policies of the rules of one Runtime Agent (see
-// InboundPolicyGenerator). Rewrite is nil when no rule is open or
+// Generate renders the policies of the rules of one Runtime Agent. It takes
+// the rules sorted by Endpoint, each with a non-empty RewritePath; webhook
+// rules carry Webhook. The output is deterministic. The preamble and header
+// names are rendered as escaped CEL string literals, never as expression
+// text. Every webhook rule has exactly one webhook policy and is not a target
+// of the rewrite policy; every open / bearer-token rule has one targetRefs
+// entry in the rewrite policy (one transformation per rule). Errors:
+// *errs.ValidationError (not representable as a CEL literal),
+// *errs.UnsupportedError. Rewrite is nil when no rule is open or
 // bearer-token (a policy without targets is not generated). Generated has
 // room for one webhook policy, so a call carries at most one webhook rule;
 // callers generate the policies of several webhook rules with one call each.

@@ -16,28 +16,20 @@ import (
 // can use objectstore.Snapshot.
 type Manifest = core.Manifest
 
-// Capabilities describes a Runtime Adapter. It is constant per process.
+// Capabilities holds the adapter's constants the console core reads. It is
+// constant per process.
 type Capabilities struct {
-	Name                string   // "kagent"
-	MaxRuntimeAgentName int      // 63
+	MaxRuntimeAgentName int      // 63 (generator core)
 	Providers           []string // anthropic in the MVP (docs/00 §21.7, §21.8); bedrock, openai post-MVP
-	// SupportedInjection lists the credential injection methods: "bearer",
-	// "header", "basic". Whether "query" is offered is an open owner question
-	// (docs/09 A-56).
-	SupportedInjection []string
-	CallerProtocol     string // "a2a" — documented next to Endpoint URLs (docs/06 §7)
 	// RequestForms maps each invocation mode to the A2A 1.0 request form
 	// callers use (docs/06 §7): async → SendMessage +
 	// configuration.returnImmediately: true; sync → SendMessage;
 	// sync-streaming → SendStreamingMessage (header A2A-Version: 1.0).
 	RequestForms map[string]string
-	// InboundRewritePath is "/agents/<runtime-ns>/<runtime-agent>" (docs/06
-	// §6.3).
-	InboundRewritePath string
 }
 
-// WorkerDesired is the fully-resolved, runtime-neutral desired state of one
-// Worker, built by the generator core (docs/04 §3.6).
+// WorkerDesired is the fully-resolved desired state of one Worker in console
+// terms, built by the generator core (docs/04 §3.6).
 type WorkerDesired struct {
 	Worker string
 	// Description is the Worker's description (docs/06 §3.6: written to
@@ -171,8 +163,10 @@ type TemplateSummary struct {
 // = its manifest is no longer generated. Generation is deterministic: the
 // same tree and Helm values produce byte-identical manifests.
 //
-// The kagent implementation is package runtime/kagent; nothing outside it
-// (and cmd/**) uses runtime types.
+// kagent is the only runtime (docs/00 §32); its implementation is package
+// runtime/kagent. The interface is the seam the console core (generator core,
+// API) is tested through, with fakes.RuntimeAdapter; nothing outside
+// runtime/kagent (and cmd/**) uses kagent types.
 type RuntimeAdapter interface {
 	// Capabilities is constant per process.
 	Capabilities() Capabilities

@@ -1,7 +1,9 @@
-// Package generator is the runtime-neutral generator core (C6 in docs/04
+// Package generator is the generator core (C6 in docs/04
 // §3.6; epic C4): it turns the console objects of one git tree and the Helm
 // configuration into the desired state of the runtime objects, which the
-// RuntimeAdapter translates into manifests. It reads no cluster state.
+// RuntimeAdapter translates into kagent manifests. It holds the console's own
+// logic and is tested against fakes.RuntimeAdapter. It reads no cluster
+// state.
 package generator
 
 import (
@@ -73,7 +75,7 @@ func New(cfg Config, renderer prompt.PromptRenderer, resolver endpoints.Endpoint
 	return &Generator{cfg: cfg, renderer: renderer, resolver: resolver, adapter: adapter}
 }
 
-// Plan is the runtime-neutral desired state of one tree.
+// Plan is the desired state of one tree in console terms.
 type Plan struct {
 	Tree *Tree
 	// Workers holds every Worker, sorted by name (also those without Runtime

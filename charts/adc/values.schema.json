@@ -364,11 +364,6 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "adapter": {
-          "enum": [
-            "kagent"
-          ]
-        },
         "kagent": {
           "type": "object",
           "additionalProperties": false,
@@ -525,7 +520,6 @@
         }
       },
       "required": [
-        "adapter",
         "kagent",
         "egressGateway"
       ]

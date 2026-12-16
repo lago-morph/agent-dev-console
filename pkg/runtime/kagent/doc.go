@@ -1,6 +1,8 @@
-// Package kagent is the kagent Runtime Adapter (C7 in docs/04 §3.7; field
-// level output: docs/06). It is the only package tree that may import kagent
-// or agentgateway types.
+// Package kagent is the Runtime Adapter (C7 in docs/04 §3.7; field level
+// output: docs/06). kagent is the only runtime (docs/00 §32); this package
+// tree is the only one that may import kagent or agentgateway Go modules, and
+// the console core reaches it only through runtime.RuntimeAdapter and
+// runtime.SessionReader, so it is tested with fakes.
 //
 // Layout (decided in bead adc-w4m; docs/owner-review/2026-12-14-orch/adc-6yi.md):
 //
@@ -27,8 +29,8 @@
 //     EgressPolicy filters paths itself (owner decision A6).
 //   - ingress (C15): the side routes adc-ep-<e>-<side>, the per Runtime Agent
 //     inbound route <a>-inbound with its policies, and the routing table
-//     ConfigMap (docs/06 §6.2-§6.5). The InboundPolicyGenerator
-//     implementation lives next to its F0 interface in inboundpolicy (C15).
+//     ConfigMap (docs/06 §6.2-§6.5). The agentgateway inbound policies are
+//     rendered by package inboundpolicy (C15), used only by ingress.
 //
 // Every sub-package keeps its golden files in its own testdata directory.
 package kagent
