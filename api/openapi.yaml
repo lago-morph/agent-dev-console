@@ -1828,7 +1828,11 @@ components:
         container: {$ref: "#/components/schemas/ObjRef"}
         target: {$ref: "#/components/schemas/ObjRef"}
         role:
-          description: E.g. `model`, `endpoint`, `promptChain[3]`, `credential.inference`.
+          description: >-
+            E.g. `model`, `endpoint`, `promptChain[3]`, `credential.inference`;
+            a Connection origin's credential is
+            `credential.connection[<origin name>]` (the deprecated
+            Connection-level credential `credential.connection`).
           type: string
         as:
           description: Relation id of 05 §1.3, e.g. `AS-3`.
@@ -2328,6 +2332,15 @@ components:
             only requests matching a rule pass.
           type: array
           items: {$ref: "#/components/schemas/EgressRule"}
+        credential:
+          description: >-
+            This origin's optional credential (docs/00 §31), sent only on
+            requests to this origin; absent = nothing is injected. A Credential
+            may be picked on several origins. Its association role is
+            `credential.connection[<origin name>]`; with `adminRelate` a user
+            cannot change this block or remove the origin, but may rename the
+            origin or edit its URL and rules.
+          $ref: "#/components/schemas/CredentialBinding"
     Egress:
       type: object
       additionalProperties: false
@@ -2339,8 +2352,10 @@ components:
           items: {$ref: "#/components/schemas/EgressOrigin"}
     CredentialBinding:
       description: >-
-        The Connection's one credential, sent on every request to every
-        origin. Exactly one of `credentialRef` / `secretRef`.
+        A credential of a Connection origin (`EgressOrigin.credential`; the
+        deprecated `ConnectionSpec.credential` until it is removed) and how
+        it is sent. Exactly one of `credentialRef` / `secretRef`. Never
+        carries a value: an inline Credential is refused (422).
       type: object
       additionalProperties: false
       properties:
@@ -2367,7 +2382,9 @@ components:
           pattern: "^[^{}]*\\{\\{value\\}\\}$"
           default: "Bearer {{value}}"
         adminRelate:
-          description: Admin relate on the credential relationship - locks this whole block for users, never `egress`.
+          description: >-
+            Admin relate on the credential relationship - locks this whole
+            block for users; never the origin's name, URL or rules.
           type: boolean
     ConnectionSpec:
       type: object
@@ -2377,7 +2394,15 @@ components:
         description: {type: string}
         permissions: {$ref: "#/components/schemas/Flags"}
         egress: {$ref: "#/components/schemas/Egress"}
-        credential: {$ref: "#/components/schemas/CredentialBinding"}
+        credential:
+          description: >-
+            Deprecated (docs/00 §31): the legacy Connection-level credential,
+            sent on every request to every origin, association role
+            `credential.connection`. Use `egress.origins[].credential`; a
+            Connection may not use both (422 on `spec.credential`). Removed
+            by the cleanup of the transition.
+          deprecated: true
+          $ref: "#/components/schemas/CredentialBinding"
 
     # ---- GitRepository (05 §3.4) --------------------------------------------
     GitAuth:
