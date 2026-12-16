@@ -6,25 +6,19 @@ export const connectionModule: KindModule<'Connection', State> = {
   kind: 'Connection',
   needs: ['Credential'],
   descriptionHelp: DESCRIPTION_HELP,
-  init: (r) => {
-    // A Connection still stored with the deprecated Connection-level
-    // credential shows it on every origin (the migration of docs/00 §31);
-    // saving writes it per origin and drops spec.credential.
-    const legacy = r?.spec.credential
-    return {
-      origins:
-        r === null
-          ? [newOrigin()]
-          : r.spec.egress.origins.map((o) => ({
-              key: newId(),
-              storedName: o.name,
-              name: o.name,
-              origin: o.origin,
-              rules: (o.rules ?? []).map((rule) => ({ key: newId(), id: rule.id, path: rule.path, methods: [...rule.methods] })),
-              credential: credentialDraft(o.credential ?? legacy),
-            })),
-    }
-  },
+  init: (r) => ({
+    origins:
+      r === null
+        ? [newOrigin()]
+        : r.spec.egress.origins.map((o) => ({
+            key: newId(),
+            storedName: o.name,
+            name: o.name,
+            origin: o.origin,
+            rules: (o.rules ?? []).map((rule) => ({ key: newId(), id: rule.id, path: rule.path, methods: [...rule.methods] })),
+            credential: credentialDraft(o.credential),
+          })),
+  }),
   toSpec: (s) => ({
     egress: {
       origins: s.origins.map((o) => {
@@ -39,10 +33,7 @@ export const connectionModule: KindModule<'Connection', State> = {
     },
   }),
   contains: (spec) => {
-    const names = [
-      ...spec.egress.origins.map((o) => o.credential?.credentialRef?.name),
-      spec.credential?.credentialRef?.name,
-    ].filter((n): n is string => n !== undefined)
+    const names = spec.egress.origins.map((o) => o.credential?.credentialRef?.name).filter((n): n is string => n !== undefined)
     return [...new Set(names)].map((name) => ({ kind: 'Credential' as const, name }))
   },
   Form: ConnectionForm,

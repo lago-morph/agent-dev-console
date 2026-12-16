@@ -345,6 +345,9 @@ func TestDecodeWithdrawnFields(t *testing.T) {
 		{"Connection", "egress:\n  origins:\n  - name: a\n    origin: https://a.example.com\n    rules:\n    - id: r\n      pathMatch: Exact\n      path: /\n      methods: [GET]\n", "spec.egress.origins[0].rules[0].pathMatch"},
 		{"Connection", "egress:\n  origins:\n  - name: a\n    origin: https://a.example.com\n    rules:\n    - id: r\n      path: /\n      methods: [GET]\n      credentialBinding: {}\n", "spec.egress.origins[0].rules[0].credentialBinding"},
 		{"Connection", conn + "tls: {caBundleRef: {id: x}}\n", "spec.tls"},
+		// The Connection-level credential, moved into each origin (docs/00
+		// §31; decision log adc-2l2.1 item 6).
+		{"Connection", conn + "credential: {secretRef: {name: s, key: k}}\n", "spec.credential"},
 		{"GitRepository", repo + "accessMode: read\n", "spec.accessMode"},
 		{"GitRepository", repo + "branchPrefix: x\n", "spec.branchPrefix"},
 		{"GitRepository", repo + "defaultBranch: main\n", "spec.defaultBranch"},
@@ -428,22 +431,8 @@ func TestStorageBackendContract(t *testing.T) {
 	})
 }
 
-// The kubebuilder defaults of the Connection credential binding are applied
-// on decode.
-func TestDecodeBindingDefaults(t *testing.T) {
-	o, err := newBackend().Codec().Decode([]byte(envelope("Connection", "connection", idConnection,
-		"egress: {origins: [{name: a, origin: 'https://a.example.com'}]}\ncredential: {secretRef: {name: s, key: k}}\n")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	b := o.SpecAny().(*v1alpha1.ConnectionSpec).Credential
-	if b.In != "header" || b.Name != "Authorization" || b.Format != "Bearer {{value}}" {
-		t.Errorf("binding %+v", b)
-	}
-}
-
-// The same defaults apply to each origin's credential binding (docs/00
-// §31); an origin without a credential stays without one.
+// The kubebuilder defaults of a Connection origin's credential binding are
+// applied on decode (docs/00 §31); an origin without a credential stays without one.
 func TestDecodeOriginBindingDefaults(t *testing.T) {
 	o, err := newBackend().Codec().Decode([]byte(envelope("Connection", "connection", idConnection,
 		"egress: {origins: [{name: a, origin: 'https://a.example.com', credential: {secretRef: {name: s, key: k}}}, {name: b, origin: 'https://b.example.com'}]}\n")))

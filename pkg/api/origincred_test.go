@@ -61,7 +61,7 @@ func TestConnectionOriginCredentialRoundTrip(t *testing.T) {
 
 	stored := h.stored(core.ObjectRef{Kind: core.KindConnection, Name: "multi"}).Spec.(*v1alpha1.ConnectionSpec)
 	o := stored.Egress.Origins
-	if stored.Credential != nil || len(o) != 3 || o[1].Credential != nil {
+	if len(o) != 3 || o[1].Credential != nil {
 		t.Fatalf("stored %+v", stored)
 	}
 	if c := o[0].Credential; c == nil || c.CredentialRef == nil || c.CredentialRef.ID != idOf(t, h, core.KindCredential, "ep-token") ||
@@ -112,8 +112,8 @@ func idOf(t *testing.T, h *harness, kind core.Kind, name string) string {
 
 // TestConnectionOriginCredentialValidation: the field errors of an origin
 // credential name its path; an inline Credential in the origin slot is
-// refused like elsewhere (AC-CRED-22); a Connection may not use both
-// shapes; the legacy Connection-level credential still works.
+// refused like elsewhere (AC-CRED-22); the removed Connection-level
+// spec.credential is refused (decision log adc-2l2.1 item 6).
 func TestConnectionOriginCredentialValidation(t *testing.T) {
 	h := newHarness(t)
 	createAll(t, h)
@@ -130,11 +130,9 @@ func TestConnectionOriginCredentialValidation(t *testing.T) {
 		{"inline value", "POST", "/api/v1/connections", connBody("c4", "", origin(`{"credentialRef":{"name":"ep-token"},"value":"secret-1"}`)), 422, errs.CodeInvalidSpec, ""},
 		{"inline credential object", "POST", "/api/v1/connections", connBody("c5", "", origin(`{"credential":{"metadata":{"name":"x"},"spec":{"type":"api-key"},"value":{"data":"secret-1"}}}`)), 422, errs.CodeInvalidSpec, ""},
 		{"inline generate", "POST", "/api/v1/connections", connBody("c6", "", origin(`{"generate":true}`)), 422, errs.CodeInvalidSpec, ""},
-		{"both shapes", "POST", "/api/v1/connections",
-			`{"metadata":{"name":"c7"},"spec":{"credential":{"credentialRef":{"name":"ep-token"}},"egress":{"origins":` + origin(`{"credentialRef":{"name":"ep-token"}}`) + `}}}`, 422,
-			errs.CodeInvalidSpec, "spec.credential"},
-		{"legacy", "POST", "/api/v1/connections",
-			`{"metadata":{"name":"c8"},"spec":{"credential":{"credentialRef":{"name":"ep-token"}},"egress":{"origins":[{"name":"api","origin":"https://api.github.com"}]}}}`, 201, "", ""},
+		{"legacy spec.credential", "POST", "/api/v1/connections",
+			`{"metadata":{"name":"c8"},"spec":{"credential":{"credentialRef":{"name":"ep-token"}},"egress":{"origins":[{"name":"api","origin":"https://api.github.com"}]}}}`, 422,
+			errs.CodeInvalidSpec, ""},
 		{"no credential", "POST", "/api/v1/connections", connBody("c9", "", `[{"name":"api","origin":"https://api.github.com"}]`), 201, "", ""},
 	})
 	// No Credential was created by the inline attempts.
@@ -144,10 +142,6 @@ func TestConnectionOriginCredentialValidation(t *testing.T) {
 	h.do("GET", "/api/v1/credentials", nil, asBob).decode(t, &list)
 	if len(list.Items) != 2 {
 		t.Errorf("%d Credentials, want 2", len(list.Items))
-	}
-	// The legacy shape reads back by name.
-	if c, _ := connSpec(t, h, "c8", asAlice)["credential"].(map[string]any); c == nil || string(mustJSON(t, c["credentialRef"])) != `{"name":"ep-token"}` {
-		t.Errorf("legacy credential %v", c)
 	}
 }
 

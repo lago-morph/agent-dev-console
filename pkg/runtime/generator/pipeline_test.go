@@ -24,8 +24,8 @@ func pipelineFixture() *builder {
 	b.add(core.KindPrompt, "unused-prompt", v1alpha1.PromptSpec{Text: "Nobody."})
 	b.add(core.KindConnection, "api", v1alpha1.ConnectionSpec{
 		CommonSpec: v1alpha1.CommonSpec{Description: "The API"},
-		Egress:     v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{{Name: "main", Origin: "https://api.test"}}},
-		Credential: &v1alpha1.CredentialBinding{CredentialRef: lref("api-token"), In: "header", Name: "Authorization", Format: "Bearer {{value}}"}})
+		Egress: v1alpha1.EgressSpec{Origins: []v1alpha1.EgressOrigin{{Name: "main", Origin: "https://api.test",
+			Credential: &v1alpha1.CredentialBinding{CredentialRef: lref("api-token"), In: "header", Name: "Authorization", Format: "Bearer {{value}}"}}}}})
 	b.add(core.KindConnection, "unused-conn", v1alpha1.ConnectionSpec{})
 	b.add(core.KindGitRepository, "repo", v1alpha1.GitRepositorySpec{URL: "https://git.test/acme/repo.git"})
 	shared := v1alpha1.WorkerSpec{
@@ -141,7 +141,7 @@ func TestGenerate_NeutralPlan(t *testing.T) {
 		t.Errorf("model credential %+v", got)
 	}
 	api := m["GenerateConnection/api"].(runtime.ConnectionDesired)
-	if !reflect.DeepEqual(api.RuntimeAgents, []string{"w1-stub-a", "w2-stub-a"}) || api.Credential.Name != "adc-cred-api-token" {
+	if !reflect.DeepEqual(api.RuntimeAgents, []string{"w1-stub-a", "w2-stub-a"}) || api.Credential != nil || api.OriginCredentials["main"] == nil || api.OriginCredentials["main"].Name != "adc-cred-api-token" {
 		t.Errorf("api: %+v", api)
 	}
 	w1 := m["GenerateWorker/w1"].(runtime.WorkerDesired)
@@ -209,9 +209,11 @@ func TestGenerate_IT_CTRL_01(t *testing.T) {
 		}), []string{"GenerateConnection/repo"}},
 		{"Credential slot target", edit(base, "api", func(s any) any {
 			c := s.(v1alpha1.ConnectionSpec)
-			cb := *c.Credential
+			o := c.Egress.Origins[0]
+			cb := *o.Credential
 			cb.CredentialRef = lref("spare-token")
-			c.Credential = &cb
+			o.Credential = &cb
+			c.Egress.Origins = []v1alpha1.EgressOrigin{o}
 			return c
 		}), []string{"GenerateConnection/api", "GenerateCredential/api-token", "GenerateCredential/spare-token"}},
 		{"Endpoint", edit(base, "ep-hook", func(s any) any {

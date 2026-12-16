@@ -45,12 +45,6 @@ function stored(
   }
 }
 
-/** The same Connection as stored before docs/00 §31: one Connection-level credential. */
-function legacy(credential: Schemas['CredentialBinding'], actions: Partial<Schemas['AllowedActions']> = {}): Schemas['ConnectionResource'] {
-  const r = stored(undefined, undefined, actions)
-  return { ...r, spec: { ...r.spec, credential } }
-}
-
 type Reply = (body: Record<string, unknown>) => Response
 
 function serve(me: Schemas['Me'], obj = stored(), reply?: Reply) {
@@ -169,7 +163,6 @@ describe('Connection form (IT-UI-40)', () => {
     await waitFor(() => expect(bodies).toHaveLength(1))
     let spec = specOf(bodies[0]!)
     expect(spec.egress.origins.map((o) => o.credential)).toEqual([headerCred, secretCred])
-    expect(spec.credential).toBeUndefined()
     // Edit rule ids are sent back unchanged.
     expect(spec.egress.origins[0]!.rules).toEqual([apiRules[0], { ...apiRules[1], path: '/rate_limit/core' }])
     // After the save the page reloads the stored object.
@@ -182,22 +175,6 @@ describe('Connection form (IT-UI-40)', () => {
     spec = specOf(bodies[1]!)
     expect(spec.egress.origins[0]!.credential).toEqual(headerCred)
     expect('credential' in spec.egress.origins[1]!).toBe(false)
-  })
-
-  it('a legacy Connection-level credential shows on every origin and is saved per origin, without spec.credential (00 §31)', async () => {
-    const bodies = serve(alice, legacy(headerCred))
-    renderAt('#/Connection/github')
-    await screen.findByRole('group', { name: 'Origin 2 credential' })
-    for (const n of [1, 2]) {
-      expect((within(credBox(n)).getByRole('radio', { name: 'Inject a credential' }) as HTMLInputElement).checked).toBe(true)
-      expect((within(credBox(n)).getByRole('combobox', { name: 'Console Credential' }) as HTMLSelectElement).value).toBe('gh-token')
-    }
-    await userEvent.type(screen.getByRole('textbox', { name: 'Rule 2 path prefix' }), '/core')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(bodies).toHaveLength(1))
-    const spec = specOf(bodies[0]!)
-    expect('credential' in spec).toBe(false)
-    expect(spec.egress.origins.map((o) => o.credential)).toEqual([headerCred, headerCred])
   })
 
   it('a locked origin credential is disabled for a user and its origin not removable; other origins and name/URL/rules stay editable (UI-37)', async () => {
@@ -238,23 +215,15 @@ describe('Connection form (IT-UI-40)', () => {
     expect(spec.egress.origins[1]!.credential).toEqual({ credentialRef: { name: 'hooks-key' }, in: 'header', name: 'Authorization', format: 'Bearer {{value}}' })
   })
 
-  it('protectedAssociations lock the origin they name (credential.connection[<origin>]); the legacy role locks every origin', async () => {
+  it('protectedAssociations lock the origin they name (credential.connection[<origin>])', async () => {
     const role = (r: string) => ({ container: { kind: 'Connection' as const, name: 'github' }, role: r, as: 'AS-7' })
     serve(bob, stored(headerCred, secretCred, { protectedAssociations: [role('credential.connection[hooks]')] }))
-    const { unmount } = renderAt('#/Connection/github')
+    renderAt('#/Connection/github')
     await screen.findByRole('group', { name: 'Origin 2 credential' })
     expect(disabled(within(origin(1)).getByRole('button', { name: 'Remove origin' }))).toBe(false)
     expect(disabled(within(credBox(1)).getByRole('combobox', { name: 'Console Credential' }))).toBe(false)
     expect(disabled(within(origin(2)).getByRole('button', { name: 'Remove origin' }))).toBe(true)
     expect(disabled(within(credBox(2)).getByRole('textbox', { name: 'Secret name' }))).toBe(true)
-    unmount()
-    serve(bob, legacy(headerCred, { protectedAssociations: [role('credential.connection')] }))
-    renderAt('#/Connection/github')
-    await screen.findByRole('group', { name: 'Origin 2 credential' })
-    for (const n of [1, 2]) {
-      expect(disabled(within(origin(n)).getByRole('button', { name: 'Remove origin' }))).toBe(true)
-      expect(disabled(within(credBox(n)).getByRole('combobox', { name: 'Console Credential' }))).toBe(true)
-    }
   })
 
   it('an admin ticks Admin relate per origin', async () => {

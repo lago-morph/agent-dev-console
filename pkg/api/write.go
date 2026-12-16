@@ -236,9 +236,8 @@ func assignRuleIDs(m map[string]any) {
 
 // bindingDefaults fills the schema defaults of a Connection's credential
 // bindings (api/openapi.yaml CredentialBinding: in, name, format) where the
-// request left them out: each origin's credential (docs/00 §31) and the
-// legacy Connection-level one. The store's codec fills the same defaults on
-// read.
+// request left them out: each origin's credential (docs/00 §31). The
+// store's codec fills the same defaults on read.
 func bindingDefaults(m map[string]any) {
 	fill := func(b any) {
 		binding, ok := b.(map[string]any)
@@ -251,7 +250,6 @@ func bindingDefaults(m map[string]any) {
 			}
 		}
 	}
-	fill(m["credential"])
 	egress, _ := m["egress"].(map[string]any)
 	origins, _ := egress["origins"].([]any)
 	for _, o := range origins {

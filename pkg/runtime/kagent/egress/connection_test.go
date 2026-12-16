@@ -8,7 +8,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
-	"github.com/lago-morph/agent-dev-console/pkg/core"
 	"github.com/lago-morph/agent-dev-console/pkg/core/errs"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime"
 	"github.com/lago-morph/agent-dev-console/pkg/runtime/kagent/kagenttest"
@@ -118,60 +117,19 @@ func TestConnectionInvalid(t *testing.T) {
 	if _, err := g.Connection(runtime.ConnectionDesired{Connection: bad}); err == nil {
 		t.Error("http origin: no error")
 	}
-	// IT-RA-08: a binding without its resolved Secret (and the reverse) is
-	// an error, never a route without its credential policy.
-	withCred := connection("x", v1alpha1.EgressOrigin{Name: "o", Origin: "https://a.example.com"})
-	withCred.Spec.Credential = &v1alpha1.CredentialBinding{In: "header", Name: "Authorization", Format: "Bearer {{value}}"}
-	if _, err := g.Connection(runtime.ConnectionDesired{Connection: withCred}); err == nil {
-		t.Error("binding without resolved Secret: no error")
-	}
-	noBinding := connection("x", v1alpha1.EgressOrigin{Name: "o", Origin: "https://a.example.com"})
-	if _, err := g.Connection(runtime.ConnectionDesired{Connection: noBinding, Credential: &runtime.SecretKeyRef{Name: "s", Key: "k"}}); err == nil {
-		t.Error("resolved Secret without binding: no error")
-	}
-	withCred.Spec.Credential.Format = "Bearer {{value}} x"
-	if _, err := g.Connection(runtime.ConnectionDesired{Connection: withCred, Credential: &runtime.SecretKeyRef{Name: "s", Key: "k"}}); err == nil {
-		t.Error("format not ending in {{value}}: no error")
-	}
 }
 
-// perOrigin is the migrated form of a legacy desired state (decision log
-// adc-2l2.1 item 5): the Connection-level binding and its resolved Secret
-// copied onto every origin.
-func perOrigin(legacy runtime.ConnectionDesired) runtime.ConnectionDesired {
-	c := *legacy.Connection
-	c.Spec.Egress.Origins = append([]v1alpha1.EgressOrigin(nil), c.Spec.Egress.Origins...)
-	d := legacy
-	d.Connection, d.Credential, d.OriginCredentials = &c, nil, map[string]*runtime.SecretKeyRef{}
+// withCredential gives every origin of c the same header binding and d
+// the same resolved Secret for each (the migrated form of a former
+// Connection-level credential, decision log adc-2l2.1 item 5: the goldens
+// below were generated from that shape and are unchanged).
+func withCredential(c *v1alpha1.Connection, in, name, format string, ref *runtime.SecretKeyRef) runtime.ConnectionDesired {
+	d := runtime.ConnectionDesired{Connection: c, RuntimeAgents: agents[:1], OriginCredentials: map[string]*runtime.SecretKeyRef{}}
 	for i := range c.Spec.Egress.Origins {
-		b := *c.Spec.Credential
-		c.Spec.Egress.Origins[i].Credential = &b
-		d.OriginCredentials[c.Spec.Egress.Origins[i].Name] = legacy.Credential
+		c.Spec.Egress.Origins[i].Credential = &v1alpha1.CredentialBinding{In: in, Name: name, Format: format}
+		d.OriginCredentials[c.Spec.Egress.Origins[i].Name] = ref
 	}
-	c.Spec.Credential = nil
 	return d
-}
-
-// generateBothShapes checks the legacy desired state and its migrated
-// per-origin form against the same golden: migration changes no generated
-// object (decision log adc-2l2.1 item 5).
-func generateBothShapes(t *testing.T, legacy runtime.ConnectionDesired, golden string) [][]core.Manifest {
-	t.Helper()
-	var outs [][]core.Manifest
-	for _, d := range []runtime.ConnectionDesired{legacy, perOrigin(legacy)} {
-		out, err := New(testConfig()).Connection(d)
-		if err != nil {
-			t.Fatal(err)
-		}
-		kagenttest.Golden(t, golden, out)
-		outs = append(outs, out)
-	}
-	return outs
-}
-
-func withCredential(c *v1alpha1.Connection, name, format string) *v1alpha1.Connection {
-	c.Spec.Credential = &v1alpha1.CredentialBinding{In: "header", Name: name, Format: format}
-	return c
 }
 
 // IT-RA-07 (header), IT-RAG-10 (credential part): every origin gets the
@@ -180,29 +138,28 @@ func withCredential(c *v1alpha1.Connection, name, format string) *v1alpha1.Conne
 // {{value}}, none for "{{value}}".
 func TestConnectionCredentialHeader(t *testing.T) {
 	ref := &runtime.SecretKeyRef{Name: "adc-cred-obs-token", Key: "value", FromCredential: "obs-token"}
-	c := withCredential(connection("observability",
+	generate(t, testConfig(), withCredential(connection("observability",
 		v1alpha1.EgressOrigin{Name: "loki", Origin: "https://loki.example.com"},
 		v1alpha1.EgressOrigin{Name: "alertmanager", Origin: "https://am.example.com"},
-	), "Authorization", "Bearer {{value}}")
-	generateBothShapes(t, runtime.ConnectionDesired{Connection: c, Credential: ref, RuntimeAgents: agents[:1]}, "connection-credential-bearer")
+	), "header", "Authorization", "Bearer {{value}}", ref), "connection-credential-bearer")
 
-	c = withCredential(connection("gitlab-api", v1alpha1.EgressOrigin{Name: "api", Origin: "https://gitlab.example.com"}),
-		"PRIVATE-TOKEN", "{{value}}")
-	generateBothShapes(t, runtime.ConnectionDesired{Connection: c, Credential: ref, RuntimeAgents: agents[:1]}, "connection-credential-plain")
+	generate(t, testConfig(), withCredential(connection("gitlab-api", v1alpha1.EgressOrigin{Name: "api", Origin: "https://gitlab.example.com"}),
+		"header", "PRIVATE-TOKEN", "{{value}}", ref), "connection-credential-plain")
 }
 
 // IT-RAG-55: a secretRef credential references the named Secret and key in
 // the console namespace as given; no ExternalSecret for it.
 func TestConnectionCredentialSecretRef(t *testing.T) {
-	c := withCredential(connection("ext", v1alpha1.EgressOrigin{Name: "api", Origin: "https://ext.example.com"}),
-		"X-Api-Key", "ApiKey {{value}}")
-	for _, out := range generateBothShapes(t, runtime.ConnectionDesired{
-		Connection: c, Credential: &runtime.SecretKeyRef{Name: "ext-token", Key: "token"}, RuntimeAgents: agents[:1]},
-		"connection-credential-secretref") {
-		for _, m := range out {
-			if m.Kind == "ExternalSecret" {
-				t.Errorf("unexpected ExternalSecret %s", m.Name)
-			}
+	d := withCredential(connection("ext", v1alpha1.EgressOrigin{Name: "api", Origin: "https://ext.example.com"}),
+		"header", "X-Api-Key", "ApiKey {{value}}", &runtime.SecretKeyRef{Name: "ext-token", Key: "token"})
+	generate(t, testConfig(), d, "connection-credential-secretref")
+	out, err := New(testConfig()).Connection(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range out {
+		if m.Kind == "ExternalSecret" {
+			t.Errorf("unexpected ExternalSecret %s", m.Name)
 		}
 	}
 }
@@ -225,24 +182,18 @@ func TestConnectionNoCredential(t *testing.T) {
 // IT-RA-07 (query): backend.auth.secretRef {name, key} +
 // location.queryParameter {name: <binding name>}, no prefix (G1 SP-19).
 func TestConnectionCredentialQuery(t *testing.T) {
-	c := withCredential(connection("q", v1alpha1.EgressOrigin{Name: "api", Origin: "https://q.example.com"}), "api_key", "{{value}}")
-	c.Spec.Credential.In = "query"
-	generateBothShapes(t, runtime.ConnectionDesired{Connection: c,
-		Credential: &runtime.SecretKeyRef{Name: "adc-cred-q-key", Key: "value", FromCredential: "q-key"}, RuntimeAgents: agents[:1]},
+	generate(t, testConfig(), withCredential(connection("q", v1alpha1.EgressOrigin{Name: "api", Origin: "https://q.example.com"}),
+		"query", "api_key", "{{value}}", &runtime.SecretKeyRef{Name: "adc-cred-q-key", Key: "value", FromCredential: "q-key"}),
 		"connection-credential-query")
 }
 
 // A query format with a prefix cannot be expressed: UnsupportedError.
 func TestConnectionCredentialQueryPrefixUnsupported(t *testing.T) {
-	c := withCredential(connection("q", v1alpha1.EgressOrigin{Name: "api", Origin: "https://q.example.com"}), "key", "Bearer {{value}}")
-	c.Spec.Credential.In = "query"
-	legacy := runtime.ConnectionDesired{Connection: c, Credential: &runtime.SecretKeyRef{Name: "s", Key: "k"}}
-	for _, d := range []runtime.ConnectionDesired{legacy, perOrigin(legacy)} {
-		_, err := New(testConfig()).Connection(d)
-		var ue *errs.UnsupportedError
-		if !errors.As(err, &ue) {
-			t.Errorf("got %v, want UnsupportedError", err)
-		}
+	_, err := New(testConfig()).Connection(withCredential(connection("q", v1alpha1.EgressOrigin{Name: "api", Origin: "https://q.example.com"}),
+		"query", "key", "Bearer {{value}}", &runtime.SecretKeyRef{Name: "s", Key: "k"}))
+	var ue *errs.UnsupportedError
+	if !errors.As(err, &ue) {
+		t.Errorf("got %v, want UnsupportedError", err)
 	}
 }
 
@@ -282,12 +233,13 @@ func TestConnectionCredentialPerOriginInvalid(t *testing.T) {
 			OriginCredentials: map[string]*runtime.SecretKeyRef{"o": ref}},
 		"resolved Secret for unknown origin": {Connection: withOriginCred(),
 			OriginCredentials: map[string]*runtime.SecretKeyRef{"o": ref, "p": ref}},
-		// Decision log adc-2l2.1 item 6: a Connection may not use both shapes.
-		"origin and Connection-level credential": {Connection: func() *v1alpha1.Connection {
+		"Connection-level resolved Secret": {Connection: withOriginCred(), Credential: ref,
+			OriginCredentials: map[string]*runtime.SecretKeyRef{"o": ref}},
+		"format not ending in {{value}}": {Connection: func() *v1alpha1.Connection {
 			c := withOriginCred()
-			c.Spec.Credential = binding()
+			c.Spec.Egress.Origins[0].Credential.Format = "Bearer {{value}} x"
 			return c
-		}(), Credential: ref, OriginCredentials: map[string]*runtime.SecretKeyRef{"o": ref}},
+		}(), OriginCredentials: map[string]*runtime.SecretKeyRef{"o": ref}},
 	} {
 		if _, err := g.Connection(d); err == nil {
 			t.Errorf("%s: no error", name)

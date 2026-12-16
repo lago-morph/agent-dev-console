@@ -13,7 +13,6 @@ import { Checkbox, DnsLabelInput, Row, UrlField } from '../components/inputs.tsx
 import type { FormContext, KindFormProps } from '../pages/kindModule.ts'
 import {
   HTTP_METHODS,
-  LEGACY_CREDENTIAL_ROLE,
   newOrigin,
   newRule,
   originCredentialRole,
@@ -102,7 +101,7 @@ function originErrors(error: unknown, origins: readonly OriginDraft[], index: nu
   for (const v of p.violations ?? []) {
     const role = v.association?.role
     if (role === undefined) continue
-    if (role === LEGACY_CREDENTIAL_ROLE || ownsRole(o, origins, role)) out.push(violationText(v))
+    if (ownsRole(o, origins, role)) out.push(violationText(v))
   }
   return out
 }
@@ -119,7 +118,7 @@ function isLocked(o: OriginDraft, ctx: Ctx): boolean {
   if (ctx.canEditRelate) return false
   if (o.credential.adminRelate) return true
   const roles = (ctx.resource?.allowedActions.protectedAssociations ?? []).map((a) => a.role)
-  return roles.includes(LEGACY_CREDENTIAL_ROLE) || (o.storedName !== undefined && roles.includes(originCredentialRole(o.storedName)))
+  return o.storedName !== undefined && roles.includes(originCredentialRole(o.storedName))
 }
 
 function OriginCredential({

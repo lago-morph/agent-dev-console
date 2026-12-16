@@ -496,7 +496,7 @@ type AssociationRef struct {
 	As        string `json:"as"`
 	Container ObjRef `json:"container"`
 
-	// Role E.g. `model`, `endpoint`, `promptChain[3]`, `credential.inference`; a Connection origin's credential is `credential.connection[<origin name>]` (the deprecated Connection-level credential `credential.connection`).
+	// Role E.g. `model`, `endpoint`, `promptChain[3]`, `credential.inference`; a Connection origin's credential is `credential.connection[<origin name>]`.
 	Role   string  `json:"role"`
 	Target *ObjRef `json:"target,omitempty"`
 }
@@ -578,11 +578,8 @@ type ConnectionResource struct {
 
 // ConnectionSpec defines model for ConnectionSpec.
 type ConnectionSpec struct {
-	// Credential Deprecated (docs/00 §31): the legacy Connection-level credential, sent on every request to every origin, association role `credential.connection`. Use `egress.origins[].credential`; a Connection may not use both (422 on `spec.credential`). Removed by the cleanup of the transition.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-	Credential  *CredentialBinding `json:"credential,omitempty"`
-	Description *string            `json:"description,omitempty"`
-	Egress      Egress             `json:"egress"`
+	Description *string `json:"description,omitempty"`
+	Egress      Egress  `json:"egress"`
 
 	// Permissions The two object permission flags (00 §20.1). Only an admin may change them. Admin relate is not an object flag: it is on each relationship (`adminRelate`, `credentialAdminRelate` in the specs).
 	Permissions *Flags `json:"permissions,omitempty"`

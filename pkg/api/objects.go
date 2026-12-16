@@ -30,11 +30,8 @@ var refPaths = map[core.Kind][]refPath{
 		{[]string{"gitRepositoryRefs[]"}, core.KindGitRepository},
 		{[]string{"endpointRefs[]"}, core.KindEndpoint},
 	},
-	core.KindModel: {{[]string{"credentialRef"}, core.KindCredential}},
-	core.KindConnection: {
-		{[]string{"egress", "origins[]", "credential", "credentialRef"}, core.KindCredential},
-		{[]string{"credential", "credentialRef"}, core.KindCredential}, // legacy, until adc-2l2.10
-	},
+	core.KindModel:         {{[]string{"credentialRef"}, core.KindCredential}},
+	core.KindConnection:    {{[]string{"egress", "origins[]", "credential", "credentialRef"}, core.KindCredential}},
 	core.KindGitRepository: {{[]string{"auth", "credentialRef"}, core.KindCredential}},
 	core.KindEndpoint:      {{[]string{"credentialRef"}, core.KindCredential}},
 }
