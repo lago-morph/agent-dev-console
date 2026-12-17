@@ -1430,7 +1430,12 @@ fan-out (inputs §14.1, §15.1–§15.3, §18.3–§18.9).
     body keyed with the shared secret exactly as stored (the whole string, `whsec_` prefix
     included). The call is authenticated if it carries a valid signature in **either** format,
     both verified with the Endpoint's one credential, with constant-time comparison; there is no
-    per-Endpoint format setting (designer's choice, r7). Serves **async** calls only and is input-only (FR-180);
+    per-Endpoint format setting (designer's choice, r7). *Added 2026-12-16 (bead adc-eye.1,
+    `docs/owner-review/2026-12-14-orch/adc-eye.1.md` item 8; recorded here by the release 0.2
+    check, adc-eye.5.2):* a third accepted format, **Bitbucket Cloud**: header
+    `X-Hub-Signature: sha256=<hex>`, the same HMAC as GitHub's format (a `sha1=` value is
+    ignored); built for the pull-request filter of FR-244 but not tested against a live
+    Bitbucket endpoint. Serves **async** calls only and is input-only (FR-180);
   * `bearer-token` — `Authorization: Bearer <token>` compared with the token held in the
     Endpoint's credential; serves **async**, **sync** and **sync-streaming** calls.
   All three types identify callers at the same level — per Endpoint (FR-192). (Replay window,
@@ -1554,6 +1559,22 @@ fan-out (inputs §14.1, §15.1–§15.3, §18.3–§18.9).
   A-11).** A `webhook` Endpoint has an optional **preamble**: text placed before the webhook
   payload in the message the agent receives (FR-180). The Endpoint form shows this description as
   the field's helper text (UI-21).
+* **FR-244 Pull-request path filter (new 2026-12-16, bead adc-eye.1, owner request; provisional
+  decisions in `docs/owner-review/2026-12-14-orch/adc-eye.1.md`, the proxy's file lookup confirmed
+  in inputs §34 item 6; recorded here by the release 0.2 check, adc-eye.5.2).** Each
+  GitRepository on a Worker may carry a **filter to** path (`filterTo` on the Worker's
+  `gitRepositoryRefs[]` entry: `/`-separated segments, no empty, `.` or `..` segment, at most 1024
+  characters; part of the relation, so the entry's Admin relate locks it). When any of a Worker's
+  GitRepositories has one, the Worker's `webhook` Endpoints start it only for a newly opened pull
+  request (GitHub `pull_request` `opened`, Bitbucket Cloud `pullrequest:created`) of one of the
+  Worker's GitRepositories that changes a file at or below that repository's path (none = any
+  file). The Inbound Auth Proxy decides after verifying the signature, listing the changed files
+  from the provider API with the GitRepository's credential (API derived from the git remote:
+  `api.github.com`, GitHub Enterprise `https://<host>/api/v3`, `api.bitbucket.org`). Any other
+  delivery is answered `202 {"forwarded":false,"reason":…}` without a run; a failed lookup is
+  `502` (`filterLookup`), never fail-open. `open` and `bearer-token` Endpoints are never filtered.
+  GitHub is tested live; Bitbucket Cloud is not tested against a live endpoint; Bitbucket Data
+  Center is not supported. See `06` §6.5, `08` AC-ENDPOINT-38.
 
 ---
 
@@ -1700,8 +1721,10 @@ Notes:
   `<worker-name>-<model-name>` and, next to each Model, the informational message of FR-058 (the
   Model's URL and path, and a note that these APIs are permitted for the Worker's agents);
   no harness field or display: every Runtime Agent uses the single platform harness of FR-077,
-  which the form does not show (*revised 2026-12-16, `00` §34 item 1, bead adc-dqr.6.1: was
-  "read-only display of the platform harness"*); Endpoint URLs per Runtime Agent and
+  which the form does not show and the console API does not report (*revised 2026-12-16, `00`
+  §34 item 1, beads adc-dqr.6.1 and adc-dqr.6.2: was "read-only display of the platform
+  harness"; E38 and the harness of E2 are withdrawn, FR-077*); a **filter to** path next to each
+  GitRepository (FR-244, *new 2026-12-16, adc-eye.1*); Endpoint URLs per Runtime Agent and
   subscribed Endpoint (UI-17). (Invocation-mode selector withdrawn r4; live preview and presets
   panel withdrawn 2026-12-11 r7: not requested, A-16.) The four reference pickers follow UI-5
   (revised 2026-12-15, inputs §27 item 1).
