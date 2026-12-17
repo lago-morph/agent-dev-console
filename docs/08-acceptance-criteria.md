@@ -107,6 +107,20 @@ each origin's credential. No new ACs; AC-EGRESS-09 and AC-EGRESS-11 revised (a c
 origin, the form shows one per origin card), AC-CRED-24 and the §4.5 fixture note revised
 (single-origin fixtures: the token is that origin's credential, so their behaviour is
 unchanged); AC-CRED-07 wording.
+**2026-12-16, release 0.2 behaviour (bead adc-eye.5.1):** two new ACs, both MVP-must.
+AC-CRED-25 — only admins set, change or remove a Kubernetes Secret reference (`secretRef`) in a
+credential slot (inputs §33, `02` FR-048, FR-023): a user gets `403 secretRefAdminOnly` naming
+the object and the slot, nothing is committed; an unchanged `secretRef` does not block the
+user's other edits; the UI disables the Kubernetes Secret option with the reason. AC-CRED-22…24
+are admin flows and stay valid. AC-ENDPOINT-38 — the pull-request path filter of a Worker's
+GitRepositories on `webhook` Endpoints (bead adc-eye.1,
+`docs/owner-review/2026-12-14-orch/adc-eye.1.md`; inputs §34 item 6): only a newly opened pull
+request of a listed repository that changes a file under the `filterTo` path is forwarded,
+anything else gets `202 {"forwarded":false,…}`, a failed file lookup `502 filterLookup`; GitHub
+only live, Bitbucket Cloud not tested against a live endpoint. Also revised: AC-PERM-27 (reason
+`secretRefAdminOnly`), §3.4 (two pull requests in the fixture repository), §6 (rows 58–61 for
+the `secretRef` rows of `02` §5) and §10 items 2 and 4. Totals: 325 IDs, 200 active = 186
+MVP-must + 13 MVP-should + 1 Post-MVP (§5.0).
 Earlier revision notes (rounds 1–6) are in the git history of this file.
 
 AC IDs are stable: removed ACs remain as one line "Withdrawn (date rN: reason)"; new ACs are
@@ -378,6 +392,10 @@ second repository `adc-acceptance-other` (must stay unreachable). Fine-grained t
 `github-ro-token` (contents read on `adc-acceptance-fixture` only), `github-rw-token` (adds
 contents write). Token values are stored in secret/ESO and registered with the canary scanner.
 Branches pushed by tests are named `at-<run-id>-<n>` by the test script.
+*(New 2026-12-16, bead adc-eye.1; AC-ENDPOINT-38:)* `adc-acceptance-fixture` has two open pull
+requests prepared by the test script: `pr-docs` changes a file under `docs/`, `pr-other` changes
+only files outside `docs/`; `github-ro-token` can also read pull requests (the Inbound Auth Proxy
+lists a pull request's changed files with the GitRepository's credential, inputs §34 item 6).
 
 ### 3.5 Telemetry query helpers
 
@@ -579,7 +597,7 @@ spike* lines and "Withdrawn"/"New" markers.
 | AC-INST | 12 | 1 | 1 | 0 | 11 | 9 | 2 | 0 | 0 |
 | AC-AUTH | 10 | 1 | 1 | 0 | 9 | 8 | 1 | 0 | 0 |
 | AC-PERM | 32 | 5 | 1 | 0 | 27 | 27 | 0 | 0 | 0 |
-| AC-CRED | 24 | 12 | 10 | 2 | 12 | 12 | 0 | 0 | 0 |
+| AC-CRED | 25 | 12 | 10 | 2 | 13 | 13 | 0 | 0 | 0 |
 | AC-MODEL | 20 | 5 | 1 | 2 | 15 | 14 | 0 | 1 | 0 |
 | AC-PROMPT | 11 | 4 | 4 | 0 | 7 | 7 | 0 | 0 | 0 |
 | AC-WORKER | 23 | 4 | 3 | 2 | 19 | 18 | 1 | 0 | 0 |
@@ -595,8 +613,8 @@ spike* lines and "Withdrawn"/"New" markers.
 | AC-NEUT | 6 | 4 | 0 | 0 | 2 | 2 | 0 | 0 | 0 |
 | AC-NFR | 14 | 8 | 6 | 0 | 6 | 4 | 2 | 0 | 0 |
 | AC-UI | 8 | 2 | 2 | 0 | 6 | 6 | 0 | 0 | 0 |
-| AC-ENDPOINT | 37 | 2 | 2 | 2 | 35 | 34 | 1 | 0 | 0 |
-| **Total** | **323** | **125** | **56** | **9** | **198** | **184** | **13** | **1** | **0** |
+| AC-ENDPOINT | 38 | 2 | 2 | 2 | 36 | 35 | 1 | 0 | 0 |
+| **Total** | **325** | **125** | **56** | **9** | **200** | **186** | **13** | **1** | **0** |
 
 Before round 7: 309 IDs, 244 active (202 MVP-must + 1 split, 41 MVP-should), 65 withdrawn.
 Round 7 withdrew 48 ACs, added 6 (AC-CRED-23, -24, AC-MODEL-19, -20, AC-WORKER-22,
@@ -653,6 +671,10 @@ revised to the decisions.
 to AC-GITOPS-15, -16, -17 (the old IDs count as withdrawn under AC-NEUT and as active under
 AC-GITOPS, so the total rises by 3); AC-NEUT-05 withdrawn. Totals: 198 active = 184 MVP-must + 13
 MVP-should + 1 Post-MVP.
+*2026-12-16 release 0.2 behaviour (bead adc-eye.5.1; the "r7" columns are not re-based):*
+AC-CRED-25 (`secretRef` admin only, inputs §33) and AC-ENDPOINT-38 (pull-request path filter,
+bead adc-eye.1) added, both MVP-must. Totals: 325 IDs, 200 active = 186 MVP-must + 13
+MVP-should + 1 Post-MVP; 0 pending spike.
 
 ### 5.1 Installation and bootstrap via Helm (AC-INST)
 
@@ -1143,7 +1165,8 @@ PushSecret and ArgoCD sync waves apply the PushSecret before the consumers' Exte
 - **Given** the denied requests of AC-PERM-03…AC-PERM-31 and AC-ENDPOINT-05, -20, -21, -22
 - **When** their responses and the UI messages are examined
 - **Then** each response is 403 with one of the reasons `adminEdit`, `adminConnect`,
-  `adminRelate`, `adminOnlyKind`, `flagsAdminOnly`, `credentialValue` (FR-023) and identifies the
+  `adminRelate`, `adminOnlyKind`, `flagsAdminOnly`, `credentialValue`, `secretRefAdminOnly`
+  (*added 2026-12-16, inputs §33; AC-CRED-25*) (FR-023) and identifies the
   resource/association; the UI renders a human-readable message naming the flag and resource;
   nothing is changed.
 
@@ -1407,6 +1430,30 @@ Withdrawn (2026-12-11 r7: not requested — overwrite guard, UI-20, A-36)
   *revised 2026-12-16, inputs §31:* the credential of the Connection's one origin)
 - **Then** the save succeeds with one commit and no warning or error about the Secret belonging
   to a console Credential.
+
+#### AC-CRED-25 Only an admin sets, changes or removes a Kubernetes Secret name + key
+*Trace:* FR-048, FR-023, inputs §33, §5 note 5 · *Priority:* MVP-must · *Verify:* automated e2e
+*New 2026-12-16 (inputs §33, bead adc-0ob.6; bead adc-eye.5.1).*
+- **Given** `bob` (user); `alice` has created, with adminEdit unset and no Admin relate, copies
+  `at-sr-model`, `at-sr-conn`, `at-sr-git` and `at-sr-ep` of `stub-open`, `echo-userconn`,
+  `gh-test-open` and `ep-user` (each with its console Credential); Kubernetes Secret `ext-creds`
+  (§4.2); `stub-a` (adminEdit set)
+- **When** `bob`, through the API and the forms: (a) creates Connection `at-sr-new` whose origin
+  credential is `ext-creds`/`echo`; (b) replaces the credential of each of the four copies with
+  a Kubernetes Secret name + key of `ext-creds`; (c) replaces the credential of `stub-a` the same
+  way; then `alice` does (b) for `at-sr-conn` (origin credential `ext-creds`/`echo`); then `bob`
+  (d) changes that `secretRef`'s key, (e) replaces it with Credential `dev-managed`, (f) removes
+  the origin carrying it, (g) keeps it unchanged and edits the description, renames the origin
+  and changes its URL and rules, (h) on `at-sr-git` replaces its Credential with `dev-managed`;
+  and `bob` opens the forms of `at-sr-conn` and `at-sr-git`
+- **Then** (a), (b), (d), (e) and (f) are each refused with `403 secretRefAdminOnly` naming the
+  object and the credential slot (for `at-sr-conn` the origin), whatever the object's flags, and
+  make no commit; (c) is refused with 403 and no commit; `alice`'s change succeeds with one
+  commit; (g) and (h) succeed with one commit each and (g) keeps the `secretRef` unchanged; in
+  `bob`'s forms the "Kubernetes Secret" option of each credential slot is disabled with the
+  reason and the stored `secretRef` of `at-sr-conn` is shown read-only, while a console
+  Credential can still be selected. Deleting an object that carries a `secretRef` is governed
+  by its adminEdit alone (AC-PERM-09).
 
 ### 5.5 Model CRUD (AC-MODEL)
 
@@ -3446,6 +3493,29 @@ Withdrawn (2026-12-11 r7: not requested — authentication-failure and `open` ra
   `X-Hub-Signature-256` reaching the runtime; (b) and (c) return the same `401` as
   AC-ENDPOINT-11, with no run. No Endpoint setting selects the signature format.
 
+#### AC-ENDPOINT-38 Pull-request path filter: a webhook starts the Worker only for a new pull request touching the path
+*Trace:* FR-172, FR-180, bead adc-eye.1, inputs §34 item 6 · *Priority:* MVP-must · *Verify:* automated e2e + inspection
+*New 2026-12-16 (bead adc-eye.1, `docs/owner-review/2026-12-14-orch/adc-eye.1.md`; bead adc-eye.5.1).*
+- **Given** Worker `at-prf` (by `bob`): Model `stub-a`, GitRepository `gh-test-ro` with
+  **filter to** `docs`, subscriptions to `ep-hook` and `ep-bearer`; pull requests `pr-docs` and
+  `pr-other` of `adc-acceptance-fixture` (§3.4); stub script `#script:echo-input`
+- **When** `bob` sets the filter in the Worker form; then `hook-sender` sends to
+  `at-prf-stub-a`'s external Endpoint URL on `ep-hook`, signed like `github-valid` and each with
+  a unique marker, GitHub deliveries: (a) `pull_request` `opened` for `pr-docs`; (b) `opened` for
+  `pr-other`; (c) `synchronize` for `pr-docs`; (d) a `push` event; (e) `opened` for a pull
+  request of `adc-acceptance-other`; (f) `opened` for a pull-request number that does not exist
+  in `adc-acceptance-fixture`; and `a2a-caller` makes an agent call to `at-prf-stub-a` on
+  `ep-bearer`
+- **Then** the Worker form shows a "filter to" field next to each GitRepository and git stores
+  the path in the Worker's `gitRepositoryRefs[]` entry (`filterTo`); (a) gets the same response
+  as a valid delivery (AC-ENDPOINT-10) and `stub-llm` receives from `at-prf-stub-a` an input
+  message containing its marker; (b)–(e) each get `202` with `{"forwarded":false,"reason":…}`
+  and start no run; (f) gets `502` with problem `filterLookup` and starts no run (no fail-open);
+  the agent call on `ep-bearer` is served (non-webhook Endpoints are never filtered). Bitbucket
+  Cloud (`pullrequest:created`, signature `X-Hub-Signature: sha256=…`) is not tested against a
+  live Bitbucket endpoint (owner 2026-12-16); it is verified by inspection of the stub-based
+  tests IT-PROXY-61 and IT-WV-10 (`07`).
+
 
 ---
 
@@ -3462,6 +3532,8 @@ AC-PERM-30 checks the checkbox is absent). For create rows it is the
 is adminEdit set (rows 21, 28, 35, 42, 50) and U1 for Worker and Prompt (rows 1, 14) are exercised
 with install variants K and K2 (AC-PERM-32). A credential given as a Kubernetes Secret name + key
 is not a console object; only the containing object's flags apply (spec §5 note 5; AC-CRED-23).
+*(Revised 2026-12-16, inputs §33:)* only an admin sets, changes or removes it, whatever the
+flags (rows 58–61, AC-CRED-25); for these rows U0 and U1 are both refused.
 
 | # | Kind | Action | A | U0 | U1 |
 |---|---|---|---|---|---|
@@ -3522,8 +3594,12 @@ is not a console object; only the containing object's flags apply (spec §5 note
 | 55 | Credential | connect (bind to Model/Connection/GitRepository/Endpoint) | AC-PERM-11, AC-ENDPOINT-22 | AC-PERM-11, AC-ENDPOINT-22 | AC-PERM-11, AC-PERM-31, AC-ENDPOINT-22 |
 | 56 | Credential | relate-edit (— contains nothing) | AC-PERM-30 | AC-PERM-30 | AC-PERM-30 (no effect verified) |
 | 57 | Credential | change flags | AC-PERM-06, AC-PERM-25 | AC-PERM-05 | AC-PERM-05 |
+| 58 | Model | set, change or remove a `secretRef` (new 2026-12-16, inputs §33) | AC-CRED-25, AC-CRED-23 | AC-CRED-25 | AC-CRED-25 |
+| 59 | Connection | set, change or remove a `secretRef` (new 2026-12-16, inputs §33) | AC-CRED-25, AC-CRED-23, AC-CRED-24 | AC-CRED-25 | AC-CRED-25 |
+| 60 | GitRepository | set, change or remove a `secretRef` (new 2026-12-16, inputs §33) | AC-CRED-25 | AC-CRED-25 | AC-CRED-25 |
+| 61 | Endpoint | set, change or remove a `secretRef` (new 2026-12-16, inputs §33) | AC-CRED-25, AC-CRED-23 | AC-CRED-25 | AC-CRED-25 |
 
-57 rows, 55 active (rows 8 and 10 withdrawn). Rows 6, 19 and 56 are "no effect" rows in spec §5;
+61 rows, 59 active (rows 8 and 10 withdrawn; rows 58–61 added 2026-12-16, inputs §33). Rows 6, 19 and 56 are "no effect" rows in spec §5;
 they are covered by tests that prove the flag has no effect.
 
 Cross-cutting permission rules: admin-only creation of kinds whose configured default is adminEdit
@@ -3593,7 +3669,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-020 | AC-PERM-15, AC-PERM-16 |
 | FR-021 | Withdrawn in `02` (2026-12-12 round 8, inputs §20.3); no active AC (AC-PERM-09, AC-PERM-20 now trace FR-037) |
 | FR-022 | AC-MODEL-04, AC-PERM-08, AC-WORKER-10 |
-| FR-023 | AC-PERM-05, AC-PERM-27, AC-UI-03 |
+| FR-023 | AC-CRED-25, AC-PERM-05, AC-PERM-27, AC-UI-03 |
 | FR-030 | AC-CRED-03, AC-ENDPOINT-04, AC-MODEL-02, AC-MODEL-15, AC-PROMPT-03, AC-UI-06, AC-UI-07, AC-WORKER-02, AC-WORKER-03 |
 | FR-031 | Withdrawn in `02`; no active AC |
 | FR-032 | Withdrawn in `02`; no active AC |
@@ -3610,7 +3686,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-045 | AC-DEL-05, AC-PERM-24 |
 | FR-046 | AC-CRED-01 |
 | FR-047 | AC-CRED-22, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-18, AC-MODEL-01 |
-| FR-048 | AC-CRED-01, AC-CRED-22, AC-CRED-23, AC-CRED-24, AC-ENDPOINT-02, AC-ENDPOINT-18, AC-MODEL-01, AC-MODEL-02 |
+| FR-048 | AC-CRED-01, AC-CRED-22, AC-CRED-23, AC-CRED-24, AC-CRED-25, AC-ENDPOINT-02, AC-ENDPOINT-18, AC-MODEL-01, AC-MODEL-02 |
 | FR-050 | AC-CRED-23, AC-MODEL-01, AC-MODEL-02, AC-MODEL-08, AC-MODEL-13, AC-MODEL-14, AC-MODEL-15, AC-MODEL-16, AC-UI-07 |
 | FR-051 | AC-MODEL-01, AC-MODEL-08, AC-MODEL-15 |
 | FR-052 | AC-MODEL-04, AC-MODEL-16 |
@@ -3698,7 +3774,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-162 | Withdrawn in `02`; no active AC |
 | FR-170 | AC-CRED-23, AC-ENDPOINT-01, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-18, AC-UI-07 |
 | FR-171 | AC-ENDPOINT-04, AC-ENDPOINT-18 |
-| FR-172 | AC-CRED-23, AC-ENDPOINT-01, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-10, AC-ENDPOINT-11, AC-ENDPOINT-12, AC-ENDPOINT-13, AC-ENDPOINT-14, AC-ENDPOINT-18, AC-ENDPOINT-30, AC-ENDPOINT-31, AC-ENDPOINT-32, AC-ENDPOINT-34, AC-ENDPOINT-37, AC-INVOKE-15 |
+| FR-172 | AC-CRED-23, AC-ENDPOINT-01, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-10, AC-ENDPOINT-11, AC-ENDPOINT-12, AC-ENDPOINT-13, AC-ENDPOINT-14, AC-ENDPOINT-18, AC-ENDPOINT-30, AC-ENDPOINT-31, AC-ENDPOINT-32, AC-ENDPOINT-34, AC-ENDPOINT-37, AC-ENDPOINT-38, AC-INVOKE-15 |
 | FR-173 | AC-CRED-22, AC-ENDPOINT-02, AC-ENDPOINT-03, AC-ENDPOINT-04, AC-ENDPOINT-16, AC-ENDPOINT-34 |
 | FR-174 | AC-ENDPOINT-06, AC-ENDPOINT-07, AC-ENDPOINT-18, AC-ENDPOINT-29, AC-INVOKE-23, AC-PERM-32 |
 | FR-175 | AC-ENDPOINT-09, AC-ENDPOINT-15, AC-ENDPOINT-19, AC-INVOKE-13, AC-INVOKE-14, AC-WORKER-23 |
@@ -3706,7 +3782,7 @@ withdrawn AC, and it produces the inventory of §5.0. Active IDs without an AC: 
 | FR-177 | AC-ENDPOINT-08, AC-ENDPOINT-16, AC-ENDPOINT-20, AC-ENDPOINT-21, AC-PERM-10, AC-PERM-15, AC-WORKER-10, AC-WORKER-11 |
 | FR-178 | AC-ENDPOINT-08, AC-ENDPOINT-09 |
 | FR-179 | AC-ENDPOINT-07, AC-ENDPOINT-08, AC-ENDPOINT-11, AC-ENDPOINT-12, AC-ENDPOINT-17, AC-ENDPOINT-30, AC-ENDPOINT-33, AC-ENDPOINT-37 |
-| FR-180 | AC-ENDPOINT-10, AC-ENDPOINT-13, AC-ENDPOINT-14, AC-ENDPOINT-30, AC-ENDPOINT-35, AC-ENDPOINT-36, AC-INVOKE-13, AC-INVOKE-15, AC-INVOKE-16, AC-INVOKE-17 |
+| FR-180 | AC-ENDPOINT-10, AC-ENDPOINT-13, AC-ENDPOINT-14, AC-ENDPOINT-30, AC-ENDPOINT-35, AC-ENDPOINT-36, AC-ENDPOINT-38, AC-INVOKE-13, AC-INVOKE-15, AC-INVOKE-16, AC-INVOKE-17 |
 | FR-181 | AC-CRED-09, AC-ENDPOINT-24 |
 | FR-182 | AC-AUTH-02, AC-ENDPOINT-25, AC-INVOKE-12 |
 | FR-183 | AC-DEL-03, AC-ENDPOINT-23 |
@@ -3882,13 +3958,13 @@ release candidate (chart version and image digests, incl. the harness image, rec
    2026-12-12 r9; recounted 2026-12-12 G1 consistency — AC-PROMPT-04; AC-PERM-24, AC-CRED-07,
    -08 wait for owner decisions `09` A-59…A-61; 2026-12-14 G1: 0 — AC-PROMPT-04 now waits for owner decision `09` A-67, AC-AUTH-03 for `09` A-70; 2026-12-14 owner reviews, `00` §26: all those owner decisions answered, none waiting*) has its spike result recorded and, where the
    result required it, the AC revised to the product owner's decision.
-2. **All MVP-must ACs pass** (184 active, §5.0; *recounted 2026-12-12 r9:* AC-INST-10 is no
-   longer split, AC-MODEL-19 is Post-MVP; withdrawn and Post-MVP ACs are not executed):
+2. **All MVP-must ACs pass** (~~184~~ 186 active, §5.0; *recounted 2026-12-12 r9:* AC-INST-10 is no
+   longer split, AC-MODEL-19 is Post-MVP; *2026-12-16:* + AC-CRED-25, AC-ENDPOINT-38; withdrawn and Post-MVP ACs are not executed):
    automated ones in two consecutive full runs on a freshly installed environment (AC-INST-01
    from an empty GitOps repo), manual ones once with recorded evidence.
 3. **MVP-should ACs** (14 active, §5.0; *recounted 2026-12-12 r9*): each passes or has a waiver
    signed off by the product owner (reason, follow-up ticket).
-4. **Permission matrix**: all 55 active rows of §6 pass in every applicable column, including the
+4. **Permission matrix**: all ~~55~~ 59 active rows of §6 (*2026-12-16:* rows 58–61, inputs §33) pass in every applicable column, including the
    three "no effect" rows (AC-PERM-29); the contains-relation ACs AC-PERM-15, -16, -30, -31 and
    AC-ENDPOINT-20…22 pass; the configured per-kind defaults govern creation for every kind
    (AC-PERM-01, -03, -32).
