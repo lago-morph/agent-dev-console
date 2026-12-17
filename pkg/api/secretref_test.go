@@ -1,8 +1,10 @@
 package api
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/lago-morph/agent-dev-console/pkg/apis/console/v1alpha1"
 	"github.com/lago-morph/agent-dev-console/pkg/authz"
 	"github.com/lago-morph/agent-dev-console/pkg/core"
 )
@@ -113,4 +115,45 @@ func TestSecretRefAdminOnly(t *testing.T) {
 	// Renaming the origin that carries it keeps it (like an Admin relate lock, DM-INV-12).
 	expect(t, h.write("PUT", "/api/v1/connections/conn-u-cred",
 		`{"metadata":{"name":"conn-u-cred"},"spec":{"egress":{"origins":[{"name":"renamed","origin":"https://api.example.com","credential":{`+slotSecret+`}}]}}}`, "", asAlice), 200, "")
+}
+
+// TestSecretRefAdminOnlyPatch: the secretRef rule holds for a JSON Merge
+// Patch (E7) too, which reaches the PolicyEngine through the same Build as
+// PUT: a user's patch that sets, changes or removes a secretRef is 403
+// secretRefAdminOnly and commits nothing; a user's patch of another field,
+// or a rename, of an object whose secretRef stays unchanged succeeds.
+func TestSecretRefAdminOnlyPatch(t *testing.T) {
+	h := newHarness(t, userKinds)
+	createAll(t, h)
+	denied := func(what, url, patch string) {
+		t.Helper()
+		head := h.headCommit()
+		p := expect(t, h.write("PATCH", url, patch, "", asAlice), 403, codeForbidden)
+		// A changed slot is one reason for the added and one for the removed secretRef.
+		for _, v := range strings.Split(violations(t, p), ",") {
+			if v != "secretRefAdminOnly:credential.gitRepository" && v != "secretRefAdminOnly:credential.inference" {
+				t.Errorf("%s: violation %s", what, v)
+			}
+		}
+		if h.headCommit() != head {
+			t.Errorf("%s: a denied patch committed", what)
+		}
+	}
+	// The fixture GitRepository "repo" carries a secretRef an admin set.
+	denied("user patches another secretRef", "/api/v1/gitrepositories/repo",
+		`{"spec":{"auth":{"secretRef":{"name":"adc-gitops-token","key":"token"}}}}`)
+	denied("user patches the secretRef away", "/api/v1/gitrepositories/repo",
+		`{"spec":{"auth":{"secretRef":null,"credentialRef":{"name":"ep-token"}}}}`)
+	// The fixture Model "alpha" uses a Credential: a user may not patch a secretRef in.
+	denied("user patches a secretRef in", "/api/v1/models/alpha",
+		`{"spec":{"credentialRef":null,"secretRef":{"name":"adc-oidc-client-secret","key":"value"}}}`)
+
+	expect(t, h.write("PATCH", "/api/v1/gitrepositories/repo", `{"spec":{"description":"edited by a user"}}`, "", asAlice), 200, "")
+	expect(t, h.write("PATCH", "/api/v1/gitrepositories/repo", `{"metadata":{"name":"repo-renamed"}}`, "", asAlice), 200, "")
+	if a := h.stored(core.ObjectRef{Kind: core.KindGitRepository, Name: "repo-renamed"}).Spec.(*v1alpha1.GitRepositorySpec).Auth; a == nil || a.SecretRef == nil || a.SecretRef.Name != "git-token" {
+		t.Errorf("secretRef after a user's rename: %+v", a)
+	}
+	// An admin may patch it.
+	expect(t, h.write("PATCH", "/api/v1/gitrepositories/repo-renamed",
+		`{"spec":{"auth":{"secretRef":{"name":"git-token-2","key":"token"}}}}`, "", asBob), 200, "")
 }
