@@ -2844,21 +2844,21 @@ allowed data.*
 (E38 kept `harness`/`harnessImage` and E2 `Config.harness`, which this criterion forbids) is
 settled by their removal in adc-dqr.6.2 (PR #257), not by narrowing this criterion: no name in
 `api/openapi.yaml`, `pkg/api/openapi.gen.go` or `web/src/api/schema.gen.ts` contains `harness`
-(case-insensitive grep, 0 matches). *Provisional (owner review,
-`docs/owner-review/2026-12-14-orch/adc-eye.5.2.md`):* the enum value `a2a` of
-`WorkerEndpoints.protocol` (E37, in the API since the MVP, `04` `Capabilities.CallerProtocol`)
-names the public caller protocol A2A 1.0 (FR-189), not a kagent object, and is allowed like
-session and task; `a2a` in the list below stays forbidden for anything else.
+(case-insensitive grep, 0 matches).
+*Revised 2026-12-17 (owner, review of adc-eye.5.2 item 2):* `a2a` and `contextId` removed from the
+list below. They were listed in the runtime-neutral era (2026-12-09) as runtime-specific; A2A 1.0
+is the console's public caller protocol (`00` "A2A 1.0 everywhere", FR-189), not a kagent object,
+so A2A names (e.g. the enum value `a2a` of `WorkerEndpoints.protocol`, E37) are allowed.
 - **Given** the console's published OpenAPI document and all API responses captured during the
   suite
 - **When** field names and enum values are scanned
 - **Then** no schema field name or schema enum value contains runtime- or proxy-specific names
   (e.g., `kagent`, `agentgateway`, `ModelConfig`, `EgressPolicy`, `AgentTemplate`, `Harness`,
-  `HTTPRoute`, `AgentgatewayPolicy`, `AgentgatewayBackend`, `a2a`, `contextId`); runtime-originated
+  `HTTPRoute`, `AgentgatewayPolicy`, `AgentgatewayBackend`); runtime-originated
   text is allowed only inside free-text status messages and in **data** configured by the operator
   in the Helm values (preset MCP tool/Skill names, and the names and
   allowed values of the provider-specific Model fields, AC-MODEL-20). The words session and
-  task (kagent's terms, adopted by the console) are allowed.
+  task (kagent's terms, adopted by the console) and A2A protocol names are allowed.
 
 #### AC-NEUT-03 The UI does not expose kagent objects
 *Trace:* NFR-010, inputs §34 · *Priority:* MVP-must · *Verify:* inspection

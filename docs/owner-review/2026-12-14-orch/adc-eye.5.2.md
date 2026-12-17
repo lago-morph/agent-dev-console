@@ -15,6 +15,8 @@ only; no code, chart or test changed.
    A2A 1.0 is the public protocol callers use (FR-189), not a kagent object, so I recorded it
    as allowed like session and task. Other choice: drop the `protocol` field from E37 (the UI
    shows the request forms anyway); small API change, a bead in 0.3.
+   ANSWERED 2026-12-17 (owner): the ban was a leftover of the runtime-neutral era; `a2a` and
+   `contextId` removed from AC-NEUT-02's list, A2A names allowed in the API. E37 unchanged.
 3. ACCEPTED: **FR-244 added to `docs/02`** for the pull-request path filter of adc-eye.1, which
    had an AC (AC-ENDPOINT-38), tests and install docs but no requirement in the spec; FR-172
    records the Bitbucket Cloud signature format (adc-eye.1 item 8). The text restates the
