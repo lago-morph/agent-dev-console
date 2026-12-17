@@ -33,8 +33,9 @@ that and gives the team:
   "Admin connect" flags and a per-relationship "Admin relate" flag. Admins decide which Models,
   Connections and Credentials users may use, and users build their own Workers from them.
 * **Authenticated entry points.** Endpoints of type `open`, `bearer-token` or `webhook`
-  (Standard Webhooks and GitHub signatures) give each Worker internal and external URLs. An
-  Inbound Auth Proxy authenticates every call before it reaches the agent.
+  (Standard Webhooks, GitHub and, since 0.2, Bitbucket Cloud signatures) give each Worker
+  internal and external URLs. An Inbound Auth Proxy authenticates every call before it reaches
+  the agent.
 
 The console is a *setup* tool. It does not run agents or chat with them; kagent does that.
 kagent (and agentgateway, ArgoCD, the External Secrets Operator) are supplied by the platform the

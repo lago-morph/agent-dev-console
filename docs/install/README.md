@@ -196,7 +196,10 @@ description is put into the agent's system prompt, so write there how to use the
   file). Other deliveries are acknowledged with `202` and start nothing. The proxy lists the
   changed files with the GitRepository's credential; if it cannot, it answers `502` and the
   provider shows a failed delivery. GitHub is tested; Bitbucket Cloud is built but not tested
-  against the live service (Bitbucket Data Center is not supported).
+  against the live service (Bitbucket Data Center is not supported). A `webhook` Endpoint accepts
+  Standard Webhooks, GitHub (`X-Hub-Signature-256`) and, since 0.2, Bitbucket Cloud
+  (`X-Hub-Signature: sha256=…`) signatures, all with its one shared secret: enter the
+  Endpoint credential's value as the webhook secret at the provider.
 * **Credential values.** Anyone who may see a Credential's value can use Display and Copy on its page,
   and Copy next to an Endpoint's credential. Generate makes a random value and asks before it
   replaces one.

@@ -2840,6 +2840,15 @@ Moved to AC-GITOPS-15 (2026-12-16, `00` §32: not a runtime-neutrality check).
 and task are adopted and allowed in the API. The API no longer reports the harness (E38 and the
 harness name of E2 withdrawn, adc-dqr.6.2), so the harness image reference is no longer listed as
 allowed data.*
+*Settled 2026-12-17 (release 0.2 check, bead adc-eye.5.2):* the open point of the 0.2 check
+(E38 kept `harness`/`harnessImage` and E2 `Config.harness`, which this criterion forbids) is
+settled by their removal in adc-dqr.6.2 (PR #257), not by narrowing this criterion: no name in
+`api/openapi.yaml`, `pkg/api/openapi.gen.go` or `web/src/api/schema.gen.ts` contains `harness`
+(case-insensitive grep, 0 matches). *Provisional (owner review,
+`docs/owner-review/2026-12-14-orch/adc-eye.5.2.md`):* the enum value `a2a` of
+`WorkerEndpoints.protocol` (E37, in the API since the MVP, `04` `Capabilities.CallerProtocol`)
+names the public caller protocol A2A 1.0 (FR-189), not a kagent object, and is allowed like
+session and task; `a2a` in the list below stays forbidden for anything else.
 - **Given** the console's published OpenAPI document and all API responses captured during the
   suite
 - **When** field names and enum values are scanned
@@ -3494,7 +3503,7 @@ Withdrawn (2026-12-11 r7: not requested — authentication-failure and `open` ra
   AC-ENDPOINT-11, with no run. No Endpoint setting selects the signature format.
 
 #### AC-ENDPOINT-38 Pull-request path filter: a webhook starts the Worker only for a new pull request touching the path
-*Trace:* FR-172, FR-180, bead adc-eye.1, inputs §34 item 6 · *Priority:* MVP-must · *Verify:* automated e2e + inspection
+*Trace:* FR-244, FR-172, FR-180, bead adc-eye.1, inputs §34 item 6 · *Priority:* MVP-must · *Verify:* automated e2e + inspection
 *New 2026-12-16 (bead adc-eye.1, `docs/owner-review/2026-12-14-orch/adc-eye.1.md`; bead adc-eye.5.1).*
 - **Given** Worker `at-prf` (by `bob`): Model `stub-a`, GitRepository `gh-test-ro` with
   **filter to** `docs`, subscriptions to `ep-hook` and `ep-bearer`; pull requests `pr-docs` and
@@ -3514,7 +3523,7 @@ Withdrawn (2026-12-11 r7: not requested — authentication-failure and `open` ra
   the agent call on `ep-bearer` is served (non-webhook Endpoints are never filtered). Bitbucket
   Cloud (`pullrequest:created`, signature `X-Hub-Signature: sha256=…`) is not tested against a
   live Bitbucket endpoint (owner 2026-12-16); it is verified by inspection of the stub-based
-  tests IT-PROXY-61 and IT-WV-10 (`07`).
+  tests IT-PROXY-61 and IT-WV-11 (`07`).
 
 
 ---

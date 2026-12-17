@@ -192,7 +192,7 @@ release `adc` in `adc-system` (rerun: unchanged); `helm install adc charts/adc -
 ### DNS (section 3 of `net/install.sh`, bead adc-njl.6)
 
 00 §21.3, §21.4, §21.5; 04 §9.3 (ASM-15, ASM-19, ASM-20). Ported from the spike's
-`deploy/dev-cluster/platform/net` and `platform/gateway/manifests/certificates.yaml` (branch
+`deploy/dev-cluster/platform/net` and `deploy/dev-cluster/platform/gateway/manifests/certificates.yaml` (branch
 `claude/spikes`) with the names decided on adc-njl.1.
 
 | Where | What |

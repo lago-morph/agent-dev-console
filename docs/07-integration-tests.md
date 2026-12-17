@@ -285,7 +285,7 @@ Counts are computed from the rows of this document (*recomputed for the r7 third
 | IT-RA | §2.8 | RuntimeAdapter (C7) | 31 | 12 | 8 | 1 | 16 | 1 | 0 | 19 | 0 |
 | IT-RC | §2.9 | RuntimeClient (C10) | 16 | 16 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-CAT | §2.10 | ConnectorCatalog (C12) — withdrawn | 8 | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-WV | §2.11 | WebhookVerifier (C17) | 10 | 4 | 3 | 2 | 3 | 0 | 0 | 6 | 0 |
+| IT-WV | §2.11 | WebhookVerifier (C17) | 11 | 4 | 3 | 2 | 3 | 0 | 0 | 7 | 0 |
 | IT-AUD | §2.12 | AuditLogger (C14) — withdrawn r7 | 6 | 6 | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-INV | §2.13 | InvocationService (C9) | 14 | 14 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-RT | §2.14.1 | RouteTable (C17) | 14 | 1 | 1 | 0 | 1 | 0 | 0 | 13 | 0 |
@@ -309,7 +309,7 @@ Counts are computed from the rows of this document (*recomputed for the r7 third
 | IT-LLM | §3.7.1 | Per-Model LLM route traffic — withdrawn | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-A2A | §3.8 | InvocationService ↔ kagent | 15 | 15 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | IT-WR | §3.9 | Webhook Receiver (C11) | 16 | 16 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| IT-PROXY | §3.9.1 | Inbound Auth Proxy (C17) — auth only | 60 | 26 | 13 | 0 | 13 | 0 | 0 | 34 | 0 |
+| IT-PROXY | §3.9.1 | Inbound Auth Proxy (C17) — auth only | 61 | 26 | 13 | 0 | 13 | 0 | 0 | 35 | 0 |
 | IT-EDGE | §3.9.2 | Side ingress, DNS, edge | 8 | 1 | 1 | 0 | 6 | 0 | 0 | 7 | 0 |
 | IT-IGW | §3.9.3 | agentgateway inbound rewrite / webhook policy traffic | 12 | 1 | 1 | 0 | 10 | 0 | 0 | 11 | 0 |
 | IT-CC | §3.10 | Connector catalog — withdrawn | 13 | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -319,7 +319,7 @@ Counts are computed from the rows of this document (*recomputed for the r7 third
 | IT-HELM | §3.14 | Helm values validation | 22 | 2 | 2 | 4 | 7 | 0 | 0 | 20 | 0 |
 | IT-HIMG | §3.15 | Harness image | 5 | 1 | 1 | 0 | 1 | 0 | 0 | 4 | 0 |
 | IT-FI | §5 | Fault injection | 33 | 17 | 16 | 0 | 13 | 0 | 0 | 16 | 0 |
-| **Total** | | | **807** | **373** | **227** | **38** | **201** | **4** | **0** | **434** | **5** |
+| **Total** | | | **809** | **373** | **227** | **38** | **201** | **4** | **0** | **436** | **5** |
 
 Before the r7 revision the plan had 762 IDs (145 withdrawn, 602 active incl. 15 Conditional).
 *Round 8 (2026-12-12, `00` §20):* the r7 columns are not re-based; Total IDs and Active include
@@ -343,6 +343,9 @@ IT-ESO-01, -02, -08, IT-API-14, IT-FI-09; IT-SW-13, IT-ESO-02, -08, -10 revised.
 only on the dev cluster (§1.2, A7-11); SP-29 and SP-30 revised. Correction (r9 recount): IT-WV
 counted 8 IDs, but IT-WV-09 and IT-WV-10 (`00` §19.7, r7) exist — IT-WV is 10 IDs, 2 added r7,
 6 active, and the totals rise by 2 (was 805 / 36 / 432).
+*(2026-12-17, release 0.2 check adc-eye.5.2; Total IDs recounted from the rows.)* IT-PROXY-61
+(pull-request path filter) and IT-WV-11 (Bitbucket Cloud signature, first added as a second
+IT-WV-10) of adc-eye.1 / adc-eye.5 added (+2 total, +2 active; was 807 / 434).
 *(2026-12-12 G1 consistency; "Blocked" and "On hold" recounted from the rows after the G1 spike
 results; no ID added or withdrawn.)* **Blocked 44 → 15** — rows with a part still waiting for a
 spike: IT-RA-05 (Bedrock, SP-38, post-MVP), IT-MCAT-06 (SP-34), IT-RAG-26 (SP-18), IT-RAG-51
@@ -947,8 +950,8 @@ webhook-specific task.
 | IT-WV-07 | Fuzz + goroutine safety | T0 (fuzz, `-race`) | random headers/bodies | no panic, no race; never OK without a valid MAC | Verify concurrency |
 | IT-WV-08 | VerifyConfig from the Endpoint (new r2–r5) | — | — | **Withdrawn (2026-12-11 r7 third set: per-Endpoint signature settings removed; one fixed format, Standard Webhooks v1, `00` §19.6 Q-50 — covered by IT-WV-01/02)** | — |
 | IT-WV-09 | GitHub-format signature accepted (new r7, `00` §19.7 Q-58) | T0 + T1 | T0: GitHub vectors `test/fixtures/webhooks/github/*` (body, `X-Hub-Signature-256: sha256=<hex>` computed with the whole `whsec_…` test secret string as key, no Standard Webhooks headers); the same delivery additionally carrying an invalid `webhook-signature`. T1: `hook-sender github-valid` to `ep-hook` (P1) | T0: OK for each. T1: exactly one upstream request with the raw body unchanged, `X-Hub-Signature-256` and `webhook-signature` stripped | Verify Post; FR-172, FR-191; AC-ENDPOINT-37 |
-| IT-WV-10 | Bitbucket Cloud signature accepted (new 2026-12-16, adc-eye.1) | T0 | `X-Hub-Signature: sha256=<hex HMAC-SHA256(secret, body)>` valid / other secret / body changed / not hex; a `sha1=` value alone; GitHub's `-256` header with a legacy `sha1=` `X-Hub-Signature` | valid → OK; changed → `bad_signature`; `sha1=` alone → `missing_signature` (ignored); GitHub with the legacy header → OK. Bitbucket not tested live. Test: `pkg/inbound/webhook/hmac_test.go` `TestVerifyBitbucket` | FR-172; `docs/owner-review/2026-12-14-orch/adc-eye.1.md` item 8 |
 | IT-WV-10 | GitHub-format signature rejected (new r7, `00` §19.7 Q-58) | T0 + T1 | T0: `X-Hub-Signature-256` with the HMAC keyed with a different secret; keyed with the base64-decoded part after `whsec_` instead of the stored string; body mutated by 1 byte; value without the `sha256=` prefix; non-hex value; header absent and no Standard Webhooks headers. T1: `hook-sender github-invalid` to `ep-hook` | T0: `missing_signature` for the absent header, `bad_signature` for the rest. T1: `401` with the same response as a failed Standard Webhooks delivery (IT-PROXY-01 family); nothing reaches `fake-a2a` | Verify; FR-172; AC-ENDPOINT-37 |
+| IT-WV-11 | Bitbucket Cloud signature accepted (new 2026-12-16, adc-eye.1; *renumbered 2026-12-17, adc-eye.5.2: was added as a second IT-WV-10*) | T0 | `X-Hub-Signature: sha256=<hex HMAC-SHA256(secret, body)>` valid / other secret / body changed / not hex; a `sha1=` value alone; GitHub's `-256` header with a legacy `sha1=` `X-Hub-Signature` | valid → OK; changed → `bad_signature`; `sha1=` alone → `missing_signature` (ignored); GitHub with the legacy header → OK. Bitbucket not tested live. Test: `pkg/inbound/webhook/hmac_test.go` `TestVerifyBitbucket` | FR-172; `docs/owner-review/2026-12-14-orch/adc-eye.1.md` item 8 |
 
 ### 2.12 AuditLogger (C14, 04 §4.2.12) — IT-AUD — Withdrawn r7
 
