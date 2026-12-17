@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Generates docs/roadmap.md from the beads (owner request 2026-12-16).
 # Release epics carry the label 'release' and a label v<version>; a bead is in a release
-# by being a child of its release epic. The backlog epic (label 'backlog') holds decided
-# features expected after 0.3; the epic labelled 'future' holds ideas not yet decided. It holds
-# unscheduled ideas. Only epics count as releases: children created under an epic inherit
+# by being a child of its release epic. The backlog epic (label 'backlog') holds
+# accepted ideas not yet planned; the epic labelled 'future' holds ideas not yet approved
+# for development. Only epics count as releases: children created under an epic inherit
 # its labels, so the labels alone are not enough. Usage: docs/tools/roadmap.sh > docs/roadmap.md
 set -euo pipefail
 
@@ -39,8 +39,8 @@ How it is organised:
 
 * A release is an epic with the labels `release` and `v<version>`. A bead belongs to a release
   by being a child of that epic; move it with `bd update <id> --parent <release epic>`.
-* **Backlog** (epic label `backlog`): features the owner wants but expects after 0.3.
-* **Possible future development** (epic label `future`): ideas the owner is not yet sure about.
+* **Backlog** (epic label `backlog`): accepted ideas not yet planned into a release.
+* **Possible future development** (epic label `future`): ideas not yet approved for development.
 * Every release ends with a "consistency and completeness check" bead, run after all
   implementation and before tagging.
 * Stages of a feature idea (label `stage:<name>`): **idea** (as first stated) → **pending-feature**

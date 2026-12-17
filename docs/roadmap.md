@@ -7,8 +7,8 @@ How it is organised:
 
 * A release is an epic with the labels `release` and `v<version>`. A bead belongs to a release
   by being a child of that epic; move it with `bd update <id> --parent <release epic>`.
-* **Backlog** (epic label `backlog`): features the owner wants but expects after 0.3.
-* **Possible future development** (epic label `future`): ideas the owner is not yet sure about.
+* **Backlog** (epic label `backlog`): accepted ideas not yet planned into a release.
+* **Possible future development** (epic label `future`): ideas not yet approved for development.
 * Every release ends with a "consistency and completeness check" bead, run after all
   implementation and before tagging.
 * Stages of a feature idea (label `stage:<name>`): **idea** (as first stated) → **pending-feature**
@@ -134,7 +134,7 @@ Epic `adc-tpe` (open).
 | `adc-tpe.2` | Idea: CSI volumes on Workers (kagent 1.2) | idea |  | open |
 | `adc-tpe.3` | Release 0.5 consistency and completeness check | - |  | open |
 
-## Backlog: features the owner wants, expected after 0.3
+## Backlog: accepted ideas not yet planned
 
 Epic `adc-nnk` (open).
 
@@ -146,7 +146,7 @@ Epic `adc-nnk` (open).
 | `adc-bqu.6` | Idea: human approval for tool calls inside a run | idea |  | open |
 | `adc-bqu.8` | Idea: ownership metadata and clean-up reports | idea |  | open |
 
-## Possible future development (unscheduled ideas)
+## Possible future development: not yet approved
 
 Epic `adc-bqu` (open).
 
