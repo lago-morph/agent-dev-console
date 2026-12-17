@@ -45,14 +45,14 @@ script; and it names the repo files it reads and writes. Otherwise record the le
 
 ## 4. Lessons (classes a and b)
 
-Source: retrospective file and remedy number. Status as of 2026-12-16 (updated by 2026-12-16-247): nothing below has been
+Source: retrospective file and remedy number. Status as of 2026-12-17 (updated by 2026-12-17-262): nothing below has been
 adopted yet unless the status says so.
 
 | ID | Lesson | Class | Source | Status | Recurred |
 |----|--------|-------|--------|--------|----------|
 | L-001 | Every requirement traces to an owner input; flag, don't build, derived ones | a | 2026-12-11-5 R1 | partly in `AGENTS.md` (scope discipline) | 1 (2026-12-14: FR-106 per-agent gateway keys built, then removed by owner A6) |
 | L-002 | Never infer acceptance from silence | b | 2026-12-11-5 R2 | proposed | |
-| L-003 | Ask the owner only blockers, always with full context | b | 2026-12-11-5 R3 | proposed (also owner memory) | 1 (2026-12-14: 22 review chunks, id-only items, dev-env questions A-72/A-74) |
+| L-003 | Ask the owner only blockers, always with full context | b | 2026-12-11-5 R3 | proposed (also owner memory) | 2 (2026-12-14: 22 review chunks, id-only items, dev-env questions A-72/A-74; 2026-12-16: package-layout question asked because a hand-over bead said so, 2026-12-17-262 R3) |
 | L-004 | Uncertain runtime behaviour becomes a spike, not a guess | b | 2026-12-11-5 R4 | in `AGENTS.md` (spike-dependent work) | |
 | L-005 | Authorization design is out of bounds unless asked | b | 2026-12-11-5 R5 | proposed | |
 | L-006 | Staged code runs the framework's own checks from the first file | a | 2026-12-11-9 R1 | proposed | |
@@ -95,6 +95,11 @@ adopted yet unless the status says so.
 | L-043 | Strip labels a new bead inherits from its epic; only epics are releases | a | 2026-12-16-247 R7 | partly enforced (roadmap.sh epics only, PR #224) | |
 | L-044 | Owner-facing text gives every bead id a short description | b | 2026-12-16-247 R8 | proposed (owner memory) | |
 | L-045 | Insider misuse by authorised users is documented for admins, not blocked by features | b | 2026-12-16-247 R9 | proposed (owner memory) | |
+| L-046 | Check host disk with `df -h /mnt/c` (WSL's `df /` shows the virtual disk's maximum); warn below 20 GB at session start | a | 2026-12-17-262 R1 | proposed (owner memory `resource-limits`) | |
+| L-047 | Remove a subagent's worktree when its PR merges (`chmod -R u+w` the read-only Go cache first); a `util/worktree-gc` script | a | 2026-12-17-262 R2 | proposed | |
+| L-048 | Answer an owner question with the cheapest check that answers it; no proposals or fixes unless asked | b | 2026-12-17-262 R4 | proposed (owner memory `questions-are-questions`) | |
+| L-049 | Logs, beads and PRs name who decided; the orchestrator's brief choices are labelled as its own, never the owner's | b | 2026-12-17-262 R5 | proposed | |
+| L-050 | The roadmap lists only roadmap items; work beads go under the item they implement | a | 2026-12-17-262 R6 | proposed (bead adc-dqr.31) | |
 
 Not listed: the remedies that apply only to the prototype under `prototype/` and its framework
 (2026-12-11-9 R4; 2026-12-12-11 R2-R7). Add them here if that prototype is worked on again.
@@ -117,3 +122,4 @@ Not listed: the remedies that apply only to the prototype under `prototype/` and
 | S-012 | Closing a bead on a run in a lesser environment needs its own state | 2026-12-14-50 R9 | proposed |
 | S-013 | Slice smokes run against a separate console release or a test issuer, never by switching the live install's login | 2026-12-16-203 R3 | proposed |
 | S-014 | CI gate pulls tool images from Docker Hub anonymously; mirror to GHCR or add a read-only token | 2026-12-16-247 R10 | proposed (todo bead adc-2w4.2) |
+| S-015 | WSL virtual disk: enable sparse mode (`wsl --manage <distro> --set-sparse true`) or compact `ext4.vhdx`, so space freed in Linux returns to Windows | 2026-12-17-262 R7 | proposed |
