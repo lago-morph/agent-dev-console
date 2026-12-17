@@ -25,3 +25,8 @@ closed or re-prioritised.
    adc-dqr.7 (secret store), adc-dqr.8 (ingress), adc-dqr.16 (DNS) and adc-dqr.11 (input filters,
    via the pull-request path filter) leave the general ideas open, as the owner's comments of
    2026-12-16 on those beads say; their notes now state what remains.
+
+Answer to item 1 (owner, 2026-12-17): neither epic refers to a version number, since release
+numbers move. adc-nnk is now "Backlog: accepted ideas not yet planned"; adc-bqu is now
+"Possible future development: not yet approved" (ideas not yet approved for development). The
+roadmap generator's legend uses the same wording.
