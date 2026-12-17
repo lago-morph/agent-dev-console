@@ -61,7 +61,8 @@ Epic `adc-eye` (open).
 | `adc-eye.15` | Integration guide: ingress and DNS chapters (upstream contract, generated routes, fixed hostnames) | - |  | closed |
 | `adc-eye.16` | Integration guide: recipes for other environments (AWS, ASM/Vault, Route 53, API Gateway/Lambda URLs/Cloudflare Workers, external observability), untested guidance | - |  | closed |
 | `adc-eye.17` | Console exports telemetry (FR-150): wire pkg/telemetry Setup in cmd/adc-console like the proxy | - |  | closed |
-| `adc-eye.5` | Release 0.2 consistency and completeness check | - |  | open |
+| `adc-eye.20` | Tag and release 0.2 (owner go-ahead) | - |  | open |
+| `adc-eye.5` | Release 0.2 consistency and completeness check | - |  | closed |
 
 ## Release 0.3 (roadmap)
 
