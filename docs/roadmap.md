@@ -40,11 +40,10 @@ Epic `adc-eye` (open).
 
 | Bead | Title | Stage | Tentative | Status |
 | --- | --- | --- | --- | --- |
-| `adc-dqr.6` | Idea: kagent is the runtime - drop the multi-runtime pretence and polish the component contracts | researched |  | open |
-| `adc-eye.18` | Docs: record the owner's 2026-12-16 answers (kagent hidden, no published images, platform scripts as worked example, credential destinations, proxy credential) and rework NFR-010 / AC-NEUT-02/03 | - |  | open |
-| `adc-eye.19` | Move secret store, ingress and DNS generation out of the kagent adapter; confine kagent-specific code to the reconciler | - |  | open |
-| `adc-dqr.14` | Idea: integration guide for AI agents wiring the console into another environment | researched |  | open |
 | `adc-eye.1` | Webhook path filter on a Worker's GitRepository (narrow version for a demo) | pending-feature |  | closed |
+| `adc-dqr.6` | Idea: kagent is the runtime - drop the multi-runtime pretence and polish the component contracts | researched |  | closed |
+| `adc-eye.18` | Docs: record the owner's 2026-12-16 answers (kagent hidden, no published images, platform scripts as worked example, credential destinations, proxy credential) and rework NFR-010 / AC-NEUT-02/03 | - |  | closed |
+| `adc-eye.19` | Move secret store, ingress and DNS generation out of the kagent adapter; confine kagent-specific code to the reconciler | - |  | closed |
 | `adc-eye.2` | AI integration guide: clean up the secret store interface point (no new stores) | researched |  | closed |
 | `adc-eye.3` | AI integration guide: clean up the ingress interface point (no new ingresses) | researched |  | closed |
 | `adc-eye.4` | AI integration guide: clean up the DNS interface point, internal and internet zones (no new providers) | researched |  | closed |
@@ -58,6 +57,7 @@ Epic `adc-eye` (open).
 | `adc-eye.12` | DNS interface: inbound.<side>.dns documented as informational and the per-side hostname contract stated in values and docs | - |  | closed |
 | `adc-eye.13` | Integration guide for AI agents: skeleton, interface-point map and the owner platform as worked example | - |  | closed |
 | `adc-eye.14` | Integration guide: secret store chapter (ESO object contract, values, provider checklist, verification) | - |  | closed |
+| `adc-dqr.14` | Idea: integration guide for AI agents wiring the console into another environment | researched |  | closed |
 | `adc-eye.15` | Integration guide: ingress and DNS chapters (upstream contract, generated routes, fixed hostnames) | - |  | closed |
 | `adc-eye.16` | Integration guide: recipes for other environments (AWS, ASM/Vault, Route 53, API Gateway/Lambda URLs/Cloudflare Workers, external observability), untested guidance | - |  | closed |
 | `adc-eye.17` | Console exports telemetry (FR-150): wire pkg/telemetry Setup in cmd/adc-console like the proxy | - |  | closed |
@@ -96,6 +96,10 @@ Epic `adc-dqr` (open).
 | `adc-dqr.27` | Idea: Credential expiry tracking and rotation reminders | idea |  | open |
 | `adc-dqr.28` | Idea: GitRepository built on a Connection (git origin required, platform API origin optional) | idea |  | open |
 | `adc-dqr.29` | Idea: configurable platform scripts for contributors' development environments | idea |  | open |
+| `adc-dqr.30` | Idea: refactor generation logic into self-contained per-object generators, ready to move into operators when console objects become CRDs | idea |  | open |
+| `adc-dqr.31` | Roadmap shows only roadmap items, not the work beads agents create to break them up | - |  | open |
+| `adc-dqr.32` | Remove the leftovers of the deleted dev cluster agent-dev-console-dev and free vault.shareplay.com | - |  | open |
+| `adc-dqr.33` | Idea: limit the chart's secret store to the Credential value Secrets (anyone who can create an ExternalSecret in the console or runtime namespace can read all console Secrets) | idea |  | open |
 | `adc-dqr.15` | Release 0.3 consistency and completeness check | - |  | open |
 
 ## Release 0.4 (roadmap)
