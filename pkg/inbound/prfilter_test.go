@@ -406,3 +406,99 @@ func TestHandlerPRFilter(t *testing.T) {
 		t.Errorf("API failure: %d %s", status, body)
 	}
 }
+
+// Release 0.2 security check (adc-eye.5.3): a Bitbucket diffstat "next" link
+// off the API host is not followed, so the repository credential stays on
+// the provider API.
+func TestPRFilterBitbucketNextOffAPIHost(t *testing.T) {
+	var leaked []string
+	var mu sync.Mutex
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		leaked = append(leaked, r.Header.Get("Authorization"))
+		mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]any{"values": []any{}})
+	}))
+	t.Cleanup(other.Close)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"values": []any{}, "next": other.URL + "/2.0/page2"})
+	}))
+	t.Cleanup(api.Close)
+	f := PRFilter{APIBase: func(string, string) (string, error) { return api.URL, nil }}
+	d, err := f.Decide(context.Background(), testFilters(), bbHeaders("pullrequest:created"), bbPR("acme/bb-app", 3), secrets)
+	if err == nil || d.Forward {
+		t.Errorf("next link off the API host: %+v, %v; want an error", d, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(leaked) != 0 {
+		t.Errorf("credential sent to another host: %q", leaked)
+	}
+}
+
+// Release 0.2 security check (adc-eye.5.3): when the provider API fails, the
+// 502 answer names no repository, credential or provider detail, and neither
+// the answer nor the proxy log carries the repository credential, even if
+// the provider echoes it.
+func TestHandlerPRFilterFailureLeaksNothing(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "bad credentials: "+r.Header.Get("Authorization"), http.StatusUnauthorized)
+	}))
+	t.Cleanup(api.Close)
+	rt := testTable()
+	rt.Upstream = fakea2a.New(t).URL()
+	rt.Routes = append(rt.Routes, Route{Endpoint: "ep-hook", RuntimeAgent: "at-filter-stub-a", Worker: "at-filter",
+		UpstreamPath: "/ep-hook/at-filter-stub-a", Filters: testFilters()})
+	tab := mustParse(t, rt, bothSides)
+	sec := map[SecretKey][]byte{gitToken: []byte(gitTokenValue)}
+	for k, v := range testSecrets {
+		sec[k] = v
+	}
+	var logs strings.Builder
+	var logMu sync.Mutex
+	h := NewHandler(HandlerConfig{
+		Side:           SideInternal,
+		Table:          func() *Table { return tab },
+		Secret:         func(k SecretKey) ([]byte, bool) { v, ok := sec[k]; return v, ok },
+		Authenticators: Authenticators(),
+		Filter:         StripFilter{},
+		Identity:       JWTForwarder{Key: func() ([]byte, error) { return signingKey, nil }},
+		Logger:         slog.New(slog.NewJSONHandler(lockedWriter{&logMu, &logs}, nil)),
+		PRFilter:       PRFilter{APIBase: func(string, string) (string, error) { return api.URL, nil }},
+	})
+	body := ghPR("opened", "https://github.com/acme/app", 7)
+	mac := hmac.New(sha256.New, hookSecret())
+	mac.Write(body)
+	req := httptest.NewRequest(http.MethodPost, "/ep-hook/at-filter-stub-a", strings.NewReader(string(body)))
+	req.Header.Set("X-GitHub-Event", "pull_request")
+	req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	for _, leak := range []string{gitTokenValue, "acme", "bad credentials", gitToken.Secret} {
+		if strings.Contains(rec.Body.String(), leak) {
+			t.Errorf("502 answer contains %q: %s", leak, rec.Body)
+		}
+	}
+	logMu.Lock()
+	defer logMu.Unlock()
+	if strings.Contains(logs.String(), gitTokenValue) || strings.Contains(logs.String(), "bad credentials") {
+		t.Errorf("log carries the provider answer or the credential: %s", logs.String())
+	}
+	if !strings.Contains(logs.String(), "pull request filter failed") {
+		t.Errorf("no log line for the failure: %s", logs.String())
+	}
+}
+
+type lockedWriter struct {
+	mu *sync.Mutex
+	b  *strings.Builder
+}
+
+func (w lockedWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.b.Write(p)
+}

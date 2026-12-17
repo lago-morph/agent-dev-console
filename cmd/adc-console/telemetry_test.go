@@ -221,3 +221,67 @@ func TestTelemetryBadEndpoint(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// TestTelemetryExportsNoSecrets (FR-155; release 0.2 security check,
+// adc-eye.5.3): what the console's request handling can carry as a secret -
+// the OIDC code and state in the callback query, the session cookie, an
+// Authorization header, a request body with a Credential value or a prompt,
+// and the bearer token and query of a call through tracedClient (IdP, kagent
+// controller) - reaches neither the exported spans nor the log on stdout.
+func TestTelemetryExportsNoSecrets(t *testing.T) {
+	const canary = "CANARY-s3cr3t"
+	stdout := isolateTelemetry(t)
+	col, endpoint := startTraceCollector(t)
+	log, shutdown, err := setupTelemetry(context.Background(), telemetryConfig(endpoint, "grpc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	downstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Set-Cookie", "id="+canary)
+		_, _ = w.Write([]byte(`{"access_token":"` + canary + `"}`))
+	}))
+	defer downstream.Close()
+	client := tracedClient(0)
+	api := telemetry.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		log.InfoContext(r.Context(), "handled", slog.String("path", r.URL.Path))
+		req, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, downstream.URL+"/token?client_secret="+canary,
+			strings.NewReader("code="+canary))
+		req.Header.Set("Authorization", "Bearer "+canary)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_ = resp.Body.Close()
+		http.SetCookie(w, &http.Cookie{Name: "adc_session", Value: canary})
+	}))
+	front := httptest.NewServer(api)
+	defer front.Close()
+	req, _ := http.NewRequest(http.MethodPut, front.URL+"/auth/callback?code="+canary+"&state="+canary,
+		strings.NewReader(`{"data":"`+canary+`","text":"`+canary+`"}`))
+	req.Header.Set("Cookie", "adc_session="+canary)
+	req.Header.Set("Authorization", "Bearer "+canary)
+	req.Header.Set("X-ADC-Act-As", canary)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if err := shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	col.mu.Lock()
+	defer col.mu.Unlock()
+	if len(col.spans) == 0 {
+		t.Fatal("no spans exported")
+	}
+	for _, rs := range col.spans {
+		if text := rs.String(); strings.Contains(text, "s3cr3t") {
+			t.Errorf("exported spans carry a secret:\n%s", text)
+		}
+	}
+	if out := stdout(); strings.Contains(out, "s3cr3t") || !strings.Contains(out, `"msg":"handled"`) {
+		t.Errorf("stdout carries a secret or misses the log line:\n%s", out)
+	}
+}

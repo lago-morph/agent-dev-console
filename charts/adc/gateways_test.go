@@ -324,3 +324,25 @@ func TestNoSideIngressByDefault(t *testing.T) {
 		}
 	}
 }
+
+// Release 0.2 security check (adc-eye.5.3, adc-eye.11): without
+// inbound.<side>.ingress (the shipped default) the chart renders no side
+// Gateway and hands the console no side ingress, so the generator emits no
+// side route: only the edge, egress and kagent ingress Gateways exist.
+func TestNoSideExposureWithoutIngress(t *testing.T) {
+	objs := wantOK(t, nest("inbound.internal.ingress", nil), nest("inbound.external.ingress", nil))
+	for _, o := range objs {
+		if o.kind() != "Gateway" {
+			continue
+		}
+		if n := str(o, "metadata", "name"); n != "adc-edge" && n != "adc-egress" && n != "adc-ingress" {
+			t.Errorf("Gateway %s rendered without a side ingress", n)
+		}
+	}
+	cfg := consoleConfig(t, objs)
+	for _, side := range []string{"internal", "external"} {
+		if v := get(cfg, "inbound", side, "ingress"); v != nil {
+			t.Errorf("adc-config inbound.%s.ingress = %v", side, v)
+		}
+	}
+}

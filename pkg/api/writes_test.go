@@ -532,3 +532,42 @@ func TestWorkerFilterTo(t *testing.T) {
 	expect(t, h.write("PATCH", "/api/v1/workers/review", `{"spec":{"gitRepositoryRefs":[{"name":"repo","filterTo":"/docs/"}]}}`, "", asBob), 422, codeValidation)
 	expect(t, h.write("PATCH", "/api/v1/workers/review", `{"spec":{"connectionRefs":[{"name":"github-api","filterTo":"docs"}]}}`, "", asBob), 422, codeValidation)
 }
+
+// TestCredentialSourceNotWritable (adc-eye.10, release 0.2 security check):
+// a write cannot point a Credential at another store entry. spec.source in a
+// create, replace or merge patch is ignored: a new Credential's remote key is
+// secrets.remoteKeyPrefix + its own id in secrets.storeRef, and an update
+// keeps the stored source; the other Credential's entry is untouched.
+func TestCredentialSourceNotWritable(t *testing.T) {
+	h := newHarness(t)
+	createAll(t, h)
+	other := h.stored(core.ObjectRef{Kind: core.KindCredential, Name: "anthropic-key"})
+	otherKey := other.Spec.(*v1alpha1.CredentialSpec).Source.RemoteRef.Key
+	source := `"source":{"remoteRef":{"storeRef":{"kind":"ClusterSecretStore","name":"elsewhere"},"key":"` + otherKey + `"}}`
+
+	for _, who := range []map[string]string{asBob, asAlice} {
+		name := "stolen-" + who["X-Test-Subject"]
+		expect(t, h.write("POST", "/api/v1/credentials",
+			`{"metadata":{"name":"`+name+`"},"spec":{"type":"api-key",`+source+`},"value":{"data":"mine"}}`, "", who), 201, "")
+		rec := h.stored(core.ObjectRef{Kind: core.KindCredential, Name: name})
+		want := v1alpha1.CredentialRemoteRef{StoreRef: v1alpha1.SecretStoreRef{Kind: "ClusterSecretStore", Name: "vault"}, Key: "adc/credentials/" + rec.ID}
+		if got := rec.Spec.(*v1alpha1.CredentialSpec).Source.RemoteRef; got != want {
+			t.Errorf("%s: create stored source %+v, want %+v", name, got, want)
+		}
+		for _, w := range []struct{ method, body string }{
+			{"PUT", `{"metadata":{"name":"` + name + `"},"spec":{"type":"api-key",` + source + `}}`},
+			{"PATCH", `{"spec":{` + source + `}}`},
+		} {
+			expect(t, h.write(w.method, "/api/v1/credentials/"+name, w.body, "", who), 200, "")
+			if got := h.stored(core.ObjectRef{Kind: core.KindCredential, Name: name}).Spec.(*v1alpha1.CredentialSpec).Source.RemoteRef; got != want {
+				t.Errorf("%s: %s stored source %+v, want %+v", name, w.method, got, want)
+			}
+		}
+		if v, err := h.value(name); err != nil || v != "mine" {
+			t.Errorf("%s: value %q, %v", name, v, err)
+		}
+	}
+	if v, err := h.value("anthropic-key"); err != nil || v != "sk-test-1" {
+		t.Errorf("the other Credential's value: %q, %v", v, err)
+	}
+}
