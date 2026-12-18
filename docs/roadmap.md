@@ -105,6 +105,7 @@ Epic `adc-dqr` (open).
 | `adc-dqr.34` | Idea: external system config page URL on every Endpoint type (webhook, bearer-token, open) | idea |  | open |
 | `adc-dqr.35` | Idea: clarify what distinguishes the Credential types, and support multi-part credentials such as AWS keys | idea |  | open |
 | `adc-dqr.37` | Idea: protect unsaved changes - visible 'unsaved' state on forms and a warning before navigating away | idea |  | open |
+| `adc-dqr.38` | Idea: deleting an object is blocked only by references TO it, not by references it holds | idea |  | open |
 | `adc-dqr.15` | Release 0.3 consistency and completeness check | - |  | open |
 
 ## Release 0.4 (roadmap)
