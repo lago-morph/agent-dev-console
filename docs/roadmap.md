@@ -70,6 +70,7 @@ Epic `adc-dqr` (open).
 
 | Bead | Title | Stage | Tentative | Status |
 | --- | --- | --- | --- | --- |
+| `adc-dqr.36` | Idea: helper that turns a Bitbucket access token into the correctly encoded repository credential | idea |  | open |
 | `adc-dqr.1` | Idea: consider limiting each Worker to one Model and one Endpoint | idea |  | open |
 | `adc-dqr.2` | Idea: folders or paths to organise Workers, Connections, Prompts and Credentials | idea |  | open |
 | `adc-2l2.2` | Idea: outgoing webhooks from agents (signed/service-specific delivery) | idea |  | open |
