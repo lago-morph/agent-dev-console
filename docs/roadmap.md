@@ -104,6 +104,7 @@ Epic `adc-dqr` (open).
 | `adc-dqr.33` | Idea: limit the chart's secret store to the Credential value Secrets (anyone who can create an ExternalSecret in the console or runtime namespace can read all console Secrets) | idea |  | open |
 | `adc-dqr.34` | Idea: external system config page URL on every Endpoint type (webhook, bearer-token, open) | idea |  | open |
 | `adc-dqr.35` | Idea: clarify what distinguishes the Credential types, and support multi-part credentials such as AWS keys | idea |  | open |
+| `adc-dqr.37` | Idea: protect unsaved changes - visible 'unsaved' state on forms and a warning before navigating away | idea |  | open |
 | `adc-dqr.15` | Release 0.3 consistency and completeness check | - |  | open |
 
 ## Release 0.4 (roadmap)
