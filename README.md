@@ -12,6 +12,26 @@ YAML and without putting a secret in git.**
 > container images are published (the Dockerfiles to build them are provided), and APIs and
 > stored formats may still change. See the [roadmap](docs/roadmap.md) for what comes next.
 
+## The picture
+
+![Agent Dev Console architecture: Endpoints, Prompts, Worker, Model, Connection, GitRepository and Credential inside the agent runtime; external triggers and remote harnesses call in, external services, inference providers, git remotes and a secrets provider are reached out](docs/agent-dev-console-architecture.png)
+
+Everything inside the blue box is an object you define in the console; the console turns them
+into the agent runtime (kagent) for you.
+
+* A **Worker** is the agent. It is built from **Prompts** and uses one or more **Models**.
+* **Calling in:** callers reach a Worker only through an **Endpoint**. An external trigger
+  (a webhook, a script, a CI job) calls it over REST; a remote harness such as an interactive
+  coding agent talks to it over A2A.
+* **Calling out:** a Worker reaches the outside world only through what is attached to it.
+  **Connections** to external services, **Models** to inference providers, **GitRepositories**
+  to git remotes. Nothing else is reachable.
+* **Credentials** are used by Endpoints, GitRepositories, Connections and Models. Their values
+  live in a secrets provider (for example AWS Secrets Manager or Vault, through the External
+  Secrets Operator), never in git or in the agent.
+* Coming soon, as objects of their own: Skill, MCPServer, CronJob (scheduled runs) and
+  Context.
+
 ## Why it exists
 
 Agent runtimes like [kagent](https://kagent.dev) can run agents on Kubernetes, but setting one up
